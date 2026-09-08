@@ -43,6 +43,7 @@ export class LogSliderControls {
     digits = 2,
     format = null,
     onCommit = null,
+    scheduler = null,
   }) {
     this.minExp = Number(minExp);
     this.maxExp = Number(maxExp);
@@ -76,7 +77,7 @@ export class LogSliderControls {
     this.setValue(value ?? this.minValue);
     this._commitSliderValue = createFpsThrottle((nextValue) => {
       this.onCommit?.(nextValue);
-    });
+    }, { scheduler });
 
     this._syncInputFromSlider = () => {
       const numeric = this.valueFromExp(this.slider.value);

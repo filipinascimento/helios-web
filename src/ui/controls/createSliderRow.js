@@ -39,6 +39,7 @@ function clampToRange(value, range) {
 export function createSliderRow(attribute, options = {}) {
   const title = options.title ?? attribute.label ?? attribute.id;
   const hint = options.hint ?? null;
+  const scheduler = options.scheduler ?? null;
   const fallbackRange = {
     min: attribute.min ?? 0,
     max: attribute.max ?? 1,
@@ -116,13 +117,26 @@ export function createSliderRow(attribute, options = {}) {
   };
 
   const scheduleHideTooltip = () => {
-    if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
-    hideTooltipTimer = window.setTimeout(() => setTooltipHidden(true), 120);
+    if (hideTooltipTimer != null) {
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+      else window.clearTimeout(hideTooltipTimer);
+    }
+    const hide = () => {
+      hideTooltipTimer = null;
+      setTooltipHidden(true);
+    };
+    hideTooltipTimer = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(hide, 120)
+      : window.setTimeout(hide, 120);
   };
 
   const showTooltip = () => {
     if (!tooltip) return;
-    if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+    if (hideTooltipTimer != null) {
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+      else window.clearTimeout(hideTooltipTimer);
+      hideTooltipTimer = null;
+    }
     if (!tooltipRoot) {
       tooltipRoot = resolveTooltipRoot();
       tooltipRoot.appendChild(tooltip);
@@ -167,6 +181,11 @@ export function createSliderRow(attribute, options = {}) {
     window.addEventListener('resize', onScrollOrResize);
 
     removeTooltipListeners = () => {
+      if (hideTooltipTimer != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+        else window.clearTimeout(hideTooltipTimer);
+        hideTooltipTimer = null;
+      }
       labelTitleText.removeEventListener('pointerenter', onPointerEnter);
       labelTitleText.removeEventListener('pointerleave', onPointerLeave);
       labelTitleText.removeEventListener('focus', onFocus);
@@ -222,7 +241,7 @@ export function createSliderRow(attribute, options = {}) {
     const v = Number(nextValue);
     if (!Number.isFinite(v)) return;
     attribute.write(v, { source: 'ui', event: 'input' });
-  });
+  }, { scheduler });
 
   slider.addEventListener('input', () => {
     const v = Number(slider.value);
@@ -261,7 +280,11 @@ export function createSliderRow(attribute, options = {}) {
     destroy: () => {
       unsub();
       writeSliderValue.cancel();
-      if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+      if (hideTooltipTimer != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+        else window.clearTimeout(hideTooltipTimer);
+        hideTooltipTimer = null;
+      }
       removeTooltipListeners?.();
       tooltip?.remove?.();
       tooltip = null;

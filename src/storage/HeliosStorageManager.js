@@ -879,6 +879,24 @@ export class HeliosStorageManager extends EventTarget {
     this._installHeliosSessionAutosaveListeners();
   }
 
+  _scheduleTimeout(callback, delayMs = 0) {
+    const scheduler = this.helios?.scheduler ?? null;
+    if (typeof scheduler?.scheduleTimeout === 'function') {
+      return scheduler.scheduleTimeout(callback, delayMs);
+    }
+    return setTimeout(callback, Math.max(0, Number(delayMs) || 0));
+  }
+
+  _clearScheduledTimeout(handle) {
+    if (handle == null) return;
+    const scheduler = this.helios?.scheduler ?? null;
+    if (typeof scheduler?.clearScheduledTimeout === 'function') {
+      scheduler.clearScheduledTimeout(handle);
+      return;
+    }
+    clearTimeout(handle);
+  }
+
   async getUnfinishedSessionId() {
     return this.sessionStore?.getUnfinishedSessionId?.(this.workspaceId) ?? null;
   }
@@ -1295,7 +1313,7 @@ export class HeliosStorageManager extends EventTarget {
         ? `Explicit session id "${this.requestedSessionId}" was not found.`
         : 'Explicit session id was not found.');
     if (this._sessionAutosaveTimer) {
-      clearTimeout(this._sessionAutosaveTimer);
+      this._clearScheduledTimeout(this._sessionAutosaveTimer);
       this._sessionAutosaveTimer = null;
     }
     this._sessionAutosaveOptions = null;
@@ -1338,7 +1356,7 @@ export class HeliosStorageManager extends EventTarget {
     const keepExistingPayloadTimer = this._sessionAutosaveTimer
       && (nextOptions.includeNetwork === true || nextOptions.includePositions === true)
       && (pending.includeNetwork === true || pending.includePositions === true);
-    if (this._sessionAutosaveTimer && !keepExistingPayloadTimer) clearTimeout(this._sessionAutosaveTimer);
+    if (this._sessionAutosaveTimer && !keepExistingPayloadTimer) this._clearScheduledTimeout(this._sessionAutosaveTimer);
     const dirtyAt = this.networkData?.dirty === true && Number.isFinite(Number(this.networkData?.dirtyAt))
       ? Number(this.networkData.dirtyAt)
       : this._now();
@@ -1352,7 +1370,7 @@ export class HeliosStorageManager extends EventTarget {
     if (autosyncSkip) {
       this._sessionAutosaveOptions = null;
       if (this._sessionAutosaveTimer) {
-        clearTimeout(this._sessionAutosaveTimer);
+        this._clearScheduledTimeout(this._sessionAutosaveTimer);
         this._sessionAutosaveTimer = null;
       }
       this._setAutosyncDisabled(autosyncSkip, { markDirty: true });
@@ -1371,7 +1389,7 @@ export class HeliosStorageManager extends EventTarget {
       return;
     }
     if (!keepExistingPayloadTimer) {
-      this._sessionAutosaveTimer = setTimeout(() => this._runScheduledSessionAutosave(nextOptions), delay);
+      this._sessionAutosaveTimer = this._scheduleTimeout(() => this._runScheduledSessionAutosave(nextOptions), delay);
     }
   }
 
@@ -1387,7 +1405,7 @@ export class HeliosStorageManager extends EventTarget {
       this._sessionAutosaveAfterSaveQueued = false;
       if (!this._sessionAutosaveOptions || this._sessionAutosaveTimer) return;
       const flushOptions = this._sessionAutosaveOptions;
-      this._sessionAutosaveTimer = setTimeout(() => this._runScheduledSessionAutosave(flushOptions), 0);
+      this._sessionAutosaveTimer = this._scheduleTimeout(() => this._runScheduledSessionAutosave(flushOptions), 0);
     });
   }
 
@@ -1425,9 +1443,9 @@ export class HeliosStorageManager extends EventTarget {
       autosync: true,
     };
     this._pendingInteractionAutosaveOptions = nextOptions;
-    if (this._interactionAutosaveTimer) clearTimeout(this._interactionAutosaveTimer);
+    if (this._interactionAutosaveTimer) this._clearScheduledTimeout(this._interactionAutosaveTimer);
     const idleDelay = Math.max(0, this.autosyncInteractionIdleMs ?? DEFAULT_AUTOSYNC_INTERACTION_IDLE_MS);
-    this._interactionAutosaveTimer = setTimeout(() => {
+    this._interactionAutosaveTimer = this._scheduleTimeout(() => {
       this._interactionAutosaveTimer = null;
       const flushOptions = this._pendingInteractionAutosaveOptions ?? nextOptions;
       this._pendingInteractionAutosaveOptions = null;
@@ -1535,7 +1553,7 @@ export class HeliosStorageManager extends EventTarget {
         captureThumbnail: options.captureThumbnail ?? 'auto',
       });
       this._sessionAutosaveOptions = nextOptions;
-      this._sessionAutosaveTimer = setTimeout(() => this._runScheduledSessionAutosave(nextOptions), 0);
+      this._sessionAutosaveTimer = this._scheduleTimeout(() => this._runScheduledSessionAutosave(nextOptions), 0);
     }
     return null;
   }
@@ -1584,7 +1602,7 @@ export class HeliosStorageManager extends EventTarget {
       status: this.persistenceStatus(),
     });
     if (this._sessionSaveWarningMs > 0) {
-      entry.warningTimer = setTimeout(() => {
+      entry.warningTimer = this._scheduleTimeout(() => {
         if (!this._sessionSaveInFlight.has(id)) return;
         const elapsedMs = Math.max(0, this._now() - startedAt);
         this.sessionSaveWarning = `Session sync is still running after ${Math.round(elapsedMs / 1000)}s.`;
@@ -1608,7 +1626,7 @@ export class HeliosStorageManager extends EventTarget {
 
   _finishSessionSave(id, error = null) {
     const entry = this._sessionSaveInFlight.get(id) ?? null;
-    if (entry?.warningTimer) clearTimeout(entry.warningTimer);
+    if (entry?.warningTimer) this._clearScheduledTimeout(entry.warningTimer);
     this._sessionSaveInFlight.delete(id);
     const errorMessage = error ? this._sessionErrorMessage(error) : null;
     if (errorMessage) {
@@ -1896,7 +1914,7 @@ export class HeliosStorageManager extends EventTarget {
     const deferDelay = this._sessionAutosaveDeferDelay(flushOptions);
     if (deferDelay > 0) {
       this._sessionAutosaveOptions = flushOptions;
-      this._sessionAutosaveTimer = setTimeout(() => this._runScheduledSessionAutosave(flushOptions), deferDelay);
+      this._sessionAutosaveTimer = this._scheduleTimeout(() => this._runScheduledSessionAutosave(flushOptions), deferDelay);
       return;
     }
     const autosyncSkip = this._autosyncSizeLimitSkip(flushOptions);
@@ -3344,7 +3362,7 @@ export class HeliosStorageManager extends EventTarget {
 
   async flush(options = {}) {
     if (this._sessionAutosaveTimer) {
-      clearTimeout(this._sessionAutosaveTimer);
+      this._clearScheduledTimeout(this._sessionAutosaveTimer);
       this._sessionAutosaveTimer = null;
     }
     const pending = this._sessionAutosaveOptions ?? {};
@@ -3402,12 +3420,12 @@ export class HeliosStorageManager extends EventTarget {
 
   async flushAutosync(options = {}) {
     if (this._interactionAutosaveTimer) {
-      clearTimeout(this._interactionAutosaveTimer);
+      this._clearScheduledTimeout(this._interactionAutosaveTimer);
       this._interactionAutosaveTimer = null;
     }
     this._pendingInteractionAutosaveOptions = null;
     if (this._sessionAutosaveTimer) {
-      clearTimeout(this._sessionAutosaveTimer);
+      this._clearScheduledTimeout(this._sessionAutosaveTimer);
       this._sessionAutosaveTimer = null;
     }
     if (options.force === false && this.networkData?.dirty !== true) return this.persistenceStatus();
@@ -3424,9 +3442,9 @@ export class HeliosStorageManager extends EventTarget {
   }
 
   destroy() {
-    if (this._interactionAutosaveTimer) clearTimeout(this._interactionAutosaveTimer);
+    if (this._interactionAutosaveTimer) this._clearScheduledTimeout(this._interactionAutosaveTimer);
     this._pendingInteractionAutosaveOptions = null;
-    if (this._sessionAutosaveTimer) clearTimeout(this._sessionAutosaveTimer);
+    if (this._sessionAutosaveTimer) this._clearScheduledTimeout(this._sessionAutosaveTimer);
     this._sessionAutosaveOptions = null;
     for (const cleanup of this._heliosSessionAutosaveCleanups.splice(0)) cleanup?.();
     this.states.removeEventListener('change', this._registryChange);

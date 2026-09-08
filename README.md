@@ -18,6 +18,12 @@ Helios Web is the successor to
 [Networks 3D](https://github.com/filipinascimento/Networks3D/) and
 [Networks Web](https://github.com/filipinascimento/networks/).
 
+Labels prefer selected nodes, then highlighted nodes, then ordinary nodes.
+Hovered and selected labels default to bold and 2pt larger; highlighted labels
+default to bold at the original size. Customize or remove these inherited style
+overrides with `helios.labels({ hoverStyle, selectedStyle, highlightedStyle })`;
+see [label configuration](docs/README.md).
+
 ## Links
 
 - Website: <https://heliosweb.io/>

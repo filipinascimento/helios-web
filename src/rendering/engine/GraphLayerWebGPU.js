@@ -65,6 +65,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   initializeWebGPU(device) {
     super.initializeWebGPU(device);
+    this._beginLabelBackendGeneration('webgpu');
     const gpu = device?.device;
     if (!gpu) return;
     this.nodeBindGroupLayout = null;
@@ -86,7 +87,12 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     this.ambientOcclusion = new AmbientOcclusionWebGPU(device);
   }
 
+  getLabelComputeDevice() {
+    return this.device?.device ?? null;
+  }
+
   destroy() {
+    this._invalidateLabelRenderResources();
     this.ambientOcclusion?.destroy?.();
     this.ambientOcclusion = null;
     super.destroy();
@@ -1246,6 +1252,165 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     return { buffers };
   }
 
+  _captureLabelRenderResources({
+    nodes,
+    nodeVariant,
+    visualConfig,
+    cameraUniforms,
+    context,
+    frame,
+  }) {
+    const activeCount = Math.max(0, Math.floor(Number(nodes?.count) || 0));
+    const nodeCapacity = Math.max(activeCount, Math.floor(Number(nodes?.capacity) || 0));
+    const rawTopologyVersion = Number(nodes?.versions?.topology ?? 0);
+    const topologyVersion = Number.isFinite(rawTopologyVersion) ? rawTopologyVersion : 0;
+    const rawPositionsVersion = Number(nodes?.versions?.positions ?? 0);
+    const positionsVersion = Number.isFinite(rawPositionsVersion) ? rawPositionsVersion : 0;
+    const rawIndexVersion = Number(nodes?.versions?.indices ?? topologyVersion);
+    const indexVersion = Number.isFinite(rawIndexVersion) ? rawIndexVersion : topologyVersion;
+    const interpolation = this.getPositionInterpolationState?.() ?? this.positionInterpolation ?? null;
+    const interpolationEnabled = interpolation?.enabled === true;
+    const interpolationFactor = interpolationEnabled
+      ? Math.max(0, Math.min(1, Number(interpolation?.factor ?? 1)))
+      : 1;
+    const activeIdsResource = activeCount > 0
+      ? (this.nodeBuffersGpu?.indices?.buffer ?? null)
+      : null;
+    const targetResource = activeCount > 0
+      ? (this.nodeBuffersGpu?.positions?.buffer ?? null)
+      : null;
+    const rawSourceResource = interpolationEnabled && activeCount > 0
+      ? (this.nodeBuffersGpu?.positionsFrom?.buffer ?? targetResource)
+      : null;
+    const sourceUsesTarget = Boolean(rawSourceResource && rawSourceResource === targetResource);
+    const sourceVersion = rawSourceResource
+      ? (sourceUsesTarget ? positionsVersion : Number(interpolation?.sourceVersion ?? 0))
+      : null;
+    const sourceCount = rawSourceResource
+      ? (sourceUsesTarget
+        ? nodeCapacity
+        : Math.max(0, Math.floor(Number(interpolation?.sourceCount) || nodeCapacity)))
+      : 0;
+
+    const nodeConfig = visualConfig?.node ?? null;
+    const sizeMode = nodeVariant?.sizeBuffer === true ? 'buffer' : 'uniform';
+    const outlineMode = nodeVariant?.outlineWidthBuffer === true ? 'buffer' : 'uniform';
+    const sizeUniformValue = nodeConfig?.size?.mode === 'uniform' && Number.isFinite(nodeConfig?.size?.value)
+      ? Number(nodeConfig.size.value)
+      : 0;
+    const outlineUniformValue = nodeConfig?.outline?.mode === 'uniform' && Number.isFinite(nodeConfig?.outline?.value)
+      ? Number(nodeConfig.outline.value)
+      : 0;
+    const visualStyle = this._captureLabelVisualStyle({
+      sizeMode,
+      sizeUniformValue,
+      outlineMode,
+      outlineUniformValue,
+    });
+    const sizeResource = sizeMode === 'buffer' && activeCount > 0
+      ? (this.nodeBuffersGpu?.sizes?.buffer ?? null)
+      : null;
+    const outlineResource = outlineMode === 'buffer' && activeCount > 0
+      ? (this.nodeBuffersGpu?.outlineWidths?.buffer ?? null)
+      : null;
+    const statesResource = activeCount > 0 && nodes?.states
+      ? (this.nodeBuffersGpu?.states?.buffer ?? null)
+      : null;
+    const frameGeometry = this._captureLabelFrameGeometry(cameraUniforms, context);
+    const resourceMeta = (version, count, components, byteLength = count * components * 4) => Object.freeze({
+      version: Number(version ?? 0),
+      topologyVersion,
+      count: Math.max(0, Math.floor(Number(count) || 0)),
+      components,
+      byteLength: Math.max(0, Math.floor(Number(byteLength) || 0)),
+    });
+
+    const committed = this._commitLabelRenderResources({
+      backend: 'webgpu',
+      frameTimestamp: Number.isFinite(frame?.timestamp) ? Number(frame.timestamp) : null,
+      activeCount,
+      nodeCapacity,
+      addressing: Object.freeze({
+        activeIds: 'instance-index-to-node-id',
+        nodeResources: 'node-id',
+      }),
+      activeIds: Object.freeze({
+        resource: activeIdsResource,
+        resourceType: activeIdsResource ? 'storage-buffer' : null,
+        count: activeCount,
+        version: indexVersion,
+        topologyVersion,
+        meta: activeIdsResource ? resourceMeta(indexVersion, activeCount, 1) : null,
+      }),
+      positions: Object.freeze({
+        targetResource,
+        targetResourceType: targetResource ? 'storage-buffer' : null,
+        targetVersion: positionsVersion,
+        targetMeta: targetResource ? resourceMeta(positionsVersion, nodeCapacity, 3) : null,
+        sourceResource: rawSourceResource,
+        sourceResourceType: rawSourceResource ? 'storage-buffer' : null,
+        sourceVersion,
+        sourceMeta: rawSourceResource ? resourceMeta(sourceVersion, sourceCount, 3) : null,
+        interpolationEnabled,
+        interpolationFactor,
+      }),
+      sizes: Object.freeze({
+        mode: sizeMode,
+        resource: sizeResource,
+        resourceType: sizeResource ? 'storage-buffer' : null,
+        version: sizeMode === 'buffer' ? Number(nodes?.versions?.sizes ?? 0) : visualStyle.revision,
+        uniformValue: sizeMode === 'uniform' ? sizeUniformValue : null,
+        meta: sizeResource
+          ? resourceMeta(nodes?.versions?.sizes ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      outlines: Object.freeze({
+        mode: outlineMode,
+        resource: outlineResource,
+        resourceType: outlineResource ? 'storage-buffer' : null,
+        version: outlineMode === 'buffer'
+          ? Number(nodes?.versions?.outlineWidths ?? 0)
+          : visualStyle.revision,
+        uniformValue: outlineMode === 'uniform' ? outlineUniformValue : null,
+        meta: outlineResource
+          ? resourceMeta(nodes?.versions?.outlineWidths ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      states: Object.freeze({
+        mode: statesResource ? 'buffer' : 'none',
+        resource: statesResource,
+        resourceType: statesResource ? 'storage-buffer' : null,
+        version: statesResource ? Number(nodes?.versions?.states ?? 0) : null,
+        meta: statesResource
+          ? resourceMeta(nodes?.versions?.states ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      styleRevision: visualStyle.revision,
+      visualStyle,
+      ...frameGeometry,
+    });
+    this._setLabelRenderedPositionProvider(committed ? {
+      backend: 'webgpu',
+      backendGeneration: committed.backendGeneration,
+      resourceGeneration: committed.resourceGeneration,
+      frameRevision: committed.frameRevision,
+      topologyVersion,
+      activeIdsVersion: indexVersion,
+      positionVersion: positionsVersion,
+      sourceVersion,
+      nodeCapacity,
+      interpolationEnabled,
+      interpolationFactor,
+      sourceView: interpolationEnabled ? (interpolation?.sourceView ?? null) : null,
+      sourceUsesTarget,
+      readTargetPositionsById: nodes?.readPositionsById ?? null,
+      readActiveMask: nodes?.readActiveMask ?? null,
+      targetSource: nodes?.sparseReadbackMode ?? null,
+      readbackMode: nodes?.sparseReadbackMode ?? null,
+    } : null);
+    return committed;
+  }
+
   withSparseGraph(network, topologyVersions, indices, edgeNodeAttributes, fn) {
     if (!network) return fn(null);
     if (typeof network.withBufferAccess !== 'function') {
@@ -1322,6 +1487,15 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       const resolvedNodePositionVersion = Number.isFinite(positionOverride?.version)
         ? Number(positionOverride.version)
         : (nodePositions?.version ?? 0);
+      const resolvedNodePositionCount = Number.isFinite(positionOverride?.count)
+        ? Math.max(0, Math.floor(Number(positionOverride.count)))
+        : Math.floor((resolvedNodePositions?.length ?? 0) / 3);
+      const networkNodeCapacity = Number.isFinite(Number(network?.nodeCapacity))
+        ? Math.max(0, Math.floor(Number(network.nodeCapacity)))
+        : 0;
+      const readPositionsById = positionOverride?.readPositionsById
+        ?? this._createNetworkSparsePositionReader(network, NODE_POSITION_ATTRIBUTE);
+      const readActiveMask = this._createSparseActiveMaskReader(network);
 
       const nodeEdgeSources = {
         color: resolveNodeSource(edgeNodeAttributes?.color, 4, 'edge color source'),
@@ -1341,6 +1515,10 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         indices: nodeIndices,
         indexDirtyRange: nodeIndexDirtyRange,
         count: nodeIndices?.length ?? 0,
+        capacity: Math.max(networkNodeCapacity, resolvedNodePositionCount),
+        readPositionsById,
+        readActiveMask,
+        sparseReadbackMode: positionOverride?.sparseReadbackMode ?? 'network-sparse',
         versions: {
           positions: resolvedNodePositionVersion,
           sizes: nodeSizes?.version ?? 0,
@@ -1509,6 +1687,14 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         this._edgeVersionsLast = null;
         this._edgeDataCache.count = 0;
       }
+      this._captureLabelRenderResources({
+        nodes: geometry.nodes,
+        nodeVariant,
+        visualConfig,
+        cameraUniforms,
+        context,
+        frame,
+      });
       return true;
     });
     if (!ok || !this.cameraBuffer) return;

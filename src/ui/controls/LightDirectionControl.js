@@ -37,6 +37,7 @@ function createSvgElement(doc, name, attributes = {}) {
 export function createLightDirectionControl(attribute, options = {}) {
   const doc = options.document ?? document;
   const mode = options.mode === 'axis' ? 'axis' : 'light';
+  const scheduler = options.scheduler ?? null;
   const root = doc.createElement('div');
   root.className = 'helios-ui-light-direction';
   root.classList.add(`helios-ui-light-direction--${mode}`);
@@ -199,7 +200,7 @@ export function createLightDirectionControl(attribute, options = {}) {
 
   const writePointerDirection = createFpsThrottle((direction) => {
     writeDirection(direction, 'input');
-  });
+  }, { scheduler });
 
   let draggingPointerId = null;
   const onPointerDown = (event) => {

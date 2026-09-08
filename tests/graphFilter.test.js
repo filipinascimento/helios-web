@@ -78,7 +78,6 @@ function createHarness({
   let renderRequests = 0;
   const layoutRequests = [];
   let layoutUpdates = 0;
-  let labelReselects = 0;
   const emitted = [];
 
   const helios = Object.create(Helios.prototype);
@@ -91,9 +90,6 @@ function createHarness({
   helios._layout = {
     network,
     requestUpdate: () => { layoutUpdates += 1; },
-  };
-  helios._labels = {
-    requestFullReselect: () => { labelReselects += 1; },
   };
   helios.debug = { log: () => {} };
   helios.emit = (type, detail) => {
@@ -109,7 +105,6 @@ function createHarness({
     getGeometryRequests: () => geometryRequests,
     getRenderRequests: () => renderRequests,
     getLayoutUpdates: () => layoutUpdates,
-    getLabelReselects: () => labelReselects,
     getFilterCalls: () => filterCalls,
     getFilterInputs: () => filterInputs,
     getSelectorDisposals: () => ({ ...selectorDisposals }),
@@ -141,6 +136,18 @@ test('setGraphFilter() applies filtered render network with render-only scope', 
   assert.equal(filterState.scope, 'render');
   assert.equal(filterState.nodeCount, 1);
   assert.equal(filterState.edgeCount, 1);
+});
+
+test('filtered render proxy exposes membership helpers for active nodes', () => {
+  const harness = createHarness({ filteredNodes: [1, 3], filteredEdges: [0] });
+  const { helios } = harness;
+
+  helios.setGraphFilter({ nodeQuery: 'weight >= 0.5', scope: 'render' });
+  const renderNetwork = helios._getRenderNetwork();
+
+  assert.equal(renderNetwork.hasNodeIndex(1), true);
+  assert.equal(renderNetwork.hasNodeIndex(2), false);
+  assert.deepEqual(renderNetwork.hasNodeIndices([0, 1, 2, 3]), [false, true, false, true]);
 });
 
 test('setGraphFilter() with render+layout scope updates layout network', () => {
@@ -262,6 +269,18 @@ test('selector-backed filters expose WASM active-index writers on render proxy',
   const disposed = getSelectorDisposals();
   assert.ok(disposed.node >= 1);
   assert.ok(disposed.edge >= 1);
+});
+
+test('selector-backed render filters expose membership helpers for active nodes', () => {
+  const harness = createHarness({ filteredNodes: [1, 3], filteredEdges: [2], selectorBacked: true });
+  const { helios } = harness;
+
+  helios.setGraphFilter({ nodeQuery: 'weight >= 0.5', scope: 'render' });
+  const renderNetwork = helios._getRenderNetwork();
+
+  assert.equal(renderNetwork.hasNodeIndex(3), true);
+  assert.equal(renderNetwork.hasNodeIndex(2), false);
+  assert.deepEqual(renderNetwork.hasNodeIndices(Uint32Array.from([1, 2, 3])), [true, false, true]);
 });
 
 test('selector-backed render filters reprioritize filtered active indices for interaction render order', () => {

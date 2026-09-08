@@ -21,6 +21,7 @@ export class ColormapPickerControl {
     formatDisplay = null,
     filters = [],
     onChange = null,
+    scheduler = null,
   } = {}) {
     this.catalog = catalog ?? { entries: [], byKey: new Map() };
     this.portalRoot = portalRoot;
@@ -30,6 +31,7 @@ export class ColormapPickerControl {
       ? formatDisplay
       : ((entry, key) => (entry ? `${entry.group}: ${entry.label}` : key));
     this.onChange = typeof onChange === 'function' ? onChange : null;
+    this.scheduler = scheduler ?? null;
     this.filterStates = new Map();
     this.filters = Array.isArray(filters)
       ? filters
@@ -128,7 +130,10 @@ export class ColormapPickerControl {
     const schedulePosition = () => {
       if (pendingPosition) return;
       pendingPosition = true;
-      requestAnimationFrame(() => {
+      const scheduleFrame = typeof this.scheduler?.scheduleFrame === 'function'
+        ? (callback) => this.scheduler.scheduleFrame(callback)
+        : (callback) => requestAnimationFrame(callback);
+      scheduleFrame(() => {
         pendingPosition = false;
         this.positionPopover();
       });
@@ -521,7 +526,10 @@ export class ColormapPickerControl {
   scrollSelectedItemIntoView() {
     const selected = this.popoverList.querySelector('.helios-ui-colormap-picker__item[data-selected="true"]');
     if (!selected) return;
-    requestAnimationFrame(() => {
+    const scheduleFrame = typeof this.scheduler?.scheduleFrame === 'function'
+      ? (callback) => this.scheduler.scheduleFrame(callback)
+      : (callback) => requestAnimationFrame(callback);
+    scheduleFrame(() => {
       selected.scrollIntoView({ block: 'nearest' });
     });
   }

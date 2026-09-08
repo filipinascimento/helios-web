@@ -82,7 +82,7 @@ class MockHelios extends EventTarget {
   constructor() {
     super();
     this.network = new MockNetwork();
-    this._labels = { enabled: false, maxVisible: 120 };
+    this.labelOptions = { enabled: false, maxVisible: 120 };
     this._nodeStateStyles = new Map();
     this._edgeStateStyles = new Map();
     this._nodeNoStateStyle = null;
@@ -113,8 +113,8 @@ class MockHelios extends EventTarget {
   }
 
   labels(options) {
-    if (arguments.length === 0) return { ...this._labels };
-    this._labels = { ...this._labels, ...options };
+    if (arguments.length === 0) return { ...this.labelOptions };
+    this.labelOptions = { ...this.labelOptions, ...options };
     return this;
   }
 

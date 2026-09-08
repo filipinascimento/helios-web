@@ -815,37 +815,19 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     const labelModeSelect = scenePanel.locator('select[aria-label="Label Mode"]').first();
     await labelModeSelect.selectOption('auto');
-    const labelsAuto = await page.evaluate(() => ({
-      enabled: window.__helios.labels().enabled === true,
-      selectionMode: window.__helios.labels().selectionMode ?? null,
-      mode: window.__helios.labelsMode?.() ?? null,
-    }));
+    const labelsAuto = await page.evaluate(() => {
+      const labels = window.__helios.behavior.labels;
+      return {
+        mode: labels.mode(),
+      };
+    });
     expect(labelsAuto).toEqual({
-      enabled: true,
-      selectionMode: 'ranked',
       mode: 'auto',
     });
 
-    const selectedOnlySpaceAwareRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Use Available Space"))')
-      .first();
-    await expect(selectedOnlySpaceAwareRow).toBeHidden();
-
     await labelModeSelect.selectOption('selected-only');
-    await expect(selectedOnlySpaceAwareRow).toBeVisible();
-
-    const selectedOnlySpaceAwareToggle = selectedOnlySpaceAwareRow.locator(
-      '[role="switch"][aria-label="Selected-only labels use regular space-aware placement"], input[type="checkbox"][aria-label="Selected-only labels use regular space-aware placement"]',
-    ).first();
-    await enableToggle(selectedOnlySpaceAwareToggle);
-    const selectedOnlySpaceAware = await page.evaluate(() => ({
-      mode: window.__helios.labelsMode?.() ?? null,
-      selectedOnlySpaceAware: window.__helios.labels()?.selectedOnlySpaceAware === true,
-    }));
-    expect(selectedOnlySpaceAware).toEqual({
-      mode: 'selected-only',
-      selectedOnlySpaceAware: true,
-    });
+    expect(await page.evaluate(() => window.__helios.behavior.labels.mode())).toBe('selected-only');
+    await expect(scenePanel.getByText('Use Available Space', { exact: true })).toHaveCount(0);
 
     const maxLabelsRow = scenePanel
       .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Max Visible"))')
@@ -853,25 +835,34 @@ test.describe('scene panel: tabs and appearance controls', () => {
     const maxLabelsInput = maxLabelsRow.locator('input[type="number"]').first();
     await maxLabelsInput.fill('18');
     await maxLabelsInput.dispatchEvent('change');
-    const maxLabels = await page.evaluate(() => window.__helios.labels().maxVisible ?? null);
+    const maxLabels = await page.evaluate(() => window.__helios.behavior.labels.maxVisible());
     expect(maxLabels).toBe(18);
 
-    const labelRadiusFactorRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Offset Radius Factor"))')
+    const minScreenRadiusRow = scenePanel
+      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Min Screen Radius"))')
       .first();
-    await expect(labelRadiusFactorRow).toBeVisible();
-    const labelRadiusFactorInput = labelRadiusFactorRow.locator('input[type="number"]').first();
-    await labelRadiusFactorInput.fill('-0.5');
-    await labelRadiusFactorInput.dispatchEvent('change');
-    const labelRadiusFactor = await page.evaluate(() => window.__helios.labels()?.offsetRadiusFactor ?? null);
-    expect(labelRadiusFactor).toBeCloseTo(-0.5, 3);
+    await expect(minScreenRadiusRow).toBeVisible();
+    const minScreenRadiusInput = minScreenRadiusRow.locator('input[type="number"]').first();
+    await minScreenRadiusInput.fill('3.5');
+    await minScreenRadiusInput.dispatchEvent('change');
+    expect(await page.evaluate(() => window.__helios.behavior.labels.minScreenRadius())).toBe(3.5);
+
+    const labelStability = scenePanel.locator('select[aria-label="Label stability"]').first();
+    const labelResponsiveness = scenePanel.locator('select[aria-label="Label responsiveness"]').first();
+    await labelStability.selectOption('stable');
+    await labelResponsiveness.selectOption('responsive');
+    const labelPolicy = await page.evaluate(() => ({
+      stability: window.__helios.behavior.labels.stability(),
+      responsiveness: window.__helios.behavior.labels.responsiveness(),
+    }));
+    expect(labelPolicy).toEqual({ stability: 'stable', responsiveness: 'responsive' });
 
     const labelPixelOffsetRow = rowByTitle(scenePanel, 'Offset');
     await expect(labelPixelOffsetRow).toBeVisible();
     const labelPixelOffsetInput = labelPixelOffsetRow.locator('input[type="number"]').first();
     await labelPixelOffsetInput.fill('9');
     await labelPixelOffsetInput.dispatchEvent('change');
-    const labelPixelOffset = await page.evaluate(() => window.__helios.labels()?.offsetPx ?? null);
+    const labelPixelOffset = await page.evaluate(() => window.__helios.behavior.labels.offsetPx());
     expect(labelPixelOffset).toBe(9);
 
     const labelMaxCharsRow = scenePanel
@@ -881,7 +872,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
     const labelMaxCharsInput = labelMaxCharsRow.locator('input[type="number"]').first();
     await labelMaxCharsInput.fill('12');
     await labelMaxCharsInput.dispatchEvent('change');
-    const labelMaxChars = await page.evaluate(() => window.__helios.labels()?.maxChars ?? null);
+    const labelMaxChars = await page.evaluate(() => window.__helios.behavior.labels.maxChars());
     expect(labelMaxChars).toBe(12);
 
     const labelMaxRowsRow = scenePanel
@@ -891,7 +882,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
     const labelMaxRowsInput = labelMaxRowsRow.locator('input[type="number"]').first();
     await labelMaxRowsInput.fill('3');
     await labelMaxRowsInput.dispatchEvent('change');
-    const labelMaxRows = await page.evaluate(() => window.__helios.labels()?.maxRows ?? null);
+    const labelMaxRows = await page.evaluate(() => window.__helios.behavior.labels.maxRows());
     expect(labelMaxRows).toBe(3);
 
     const labelSource = scenePanel.locator('select[aria-label="Label source attribute"]').first();
@@ -900,22 +891,15 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(sourceValues).toContain('');
     expect(sourceValues).toContain('$index');
     await labelSource.selectOption('$index');
-    const labelSourceValue = await page.evaluate(() => ({
-      accessor: window.__helios.labelSource?.() ?? null,
-      behavior: window.__helios.behavior?.labels?.state?.source ?? null,
-    }));
-    expect(labelSourceValue).toEqual({ accessor: '$id', behavior: '$id' });
+    const labelSourceValue = await page.evaluate(() => window.__helios.behavior.labels.source());
+    expect(labelSourceValue).toBe('$id');
 
     const labelFontFamily = scenePanel.locator('input[aria-label="Label font family"]').first();
     await expect(labelFontFamily).toBeVisible();
     await labelFontFamily.fill('Menlo, monospace');
     await labelFontFamily.dispatchEvent('change');
-    const fontFamily = await page.evaluate(() => ({
-      accessor: window.__helios.labelFontFamily?.() ?? '',
-      behavior: window.__helios.behavior?.labels?.state?.fontFamily ?? '',
-    }));
-    expect(fontFamily.accessor).toContain('Menlo');
-    expect(fontFamily.behavior).toContain('Menlo');
+    const fontFamily = await page.evaluate(() => window.__helios.behavior.labels.fontFamily());
+    expect(fontFamily).toContain('Menlo');
 
     const labelFill = scenePanel.locator('input[type="color"][aria-label="Label fill color"]').first();
     const labelFillAlpha = scenePanel.locator('input[type="number"][aria-label="Label fill color alpha"]').first();
@@ -927,12 +911,8 @@ test.describe('scene panel: tabs and appearance controls', () => {
       el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }, '#00ff00');
-    const labelFillValue = await page.evaluate(() => ({
-      accessor: String(window.__helios.labelFill?.() ?? ''),
-      behavior: String(window.__helios.behavior?.labels?.state?.fill ?? ''),
-    }));
-    expect(labelFillValue.accessor.toLowerCase()).toContain('#00ff00');
-    expect(labelFillValue.behavior.toLowerCase()).toContain('#00ff00');
+    const labelFillValue = await page.evaluate(() => String(window.__helios.behavior.labels.fill()));
+    expect(labelFillValue.toLowerCase()).toContain('#00ff00');
 
     const advancedTab = scenePanel.getByRole('button', { name: 'Advanced' }).first();
     await advancedTab.click();

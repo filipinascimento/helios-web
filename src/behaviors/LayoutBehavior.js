@@ -110,7 +110,8 @@ function normalizeNonNegativeNumber(value, fallback, max = Number.POSITIVE_INFIN
   return Math.min(numeric, max);
 }
 
-function interactionNow() {
+function interactionNow(helios = null) {
+  if (typeof helios?.scheduler?.now === 'function') return helios.scheduler.now();
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now();
@@ -707,7 +708,12 @@ export class LayoutBehavior extends Behavior {
 
   _clearInteractionPauseTimer() {
     if (this._interactionPauseTimer == null) return this;
-    clearTimeout(this._interactionPauseTimer);
+    const scheduler = this.context?.helios?.scheduler ?? null;
+    if (typeof scheduler?.clearScheduledTimeout === 'function') {
+      scheduler.clearScheduledTimeout(this._interactionPauseTimer);
+    } else {
+      clearTimeout(this._interactionPauseTimer);
+    }
     this._interactionPauseTimer = null;
     return this;
   }
@@ -761,7 +767,7 @@ export class LayoutBehavior extends Behavior {
   }
 
   _recordManualInteractionActivity() {
-    this._lastInteractionAt = interactionNow();
+    this._lastInteractionAt = interactionNow(this.context?.helios ?? null);
     if (this._interactionPauseActive && this._interactionPointerIds.size > 0) {
       this._clearInteractionPauseTimer();
     }
@@ -772,15 +778,19 @@ export class LayoutBehavior extends Behavior {
     this._clearInteractionPauseTimer();
     if (this._interactionPointerIds.size > 0) return this;
     const delayMs = this._pauseOnInteractionResumeDelayMs;
-    this._interactionPauseTimer = setTimeout(() => {
+    const scheduler = this.context?.helios?.scheduler ?? null;
+    const run = () => {
       this._interactionPauseTimer = null;
-      const elapsed = interactionNow() - this._lastInteractionAt;
+      const elapsed = interactionNow(this.context?.helios ?? null) - this._lastInteractionAt;
       if (elapsed < delayMs || this._interactionPointerIds.size > 0) {
         this._scheduleInteractionResume();
         return;
       }
       this._resumeAfterCameraInteraction();
-    }, delayMs);
+    };
+    this._interactionPauseTimer = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(run, delayMs)
+      : setTimeout(run, delayMs);
     return this;
   }
 

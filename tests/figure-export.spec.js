@@ -35,6 +35,68 @@ function meanAbsoluteRgbError(left, right, region = null) {
 }
 
 test.describe('figure export', () => {
+  test('label snapshot is isolated from live membership and honors export geometry', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/?session=0');
+    await page.waitForFunction(() => Boolean(
+      window.__helios?.ready
+      && window.__helios?.behavior?.labels?.getDiagnostics,
+    ));
+    await page.evaluate(() => {
+      window.__helios.stopLayout('label-export-isolation-test');
+      window.__helios.labels({ mode: 'auto', maxVisible: 24, responsiveness: 'responsive' });
+      window.__helios.requestRender();
+    });
+    await page.waitForFunction(() => {
+      const layer = document.querySelector('.helios-label-layer');
+      return layer?.dataset.labelQuiescent === 'true'
+        && Number(layer.dataset.labelDisplayedCount ?? 0) > 0
+        && Number(layer.dataset.labelInFlightCount ?? 0) === 0;
+    }, null, { timeout: 70_000 });
+
+    const result = await page.evaluate(async () => {
+      const helios = window.__helios;
+      const labels = helios.behavior.labels;
+      const visibleIds = () => Array.from(
+        document.querySelectorAll('.helios-label-layer text[data-node-id]'),
+        (node) => Number(node.dataset.nodeId),
+      ).filter(Number.isFinite).sort((left, right) => left - right);
+      const publicState = () => {
+        const diagnostics = labels.getDiagnostics();
+        return {
+          visibleIds: visibleIds(),
+          totals: { ...(diagnostics.totals ?? {}) },
+          transition: { ...(diagnostics.transition ?? {}) },
+          async: { ...(diagnostics.async ?? {}) },
+        };
+      };
+      const before = publicState();
+      const uniforms = helios.renderer.camera.getUniforms();
+      const exportGroup = await labels.createSnapshot({
+        uniforms: {
+          ...uniforms,
+          viewProjection: new Float32Array(uniforms.viewProjection),
+          right: new Float32Array(uniforms.right),
+          viewport: { width: 320, height: 180, pixelRatio: 1 },
+        },
+        config: { maxVisible: 2 },
+      });
+      const exportNodes = Array.from(exportGroup?.querySelectorAll?.('text[data-node-id]') ?? []);
+      const after = publicState();
+      return {
+        before,
+        after,
+        exportCount: exportNodes.length,
+        exportX: exportNodes.map((node) => Number(node.getAttribute('x'))).filter(Number.isFinite),
+      };
+    });
+
+    expect(result.exportCount).toBeGreaterThan(0);
+    expect(result.exportCount).toBeLessThanOrEqual(2);
+    expect(Math.max(...result.exportX)).toBeLessThanOrEqual(320);
+    expect(result.after).toEqual(result.before);
+  });
+
   test('data panel exposes a Figure tab with export controls', async ({ page }) => {
     await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64');
     await page.waitForFunction(() =>

@@ -33,6 +33,22 @@ function resolveNodeCount(params) {
   return 200;
 }
 
+function resolveSeed(params) {
+  const value = Number(params.get('seed'));
+  return Number.isSafeInteger(value) ? value >>> 0 : 0x48454c49;
+}
+
+function seededRandom(seed) {
+  let state = (Number(seed) >>> 0) || 0x6d2b79f5;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function resolvePickTestMode(params) {
   return params.get('pickTest') === '1';
 }
@@ -47,11 +63,34 @@ function resolveDataset(params) {
   return 'ring';
 }
 
-function gaussianRandom() {
+function resolveLabelExperimentHarness(params) {
+  const queryKeys = Object.freeze({
+    labelVisibilityEvidence: 'visibilityEvidence',
+    labelSlotDirection: 'slotDirection',
+    labelEligibilityClock: 'eligibilityClock',
+    labelCpuPlanning: 'cpuPlanning',
+    labelPlacementGeometry: 'placementGeometry',
+    labelPathCoherence: 'pathCoherence',
+    labelSemanticLod: 'semanticLod',
+  });
+  const experiments = {};
+  for (const [queryKey, dimension] of Object.entries(queryKeys)) {
+    if (params.has(queryKey)) experiments[dimension] = params.get(queryKey);
+  }
+  const detailedTimings = params.get('labelTimings') === '1';
+  if (!detailedTimings && Object.keys(experiments).length === 0) return null;
+  return {
+    experiments,
+    detailedTimings,
+    workClock: detailedTimings ? () => performance.now() : null,
+  };
+}
+
+function gaussianRandom(random) {
   let u = 0;
   let v = 0;
-  while (u <= Number.EPSILON) u = Math.random();
-  while (v <= Number.EPSILON) v = Math.random();
+  while (u <= Number.EPSILON) u = random();
+  while (v <= Number.EPSILON) v = random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
@@ -88,16 +127,16 @@ function seedGridPositions(network, nodeCount, mode) {
   });
 }
 
-function seedRandomPositions(network, nodeCount, mode) {
+function seedRandomPositions(network, nodeCount, mode, random) {
   network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
   network.withBufferAccess(() => {
     const pos = network.getNodeAttributeBuffer('_helios_visuals_position').view;
     const depth = mode === '3d' ? 200 : 0;
     for (let i = 0; i < nodeCount; i += 1) {
       const offset = i * 3;
-      pos[offset] = (Math.random() - 0.5) * 400;
-      pos[offset + 1] = (Math.random() - 0.5) * 400;
-      pos[offset + 2] = (Math.random() - 0.5) * depth;
+      pos[offset] = (random() - 0.5) * 400;
+      pos[offset + 1] = (random() - 0.5) * 400;
+      pos[offset + 2] = (random() - 0.5) * depth;
     }
   });
 }
@@ -110,7 +149,7 @@ function connectRing(network, nodes) {
   return network.addEdges(edges);
 }
 
-function buildSyntheticUmapFixture(network, nodes) {
+function buildSyntheticUmapFixture(network, nodes, random) {
   const nodeCount = nodes.length;
   const clusterCount = Math.max(4, Math.min(8, Math.round(Math.sqrt(nodeCount / 8))));
   const featureDims = 12;
@@ -134,12 +173,12 @@ function buildSyntheticUmapFixture(network, nodes) {
     clusterLabels[i] = clusterId;
     const center = clusterCenters[clusterId];
     for (let dim = 0; dim < featureDims; dim += 1) {
-      features[i][dim] = center[dim] + (gaussianRandom() * 0.45);
+      features[i][dim] = center[dim] + (gaussianRandom(random) * 0.45);
     }
     const angle = (clusterId / clusterCount) * Math.PI * 2;
     const offset = i * 2;
-    embedding[offset] = (Math.cos(angle) * 120) + (gaussianRandom() * 10);
-    embedding[offset + 1] = (Math.sin(angle) * 120) + (gaussianRandom() * 10);
+    embedding[offset] = (Math.cos(angle) * 120) + (gaussianRandom(random) * 10);
+    embedding[offset + 1] = (Math.sin(angle) * 120) + (gaussianRandom(random) * 10);
   }
 
   const pairWeights = new Map();
@@ -237,11 +276,14 @@ export async function bootstrapDemoFixture() {
     const mode = resolveMode(params);
     const layoutType = resolveLayoutType(params);
     const nodeCount = resolveNodeCount(params);
+    const seed = resolveSeed(params);
+    const random = seededRandom(seed);
     const pickTest = resolvePickTestMode(params);
     const mappersUi = resolveMappersUi(params);
     const dataset = resolveDataset(params);
     const rendererPreference = resolveRendererPreference(params);
     const fileDrop = params.get('fileDrop') === '1';
+    const labelExperimentHarness = resolveLabelExperimentHarness(params);
 
     const container = document.getElementById('app');
     const network = await HeliosNetwork.create({ directed: false, initialNodes: 0 });
@@ -254,7 +296,7 @@ export async function bootstrapDemoFixture() {
 
     const nodes = network.addNodes(nodeCount);
     const fixture = dataset === 'umap'
-      ? buildSyntheticUmapFixture(network, nodes)
+      ? buildSyntheticUmapFixture(network, nodes, random)
       : { edgeIds: connectRing(network, nodes), clusters: null };
     const edgeIds = fixture.edgeIds;
     window.__HELIOS_SYNTHETIC_DATASET__ = fixture.clusters
@@ -291,7 +333,7 @@ export async function bootstrapDemoFixture() {
     if (layoutType === 'none') {
       seedGridPositions(network, nodeCount, mode);
     } else {
-      seedRandomPositions(network, nodeCount, mode);
+      seedRandomPositions(network, nodeCount, mode, random);
     }
 
     const heliosOptions = {
@@ -348,6 +390,11 @@ export async function bootstrapDemoFixture() {
               },
             },
     };
+    if (labelExperimentHarness) {
+      heliosOptions.behaviors = {
+        labels: { __instrumentation: labelExperimentHarness },
+      };
+    }
     if (rendererPreference) {
       heliosOptions.renderer = rendererPreference;
     }
@@ -393,6 +440,7 @@ export async function bootstrapDemoFixture() {
     diagnostics.ready = true;
     diagnostics.renderer = rendererType;
     diagnostics.nodeCount = network.nodeCount;
+    diagnostics.seed = seed;
     diagnostics.edgeCount = network.edgeCount;
     diagnostics.dataset = dataset;
     window.__HELIOS_DIAGNOSTICS__ = diagnostics;

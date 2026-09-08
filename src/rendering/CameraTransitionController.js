@@ -342,59 +342,124 @@ export function interpolateCameraPose(fromPose, toPose, t) {
  * @param {object} options.camera - Renderer camera to animate.
  * @param {Function} [options.requestRender] - Callback used to schedule a render.
  * @param {Function} [options.now] - Clock function returning milliseconds.
+ * @param {object} [options.scheduler] - Helios scheduler used to own frame timing.
  */
 export class CameraTransitionController {
-  constructor({ requestRender = null } = {}) {
+  constructor({ requestRender = null, scheduler = null, now = null } = {}) {
     this.requestRender = typeof requestRender === 'function' ? requestRender : null;
+    this.scheduler = scheduler ?? null;
+    this.now = typeof now === 'function' ? now : null;
     this._rafId = null;
     this._resolve = null;
+    this._version = 0;
+  }
+
+  get active() {
+    return this._resolve != null || this._rafId != null;
+  }
+
+  get version() {
+    return this._version;
+  }
+
+  _advanceVersion() {
+    this._version = this._version >= Number.MAX_SAFE_INTEGER - 1 ? 1 : this._version + 1;
+  }
+
+  _now() {
+    if (typeof this.scheduler?.now === 'function') return this.scheduler.now();
+    if (this.now) return this.now();
+    return performance.now();
+  }
+
+  _scheduleFrame(callback) {
+    if (typeof this.scheduler?.scheduleFrame === 'function') {
+      return this.scheduler.scheduleFrame(callback);
+    }
+    if (typeof requestAnimationFrame === 'function') return requestAnimationFrame(callback);
+    return null;
+  }
+
+  _cancelFrame(handle) {
+    if (handle == null) return;
+    if (typeof this.scheduler?.cancelScheduledFrame === 'function') {
+      this.scheduler.cancelScheduledFrame(handle);
+      return;
+    }
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(handle);
   }
 
   stop() {
-    if (this._rafId != null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(this._rafId);
-    }
+    const wasActive = this.active;
+    this._cancelFrame(this._rafId);
     this._rafId = null;
     if (this._resolve) {
       const resolve = this._resolve;
       this._resolve = null;
       resolve(false);
     }
+    if (wasActive) this._advanceVersion();
   }
 
   transition(camera, { fromPose, toPose, durationMs = 320 } = {}) {
     this.stop();
     if (!camera || !fromPose || !toPose) return Promise.resolve(false);
 
+    // A pose captures viewport dimensions for serialization, but an animation
+    // must follow the live surface if a panel/window resizes while it runs.
+    const applyLivePose = (pose) => applyCameraPose(camera, { ...pose, viewport: camera.viewport });
     const duration = Math.max(0, Number(durationMs) || 0);
-    if (typeof requestAnimationFrame !== 'function' || duration <= 0) {
-      applyCameraPose(camera, toPose);
+    if (
+      duration <= 0
+      || (
+        typeof this.scheduler?.scheduleFrame !== 'function'
+        && typeof requestAnimationFrame !== 'function'
+      )
+    ) {
+      applyLivePose(toPose);
       this.requestRender?.();
       return Promise.resolve(true);
     }
 
-    applyCameraPose(camera, fromPose);
+    this._advanceVersion();
+    applyLivePose(fromPose);
     this.requestRender?.();
 
     return new Promise((resolve) => {
       this._resolve = resolve;
-      const startedAt = performance.now();
+      const startedAt = this._now();
       const step = (timestamp) => {
         const elapsed = timestamp - startedAt;
         const t = duration <= 0 ? 1 : clamp01(elapsed / duration);
         const pose = interpolateCameraPose(fromPose, toPose, t);
-        applyCameraPose(camera, pose);
-        this.requestRender?.();
+        applyLivePose(pose);
         if (t >= 1) {
           this._rafId = null;
           const finish = this._resolve;
           this._resolve = null;
+          this._advanceVersion();
+          this.requestRender?.();
           finish?.(true);
           return;
         }
-        this._rafId = requestAnimationFrame(step);
+        this.requestRender?.();
+        this._rafId = this._scheduleFrame(step);
+        if (this._rafId == null) {
+          this._resolve = null;
+          applyLivePose(toPose);
+          this._advanceVersion();
+          this.requestRender?.();
+          resolve(true);
+        }
       };
-      this._rafId = requestAnimationFrame(step);
+      this._rafId = this._scheduleFrame(step);
+      if (this._rafId == null) {
+        this._resolve = null;
+        applyLivePose(toPose);
+        this._advanceVersion();
+        this.requestRender?.();
+        resolve(true);
+      }
     });
   }
 }

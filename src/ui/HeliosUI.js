@@ -115,17 +115,6 @@ const STATE_ACCESSOR_PATHS = Object.freeze({
   ambientOcclusionIntensityScale: 'appearance.ambientOcclusion.intensityScale',
   ambientOcclusionIntensityShift: 'appearance.ambientOcclusion.intensityShift',
   ambientOcclusionQuality: 'appearance.ambientOcclusion.quality',
-  labelsMode: 'labels.mode',
-  labelsSelectedOnlySpaceAware: 'labels.selectedOnlySpaceAware',
-  labelsEnabled: 'labels.enabled',
-  labelsMaxVisible: 'labels.maxVisible',
-  labelsFontSizeScale: 'labels.fontSizeScale',
-  labelsMinScreenRadius: 'labels.minScreenRadius',
-  labelsOutlineWidth: 'labels.outlineWidth',
-  labelsOffsetRadiusFactor: 'labels.offsetRadiusFactor',
-  labelsOffsetPx: 'labels.offsetPx',
-  labelsMaxChars: 'labels.maxChars',
-  labelsMaxRows: 'labels.maxRows',
   legendsEnabled: 'legends.enabled',
 });
 
@@ -391,6 +380,7 @@ export class HeliosUI {
       container: this.container,
       allowDrag: options.allowDrag ?? true,
       labelColumn: options.labelColumn ?? undefined,
+      scheduler: this.helios?.scheduler ?? null,
     });
     this.interfaceBehavior = this.helios?.useBehavior?.('interface', options.interface ?? options.behaviors?.options?.interface) ?? null;
     this._interfaceResizeObserver = null;
@@ -436,6 +426,72 @@ export class HeliosUI {
     if (dockMetricsUnsubscribe) this._controlCleanups.add(dockMetricsUnsubscribe);
   }
 
+  _scheduler() {
+    return this.helios?.scheduler ?? null;
+  }
+
+  _now() {
+    const now = this._scheduler()?.now?.();
+    if (Number.isFinite(now)) return Number(now);
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
+  _scheduleTimeout(callback, delayMs = 0) {
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.scheduleTimeout === 'function') {
+      return scheduler.scheduleTimeout(callback, delayMs);
+    }
+    return setTimeout(callback, Math.max(0, Number(delayMs) || 0));
+  }
+
+  _clearScheduledTimeout(handle) {
+    if (handle == null) return;
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.clearScheduledTimeout === 'function') {
+      scheduler.clearScheduledTimeout(handle);
+      return;
+    }
+    clearTimeout(handle);
+  }
+
+  _scheduleInterval(callback, delayMs = 0) {
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.scheduleInterval === 'function') {
+      return scheduler.scheduleInterval(callback, delayMs);
+    }
+    return setInterval(callback, Math.max(0, Number(delayMs) || 0));
+  }
+
+  _clearScheduledInterval(handle) {
+    if (handle == null) return;
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.clearScheduledInterval === 'function') {
+      scheduler.clearScheduledInterval(handle);
+      return;
+    }
+    clearInterval(handle);
+  }
+
+  _scheduleFrame(callback) {
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.scheduleFrame === 'function') {
+      return scheduler.scheduleFrame(callback);
+    }
+    return requestAnimationFrame(callback);
+  }
+
+  _cancelScheduledFrame(handle) {
+    if (handle == null) return;
+    const scheduler = this._scheduler();
+    if (typeof scheduler?.cancelScheduledFrame === 'function') {
+      scheduler.cancelScheduledFrame(handle);
+      return;
+    }
+    cancelAnimationFrame(handle);
+  }
+
   _ensureHeliosBindingListener() {
     if (this._heliosBindingUnsubscribe || !this.helios) return;
     const handler = (event) => {
@@ -461,8 +517,8 @@ export class HeliosUI {
     const hasBlockingOverride = (overrides = {}) => Object.keys(overrides)
       .some((path) => !BASELINE_REFRESH_IGNORED_OVERRIDES.has(path));
     if (hasBlockingOverride(stateManager?.getOverrides?.({ aliases: false }) ?? {})) return;
-    if (this._persistenceBaselineRefreshTimer != null) clearTimeout(this._persistenceBaselineRefreshTimer);
-    this._persistenceBaselineRefreshTimer = setTimeout(() => {
+    if (this._persistenceBaselineRefreshTimer != null) this._clearScheduledTimeout(this._persistenceBaselineRefreshTimer);
+    this._persistenceBaselineRefreshTimer = this._scheduleTimeout(() => {
       this._persistenceBaselineRefreshTimer = null;
       const latestStorage = this.helios?.storage ?? null;
       const latestStates = this.helios?.states ?? null;
@@ -901,8 +957,7 @@ export class HeliosUI {
 
     const schedule = () => {
       if (this._persistenceIndicatorFrame != null) return;
-      this._persistenceIndicatorFrame = win.requestAnimationFrame?.(refreshGroups)
-        ?? win.setTimeout?.(refreshGroups, 0);
+      this._persistenceIndicatorFrame = this._scheduleFrame(refreshGroups);
     };
 
     registerSubtree(this.container);
@@ -928,8 +983,7 @@ export class HeliosUI {
     });
     this._controlCleanups.add(() => {
       if (this._persistenceIndicatorFrame == null) return;
-      win.cancelAnimationFrame?.(this._persistenceIndicatorFrame);
-      win.clearTimeout?.(this._persistenceIndicatorFrame);
+      this._cancelScheduledFrame(this._persistenceIndicatorFrame);
       this._persistenceIndicatorFrame = null;
     });
   }
@@ -1227,22 +1281,21 @@ export class HeliosUI {
       this._shineFullscreenPanelHeader(panel);
       return;
     }
-    const clock = this.container?.ownerDocument?.defaultView ?? globalThis;
     let settleTimer = null;
     const finish = () => {
       cleanup();
       this._shineFullscreenPanelHeader(panel);
     };
     const scheduleFinish = (delay = 140) => {
-      if (settleTimer != null) clock.clearTimeout?.(settleTimer);
-      settleTimer = clock.setTimeout?.(finish, delay) ?? null;
+      if (settleTimer != null) this._clearScheduledTimeout(settleTimer);
+      settleTimer = this._scheduleTimeout(finish, delay);
     };
     const onScroll = () => {
       scheduleFinish(140);
     };
     const cleanup = () => {
       if (settleTimer != null) {
-        clock.clearTimeout?.(settleTimer);
+        this._clearScheduledTimeout(settleTimer);
         settleTimer = null;
       }
       scroller.removeEventListener?.('scroll', onScroll);
@@ -1264,16 +1317,14 @@ export class HeliosUI {
     if (!this._panelHeaderShineTimers) this._panelHeaderShineTimers = new WeakMap();
     const previousTimer = this._panelHeaderShineTimers.get(header);
     if (previousTimer != null) {
-      const clock = this.container?.ownerDocument?.defaultView ?? globalThis;
-      clock.clearTimeout?.(previousTimer);
+      this._clearScheduledTimeout(previousTimer);
     }
     header.dataset.navShine = 'true';
-    const clock = this.container?.ownerDocument?.defaultView ?? globalThis;
-    const timer = clock.setTimeout?.(() => {
+    const timer = this._scheduleTimeout(() => {
       if (header?.dataset) delete header.dataset.navShine;
       this._panelHeaderShineTimers?.delete?.(header);
     }, 1150);
-    if (timer != null) this._panelHeaderShineTimers.set(header, timer);
+    this._panelHeaderShineTimers.set(header, timer);
   }
 
   _resolveActiveControlScope(target) {
@@ -1334,7 +1385,7 @@ export class HeliosUI {
     };
     const releaseImmediately = () => {
       if (this._interfaceReleaseTimer != null) {
-        clearTimeout(this._interfaceReleaseTimer);
+        this._clearScheduledTimeout(this._interfaceReleaseTimer);
         this._interfaceReleaseTimer = null;
       }
       this._setActiveControlScope(null);
@@ -1382,9 +1433,9 @@ export class HeliosUI {
 
   _scheduleInterfaceControlRelease() {
     if (this._interfaceReleaseTimer != null) {
-      clearTimeout(this._interfaceReleaseTimer);
+      this._clearScheduledTimeout(this._interfaceReleaseTimer);
     }
-    this._interfaceReleaseTimer = setTimeout(() => {
+    this._interfaceReleaseTimer = this._scheduleTimeout(() => {
       this._interfaceReleaseTimer = null;
       this._setActiveControlScope(null);
       this.interfaceBehavior?.clearActiveControl?.();
@@ -1660,7 +1711,7 @@ export class HeliosUI {
   createDemoPanel(options = {}) {
     const content = document.createElement('div');
 
-    const tooltips = createTooltipManager();
+    const tooltips = createTooltipManager({ scheduler: this.helios?.scheduler ?? null });
     this._controlCleanups.add(() => tooltips.destroy());
 
     const createStateIndicator = (path = '', scope = null) => {
@@ -2139,7 +2190,7 @@ export class HeliosUI {
           parent.appendChild(dialog);
           if (typeof dialog.showModal === 'function') dialog.showModal();
           else dialog.setAttribute('open', '');
-          globalThis.setTimeout(() => confirm.focus(), 0);
+          this._scheduleTimeout(() => confirm.focus(), 0);
         });
 
         const confirmOpenNetworkReplacement = async ({ sourceName = null } = {}) => {
@@ -2187,10 +2238,10 @@ export class HeliosUI {
         });
 
         const syncStatusInterval = showPersistenceSync
-          ? setInterval(syncPersistenceStatus, 10000)
+          ? this._scheduleInterval(syncPersistenceStatus, 10000)
           : null;
         if (syncStatusInterval != null) {
-          this._controlCleanups.add(() => clearInterval(syncStatusInterval));
+          this._controlCleanups.add(() => this._clearScheduledInterval(syncStatusInterval));
         }
 
         syncButton.addEventListener('click', async () => {
@@ -2246,7 +2297,7 @@ export class HeliosUI {
           document.body.appendChild(a);
           a.click();
           a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 250);
+          this._scheduleTimeout(() => URL.revokeObjectURL(url), 250);
         };
 
         const nameBar = document.createElement('div');
@@ -2809,6 +2860,7 @@ export class HeliosUI {
           hint: 'Multiplier for exported legend size. At 1x, legends keep the same relative size within the chosen figure.',
           precision: 2,
           step: 0.05,
+          scheduler: this.helios?.scheduler ?? null,
         });
         this._controlCleanups.add(legendScaleRow.destroy);
 
@@ -2933,13 +2985,13 @@ export class HeliosUI {
 
         const startPreviewTimer = () => {
           if (previewTimer != null) return;
-          previewTimer = globalThis.setInterval(() => {
+          previewTimer = this._scheduleInterval(() => {
             void refreshFigurePreview();
           }, 1000);
         };
         const stopPreviewTimer = () => {
           if (previewTimer == null) return;
-          globalThis.clearInterval(previewTimer);
+          this._clearScheduledInterval(previewTimer);
           previewTimer = null;
         };
         this._controlCleanups.add(() => stopPreviewTimer());
@@ -3422,6 +3474,7 @@ export class HeliosUI {
             title: label,
             hint: info?.description ?? null,
             dirtyIndicator: createStateIndicator(path),
+            scheduler: this.helios?.scheduler ?? null,
           });
           container.appendChild(row.element);
           this._controlCleanups.add(row.destroy);
@@ -3675,7 +3728,7 @@ export class HeliosUI {
         };
 
         const refreshOptions = () => {
-          const currentRaw = labelsBehavior?.source?.() ?? this.helios?.labelSource?.();
+          const currentRaw = labelsBehavior?.source?.();
           const current = typeof currentRaw === 'string' ? currentRaw.trim() : '';
           const currentUi = current === '$id' ? '$index' : current;
 
@@ -3705,13 +3758,14 @@ export class HeliosUI {
         };
 
         select.addEventListener('change', () => {
+          if (!labelsBehavior) return;
           const next = String(select.value ?? '').trim();
           if (!next) {
-            labelsBehavior?.source?.(null) ?? this.helios?.labelSource?.(null);
+            labelsBehavior.source(null);
           } else if (next === '$index') {
-            labelsBehavior?.source?.('$id') ?? this.helios?.labelSource?.('$id');
+            labelsBehavior.source('$id');
           } else {
-            labelsBehavior?.source?.(next) ?? this.helios?.labelSource?.(next);
+            labelsBehavior.source(next);
           }
           refreshOptions();
         });
@@ -3726,6 +3780,7 @@ export class HeliosUI {
         }
 
         refreshOptions();
+        select.disabled = !labelsBehavior;
         return {
           element: select,
           destroy() {
@@ -3740,10 +3795,12 @@ export class HeliosUI {
         input.className = 'helios-ui-text';
         input.placeholder = 'ui-sans-serif, system-ui, sans-serif';
         input.setAttribute('aria-label', 'Label font family');
-        input.value = String(labelsBehavior?.fontFamily?.() ?? this.helios?.labelFontFamily?.() ?? '');
+        input.value = String(labelsBehavior?.fontFamily?.() ?? '');
+        input.disabled = !labelsBehavior;
         input.addEventListener('change', () => {
+          if (!labelsBehavior) return;
           const next = String(input.value ?? '').trim();
-          labelsBehavior?.fontFamily?.(next) ?? this.helios?.labelFontFamily?.(next);
+          labelsBehavior.fontFamily(next);
         });
         return input;
       };
@@ -3927,6 +3984,59 @@ export class HeliosUI {
         const wrapper = document.createElement('div');
         const labelsBehavior = this.helios?.behavior?.labels ?? this.helios?.useBehavior?.('labels');
 
+        const createLabelNumberRows = (specs) => {
+          const container = document.createElement('div');
+          if (!labelsBehavior) return container;
+          for (const spec of specs) {
+            if (typeof labelsBehavior?.[spec.accessor] !== 'function') continue;
+            const attribute = this.bindBehaviorAccessor(labelsBehavior, spec.accessor, {
+              label: spec.title,
+              min: spec.min,
+              max: spec.max,
+              step: spec.step,
+              persistencePath: spec.path,
+            });
+            const row = createSliderRow(attribute, {
+              title: spec.title,
+              hint: spec.hint,
+              dirtyIndicator: createStateIndicator(spec.path, 'labels'),
+              scheduler: this.helios?.scheduler ?? null,
+            });
+            container.appendChild(row.element);
+            this._controlCleanups.add(row.destroy);
+          }
+          return container;
+        };
+
+        const createLabelPresetRow = ({ accessor, title, hint, path }) => {
+          const select = createSelectControl({
+            ariaLabel: `Label ${accessor}`,
+            options: [
+              { value: 'stable', label: 'Stable' },
+              { value: 'balanced', label: 'Balanced' },
+              { value: 'responsive', label: 'Responsive' },
+            ],
+            value: labelsBehavior?.[accessor]?.() ?? 'balanced',
+          });
+          const sync = (value) => {
+            const normalized = value === 'stable' || value === 'responsive' ? value : 'balanced';
+            select.value = normalized;
+            select.disabled = !labelsBehavior;
+          };
+          const unsubscribe = labelsBehavior?.on?.('change', (event) => {
+            sync(event?.detail?.state?.[accessor]);
+          }) ?? (() => {});
+          select.addEventListener('change', () => labelsBehavior?.[accessor]?.(select.value));
+          this._controlCleanups.add(() => unsubscribe());
+          sync(labelsBehavior?.[accessor]?.());
+          return createAlignedRow({
+            title,
+            hint,
+            controls: select,
+            dirtyIndicator: createStateIndicator(path, 'labels'),
+          }).row;
+        };
+
         const labelsModeSelect = createSelectControl({
           ariaLabel: 'Label Mode',
           options: [
@@ -3934,17 +4044,15 @@ export class HeliosUI {
             { value: 'auto', label: 'Auto Labels' },
             { value: 'selected-only', label: 'Selected Only' },
           ],
-          value: labelsBehavior?.mode?.() ?? this.helios?.labelsMode?.(),
+          value: labelsBehavior?.mode?.() ?? 'off',
         });
         const syncLabelsMode = (value) => {
           const next = value === 'selected-only' ? 'selected-only' : (value === 'off' ? 'off' : 'auto');
           labelsModeSelect.value = next;
-          labelsModeSelect.disabled = false;
+          labelsModeSelect.disabled = !labelsBehavior;
         };
         const unsubscribeLabelsMode = labelsBehavior?.on?.('change', (event) => {
-          syncLabelsMode(event?.detail?.state?.enabled === true
-            ? (event?.detail?.state?.selectionMode === 'selected-only' ? 'selected-only' : 'auto')
-            : 'off');
+          syncLabelsMode(event?.detail?.state?.mode);
         }) ?? (() => {});
         labelsModeSelect.addEventListener('change', () => {
           labelsBehavior?.mode?.(labelsModeSelect.value);
@@ -3957,58 +4065,39 @@ export class HeliosUI {
           dirtyIndicator: createStateIndicator('labels.mode', 'labels'),
         }).row);
 
-        const selectedOnlySpaceAwareToggle = createToggleControl({
-          checked: labelsBehavior?.state?.selectedOnlySpaceAware === true,
-          onLabel: 'On',
-          offLabel: 'Off',
-          ariaLabel: 'Selected-only labels use regular space-aware placement',
-          disabled: false,
-        });
-        const syncSelectedOnlySpaceAware = (value) => {
-          selectedOnlySpaceAwareToggle.checked = Boolean(value);
-          selectedOnlySpaceAwareToggle.disabled = false;
-        };
-        const unsubscribeSelectedOnlySpaceAware = labelsBehavior?.on?.('change', (event) => {
-          syncSelectedOnlySpaceAware(event?.detail?.state?.selectedOnlySpaceAware === true);
-        }) ?? (() => {});
-        selectedOnlySpaceAwareToggle.addEventListener('change', () => {
-          labelsBehavior?.update?.({ selectedOnlySpaceAware: selectedOnlySpaceAwareToggle.checked });
-        });
-        this._controlCleanups.add(() => unsubscribeSelectedOnlySpaceAware());
-        const selectedOnlySpaceAwareRow = createAlignedRow({
-          title: 'Use Available Space',
-          hint: 'When Selected Only is active, apply the same collision and space-availability logic used by regular labels.',
-          dirtyIndicator: createStateIndicator('labels.selectedOnlySpaceAware', 'labels'),
-          controls: (() => {
-            const controls = document.createElement('div');
-            controls.className = 'helios-ui-row__controls';
-            controls.appendChild(selectedOnlySpaceAwareToggle);
-            return controls;
-          })(),
-        }).row;
-        const syncSelectedOnlySpaceAwareVisibility = (mode) => {
-          selectedOnlySpaceAwareRow.style.display = mode === 'selected-only' ? '' : 'none';
-        };
-        syncSelectedOnlySpaceAwareVisibility(labelsBehavior?.mode?.() ?? this.helios?.labelsMode?.());
-        const unsubscribeLabelsModeForSpaceAware = labelsBehavior?.on?.('change', (event) => {
-          const state = event?.detail?.state ?? {};
-          syncSelectedOnlySpaceAwareVisibility(state.enabled === true
-            ? (state.selectionMode === 'selected-only' ? 'selected-only' : 'auto')
-            : 'off');
-        }) ?? (() => {});
-        this._controlCleanups.add(() => unsubscribeLabelsModeForSpaceAware());
-        wrapper.appendChild(selectedOnlySpaceAwareRow);
-
-        wrapper.appendChild(createRows([
-          'labelsMaxVisible',
-          'labelsFontSizeScale',
-          'labelsMinScreenRadius',
-          'labelsOutlineWidth',
-          'labelsOffsetRadiusFactor',
-          'labelsOffsetPx',
-          'labelsMaxChars',
-          'labelsMaxRows',
+        wrapper.appendChild(createLabelNumberRows([
+          {
+            accessor: 'maxVisible',
+            path: 'labels.maxVisible',
+            title: 'Max Visible',
+            hint: 'Maximum base-label budget. Collision placement can display fewer labels.',
+            min: 0,
+            max: 1000,
+            step: 1,
+          },
+          {
+            accessor: 'minScreenRadius',
+            path: 'labels.minScreenRadius',
+            title: 'Min Screen Radius',
+            hint: 'Minimum rendered node radius in CSS pixels for automatic label admission.',
+            min: 0,
+            max: 32,
+            step: 0.5,
+          },
         ]));
+
+        wrapper.appendChild(createLabelPresetRow({
+          accessor: 'stability',
+          title: 'Stability',
+          hint: 'Controls continuity, dwell, retention, and fade behavior.',
+          path: 'labels.stability',
+        }));
+        wrapper.appendChild(createLabelPresetRow({
+          accessor: 'responsiveness',
+          title: 'Responsiveness',
+          hint: 'Controls how quickly the canonical target is sampled and displayed labels converge.',
+          path: 'labels.responsiveness',
+        }));
 
         const labelSourceControl = createLabelSourceSelect(labelsBehavior);
         wrapper.appendChild(createAlignedRow({
@@ -4018,6 +4107,54 @@ export class HeliosUI {
           dirtyIndicator: createStateIndicator('labels.source', 'labels'),
         }).row);
         this._controlCleanups.add(() => labelSourceControl.destroy());
+
+        wrapper.appendChild(createLabelNumberRows([
+          {
+            accessor: 'fontSizeScale',
+            path: 'labels.fontSizeScale',
+            title: 'Font Size Scale',
+            hint: 'Multiplier for label text size.',
+            min: 0.25,
+            max: 8,
+            step: 0.05,
+          },
+          {
+            accessor: 'outlineWidth',
+            path: 'labels.outlineWidth',
+            title: 'Outline Width',
+            hint: 'Label outline width in CSS pixels.',
+            min: 0,
+            max: 12,
+            step: 0.25,
+          },
+          {
+            accessor: 'offsetPx',
+            path: 'labels.offsetPx',
+            title: 'Offset',
+            hint: 'Gap between a node anchor and its label.',
+            min: 0,
+            max: 64,
+            step: 0.5,
+          },
+          {
+            accessor: 'maxChars',
+            path: 'labels.maxChars',
+            title: 'Max Chars',
+            hint: 'Maximum characters per label row. Zero disables automatic wrapping; explicit newlines still apply.',
+            min: 0,
+            max: 512,
+            step: 1,
+          },
+          {
+            accessor: 'maxRows',
+            path: 'labels.maxRows',
+            title: 'Max Rows',
+            hint: 'Maximum wrapped rows per label.',
+            min: 1,
+            max: 8,
+            step: 1,
+          },
+        ]));
 
         wrapper.appendChild(createAlignedRow({
           title: 'Font Family',
@@ -4032,8 +4169,8 @@ export class HeliosUI {
           dirtyIndicator: createStateIndicator('labels.fill', 'labels'),
           controls: createColorWithAlphaControls({
             ariaLabel: 'Label fill color',
-            getValue: () => labelsBehavior?.fill?.() ?? this.helios?.labelFill?.(),
-            setValue: (value) => labelsBehavior?.fill?.(value) ?? this.helios?.labelFill?.(value),
+            getValue: () => labelsBehavior?.fill?.(),
+            setValue: (value) => labelsBehavior?.fill?.(value),
           }),
         }).row);
 
@@ -4043,8 +4180,8 @@ export class HeliosUI {
           dirtyIndicator: createStateIndicator('labels.outlineColor', 'labels'),
           controls: createColorWithAlphaControls({
             ariaLabel: 'Label outline color',
-            getValue: () => labelsBehavior?.outlineColor?.() ?? this.helios?.labelOutlineColor?.(),
-            setValue: (value) => labelsBehavior?.outlineColor?.(value) ?? this.helios?.labelOutlineColor?.(value),
+            getValue: () => labelsBehavior?.outlineColor?.(),
+            setValue: (value) => labelsBehavior?.outlineColor?.(value),
           }),
         }).row);
         return wrapper;
@@ -4135,6 +4272,7 @@ export class HeliosUI {
         });
         const lightDirectionControl = createLightDirectionControl(lightDirectionAttribute, {
           ariaLabel: 'Shaded light direction',
+          scheduler: this.helios?.scheduler ?? null,
         });
         container.appendChild(createAlignedRow({
           title: 'Light Direction',
@@ -4464,15 +4602,13 @@ export class HeliosUI {
 
     const clearApplyTimer = () => {
       if (applyTimer == null) return;
-      clearTimeout(applyTimer);
+      this._clearScheduledTimeout(applyTimer);
       applyTimer = null;
     };
 
     const applyFilterNow = () => {
       clearApplyTimer();
-      lastApplyAt = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-        ? performance.now()
-        : Date.now();
+      lastApplyAt = this._now();
       try {
         filterBehavior?.replaceRules?.({
           scope: layoutCheckbox.checked ? FILTER_SCOPE_RENDER_LAYOUT : FILTER_SCOPE_RENDER,
@@ -4487,21 +4623,20 @@ export class HeliosUI {
     };
 
     const scheduleApply = () => {
-      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-        ? performance.now()
-        : Date.now();
+      const now = this._now();
       const elapsed = Math.max(0, now - lastApplyAt);
       if (elapsed >= updateIntervalMs) {
         applyFilterNow();
         return;
       }
       clearApplyTimer();
-      applyTimer = setTimeout(applyFilterNow, Math.max(0, updateIntervalMs - elapsed));
+      applyTimer = this._scheduleTimeout(applyFilterNow, Math.max(0, updateIntervalMs - elapsed));
     };
 
     const nodeEditor = createAttributeRuleEditor({
       helios: this.helios,
       scope: 'node',
+      scheduler: this.helios?.scheduler ?? null,
       addPlaceholder: 'Add filter...',
       onDirty: scheduleApply,
       testIds: {
@@ -4526,6 +4661,7 @@ export class HeliosUI {
     const edgeEditor = createAttributeRuleEditor({
       helios: this.helios,
       scope: 'edge',
+      scheduler: this.helios?.scheduler ?? null,
       addPlaceholder: 'Add filter...',
       onDirty: scheduleApply,
       testIds: {
@@ -4598,6 +4734,7 @@ export class HeliosUI {
       step: 1,
       inputMin: 1,
       inputMax: null,
+      scheduler: this.helios?.scheduler ?? null,
       onCommit: (value) => {
         const next = Math.max(1, Math.floor(Number(value) || 1));
         minComponentControls.set(next);
@@ -4793,13 +4930,19 @@ export class HeliosUI {
       };
 
       const scheduleHideTooltip = () => {
-        if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
-        hideTooltipTimer = window.setTimeout(() => setTooltipHidden(true), 120);
+        if (hideTooltipTimer != null) this._clearScheduledTimeout(hideTooltipTimer);
+        hideTooltipTimer = this._scheduleTimeout(() => {
+          hideTooltipTimer = null;
+          setTooltipHidden(true);
+        }, 120);
       };
 
       const showTooltip = () => {
         if (!tooltip) return;
-        if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+        if (hideTooltipTimer != null) {
+          this._clearScheduledTimeout(hideTooltipTimer);
+          hideTooltipTimer = null;
+        }
         if (!tooltipRoot) {
           tooltipRoot = resolveTooltipRoot();
           tooltipRoot.appendChild(tooltip);
@@ -4844,7 +4987,10 @@ export class HeliosUI {
       window.addEventListener('resize', onScrollOrResize);
 
       const cleanup = () => {
-        if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+        if (hideTooltipTimer != null) {
+          this._clearScheduledTimeout(hideTooltipTimer);
+          hideTooltipTimer = null;
+        }
         anchorEl.removeEventListener('pointerenter', onPointerEnter);
         anchorEl.removeEventListener('pointerleave', onPointerLeave);
         anchorEl.removeEventListener('focus', onFocus);
@@ -5009,7 +5155,9 @@ export class HeliosUI {
     };
 
     const net = () => this.helios?.network ?? null;
-    const defer = (ms = 0) => new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+    const defer = (ms = 0) => new Promise((resolve) => {
+      this._scheduleTimeout(resolve, Math.max(0, Number(ms) || 0));
+    });
 
     const formatNumber = (value, digits = 3) => {
       if (!Number.isFinite(value)) return '—';
@@ -7291,19 +7439,14 @@ export class HeliosUI {
     };
     const scheduleUpdate = () => {
       if (updateFrame) return;
-      if (typeof window.requestAnimationFrame === 'function') {
-        updateFrame = window.requestAnimationFrame(update);
-      } else {
-        updateFrame = window.setTimeout(update, 16);
-      }
+      updateFrame = this._scheduleFrame(update);
     };
     update();
-    const interval = window.setInterval(scheduleUpdate, refreshMs);
+    const interval = this._scheduleInterval(scheduleUpdate, refreshMs);
     this._controlCleanups.add(() => {
-      window.clearInterval(interval);
+      this._clearScheduledInterval(interval);
       if (updateFrame) {
-        if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(updateFrame);
-        else window.clearTimeout(updateFrame);
+        this._cancelScheduledFrame(updateFrame);
         updateFrame = 0;
       }
     });
@@ -7336,7 +7479,7 @@ export class HeliosUI {
    * @returns {void}
    */
   destroy() {
-    if (this._persistenceBaselineRefreshTimer != null) clearTimeout(this._persistenceBaselineRefreshTimer);
+    if (this._persistenceBaselineRefreshTimer != null) this._clearScheduledTimeout(this._persistenceBaselineRefreshTimer);
     this._persistenceBaselineRefreshTimer = null;
     for (const cleanup of this._controlCleanups) cleanup();
     this._controlCleanups.clear();
@@ -7802,7 +7945,7 @@ export class HeliosUI {
       set(value);
       const commitSliderValue = createFpsThrottle((nextValue) => {
         onCommit?.(nextValue);
-      });
+      }, { scheduler: this.helios?.scheduler ?? null });
 
       slider.addEventListener('input', () => {
         input.value = String(slider.value);
@@ -7899,7 +8042,7 @@ export class HeliosUI {
       setVisual(lo0, hi0);
       const emitRangeChange = createFpsThrottle((lo, hi) => {
         onChange?.([lo, hi]);
-      });
+      }, { scheduler: this.helios?.scheduler ?? null });
 
       const commit = (source) => {
         const a = clampTo(aInput.value);

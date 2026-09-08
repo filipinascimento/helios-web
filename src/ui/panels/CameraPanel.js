@@ -25,7 +25,8 @@ function subscribe(helios, eventName, handler) {
   return () => {};
 }
 
-export function createTrailingThrottle(callback, delayMs = 0) {
+export function createTrailingThrottle(callback, delayMs = 0, options = {}) {
+  const scheduler = options.scheduler ?? null;
   let timerId = null;
   let lastArgs = null;
   let lastThis = null;
@@ -44,12 +45,15 @@ export function createTrailingThrottle(callback, delayMs = 0) {
     lastArgs = args;
     lastThis = this;
     if (timerId != null) return;
-    timerId = setTimeout(invoke, Math.max(0, delayMs));
+    timerId = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(invoke, delayMs)
+      : setTimeout(invoke, Math.max(0, delayMs));
   };
 
   throttled.flush = () => {
     if (timerId != null) {
-      clearTimeout(timerId);
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(timerId);
+      else clearTimeout(timerId);
       timerId = null;
     }
     invoke();
@@ -57,7 +61,8 @@ export function createTrailingThrottle(callback, delayMs = 0) {
 
   throttled.cancel = () => {
     if (timerId != null) {
-      clearTimeout(timerId);
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(timerId);
+      else clearTimeout(timerId);
       timerId = null;
     }
     lastArgs = null;
@@ -151,6 +156,7 @@ export class CameraPanel {
 
   create() {
     const helios = this.ui.helios ?? null;
+    const scheduler = helios?.scheduler ?? null;
     const content = document.createElement('div');
     if (!helios) {
       const placeholder = document.createElement('div');
@@ -166,7 +172,7 @@ export class CameraPanel {
       });
     }
 
-    const tooltipManager = createTooltipManager();
+    const tooltipManager = createTooltipManager({ scheduler });
     const appendTopRow = createRowAppender(content, tooltipManager);
     const persistCameraControl = (patch = {}) => {
       const current = helios.cameraControls?.() ?? {};
@@ -211,6 +217,7 @@ export class CameraPanel {
       value: 1,
       suggested: [0.001, 10],
       step: 0.001,
+      scheduler,
       onCommit: (value) => {
         const pose = helios.cameraPose?.() ?? null;
         if (!pose) return;
@@ -253,6 +260,7 @@ export class CameraPanel {
       step: 0.1,
       inputMin: AUTO_FIT_FREQUENCY_MIN,
         inputMax: AUTO_FIT_FREQUENCY_MAX,
+        scheduler,
         onCommit: (value) => {
           const patch = { autoFitIntervalMs: frequencyToIntervalMs(value) };
           helios.cameraControls?.(patch);
@@ -318,6 +326,7 @@ export class CameraPanel {
       step: 20,
         inputMin: 0,
         inputMax: 60000,
+        scheduler,
         onCommit: (value) => {
           const patch = { animationDurationMs: clampNumber(value, 0, 60000, 520) };
           helios.cameraControls?.(patch);
@@ -354,6 +363,7 @@ export class CameraPanel {
       step: 0.01,
       inputMin: 0,
       inputMax: 10,
+      scheduler,
       onCommit: (value) => {
         const patch = { orbitSpeed: clampNumber(value, 0, 10, 0.08) };
         helios.cameraControls?.(patch);
@@ -403,6 +413,7 @@ export class CameraPanel {
       ariaLabel: 'Orbit axis',
       testId: 'controls-camera-orbit-axis',
       fieldTestIdPrefix: 'controls-camera-orbit-axis',
+      scheduler,
     });
     appendOrbitRow({
       title: 'Orbit Axis',
@@ -472,7 +483,7 @@ export class CameraPanel {
         : null;
       syncDistanceControl(pose);
       persistCameraPose(null, { trackOverride: shouldTrackCameraPoseOverride(detail) });
-    }, CAMERA_MOVE_SYNC_INTERVAL_MS);
+    }, CAMERA_MOVE_SYNC_INTERVAL_MS, { scheduler });
 
     const sync = () => {
       const pose = helios.cameraPose?.() ?? null;

@@ -1,4 +1,5 @@
-export function createTooltipManager() {
+export function createTooltipManager(options = {}) {
+  const scheduler = options.scheduler ?? null;
   const cleanups = new Set();
 
   const attachTooltip = (anchorEl, hint) => {
@@ -44,13 +45,26 @@ export function createTooltipManager() {
     };
 
     const scheduleHideTooltip = () => {
-      if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
-      hideTooltipTimer = window.setTimeout(() => setTooltipHidden(true), 120);
+      if (hideTooltipTimer != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+        else window.clearTimeout(hideTooltipTimer);
+      }
+      const hide = () => {
+        hideTooltipTimer = null;
+        setTooltipHidden(true);
+      };
+      hideTooltipTimer = typeof scheduler?.scheduleTimeout === 'function'
+        ? scheduler.scheduleTimeout(hide, 120)
+        : window.setTimeout(hide, 120);
     };
 
     const showTooltip = () => {
       if (!tooltip) return;
-      if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+      if (hideTooltipTimer != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+        else window.clearTimeout(hideTooltipTimer);
+        hideTooltipTimer = null;
+      }
       if (!tooltipRoot) {
         tooltipRoot = resolveTooltipRoot();
         tooltipRoot.appendChild(tooltip);
@@ -95,7 +109,10 @@ export function createTooltipManager() {
     window.addEventListener('resize', onScrollOrResize);
 
     const cleanup = () => {
-      if (hideTooltipTimer != null) window.clearTimeout(hideTooltipTimer);
+      if (hideTooltipTimer != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
+        else window.clearTimeout(hideTooltipTimer);
+      }
       anchorEl.removeEventListener('pointerenter', onPointerEnter);
       anchorEl.removeEventListener('pointerleave', onPointerLeave);
       anchorEl.removeEventListener('focus', onFocus);
@@ -120,4 +137,3 @@ export function createTooltipManager() {
     },
   };
 }
-

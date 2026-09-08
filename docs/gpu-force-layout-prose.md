@@ -34,6 +34,14 @@ $$
 L = \sum_{i=0}^{N-1} \text{neighborCounts}[i].
 $$
 
+For the linear GPU force model, component metadata is also compiled at topology
+sync time when `componentForces` is not `off`. Components are weak connected
+components over the same active nodes and active edges used by the layout, so
+render and layout filters are respected. The metadata includes per-node
+component ids, component sizes, ranks sorted by descending component size,
+largest-component id and size, singleton count, and optional scalar component
+gravity scales.
+
 Seed initialization uses network positions when finite; otherwise a deterministic center-relative low-discrepancy fallback is used so startup is reproducible and already centered. Let $c=(c_x,c_y,c_z)$, horizontal extents $(w, h)$, and depth $d$:
 
 $$
@@ -62,6 +70,26 @@ x_{seed} & s = 1.
 $$
 
 This prevents first-frame discontinuities when non-unit output scaling is enabled.
+
+When component halo mode is active, initialization additionally translates the
+active positions so the largest active component centroid is at `center` when
+`componentHaloRecenter` is true. A deterministic absolute halo target is then
+prepared for each active node. For the largest component the target preserves
+the component's current shape at `center`; for other components the target is
+the current node position shifted by its component's centroid-to-ring offset.
+Ring angles use a golden-angle sequence, with radius scaled by
+`componentHaloRadiusScale`, the configured layout radius, and the estimated
+largest-component radius. This target buffer is uploaded only when halo mode is
+active and is not used by UMAP.
+
+Component metadata is normally rebuilt synchronously at topology sync time.
+During active-filter changes, if the previous component metadata pass exceeded
+`componentMetadataMaxSyncMs` or the active topology is large enough to be
+treated as expensive, the delegate skips halo metadata for that sync and
+schedules a debounced recomputation after `componentMetadataDebounceMs`. This
+keeps slider-like filter updates from repeatedly materializing component
+buffers while still rebuilding the exact active-only metadata on the next
+layout tick.
 
 ## 3. Temporal Control and Annealing
 
@@ -98,10 +126,10 @@ Repulsion sample count is chosen from explicit `sampleCount` when finite, otherw
 
 For each node $i$, the compute kernel applies early exits for out-of-range and inactive nodes. Inactive nodes are copied through unchanged. In 2D mode, $z$-position is fixed to center and $z$-velocity is zeroed each step.
 
-The total force is:
+The total force for the linear model is:
 
 $$
-F_i = F^{rep}_i + F^{spr}_i + F^{grav}_i.
+F_i = F^{rep}_i + F^{spr}_i + F^{grav}_i + F^{halo}_i.
 $$
 
 Distance regularization uses:
@@ -184,7 +212,28 @@ $$
 
 with $z$-component suppressed in 2D mode.
 
-### 4.4 Velocity integration and step limiting
+When non-neutral scalar component gravity is explicitly configured,
+`componentGravityScale[i]` multiplies this term. The defaults are neutral, so
+the component-aware default is driven by halo targets rather than by weakening
+singleton gravity.
+
+### 4.4 Component halo correction
+
+When component halo mode is active, each active node has an absolute
+simulation-space target $h_i$ prepared during topology synchronization. The
+kernel applies a weak spring toward that target:
+
+$$
+F^{halo}_i = \lambda (h_i - x_i),
+$$
+
+where $\lambda$ is `componentHaloStrength` after alpha scaling. In 2D mode the
+$z$ component is suppressed. Because $h_i$ preserves the node's initial
+component-local offset, the force translates small components toward their
+assigned halo slots without making the first implementation depend on per-frame
+component centroid reductions or CPU-GPU readback.
+
+### 4.5 Velocity integration and step limiting
 
 The implementation uses damped explicit integration:
 
@@ -253,12 +302,13 @@ Output: synchronized compute buffers
 5: Recreate backend if device/context changed
 6: if topology unchanged and current GPU state is reusable then return
 7: Acquire node position attribute view (withBufferAccess when available)
-8: Build active mask, CSR adjacency, simulation/output seeds
-9: Upload payload arrays into GPU resources
-10: WebGPU -> storage buffers; WebGL2 -> integer/float textures
-11: Zero velocity state when dynamic state cannot be preserved
-11: Rebuild force and output-scale bind groups
-12: Reset alpha if configured
+8: Build active mask, CSR adjacency, component metadata, simulation/output seeds
+9: If component halo is active, recenter on largest component and prepare halo targets
+10: Upload payload arrays into GPU resources
+11: WebGPU -> storage buffers; WebGL2 -> integer/float textures
+12: Zero velocity state when dynamic state cannot be preserved
+13: Rebuild force and output-scale bind groups
+14: Reset alpha if configured
 ```
 
 Algorithm 2 describes one simulation tick.
@@ -271,7 +321,7 @@ Output: updated output position buffer
 1: Compute dt and dtScale from deltaMs with bounds
 2: Update alpha by decay rule and alphaMin floor
 3: Select sampleCount (explicit or mode default)
-4: Assemble uniform parameters (forces, damping, limits, center)
+4: Assemble uniform parameters (forces, damping, limits, center, halo strength)
 5: Dispatch force compute pass over nodeCapacity
 6: Copy scratchPosition -> position, scratchVelocity -> velocity
 7: if recenter is enabled then
@@ -291,7 +341,7 @@ Table 1 lists current defaults from the implementation.
 
 | Parameter | Default | Role in the Method |
 | --- | ---: | --- |
-| `mode` | `2d` | Selects planar or volumetric dynamics and z-handling behavior. |
+| `mode` | `3d` | Selects planar or volumetric dynamics and z-handling behavior. |
 | `center` | `[0,0,0]` | Equilibrium center for gravity and 2D z-constraint. |
 | `radius` | `220` | XY fallback seed spread during initialization. |
 | `depth` | `140` | Z fallback seed spread in 3D initialization. |
@@ -315,6 +365,15 @@ Table 1 lists current defaults from the implementation.
 | `alphaTarget` | `0` | Cooling asymptote. |
 | `alphaMin` | `0.001` | Lower bound on cooling factor. |
 | `resetAlphaOnTopologyChange` | `true` | Resets alpha to initial value after topology rebuild. |
+| `componentForces` | `auto` | Enables active-graph component metadata and deterministic halo targets when a disconnected graph has a dominant largest component or many small components. |
+| `componentHaloStrength` | `0.02` | Weak spring strength toward per-node component halo targets before alpha scaling. |
+| `componentHaloRadiusScale` | `1` | Multiplier for deterministic component halo ring radii. |
+| `componentHaloRecenter` | `true` | Recenters initial simulation positions on the largest component centroid when halo mode is active. |
+| `componentGravity` | `true` | Allows optional scalar component gravity when non-neutral component gravity scales are configured. |
+| `componentMainGravityScale` | `1` | Neutral default gravity scale for largest-component nodes. |
+| `componentSingletonGravityScale` | `1` | Neutral default gravity scale for singleton/small-component nodes. |
+| `componentMetadataDebounceMs` | `120` | Delay before recomputing deferred component metadata after over-budget active-filter changes. |
+| `componentMetadataMaxSyncMs` | `16` | Budget used to decide whether future active-filter metadata recomputes should be debounced. |
 
 ## 8. Implementation Notes
 

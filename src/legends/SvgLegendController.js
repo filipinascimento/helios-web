@@ -274,18 +274,24 @@ function dedupeTicks(values) {
   return ticks.sort((a, b) => a - b);
 }
 
-function scheduleAfterPaint(callback) {
+function scheduleAfterPaint(callback, scheduler = null) {
   let cancelled = false;
   let frameId = null;
   let timerId = null;
   const run = () => {
+    timerId = null;
     if (!cancelled) callback();
   };
   const scheduleTimer = () => {
+    frameId = null;
     if (cancelled) return;
-    timerId = setTimeout(run, 0);
+    timerId = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(run, 0)
+      : setTimeout(run, 0);
   };
-  if (typeof requestAnimationFrame === 'function') {
+  if (typeof scheduler?.scheduleFrame === 'function') {
+    frameId = scheduler.scheduleFrame(scheduleTimer);
+  } else if (typeof requestAnimationFrame === 'function') {
     frameId = requestAnimationFrame(scheduleTimer);
   } else {
     scheduleTimer();
@@ -293,8 +299,14 @@ function scheduleAfterPaint(callback) {
   return {
     cancel() {
       cancelled = true;
-      if (frameId != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameId);
-      if (timerId != null) clearTimeout(timerId);
+      if (frameId != null) {
+        if (typeof scheduler?.cancelScheduledFrame === 'function') scheduler.cancelScheduledFrame(frameId);
+        else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameId);
+      }
+      if (timerId != null) {
+        if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(timerId);
+        else clearTimeout(timerId);
+      }
     },
   };
 }
@@ -1570,7 +1582,11 @@ export class SvgLegendController {
   _cancelPendingLegendHoverClear() {
     const pending = this._pendingLegendHoverClear;
     this._pendingLegendHoverClear = null;
-    if (pending != null) clearTimeout(pending);
+    if (pending != null) {
+      const scheduler = this.helios?.scheduler ?? null;
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(pending);
+      else clearTimeout(pending);
+    }
   }
 
   _handleCategoryEnter(item, entry) {
@@ -1583,19 +1599,23 @@ export class SvgLegendController {
       if (this._activeLegendHover?.entry !== entry) return;
       const nodes = this._collectCategoryNodes(entry);
       this.helios?._setHighlightSource?.('legend:hover', { nodes });
-    });
+    }, this.helios?.scheduler ?? null);
   }
 
   _handleCategoryLeave(item, entry) {
     this._cancelPendingLegendHover();
     if (!this._activeLegendHover) return;
     this._cancelPendingLegendHoverClear();
-    this._pendingLegendHoverClear = setTimeout(() => {
+    const scheduler = this.helios?.scheduler ?? null;
+    const clearHover = () => {
       this._pendingLegendHoverClear = null;
       this._activeLegendHover = null;
       this.helios?._clearHighlightSource?.('legend:hover');
       this.helios?.updateDensityMap?.();
-    }, 40);
+    };
+    this._pendingLegendHoverClear = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(clearHover, 40)
+      : setTimeout(clearHover, 40);
   }
 
   _handleCategoryClick(event, item, entry) {

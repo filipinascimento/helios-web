@@ -62,6 +62,13 @@ Key entry points:
 - `StaticLayout`, `WorkerLayout`, `D3Force3DLayout`, `GpuForceLayout` – ready-to-use layout implementations
 - `GpuForceLayout` accepts `layoutScheduling: 'auto' | 'full' | 'chunked'`
   and `layoutChunkCount` for large-network WebGPU layout scheduling.
+- `GpuForceLayout` accepts component-aware options for disconnected graphs:
+  `componentForces: 'auto' | 'off' | 'halo'`, `componentHaloStrength`,
+  `componentHaloRadiusScale`, `componentHaloRecenter`,
+  `componentMetadataDebounceMs`, and `componentMetadataMaxSyncMs`. The default
+  `auto` mode applies deterministic halo targets only when the active filtered
+  graph has multiple components with a dominant largest component or many small
+  components, and over-budget active-filter recomputes are debounced.
 - `Mapper` – flexible mapping utility for visual channels; mapped values land in
   sparse attributes
 - `HeliosUI` – optional HTML overlay UI (panel manager + attribute bindings)
@@ -84,12 +91,287 @@ Key entry points:
 - Network I/O supports `.xnet`, `.zxnet`, `.bxnet`, lossy `.gml`, and
   graph-tool `.gt`/`.gt.zst` input; the main example enables drag/drop loading through
   `fileDrop: true`
-- Type declaration note: the source JSDoc has been updated for `.gt`, but this
-  package currently has no declaration-generation script, so
-  `src/index.d.ts` was not hand-edited.
 
 By default, Helios uses the GPU force layout. The renderer default is `auto`,
 which prefers WebGPU when available and falls back to WebGL2.
+
+## Labels
+
+Labels use a behavior-owned modular runtime. Configure the product policy through
+the small `Helios.labels()` facade:
+
+```js
+helios.labels({
+  mode: 'auto', // 'off' | 'auto' | 'selected-only'
+  source: 'Name',
+  maxVisible: 120,
+  minScreenRadiusPx: 0,
+  stability: 'balanced',       // 'stable' | 'balanced' | 'responsive'
+  responsiveness: 'balanced',  // target sampling/convergence preset
+});
+
+// Equivalent ways to disable base labels:
+helios.labels({ mode: 'off' });
+helios.labels(null);
+```
+
+Label state styles inherit from the original label's font and colors. The library
+defaults are:
+
+| Label state | Font size | Weight |
+| --- | --- | --- |
+| Hovered | Original +2pt | Bold |
+| Selected | Original +2pt | Bold |
+| Highlighted | Original size | Bold |
+
+Exactly one override applies: hovered, otherwise selected, otherwise highlighted.
+Sizes and colors do not stack across states. Other attributes inherit directly
+from the original label, including later changes to that style.
+
+```js
+helios.labels({
+  hoverStyle: { fontSizeDeltaPt: 3, fontWeight: 'bold', fill: '#ffffff' },
+  selectedStyle: { fontSizeDeltaPt: 2, fontWeight: 600, fill: '#ffcc33' },
+  highlightedStyle: { fontWeight: 'bold', fill: '#88ccff' },
+});
+
+// Remove the entire hover override and inherit the original label style.
+helios.labels({ hoverStyle: null });
+// Remove only the selected size override, retaining its other overrides.
+helios.labels({ selectedStyle: { fontSizeDeltaPt: null } });
+```
+
+Style objects patch the existing override. An individual `null` removes that
+attribute; a whole-style `null` removes all overrides for that state. Supported
+attributes are `fontSizeDeltaPt`, `fontSizePx`, `fontSizeScale`, `fontWeight`,
+`fontFamily`, `fill`, `outlineColor`, and `outlineWidth`. Typographic points are
+converted with `1pt = 96/72` CSS pixels. `fontSizePx`, when specified, sets an
+absolute size and takes precedence over the delta. Styles can also be passed
+through the constructor's `labels` option and are serialized with label settings.
+Text measurement and collision bounds use the resolved font size and weight.
+
+`maxChars` limits characters **per row**, and `maxRows` limits the number of
+rows. Text wraps at word boundaries where possible; long identifiers and words
+are split to respect the row width. Emoji and combining-character sequences
+stay intact. Explicit newlines are preserved. If text exceeds the available
+rows, the last row ends in an ellipsis within its character limit. With
+`maxChars: 0`, automatic wrapping is disabled but explicit newlines and the row
+limit still apply. For example, `node-1234` with `maxChars: 2, maxRows: 2` renders
+as `no` / `d…`. Changing either limit updates regular and hover labels, and
+increasing the limits restores text from the original source.
+
+`selected-only` restricts regular labels to currently selected nodes. Switching
+into this mode or deselecting a node removes ineligible labels immediately,
+without waiting for stability dwell or a membership deadline. The bounded
+resident lookup checks the full selection set, including IDs beyond the capped
+candidate prefix. Hover remains a separate temporary label and can show an
+unselected node in this mode.
+
+Automatic mode prefers selected nodes, then highlighted nodes, then ordinary
+nodes. A node with both state bits uses the selected tier. Within each tier,
+rendered projected size and visibility determine priority, with stable-ID tie
+breaking. The state preference holds even when a selected node is smaller.
+Clipping, filtering, collision checks and the label budget still apply; priority
+changes use the existing elapsed Scheduler dwell and transitions. Persistent
+state changes update priorities without requiring camera movement.
+For bounded CPU position sampling, selected and highlighted IDs are included
+before the ordinary uniform sample. This uses a bounded cache rebuilt when
+persistent state, topology/filter or sample capacity changes; layout and camera
+updates reuse it. The WebGPU reducer reads priority directly from its existing
+node-state buffer.
+
+`LabelsBehavior` owns `LabelSystem` and its lifetime. `HeliosLabelHost` is the
+only label module with broad Helios access; it exposes immutable, versioned
+snapshots and narrow providers to independently testable candidate reduction,
+incumbent observation, canonical selection, transition, placement, SVG
+rendering, hover, and diagnostics modules. `Helios` retains only the public
+facade, generic render/renderer/network lifecycle events, and figure-export
+delegation.
+
+Canonical selection is deterministic for the same camera, positions,
+attributes, filtering, visual state, configuration, and identity epoch. It uses
+quantized ranking with stable-ID tie breaking and does not depend on displayed
+membership or input order. Ranking reads current rendered node size, outline,
+state scale, semantic zoom, and perspective projection, so larger projected
+nodes and otherwise-equal closer nodes are preferred. Membership hysteresis,
+bounded churn and liveness
+belong to the transition manager; slot continuity and collision clearances
+belong to the placement tracker; the SVG renderer is passive. Ordinary labels
+prefer horizontally centered positions above, then below their nodes. Side and
+diagonal positions remain available when needed to avoid collisions or clipping;
+the text itself uses centered SVG alignment in every slot. Hover is a forced
+sparse overlay: an active node hover always renders one label, without consuming
+the base budget or mutating/re-ranking canonical or transition membership. Its
+screen rectangle is reserved transiently by masking conflicting ordinary labels
+for that render only, so persistent base membership and placement do not change.
+Cold asynchronous GPU positions use the picking-point anchor immediately while
+one urgent bounded sparse observation is requested, including a newly re-entered
+ID whose cached sample is stale. Once a projected node position is available,
+the hover anchors to that center rather than the first mouse-entry pixel.
+The newest asynchronous world sample is projected with the current camera even
+when layout versions advance faster than readback; pointer-to-center distance
+does not invalidate a large node's position. Passive camera motion keeps the active hover
+live, and stale in-flight picks are discarded after pointer or camera
+invalidation instead of resurrecting an old overlay. A drag, touch gesture, or
+wheel gesture clears and suppresses hover; release is not treated as a new hover
+sample. Hover resumes only after a fresh pointer move with no button pressed, so
+a delayed pick cannot make a label appear over the settled view. Camera animations
+and auto-fit/follow interpolation retain the live viewport dimensions after a
+window or panel resize, including at completion. Captured pose dimensions must
+not become stale hover-clamping or projection boundaries. See
+[hover margin repair and validation](labels-hover-margin-repair-2026-09-08.md).
+
+The data path is bounded for large graphs. Smaller CPU-visible scenes are
+scanned inside `withBufferAccess(...)` without retaining WASM views; automatic
+mode never performs that synchronous full scan above 65,536 active nodes. At
+each target update, `LabelSystem` first tries the renderer-owned WebGPU reducer,
+then the size-guarded exact CPU path, and then the bounded sparse fallback.
+WebGPU reduction
+borrows a backend-neutral graph-resource snapshot containing active IDs,
+rendered position/interpolation resources, sizes, outlines, states, camera
+geometry, and resource generations. It performs deterministic
+screen-region/global reduction and reads back only a capped compact candidate
+set.
+
+The sparse fallback retains at most one already-bounded scene (currently capped
+at 4,096 sampled nodes). Camera-only changes reproject that scene with the
+newest camera and viewport without issuing another GPU readback or copying a
+second position buffer. Position, structural, explicit scene, renderer/network,
+stale-rendered-position, or incomplete-interpolation changes invalidate the
+cache. Displayed-label following is independently sparse, and no full
+position-buffer copy is kept in JavaScript.
+
+Displayed-label geometry is projected through the current camera on every render.
+For a moving WebGPU layout, sparse position sampling adapts to the active graph
+size: up to 4,096 nodes uses an 8 ms interval, up to 32,768 uses 16 ms, and larger
+or unknown-size graphs use 33 ms. The two smaller tiers await fresh asynchronous
+GPU reads instead of consuming a cached sample from an earlier request. Actual
+updates are limited by render cadence and GPU completion. CPU-visible and
+synchronous WebGL positions continue to refresh on each rendered frame. All
+paths retain the bounded tracked-ID cache and one in-flight read; completed
+resident reads are preserved when canonical warmups finish before the next frame.
+This changes geometry tracking only. Label admission, replacement, hysteresis,
+and fades retain their elapsed Scheduler-time authorization, including during
+interaction and after release. See the [tracking measurements](labels-adaptive-tracking-2026-09-08.md).
+
+Category label dictionaries are cached by network, attribute schema, and
+attribute version. Target refreshes resolve text only for the bounded candidate
+IDs and do not rebuild a graph-scale category map unless its source changes.
+
+During continuous moving layouts, a recently completed sparse target can have
+the current camera/viewport but a bounded position-version lag. For a short
+active-only window, its geometry may place a target-only challenger so label
+membership cannot starve behind readback latency. That geometry is never treated
+as canonical-current: it cannot settle a quiet scene, provide hard-invalid facts,
+relocate retained labels, or drive multi-blocker clearing. Exact structural
+versions, current active/text membership, collision checks, churn limits, and
+re-entry limits still apply.
+
+Visible-anchor tracking has a separate render-cadence fast path inspired by the
+old tracker's useful behavior, but implemented through the new bounded observer.
+Between canonical evaluations, a camera-only frame projects resident world
+positions once with the newest camera and updates SVG transforms. When WebGL's
+current rendered-position resource is synchronously readable, the bounded
+resident read uses that same-frame resource and supersedes obsolete asynchronous
+work. Slot
+changes are discrete, so no label-only placement animation continues after
+camera or layout motion stops. The fast path skips label-text/active-membership
+queries, transition planning, and collision solving. Active transition frames
+with no proposed membership action also bypass collision solving. Projection
+scratch buffers, text nodes, and static SVG paint attributes are reused, so
+tracking does not compete with an unnecessary full label pipeline every frame.
+Selected-only mode keeps the bounded eligibility check active on camera-only
+frames so selection changes cannot leave stale regular labels on screen.
+The same fast path remains active while a hover label is shown; it resolves only
+that one label's text and applies the transient `O(B)` collision mask.
+
+All label timing comes from the Helios Scheduler: `Scheduler.now()` supplies
+time, and at most one coalesced Scheduler wakeup is armed for the next target
+or transition deadline. Render/layout ticks may refresh projected positions,
+invalidate stale evidence, reset an evidence clock after material movement, or
+report a hard disappearance; they never accumulate dwell, inherit eligibility,
+or otherwise grant permission to show a different identity. Candidate absence
+begins only when an evaluated canonical target
+actually omits that identity; a long gap between frames is not an omission, and
+production presets give an omitted challenger no stale dwell grace. Quiet exact-current
+transitions reuse their bounded cached positions and update the label layer
+directly; a camera, layout, hover, or input-version change retires that loop and
+returns to a full render. Labels create no independent timer, interval, or RAF
+loop.
+
+Membership actions still require per-identity elapsed Scheduler-time dwell,
+re-entry cooldown, valid placement and a fired Scheduler deadline. There is no
+global replacements-per-second, actions-per-tick or FIFO-drain governor.
+
+Retained-label collision evidence follows continuous overlap of the same pair,
+even while its rectangles move together. Separation, stale geometry and identity
+changes reset that evidence. After 240 ms, the pair can try local placement
+repair. If at least 25% of the smaller rectangle remains overlapped for a further
+480 ms, an obsolete member can become eligible for a paired replacement by a
+mature, placeable current candidate. This prevents equal-size priority ties from
+keeping a crowded historical label set indefinitely. Both canonical members
+continue using local slot repair; marginal edge contacts cannot force replacement.
+
+Collision-driven replacement eligibility applies during a running layout or
+pointer/wheel interaction. Ending all such motion cancels that additional
+eligibility instead of draining conflicts into a post-release population wave.
+Programmatic fit animations retain their existing material-view adoption path.
+Already committed fades finish normally. The newest exact quiet camera/position/
+viewport target can still enable cached label-only convergence work.
+See [the running-layout region repair](labels-region-repair-2026-09-08.md) for
+reproduction, visual overlap measurements and continuity checks.
+At a proven material endpoint, adoption waits for the youngest target-only
+challenger's Scheduler-time admission deadline. The already collision-solved
+exact target then owns placement geometry for one bounded transaction, including
+true target-count surplus exits; ordinary entry clearance and sparse-observer
+warmup cannot serialize that cohort over later frames.
+There is no whole-field canonical supersession. Existing identities keep viable slots;
+ordinary replacements remain paired opacity crossfades whose old and new SVG
+labels stay at their own node anchors. Each graph identity owns a distinct SVG
+text element; nodes are never recycled across identities. A valid incumbent remains when a challenger
+does not clear the material-improvement margin. A finite dwell/lifetime deadline
+remains scheduled even while a material challenger is hysteresis-held; a truly
+immaterial fixed-margin mismatch has no future deadline and becomes quiescent
+until scene geometry or scoring changes. Once bounded handoffs and fades finish,
+a static scene becomes quiescent without ongoing placement motion.
+
+Cached quiet Scheduler frames advance only fades and elapsed-time membership
+service. They do not align the whole retained field to fresh canonical slots,
+so releasing a drag, wheel gesture, or layout cannot start a synchronized wave
+of label motion.
+
+The durable list of originally reported failures, the corresponding acceptance
+checks, and current WS/large-network evidence is maintained in
+[`labels-reported-problems.md`](./labels-reported-problems.md).
+
+Diagnostics are available from
+`helios.getBehavior('labels').getDiagnostics()`. They use capped histories and
+counters for reducer input/output, target coverage, occupancy, churn, transition
+state, placement decisions, forced-hover rendering/reservation, asynchronous
+freshness, and resource bounds. The
+`.helios-label-layer` SVG group mirrors a bounded numeric/string subset as
+`data-label-*` attributes for browser tests and live inspection.
+
+### Breaking migration
+
+This label redesign intentionally does not preserve the rejected controller API
+or behavior. Legacy fine-grained controller and reason-based reselection knobs
+have no compatibility adapter. Replace them with `mode`, `maxVisible`,
+`minScreenRadiusPx`, and the product-level `stability` and `responsiveness`
+presets shown above. `helios.labels(options)` is the only Helios-level label
+configuration facade; the former `setLabels`, `enabled`, and `selectionMode`
+aliases are intentionally removed.
+
+Source JSDoc reflects this breaking surface, but this package currently has no
+declaration-generation script. `src/index.d.ts` is therefore not hand-edited;
+its legacy label-option aliases and new state-style options remain a declaration-generation tooling gap
+until that workflow is restored.
+
+String sources are persisted by name. If a function-valued source can change
+its output without changing function identity, pass an incremented
+`sourceVersion` in a subsequent `helios.labels(...)` call so the canonical input
+version changes. Runtime canonical targets, transition/placement state, GPU
+resources, pending work, diagnostics, and Scheduler handles are never persisted.
 
 ## Events
 

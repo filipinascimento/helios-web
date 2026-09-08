@@ -866,6 +866,7 @@ export class GraphLayerWebGL extends GraphLayer {
     this.initializePrograms();
     this.initializeGeometry();
     this.initializeTextures();
+    this._beginLabelBackendGeneration('webgl2');
     this.ambientOcclusion = new AmbientOcclusionWebGLAlt(device);
   }
 
@@ -874,6 +875,7 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
+    this._invalidateLabelRenderResources();
     const { gl } = this;
     if (!gl) return;
     for (const program of this._ownedPrograms) {
@@ -1532,6 +1534,14 @@ export class GraphLayerWebGL extends GraphLayer {
         ? Math.max(0, Math.floor(Number(positionOverride.webglTextureCount)))
         : Math.floor((resolvedNodePositions?.length ?? 0) / 3);
       const resolvedNodePositionTextureMeta = positionOverride?.webglTextureMeta ?? null;
+      const networkNodeCapacity = Number.isFinite(Number(network?.nodeCapacity))
+        ? Math.max(0, Math.floor(Number(network.nodeCapacity)))
+        : 0;
+      const readPositionsById = positionOverride?.readPositionsById
+        ?? this._createNetworkSparsePositionReader(network, NODE_POSITION_ATTRIBUTE);
+      const readPositionsByIdSync = positionOverride?.readPositionsByIdSync
+        ?? this._createNetworkSparsePositionReader(network, NODE_POSITION_ATTRIBUTE);
+      const readActiveMask = this._createSparseActiveMaskReader(network);
 
       const nodes = {
         positions: resolvedNodePositions,
@@ -1547,6 +1557,11 @@ export class GraphLayerWebGL extends GraphLayer {
         indices: nodeIndices,
         indexDirtyRange: nodeIndexDirtyRange,
         count: nodeIndices?.length ?? 0,
+        capacity: Math.max(networkNodeCapacity, resolvedNodePositionTextureCount),
+        readPositionsById,
+        readPositionsByIdSync,
+        readActiveMask,
+        sparseReadbackMode: positionOverride?.sparseReadbackMode ?? 'network-sparse',
         versions: {
           positions: resolvedNodePositionVersion,
           colors: nodeColors?.version ?? 0,
@@ -1774,11 +1789,19 @@ export class GraphLayerWebGL extends GraphLayer {
   getSharedSparseResources() {
     const nodePositionsTexture = this._activeNodePositionTexture ?? this.nodeTextures.positions ?? null;
     const nodePositionsMeta = this._activeNodePositionTextureMeta ?? this.textureMeta.nodePositions ?? null;
+    const labelResources = this.getLabelRenderResources();
     return {
+      buffers: {
+        nodeIds: labelResources?.activeIds?.resource ?? null,
+      },
+      bufferMeta: {
+        nodeIds: labelResources?.activeIds?.resource ? (this.bufferMeta.nodeIds ?? null) : null,
+      },
       textures: {
         nodePositions: nodePositionsTexture,
         nodePositionsFrom: this.nodeTextures.positionsFrom ?? null,
         nodeSizes: this.nodeTextures.sizes ?? null,
+        nodeStates: labelResources?.states?.resource ?? null,
         nodeOutlineWidths: this.nodeTextures.outlineWidths ?? null,
         nodeWidthSource: this.nodeTextures.edgeWidthSource ?? null,
         nodeEndpointSizeSource: this.nodeTextures.edgeEndpointSizeSource ?? null,
@@ -1790,6 +1813,7 @@ export class GraphLayerWebGL extends GraphLayer {
         nodePositions: nodePositionsMeta,
         nodePositionsFrom: this.textureMeta.nodePositionsFrom ?? null,
         nodeSizes: this.textureMeta.nodeSizes ?? null,
+        nodeStates: labelResources?.states?.resource ? (this.textureMeta.nodeStates ?? null) : null,
         nodeOutlineWidths: this.textureMeta.nodeOutlineWidths ?? null,
         nodeEdgeWidths: this.textureMeta.nodeEdgeWidths ?? null,
         nodeEdgeEndpointSizes: this.textureMeta.nodeEdgeEndpointSizes ?? null,
@@ -1798,6 +1822,193 @@ export class GraphLayerWebGL extends GraphLayer {
         edgeEndpointSizes: this.textureMeta.edgeEndpointSizes ?? null,
       },
     };
+  }
+
+  _captureLabelRenderResources({
+    nodes,
+    nodeVariant,
+    cameraUniforms,
+    context,
+    frame,
+    sizeUniformValue,
+    outlineUniformValue,
+  }) {
+    const activeCount = Math.max(0, Math.floor(Number(nodes?.count) || 0));
+    const nodeCapacity = Math.max(activeCount, Math.floor(Number(nodes?.capacity) || 0));
+    const rawTopologyVersion = Number(nodes?.versions?.topology ?? 0);
+    const topologyVersion = Number.isFinite(rawTopologyVersion) ? rawTopologyVersion : 0;
+    const rawPositionsVersion = Number(nodes?.versions?.positions ?? 0);
+    const positionsVersion = Number.isFinite(rawPositionsVersion) ? rawPositionsVersion : 0;
+    const rawIndexVersion = Number(nodes?.versions?.indices ?? topologyVersion);
+    const indexVersion = Number.isFinite(rawIndexVersion) ? rawIndexVersion : topologyVersion;
+    const interpolation = this.getPositionInterpolationState?.() ?? this.positionInterpolation ?? null;
+    const interpolationEnabled = interpolation?.enabled === true;
+    const interpolationFactor = interpolationEnabled
+      ? Math.max(0, Math.min(1, Number(interpolation?.factor ?? 1)))
+      : 1;
+    const activeIdsResource = activeCount > 0 ? (this.nodeIdBuffer ?? null) : null;
+    const targetResource = activeCount > 0
+      ? (this._activeNodePositionTexture ?? this.nodeTextures.positions ?? null)
+      : null;
+    let sourceResource = null;
+    if (interpolationEnabled && activeCount > 0) {
+      sourceResource = interpolation?.sourceWebGLTexture
+        ?? (interpolation?.sourceView ? this.nodeTextures.positionsFrom : null)
+        ?? targetResource;
+    }
+    const sourceUsesTarget = Boolean(sourceResource && sourceResource === targetResource);
+    const sourceVersion = sourceResource
+      ? (sourceUsesTarget ? positionsVersion : Number(interpolation?.sourceVersion ?? 0))
+      : null;
+    const sourceCount = sourceResource
+      ? (sourceUsesTarget
+        ? nodeCapacity
+        : Math.max(0, Math.floor(Number(interpolation?.sourceCount) || nodeCapacity)))
+      : 0;
+
+    const sizeMode = nodeVariant?.sizeBuffer === true ? 'buffer' : 'uniform';
+    const outlineMode = nodeVariant?.outlineWidthBuffer === true ? 'buffer' : 'uniform';
+    const visualStyle = this._captureLabelVisualStyle({
+      sizeMode,
+      sizeUniformValue,
+      outlineMode,
+      outlineUniformValue,
+    });
+    const sizeResource = sizeMode === 'buffer' && activeCount > 0 && nodes?.sizes
+      ? (this.nodeTextures.sizes ?? null)
+      : null;
+    const outlineResource = outlineMode === 'buffer' && activeCount > 0 && nodes?.outlineWidths
+      ? (this.nodeTextures.outlineWidths ?? null)
+      : null;
+    const statesResource = activeCount > 0 && nodes?.states
+      ? (this.nodeTextures.states ?? null)
+      : null;
+    const frameGeometry = this._captureLabelFrameGeometry(cameraUniforms, context);
+    const textureMeta = (rawMeta, version, count, components) => {
+      const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+      let layout = null;
+      if (this.gl && safeCount > 0) {
+        try {
+          layout = this.getTextureLayout(safeCount);
+        } catch (_) {
+          layout = null;
+        }
+      }
+      return Object.freeze({
+        version: Number(version ?? rawMeta?.version ?? 0),
+        topologyVersion,
+        count: safeCount,
+        components,
+        width: Number(rawMeta?.width ?? layout?.width) || null,
+        height: Number(rawMeta?.height ?? layout?.height) || null,
+        byteLength: Math.max(0, Math.floor(Number(rawMeta?.byteLength) || (safeCount * components * 4))),
+      });
+    };
+    const activeIdMeta = activeIdsResource
+      ? Object.freeze({
+        version: indexVersion,
+        topologyVersion,
+        count: activeCount,
+        components: 1,
+        byteLength: activeCount * 4,
+      })
+      : null;
+    const targetRawMeta = nodes?.positionTexture
+      ? (nodes.positionTextureMeta ?? null)
+      : this.textureMeta.nodePositions;
+    const sourceRawMeta = sourceUsesTarget
+      ? targetRawMeta
+      : (interpolation?.sourceTextureMeta ?? this.textureMeta.nodePositionsFrom);
+
+    const committed = this._commitLabelRenderResources({
+      backend: 'webgl2',
+      frameTimestamp: Number.isFinite(frame?.timestamp) ? Number(frame.timestamp) : null,
+      activeCount,
+      nodeCapacity,
+      addressing: Object.freeze({
+        activeIds: 'instance-index-to-node-id',
+        nodeResources: 'node-id',
+      }),
+      activeIds: Object.freeze({
+        resource: activeIdsResource,
+        resourceType: activeIdsResource ? 'vertex-buffer' : null,
+        count: activeCount,
+        version: indexVersion,
+        topologyVersion,
+        meta: activeIdMeta,
+      }),
+      positions: Object.freeze({
+        targetResource,
+        targetResourceType: targetResource ? 'texture' : null,
+        targetVersion: positionsVersion,
+        targetMeta: targetResource
+          ? textureMeta(targetRawMeta, positionsVersion, nodeCapacity, 3)
+          : null,
+        sourceResource,
+        sourceResourceType: sourceResource ? 'texture' : null,
+        sourceVersion,
+        sourceMeta: sourceResource
+          ? textureMeta(sourceRawMeta, sourceVersion, sourceCount, 3)
+          : null,
+        interpolationEnabled,
+        interpolationFactor,
+      }),
+      sizes: Object.freeze({
+        mode: sizeMode,
+        resource: sizeResource,
+        resourceType: sizeResource ? 'texture' : null,
+        version: sizeMode === 'buffer' ? Number(nodes?.versions?.sizes ?? 0) : visualStyle.revision,
+        uniformValue: sizeMode === 'uniform' ? Number(sizeUniformValue) : null,
+        meta: sizeResource
+          ? textureMeta(this.textureMeta.nodeSizes, nodes?.versions?.sizes ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      outlines: Object.freeze({
+        mode: outlineMode,
+        resource: outlineResource,
+        resourceType: outlineResource ? 'texture' : null,
+        version: outlineMode === 'buffer'
+          ? Number(nodes?.versions?.outlineWidths ?? 0)
+          : visualStyle.revision,
+        uniformValue: outlineMode === 'uniform' ? Number(outlineUniformValue) : null,
+        meta: outlineResource
+          ? textureMeta(this.textureMeta.nodeOutlineWidths, nodes?.versions?.outlineWidths ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      states: Object.freeze({
+        mode: statesResource ? 'buffer' : 'none',
+        resource: statesResource,
+        resourceType: statesResource ? 'texture' : null,
+        version: statesResource ? Number(nodes?.versions?.states ?? 0) : null,
+        meta: statesResource
+          ? textureMeta(this.textureMeta.nodeStates, nodes?.versions?.states ?? 0, nodeCapacity, 1)
+          : null,
+      }),
+      styleRevision: visualStyle.revision,
+      visualStyle,
+      ...frameGeometry,
+    });
+    this._setLabelRenderedPositionProvider(committed ? {
+      backend: 'webgl2',
+      backendGeneration: committed.backendGeneration,
+      resourceGeneration: committed.resourceGeneration,
+      frameRevision: committed.frameRevision,
+      topologyVersion,
+      activeIdsVersion: indexVersion,
+      positionVersion: positionsVersion,
+      sourceVersion,
+      nodeCapacity,
+      interpolationEnabled,
+      interpolationFactor,
+      sourceView: interpolationEnabled ? (interpolation?.sourceView ?? null) : null,
+      sourceUsesTarget,
+      readTargetPositionsById: nodes?.readPositionsById ?? null,
+      readTargetPositionsByIdSync: nodes?.readPositionsByIdSync ?? null,
+      readActiveMask: nodes?.readActiveMask ?? null,
+      targetSource: nodes?.sparseReadbackMode ?? null,
+      readbackMode: nodes?.sparseReadbackMode ?? null,
+    } : null);
+    return committed;
   }
 
   render(context, frame) {
@@ -2248,6 +2459,16 @@ export class GraphLayerWebGL extends GraphLayer {
             );
           }
         }
+
+        this._captureLabelRenderResources({
+          nodes,
+          nodeVariant,
+          cameraUniforms,
+          context,
+          frame,
+          sizeUniformValue: nodeDefaultSize,
+          outlineUniformValue: nodeDefaultOutline,
+        });
 
         const viewport = context.viewport;
         const rasterViewportWidth = viewport ? viewport[2] : (gl.drawingBufferWidth || this.size.width || 1);

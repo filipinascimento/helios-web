@@ -62,8 +62,13 @@ const DEFAULT_OPTIONS = {
   componentMode: 'weak',
   componentSeeding: false,
   componentGravity: true,
-  componentMainGravityScale: 1.5,
-  componentSingletonGravityScale: 0.25,
+  componentMainGravityScale: 1.0,
+  componentSingletonGravityScale: 1.0,
+  componentHaloStrength: 0.02,
+  componentHaloRadiusScale: 1.0,
+  componentHaloRecenter: true,
+  componentMetadataDebounceMs: 120,
+  componentMetadataMaxSyncMs: 16,
 };
 
 function warnOnce(owner, key, message, detail = undefined) {
@@ -90,7 +95,38 @@ const DEFAULT_UMAP_EPOCHS_LARGE = 200;
 const DEFAULT_UMAP_SAMPLE_CHURN = 0.01;
 const DEFAULT_UMAP_ALPHA_DECAY = 0.0025;
 
-function buildComputeWgsl({ umap = false, scalar = false, normalized = false } = {}) {
+function buildComputeWgsl({
+  umap = false,
+  scalar = false,
+  normalized = false,
+  halo = false,
+  componentGravity = false,
+} = {}) {
+  let componentBinding = null;
+  let neighborEdgesBinding = null;
+  let scalarValuesBinding = null;
+  let paramsBinding = 9;
+  if (umap) {
+    paramsBinding = 10;
+  } else {
+    let nextBinding = 9;
+    if (halo || componentGravity) componentBinding = nextBinding++;
+    if (scalar) {
+      neighborEdgesBinding = nextBinding++;
+      scalarValuesBinding = nextBinding++;
+    }
+    paramsBinding = nextBinding;
+  }
+  const componentDeclaration = umap
+    ? ''
+    : halo
+      ? `@group(0) @binding(${componentBinding}) var<storage, read> componentHaloData : array<vec4<f32>>;\n`
+      : componentGravity
+        ? `@group(0) @binding(${componentBinding}) var<storage, read> componentGravityScale : array<f32>;\n`
+        : '';
+  const scalarDeclaration = !umap && scalar
+    ? `@group(0) @binding(${neighborEdgesBinding}) var<storage, read> neighborEdges : array<u32>;\n@group(0) @binding(${scalarValuesBinding}) var<storage, read> scalarValues : array<f32>;\n`
+    : '';
   return /* wgsl */ `
 struct Params {
   counts : vec4<u32>,
@@ -114,9 +150,7 @@ struct Params {
 @group(0) @binding(8) var<storage, read> neighbors : array<u32>;
 ${umap
   ? '@group(0) @binding(9) var<storage, read> scalarWeights : array<f32>;\n@group(0) @binding(10) var<uniform> params : Params;'
-  : scalar
-    ? '@group(0) @binding(9) var<storage, read> componentGravityScale : array<f32>;\n@group(0) @binding(10) var<storage, read> neighborEdges : array<u32>;\n@group(0) @binding(11) var<storage, read> scalarValues : array<f32>;\n@group(0) @binding(12) var<uniform> params : Params;'
-    : '@group(0) @binding(9) var<storage, read> componentGravityScale : array<f32>;\n@group(0) @binding(10) var<uniform> params : Params;'}
+  : `${componentDeclaration}${scalarDeclaration}@group(0) @binding(${paramsBinding}) var<uniform> params : Params;`}
 
 fn hash32(value : u32) -> u32 {
   var x = value;
@@ -216,6 +250,20 @@ fn storeVelocity(nodeId : u32, value : vec3<f32>) {
   velocitiesOut[base + 2u] = value.z;
 }
 
+${halo ? `fn loadComponentHaloTarget(nodeId : u32) -> vec3<f32> {
+  return componentHaloData[nodeId].xyz;
+}
+
+` : ''}
+${!umap ? `fn loadComponentGravityScale(nodeId : u32) -> f32 {
+${halo
+    ? '  return componentHaloData[nodeId].w;'
+    : componentGravity
+      ? '  return componentGravityScale[nodeId];'
+      : '  return 1.0;'}
+}
+
+` : ''}
 @compute @workgroup_size(${WORKGROUP_SIZE}u)
 fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
   let localNodeId = gid.x + (gid.y * params.dispatch.x) + (gid.z * params.dispatch.y);
@@ -433,8 +481,14 @@ ${scalar
   }
 ${umap
   ? '  force = force + gravityDelta * params.constantsA.z;'
-  : `  let gravityScale = select(1.0, componentGravityScale[nodeId], params.chunk.z != 0u);
+  : `  let gravityScale = select(1.0, loadComponentGravityScale(nodeId), params.chunk.z != 0u);
   force = force + gravityDelta * params.constantsA.z * gravityScale;`}
+${halo ? `  var haloDelta = loadComponentHaloTarget(nodeId) - pos;
+  if (use3D == 0u) {
+    haloDelta.z = 0.0;
+  }
+  force = force + haloDelta * params.constantsC.x;
+` : ''}
 
 ${umap
   ? `  let eta = params.constantsA.w;
@@ -551,8 +605,14 @@ fn main(
 }
 
 const COMPUTE_WGSL_LINEAR = buildComputeWgsl();
+const COMPUTE_WGSL_LINEAR_GRAVITY = buildComputeWgsl({ componentGravity: true });
+const COMPUTE_WGSL_LINEAR_HALO = buildComputeWgsl({ halo: true });
 const COMPUTE_WGSL_LINEAR_NORMALIZED = buildComputeWgsl({ normalized: true });
+const COMPUTE_WGSL_LINEAR_NORMALIZED_GRAVITY = buildComputeWgsl({ normalized: true, componentGravity: true });
+const COMPUTE_WGSL_LINEAR_NORMALIZED_HALO = buildComputeWgsl({ normalized: true, halo: true });
 const COMPUTE_WGSL_LINEAR_SCALAR = buildComputeWgsl({ scalar: true });
+const COMPUTE_WGSL_LINEAR_SCALAR_GRAVITY = buildComputeWgsl({ scalar: true, componentGravity: true });
+const COMPUTE_WGSL_LINEAR_SCALAR_HALO = buildComputeWgsl({ scalar: true, halo: true });
 const COMPUTE_WGSL_UMAP = buildComputeWgsl({ umap: true });
 
 const OUTPUT_SCALE_WGSL = /* wgsl */ `
@@ -923,6 +983,14 @@ function normalizeComponentForces(value) {
 
 function shouldUseComponentMetadata(options = {}, umapModel = false) {
   return !umapModel && normalizeComponentForces(options.componentForces) !== 'off';
+}
+
+function resolveComponentMetadataDebounceMs(value) {
+  return Math.max(0, toFinite(value, DEFAULT_OPTIONS.componentMetadataDebounceMs));
+}
+
+function resolveComponentMetadataMaxSyncMs(value) {
+  return Math.max(0, toFinite(value, DEFAULT_OPTIONS.componentMetadataMaxSyncMs));
 }
 
 function disableUmapComponentOptions(options) {
@@ -1439,7 +1507,9 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
   }
 
   let componentMetadata = null;
+  let componentMetadataSyncMs = 0;
   if (componentMetadataEnabled) {
+    const componentMetadataStart = readbackNow();
     componentMetadata = buildActiveComponentMetadata({
       nodeCapacity,
       activeIds,
@@ -1451,6 +1521,7 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
       options,
       scratch,
     });
+    componentMetadataSyncMs = Math.max(0, readbackNow() - componentMetadataStart);
   } else {
     const componentGravityScale = umapModel
       ? createEmptyFloatArray()
@@ -1639,6 +1710,46 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
     }
   }
 
+  let componentHaloTarget = createEmptyFloatArray();
+  let componentHaloEnabled = false;
+  let componentHaloRecentered = false;
+  let componentHaloSyncMs = 0;
+  const haloStrength = Math.max(0, toFinite(options.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength));
+  if (
+    !umapModel
+    && componentMetadata.componentForcesActive === true
+    && componentMetadata.componentCount > 1
+    && haloStrength > 0
+  ) {
+    const componentHaloStart = readbackNow();
+    const halo = buildComponentHaloTargets({
+      positions: packedPositions,
+      outputPositions: packedOutputPositions,
+      nodeCapacity,
+      activeIds,
+      activeCount,
+      componentIds: componentMetadata.componentIds,
+      componentRanks: componentMetadata.componentRanks,
+      componentSizes: componentMetadata.componentSizes,
+      componentCount: componentMetadata.componentCount,
+      largestComponentId: componentMetadata.largestComponentId,
+      center,
+      radius,
+      depth,
+      outputScale,
+      mode: options.mode,
+      componentHaloRadiusScale: options.componentHaloRadiusScale,
+      componentHaloRecenter: options.componentHaloRecenter,
+      scratch,
+    });
+    componentHaloTarget = halo.componentHaloTarget;
+    componentHaloEnabled = halo.componentHaloEnabled === true;
+    componentHaloRecentered = halo.componentHaloRecentered === true;
+    componentHaloSyncMs = Math.max(0, readbackNow() - componentHaloStart);
+  } else {
+    scratch.componentHaloTarget = createEmptyFloatArray();
+  }
+
   return {
     umapModel,
     nodeCapacity,
@@ -1672,6 +1783,11 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
     componentForcesActive: componentMetadata.componentForcesActive,
     componentSeedingEnabled: componentMetadata.componentSeedingEnabled,
     componentGravityEnabled: componentMetadata.componentGravityEnabled,
+    componentHaloTarget,
+    componentHaloEnabled,
+    componentHaloRecentered,
+    componentMetadataSyncMs,
+    componentHaloSyncMs,
     componentSeedingApplied,
     packedPositions,
     packedOutputPositions,
@@ -1871,6 +1987,10 @@ export function buildActiveComponentMetadata({
       componentCount: 0,
       largestComponentId: 0,
       largestComponentSize: 0,
+      secondLargestComponentSize: 0,
+      singletonComponentCount: 0,
+      componentForcesActive: false,
+      componentSeedingEnabled: false,
       componentGravityEnabled: false,
     };
   }
@@ -1936,18 +2056,45 @@ export function buildActiveComponentMetadata({
     }
   }
 
-  let nextRank = 1;
-  for (let componentId = 0; componentId < componentCount; componentId += 1) {
-    componentRanks[componentId] = componentId === largestComponentId ? 0 : nextRank++;
-  }
-
   let secondLargestComponentSize = 0;
   let singletonComponentCount = 0;
+  let nonLargestMinSize = Infinity;
+  let nonLargestMaxSize = 0;
   for (let componentId = 0; componentId < componentCount; componentId += 1) {
     const componentSize = componentSizes[componentId] >>> 0;
     if (componentSize === 1) singletonComponentCount += 1;
     if (componentId !== largestComponentId && componentSize > secondLargestComponentSize) {
       secondLargestComponentSize = componentSize;
+    }
+    if (componentId !== largestComponentId) {
+      if (componentSize < nonLargestMinSize) nonLargestMinSize = componentSize;
+      if (componentSize > nonLargestMaxSize) nonLargestMaxSize = componentSize;
+    }
+  }
+
+  componentRanks.fill(0, 0, componentCount);
+  if (componentCount > 1) {
+    const rankedComponentIds = ensureUint32Capacity(scratch.componentRankSortIds, componentCount);
+    scratch.componentRankSortIds = rankedComponentIds;
+    for (let componentId = 0; componentId < componentCount; componentId += 1) {
+      rankedComponentIds[componentId] = componentId;
+    }
+    const rankIds = rankedComponentIds.subarray(0, componentCount);
+    if (nonLargestMinSize !== nonLargestMaxSize) {
+      rankIds.sort((a, b) => {
+        const sizeDiff = (componentSizes[b] >>> 0) - (componentSizes[a] >>> 0);
+        return sizeDiff || ((a >>> 0) - (b >>> 0));
+      });
+    }
+    let rank = 0;
+    for (let i = 0; i < rankIds.length; i += 1) {
+      const componentId = rankIds[i] >>> 0;
+      if (componentId === largestComponentId) {
+        componentRanks[componentId] = 0;
+      } else {
+        rank += 1;
+        componentRanks[componentId] = rank;
+      }
     }
   }
 
@@ -1966,7 +2113,8 @@ export function buildActiveComponentMetadata({
     secondLargestComponentSize,
   });
   const seedingEnabled = componentForcesActive && options.componentSeeding === true;
-  const gravityEnabled = componentForcesActive && options.componentGravity !== false;
+  const gravityHasEffect = Math.abs(mainScale - 1) > 1e-6 || Math.abs(singletonScale - 1) > 1e-6;
+  const gravityEnabled = componentForcesActive && options.componentGravity !== false && gravityHasEffect;
   const largestLog = Math.max(1, Math.log2(Math.max(2, largestComponentSize + 1)));
 
   for (let i = 0; i < safeActiveCount; i += 1) {
@@ -2100,6 +2248,195 @@ export function applyComponentAwareInitialPositions({
     positions[base + 2] = is3D ? (positions[base + 2] + shiftZ[componentId]) : center[2];
   }
   return true;
+}
+
+export function buildComponentHaloTargets({
+  positions = null,
+  outputPositions = null,
+  nodeCapacity = 0,
+  activeIds = createEmptyUintArray(),
+  activeCount = 0,
+  componentIds = createEmptyUintArray(),
+  componentRanks = createEmptyUintArray(),
+  componentSizes = createEmptyUintArray(),
+  componentCount = 0,
+  largestComponentId = 0,
+  center = [0, 0, 0],
+  radius = DEFAULT_OPTIONS.radius,
+  depth = DEFAULT_OPTIONS.depth,
+  outputScale = DEFAULT_OPTIONS.outputScale,
+  mode = '2d',
+  componentHaloRadiusScale = DEFAULT_OPTIONS.componentHaloRadiusScale,
+  componentHaloRecenter = DEFAULT_OPTIONS.componentHaloRecenter,
+  scratch = {},
+} = {}) {
+  const safeNodeCapacity = Math.max(0, Math.floor(Number(nodeCapacity) || 0));
+  const safeActiveCount = Math.max(0, Math.floor(Number(activeCount) || 0));
+  const valueCount = Math.max(1, safeNodeCapacity) * 3;
+  if (
+    !(positions instanceof Float32Array)
+    || safeNodeCapacity <= 0
+    || safeActiveCount <= 1
+    || componentCount <= 1
+  ) {
+    scratch.componentHaloTarget = createEmptyFloatArray();
+    return {
+      componentHaloTarget: createEmptyFloatArray(),
+      componentHaloEnabled: false,
+      componentHaloRecentered: false,
+    };
+  }
+
+  const is3D = mode === '3d';
+  const safeCenter = normalizeCenter(center);
+  const safeOutputScale = Math.max(0.0001, toFinite(outputScale, DEFAULT_OPTIONS.outputScale));
+  const simRadius = Math.max(1e-6, toFinite(radius, DEFAULT_OPTIONS.radius) / safeOutputScale);
+  const simDepth = Math.max(0, toFinite(depth, DEFAULT_OPTIONS.depth) / safeOutputScale);
+  const radiusScale = Math.max(0.01, toFinite(componentHaloRadiusScale, DEFAULT_OPTIONS.componentHaloRadiusScale));
+  const haloTarget = ensureFloat32Capacity(scratch.componentHaloTarget, valueCount);
+  scratch.componentHaloTarget = haloTarget;
+  haloTarget.fill(0, 0, valueCount);
+
+  const centroidX = ensureFloat32Capacity(scratch.componentHaloCentroidX, componentCount);
+  const centroidY = ensureFloat32Capacity(scratch.componentHaloCentroidY, componentCount);
+  const centroidZ = ensureFloat32Capacity(scratch.componentHaloCentroidZ, componentCount);
+  scratch.componentHaloCentroidX = centroidX;
+  scratch.componentHaloCentroidY = centroidY;
+  scratch.componentHaloCentroidZ = centroidZ;
+  centroidX.fill(0, 0, componentCount);
+  centroidY.fill(0, 0, componentCount);
+  centroidZ.fill(0, 0, componentCount);
+
+  for (let i = 0; i < safeActiveCount; i += 1) {
+    const nodeId = activeIds[i] >>> 0;
+    if (nodeId >= safeNodeCapacity) continue;
+    const componentId = componentIds[nodeId] >>> 0;
+    if (componentId >= componentCount) continue;
+    const base = nodeId * 3;
+    centroidX[componentId] += positions[base] ?? safeCenter[0];
+    centroidY[componentId] += positions[base + 1] ?? safeCenter[1];
+    centroidZ[componentId] += positions[base + 2] ?? safeCenter[2];
+  }
+
+  for (let componentId = 0; componentId < componentCount; componentId += 1) {
+    const size = Math.max(1, componentSizes[componentId] >>> 0);
+    centroidX[componentId] /= size;
+    centroidY[componentId] /= size;
+    centroidZ[componentId] /= size;
+  }
+
+  let recentered = false;
+  if (componentHaloRecenter !== false && largestComponentId < componentCount) {
+    const shiftX = safeCenter[0] - centroidX[largestComponentId];
+    const shiftY = safeCenter[1] - centroidY[largestComponentId];
+    const shiftZ = is3D ? (safeCenter[2] - centroidZ[largestComponentId]) : 0;
+    recentered = Math.abs(shiftX) > 1e-9 || Math.abs(shiftY) > 1e-9 || Math.abs(shiftZ) > 1e-9;
+    if (recentered) {
+      for (let i = 0; i < safeActiveCount; i += 1) {
+        const nodeId = activeIds[i] >>> 0;
+        if (nodeId >= safeNodeCapacity) continue;
+        const base = nodeId * 3;
+        positions[base] += shiftX;
+        positions[base + 1] += shiftY;
+        positions[base + 2] = is3D ? (positions[base + 2] + shiftZ) : safeCenter[2];
+        if (outputPositions instanceof Float32Array && base + 2 < outputPositions.length) {
+          outputPositions[base] += shiftX * safeOutputScale;
+          outputPositions[base + 1] += shiftY * safeOutputScale;
+          outputPositions[base + 2] = is3D
+            ? (outputPositions[base + 2] + (shiftZ * safeOutputScale))
+            : safeCenter[2];
+        }
+      }
+      for (let componentId = 0; componentId < componentCount; componentId += 1) {
+        centroidX[componentId] += shiftX;
+        centroidY[componentId] += shiftY;
+        centroidZ[componentId] = is3D ? (centroidZ[componentId] + shiftZ) : safeCenter[2];
+      }
+    } else if (!is3D) {
+      for (let i = 0; i < safeActiveCount; i += 1) {
+        const nodeId = activeIds[i] >>> 0;
+        if (nodeId >= safeNodeCapacity) continue;
+        positions[(nodeId * 3) + 2] = safeCenter[2];
+      }
+    }
+  }
+
+  let mainRadiusSqSum = 0;
+  let mainRadiusMax = 0;
+  let mainCount = 0;
+  for (let i = 0; i < safeActiveCount; i += 1) {
+    const nodeId = activeIds[i] >>> 0;
+    if (nodeId >= safeNodeCapacity) continue;
+    const componentId = componentIds[nodeId] >>> 0;
+    if (componentId !== largestComponentId) continue;
+    const base = nodeId * 3;
+    const dx = (positions[base] ?? safeCenter[0]) - centroidX[largestComponentId];
+    const dy = (positions[base + 1] ?? safeCenter[1]) - centroidY[largestComponentId];
+    const dz = is3D ? ((positions[base + 2] ?? safeCenter[2]) - centroidZ[largestComponentId]) : 0;
+    const dist = Math.hypot(dx, dy, dz);
+    mainRadiusSqSum += dist * dist;
+    if (dist > mainRadiusMax) mainRadiusMax = dist;
+    mainCount += 1;
+  }
+
+  const mainRmsRadius = mainCount > 0 ? Math.sqrt(mainRadiusSqSum / mainCount) : 0;
+  const estimatedMainRadius = Math.min(
+    Math.max(mainRadiusMax, mainRmsRadius),
+    Math.max(mainRadiusMax, mainRmsRadius * 1.8),
+  );
+  const baseHaloRadius = Math.max(simRadius * 0.42, estimatedMainRadius + (simRadius * 0.18)) * radiusScale;
+  const ringSpacing = simRadius * 0.2 * radiusScale;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const shiftX = ensureFloat32Capacity(scratch.componentHaloShiftX, componentCount);
+  const shiftY = ensureFloat32Capacity(scratch.componentHaloShiftY, componentCount);
+  const shiftZ = ensureFloat32Capacity(scratch.componentHaloShiftZ, componentCount);
+  scratch.componentHaloShiftX = shiftX;
+  scratch.componentHaloShiftY = shiftY;
+  scratch.componentHaloShiftZ = shiftZ;
+  shiftX.fill(0, 0, componentCount);
+  shiftY.fill(0, 0, componentCount);
+  shiftZ.fill(0, 0, componentCount);
+
+  for (let componentId = 0; componentId < componentCount; componentId += 1) {
+    let targetX = safeCenter[0];
+    let targetY = safeCenter[1];
+    let targetZ = safeCenter[2];
+    if (componentId !== largestComponentId) {
+      const rank = Math.max(1, componentRanks[componentId] >>> 0);
+      const size = Math.max(1, componentSizes[componentId] >>> 0);
+      const angle = rank * goldenAngle;
+      const ringRadius = baseHaloRadius + (ringSpacing * Math.sqrt(Math.max(0, rank - 1) / 16));
+      const sizeOffset = Math.log2(size + 1) * simRadius * 0.015 * radiusScale;
+      targetX += Math.cos(angle) * (ringRadius + sizeOffset);
+      targetY += Math.sin(angle) * (ringRadius + sizeOffset);
+      if (is3D && simDepth > 0) {
+        const shell = hashToSignedUnit(Math.imul((componentId + 1) >>> 0, 2246822519));
+        targetZ += shell * simDepth * 0.18 * radiusScale;
+      }
+    }
+    shiftX[componentId] = targetX - centroidX[componentId];
+    shiftY[componentId] = targetY - centroidY[componentId];
+    shiftZ[componentId] = is3D ? (targetZ - centroidZ[componentId]) : (safeCenter[2] - centroidZ[componentId]);
+  }
+
+  for (let i = 0; i < safeActiveCount; i += 1) {
+    const nodeId = activeIds[i] >>> 0;
+    if (nodeId >= safeNodeCapacity) continue;
+    const componentId = componentIds[nodeId] >>> 0;
+    if (componentId >= componentCount) continue;
+    const base = nodeId * 3;
+    haloTarget[base] = (positions[base] ?? safeCenter[0]) + shiftX[componentId];
+    haloTarget[base + 1] = (positions[base + 1] ?? safeCenter[1]) + shiftY[componentId];
+    haloTarget[base + 2] = is3D
+      ? ((positions[base + 2] ?? safeCenter[2]) + shiftZ[componentId])
+      : safeCenter[2];
+  }
+
+  return {
+    componentHaloTarget: haloTarget,
+    componentHaloEnabled: true,
+    componentHaloRecentered: recentered,
+  };
 }
 
 export function warmStartUmapPositionsFromTopology({
@@ -2330,7 +2667,7 @@ void main() {
   gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
-function buildWebglComputeFragment({ umap = false, scalar = false, normalized = false } = {}) {
+function buildWebglComputeFragment({ umap = false, scalar = false, normalized = false, halo = false } = {}) {
   return `#version 300 es
 precision highp float;
 precision highp int;
@@ -2344,6 +2681,7 @@ uniform usampler2D u_neighborStarts;
 uniform usampler2D u_neighborCounts;
 uniform usampler2D u_neighbors;
 ${umap ? '' : 'uniform sampler2D u_componentGravityScale;\n'}
+${!umap && halo ? 'uniform sampler2D u_componentHaloTarget;\n' : ''}
 ${umap ? 'uniform sampler2D u_nodeMass;\nuniform sampler2D u_neighborWeights;\n' : ''}
 ${scalar ? 'uniform usampler2D u_neighborEdges;\nuniform sampler2D u_scalarValues;\n' : ''}
 
@@ -2376,6 +2714,7 @@ uniform float u_kGravity;
 uniform float u_eta;
 uniform float u_damping;
 uniform float u_maxStep;
+${!umap && halo ? 'uniform float u_componentHaloStrength;\n' : ''}
 ${umap ? 'uniform float u_umapA;\nuniform float u_umapB;\nuniform float u_umapGamma;\nuniform float u_umapNegativeSampleRate;\nuniform float u_umapEpochs;\n' : ''}
 
 layout(location = 0) out vec4 outPosition;
@@ -2466,6 +2805,11 @@ ${umap ? '' : `float fetchComponentGravityScale(int nodeId) {
 }
 
 `}
+${!umap && halo ? `vec3 fetchComponentHaloTarget(int nodeId) {
+  return texelFetch(u_componentHaloTarget, textureCoord(u_nodeTexSize, nodeId), 0).xyz;
+}
+
+` : ''}
 ${scalar ? `uint fetchNeighborEdge(int index) {
   return texelFetch(u_neighborEdges, textureCoord(u_neighborTexSize, index), 0).x;
 }
@@ -2672,6 +3016,12 @@ ${umap
   ? '  force += gravityDelta * u_kGravity;'
   : `  float gravityScale = u_componentGravityEnabled != 0 ? fetchComponentGravityScale(nodeId) : 1.0;
   force += gravityDelta * u_kGravity * gravityScale;`}
+${!umap && halo ? `  vec3 haloDelta = fetchComponentHaloTarget(nodeId) - pos;
+  if (u_use3D == 0) {
+    haloDelta.z = 0.0;
+  }
+  force += haloDelta * u_componentHaloStrength;
+` : ''}
 
 ${umap
   ? `  vec3 nextDelta = vec3(
@@ -2719,8 +3069,11 @@ ${umap
 }
 
 const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR = buildWebglComputeFragment();
+const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_HALO = buildWebglComputeFragment({ halo: true });
 const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_NORMALIZED = buildWebglComputeFragment({ normalized: true });
+const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_NORMALIZED_HALO = buildWebglComputeFragment({ normalized: true, halo: true });
 const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_SCALAR = buildWebglComputeFragment({ scalar: true });
+const WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_SCALAR_HALO = buildWebglComputeFragment({ scalar: true, halo: true });
 const WEBGL_FORCE_COMPUTE_FRAGMENT_UMAP = buildWebglComputeFragment({ umap: true });
 
 const WEBGL_FORCE_REDUCTION_INIT_FRAGMENT = `#version 300 es
@@ -3014,6 +3367,7 @@ class WebGLTextureComputePath {
     this.neighborCountsTexture = null;
     this.neighborsTexture = null;
     this.componentGravityScaleTexture = null;
+    this.componentHaloTargetTexture = null;
     this.neighborEdgesTexture = null;
     this.nodeMassTexture = null;
     this.neighborWeightsTexture = null;
@@ -3035,6 +3389,7 @@ class WebGLTextureComputePath {
     this._nodeMassUploadScratch = new Float32Array(0);
     this._neighborWeightUploadScratch = new Float32Array(0);
     this._componentGravityScaleUploadScratch = new Float32Array(0);
+    this._componentHaloTargetUploadScratch = new Float32Array(0);
     this._scalarValuesUploadScratch = new Float32Array(0);
     this._scalarValuesLinearScratch = new Float32Array(0);
     this._uintUploadScratch = new Uint32Array(0);
@@ -3046,14 +3401,20 @@ class WebGLTextureComputePath {
     this.umapEnabled = false;
     this.computePrograms = {
       linear: null,
+      linearHalo: null,
       linearNormalized: null,
+      linearNormalizedHalo: null,
       linearScalar: null,
+      linearScalarHalo: null,
       umap: null,
     };
     this.computeUniforms = {
       linear: null,
+      linearHalo: null,
       linearNormalized: null,
+      linearNormalizedHalo: null,
       linearScalar: null,
+      linearScalarHalo: null,
       umap: null,
     };
     this.reductionInitProgram = createWebGLProgram(gl, WEBGL_FORCE_FULLSCREEN_VERTEX, WEBGL_FORCE_REDUCTION_INIT_FRAGMENT);
@@ -3128,8 +3489,14 @@ class WebGLTextureComputePath {
     return map;
   }
 
-  _ensureComputeProgram(useUmap = false, useLinearScalar = false, useLinearNormalized = false) {
-    const key = useUmap ? 'umap' : useLinearScalar ? 'linearScalar' : useLinearNormalized ? 'linearNormalized' : 'linear';
+  _ensureComputeProgram(useUmap = false, useLinearScalar = false, useLinearNormalized = false, useHalo = false) {
+    const key = useUmap
+      ? 'umap'
+      : useLinearScalar
+        ? (useHalo ? 'linearScalarHalo' : 'linearScalar')
+        : useLinearNormalized
+          ? (useHalo ? 'linearNormalizedHalo' : 'linearNormalized')
+          : (useHalo ? 'linearHalo' : 'linear');
     if (this.computePrograms[key]) return;
     const program = createWebGLProgram(
       this.gl,
@@ -3137,10 +3504,10 @@ class WebGLTextureComputePath {
       useUmap
         ? WEBGL_FORCE_COMPUTE_FRAGMENT_UMAP
         : useLinearScalar
-          ? WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_SCALAR
+          ? (useHalo ? WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_SCALAR_HALO : WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_SCALAR)
           : useLinearNormalized
-            ? WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_NORMALIZED
-            : WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR,
+            ? (useHalo ? WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_NORMALIZED_HALO : WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_NORMALIZED)
+            : (useHalo ? WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR_HALO : WEBGL_FORCE_COMPUTE_FRAGMENT_LINEAR),
     );
     const uniformNames = [
       'u_positions',
@@ -3151,6 +3518,7 @@ class WebGLTextureComputePath {
       'u_neighborCounts',
       'u_neighbors',
       ...(useUmap ? [] : ['u_componentGravityScale']),
+      ...(useHalo ? ['u_componentHaloTarget'] : []),
       'u_nodeTexSize',
       'u_activeIdsTexSize',
       'u_neighborTexSize',
@@ -3177,6 +3545,7 @@ class WebGLTextureComputePath {
       'u_eta',
       'u_damping',
       'u_maxStep',
+      ...(useHalo ? ['u_componentHaloStrength'] : []),
       ...(useUmap ? ['u_nodeMass', 'u_neighborWeights', 'u_umapA', 'u_umapB', 'u_umapGamma', 'u_umapNegativeSampleRate', 'u_umapEpochs'] : []),
       ...(useLinearScalar ? ['u_neighborEdges', 'u_scalarValues'] : []),
     ];
@@ -3379,6 +3748,15 @@ class WebGLTextureComputePath {
     this._componentGravityScaleUploadScratch = new Float32Array(0);
   }
 
+  _releaseComponentHaloTexture() {
+    const gl = this.gl;
+    if (!gl) return;
+    if (this.componentHaloTargetTexture) gl.deleteTexture(this.componentHaloTargetTexture);
+    this.componentHaloTargetTexture = null;
+    this._textureSizes.delete('componentHaloTargetTexture');
+    this._componentHaloTargetUploadScratch = new Float32Array(0);
+  }
+
   _releaseLinearScalarTextures() {
     const gl = this.gl;
     if (!gl) return;
@@ -3440,8 +3818,9 @@ class WebGLTextureComputePath {
     const useUmap = payload.umapModel === true;
     const useLinearScalar = !useUmap && payload.linearScalarInputs === true;
     const useLinearNormalized = !useUmap && !useLinearScalar && payload.linearNormalizedInputs === true;
+    const useHalo = !useUmap && payload.componentHaloEnabled === true;
     this.umapEnabled = useUmap;
-    this._ensureComputeProgram(useUmap, useLinearScalar, useLinearNormalized);
+    this._ensureComputeProgram(useUmap, useLinearScalar, useLinearNormalized, useHalo);
     this.nodeCapacity = Math.max(0, payload.nodeCapacity | 0);
     this.activeCount = Math.max(0, payload.activeCount | 0);
     this.nodeLayout = resolveWebGLTextureLayout(this.gl, Math.max(1, this.nodeCapacity));
@@ -3467,6 +3846,11 @@ class WebGLTextureComputePath {
     } else {
       this._ensureFloatTexture('componentGravityScaleTexture', this.nodeLayout.width, this.nodeLayout.height);
     }
+    if (useHalo) {
+      this._ensureFloatTexture('componentHaloTargetTexture', this.nodeLayout.width, this.nodeLayout.height);
+    } else {
+      this._releaseComponentHaloTexture();
+    }
 
     this._uploadUintTexture(this.activeIdsTexture, this.activeLayout, payload.activeIds);
     this._uploadUintTexture(this.activeMaskTexture, this.nodeLayout, payload.activeMask);
@@ -3483,6 +3867,19 @@ class WebGLTextureComputePath {
       this._uploadPackedFloatTexture(
         this.componentGravityScaleTexture,
         componentGravityScalePacked,
+        this.nodeLayout.width,
+        this.nodeLayout.height,
+      );
+    }
+    if (useHalo) {
+      const componentHaloTargetPacked = this._packVec3Source(
+        payload.componentHaloTarget,
+        this.nodeCapacity,
+        '_componentHaloTargetUploadScratch',
+      );
+      this._uploadPackedFloatTexture(
+        this.componentHaloTargetTexture,
+        componentHaloTargetPacked,
         this.nodeLayout.width,
         this.nodeLayout.height,
       );
@@ -3698,8 +4095,15 @@ class WebGLTextureComputePath {
       const useUmap = isUmapForceModel(stepOptions.forceModel);
       const useLinearScalar = !useUmap && stepOptions.linearScalarInputs === true;
       const useLinearNormalized = !useUmap && !useLinearScalar && stepOptions.linearNormalizedInputs === true;
-      this._ensureComputeProgram(useUmap, useLinearScalar, useLinearNormalized);
-      const computeKey = useUmap ? 'umap' : useLinearScalar ? 'linearScalar' : useLinearNormalized ? 'linearNormalized' : 'linear';
+      const useHalo = !useUmap && stepOptions.componentHaloEnabled === true;
+      this._ensureComputeProgram(useUmap, useLinearScalar, useLinearNormalized, useHalo);
+      const computeKey = useUmap
+        ? 'umap'
+        : useLinearScalar
+          ? (useHalo ? 'linearScalarHalo' : 'linearScalar')
+          : useLinearNormalized
+            ? (useHalo ? 'linearNormalizedHalo' : 'linearNormalized')
+            : (useHalo ? 'linearHalo' : 'linear');
       const computeProgram = this.computePrograms[computeKey];
       const computeUniforms = this.computeUniforms[computeKey];
       const outputScale = Math.max(0.0001, toFinite(stepOptions.outputScale, DEFAULT_OPTIONS.outputScale));
@@ -3730,14 +4134,32 @@ class WebGLTextureComputePath {
         gl.uniform1i(computeUniforms.u_neighborWeights, 8);
       } else if (useLinearScalar) {
         this._bindTexture(7, this.componentGravityScaleTexture);
-        this._bindTexture(8, this.neighborEdgesTexture);
-        this._bindTexture(9, this.scalarValuesTexture);
+        if (useHalo) {
+          this._bindTexture(8, this.componentHaloTargetTexture);
+          this._bindTexture(9, this.neighborEdgesTexture);
+          this._bindTexture(10, this.scalarValuesTexture);
+        } else {
+          this._bindTexture(8, this.neighborEdgesTexture);
+          this._bindTexture(9, this.scalarValuesTexture);
+        }
         gl.uniform1i(computeUniforms.u_componentGravityScale, 7);
-        gl.uniform1i(computeUniforms.u_neighborEdges, 8);
-        gl.uniform1i(computeUniforms.u_scalarValues, 9);
+        if (useHalo) {
+          gl.uniform1i(computeUniforms.u_componentHaloTarget, 8);
+          gl.uniform1i(computeUniforms.u_neighborEdges, 9);
+          gl.uniform1i(computeUniforms.u_scalarValues, 10);
+        } else {
+          gl.uniform1i(computeUniforms.u_neighborEdges, 8);
+          gl.uniform1i(computeUniforms.u_scalarValues, 9);
+        }
       } else {
         this._bindTexture(7, this.componentGravityScaleTexture);
+        if (useHalo) {
+          this._bindTexture(8, this.componentHaloTargetTexture);
+        }
         gl.uniform1i(computeUniforms.u_componentGravityScale, 7);
+        if (useHalo) {
+          gl.uniform1i(computeUniforms.u_componentHaloTarget, 8);
+        }
       }
       gl.uniform2i(computeUniforms.u_nodeTexSize, this.nodeLayout.width, this.nodeLayout.height);
       gl.uniform2i(computeUniforms.u_activeIdsTexSize, this.activeLayout.width, this.activeLayout.height);
@@ -3771,6 +4193,12 @@ class WebGLTextureComputePath {
       gl.uniform1f(computeUniforms.u_eta, toFinite(stepOptions.eta, DEFAULT_OPTIONS.eta));
       gl.uniform1f(computeUniforms.u_damping, clamp(stepOptions.damping, 0, 1, DEFAULT_OPTIONS.damping));
       gl.uniform1f(computeUniforms.u_maxStep, Math.max(0.001, toFinite(stepOptions.maxStep, DEFAULT_OPTIONS.maxStep)));
+      if (useHalo) {
+        gl.uniform1f(
+          computeUniforms.u_componentHaloStrength,
+          Math.max(0, toFinite(stepOptions.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength)),
+        );
+      }
       if (useUmap) {
         gl.uniform1f(computeUniforms.u_umapA, Math.max(0.000001, toFinite(stepOptions.umapA, DEFAULT_OPTIONS.umapA)));
         gl.uniform1f(computeUniforms.u_umapB, Math.max(0.000001, toFinite(stepOptions.umapB, DEFAULT_OPTIONS.umapB)));
@@ -3893,7 +4321,27 @@ class WebGLTextureComputePath {
 
     const gl = this.gl;
     const width = this.nodeLayout.width;
-    const required = count * 4;
+    // Reading one texel per node serializes the GPU/CPU boundary thousands of
+    // times. Group requested IDs by texture row and read each row span once.
+    // Scratch remains bounded by MAX_TEXTURE_SIZE rather than node capacity.
+    const rows = new Map();
+    let maxSpan = 0;
+    for (let i = 0; i < count; i += 1) {
+      const id = ids[i];
+      if (id === 0xffffffff || id >= this.nodeCapacity) continue;
+      const x = id % width;
+      const y = Math.floor(id / width);
+      let row = rows.get(y);
+      if (!row) {
+        row = { y, minX: x, maxX: x, requests: [] };
+        rows.set(y, row);
+      }
+      row.minX = Math.min(row.minX, x);
+      row.maxX = Math.max(row.maxX, x);
+      row.requests.push({ index: i, x });
+      maxSpan = Math.max(maxSpan, row.maxX - row.minX + 1);
+    }
+    const required = Math.max(4, maxSpan * 4);
     if (!(this._sparseReadbackScratch instanceof Float32Array) || this._sparseReadbackScratch.length < required) {
       this._sparseReadbackScratch = new Float32Array(required);
     }
@@ -3902,25 +4350,21 @@ class WebGLTextureComputePath {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.readbackFramebuffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.outputPositionTexture, 0);
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
-      for (let i = 0; i < count; i += 1) {
-        const id = ids[i];
-        if (id === 0xffffffff || id >= this.nodeCapacity) continue;
-        const x = id % width;
-        const y = Math.floor(id / width);
-        const target = this._sparseReadbackScratch.subarray(i * 4, (i * 4) + 4);
-        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, target);
+      const orderedRows = [...rows.values()].sort((left, right) => left.y - right.y);
+      for (const row of orderedRows) {
+        const span = row.maxX - row.minX + 1;
+        const target = this._sparseReadbackScratch.subarray(0, span * 4);
+        gl.readPixels(row.minX, row.y, span, 1, gl.RGBA, gl.FLOAT, target);
+        for (const request of row.requests) {
+          const src = (request.x - row.minX) * 4;
+          const dst = request.index * 3;
+          output[dst] = target[src] ?? 0;
+          output[dst + 1] = target[src + 1] ?? 0;
+          output[dst + 2] = target[src + 2] ?? 0;
+        }
       }
     } finally {
       this._restoreState(state);
-    }
-    for (let i = 0; i < count; i += 1) {
-      const id = ids[i];
-      if (id === 0xffffffff || id >= this.nodeCapacity) continue;
-      const src = i * 4;
-      const dst = i * 3;
-      output[dst] = this._sparseReadbackScratch[src] ?? 0;
-      output[dst + 1] = this._sparseReadbackScratch[src + 1] ?? 0;
-      output[dst + 2] = this._sparseReadbackScratch[src + 2] ?? 0;
     }
     return output;
   }
@@ -4005,6 +4449,7 @@ class WebGLTextureComputePath {
     if (this.neighborCountsTexture) gl.deleteTexture(this.neighborCountsTexture);
     if (this.neighborsTexture) gl.deleteTexture(this.neighborsTexture);
     if (this.componentGravityScaleTexture) gl.deleteTexture(this.componentGravityScaleTexture);
+    if (this.componentHaloTargetTexture) gl.deleteTexture(this.componentHaloTargetTexture);
     if (this.neighborEdgesTexture) gl.deleteTexture(this.neighborEdgesTexture);
     if (this.nodeMassTexture) gl.deleteTexture(this.nodeMassTexture);
     if (this.neighborWeightsTexture) gl.deleteTexture(this.neighborWeightsTexture);
@@ -4021,8 +4466,11 @@ class WebGLTextureComputePath {
     if (this.readbackFramebuffer) gl.deleteFramebuffer(this.readbackFramebuffer);
     if (this.fullscreenVao) gl.deleteVertexArray(this.fullscreenVao);
     if (this.computePrograms.linear) gl.deleteProgram(this.computePrograms.linear);
+    if (this.computePrograms.linearHalo) gl.deleteProgram(this.computePrograms.linearHalo);
     if (this.computePrograms.linearNormalized) gl.deleteProgram(this.computePrograms.linearNormalized);
+    if (this.computePrograms.linearNormalizedHalo) gl.deleteProgram(this.computePrograms.linearNormalizedHalo);
     if (this.computePrograms.linearScalar) gl.deleteProgram(this.computePrograms.linearScalar);
+    if (this.computePrograms.linearScalarHalo) gl.deleteProgram(this.computePrograms.linearScalarHalo);
     if (this.computePrograms.umap) gl.deleteProgram(this.computePrograms.umap);
     if (this.reductionInitProgram) gl.deleteProgram(this.reductionInitProgram);
     if (this.reductionCombineProgram) gl.deleteProgram(this.reductionCombineProgram);
@@ -4038,12 +4486,30 @@ class WebGLTextureComputePath {
     this.neighborStartsTexture = null;
     this.neighborCountsTexture = null;
     this.neighborsTexture = null;
+    this.componentGravityScaleTexture = null;
+    this.componentHaloTargetTexture = null;
     this.neighborEdgesTexture = null;
     this.nodeMassTexture = null;
     this.neighborWeightsTexture = null;
     this.scalarValuesTexture = null;
-    this.computePrograms = { linear: null, linearNormalized: null, linearScalar: null, umap: null };
-    this.computeUniforms = { linear: null, linearNormalized: null, linearScalar: null, umap: null };
+    this.computePrograms = {
+      linear: null,
+      linearHalo: null,
+      linearNormalized: null,
+      linearNormalizedHalo: null,
+      linearScalar: null,
+      linearScalarHalo: null,
+      umap: null,
+    };
+    this.computeUniforms = {
+      linear: null,
+      linearHalo: null,
+      linearNormalized: null,
+      linearNormalizedHalo: null,
+      linearScalar: null,
+      linearScalarHalo: null,
+      umap: null,
+    };
     this.framebuffer = null;
     this.readbackFramebuffer = null;
     this.fullscreenVao = null;
@@ -4151,12 +4617,28 @@ class WebGPUForceComputeBackend {
   constructor(device) {
     this.device = device;
     this.linearPipeline = null;
+    this.linearGravityPipeline = null;
+    this.linearHaloPipeline = null;
     this.linearNormalizedPipeline = null;
+    this.linearNormalizedGravityPipeline = null;
+    this.linearNormalizedHaloPipeline = null;
     this.linearBindGroupLayout = null;
+    this.linearGravityBindGroupLayout = null;
+    this.linearHaloBindGroupLayout = null;
     this.linearBindGroup = null;
+    this.linearGravityBindGroup = null;
+    this.linearHaloBindGroup = null;
+    this.linearNormalizedGravityBindGroup = null;
+    this.linearNormalizedHaloBindGroup = null;
     this.linearScalarPipeline = null;
+    this.linearScalarGravityPipeline = null;
+    this.linearScalarHaloPipeline = null;
     this.linearScalarBindGroupLayout = null;
+    this.linearScalarGravityBindGroupLayout = null;
+    this.linearScalarHaloBindGroupLayout = null;
     this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
     this.umapPipeline = null;
     this.umapBindGroupLayout = null;
     this.umapBindGroup = null;
@@ -4191,6 +4673,7 @@ class WebGPUForceComputeBackend {
     this.neighborCountsBuffer = null;
     this.neighborsBuffer = null;
     this.componentGravityScaleBuffer = null;
+    this.componentHaloTargetBuffer = null;
     this.neighborEdgesBuffer = null;
     this.scalarWeightsBuffer = null;
     this.nodeCapacity = 0;
@@ -4201,6 +4684,7 @@ class WebGPUForceComputeBackend {
     this.layoutChunkOffset = 0;
     this.zeroVelocities = createEmptyFloatArray();
     this.scalarWeightsUpload = createEmptyFloatArray();
+    this.componentHaloDataUpload = createEmptyFloatArray();
     this._readbackChain = Promise.resolve();
     this.maxComputeWorkgroupsPerDimension = Math.max(
       1,
@@ -4226,10 +4710,29 @@ class WebGPUForceComputeBackend {
     this._ensureCentroidPipeline();
   }
 
-  _ensurePipeline(useUmap = false, useLinearScalar = false, useLinearNormalized = false) {
+  _ensurePipeline(
+    useUmap = false,
+    useLinearScalar = false,
+    useLinearNormalized = false,
+    useHalo = false,
+    useComponentGravity = false,
+  ) {
     if (!this.device) return;
-    const pipelineField = useUmap ? 'umapPipeline' : useLinearScalar ? 'linearScalarPipeline' : useLinearNormalized ? 'linearNormalizedPipeline' : 'linearPipeline';
-    const layoutField = useUmap ? 'umapBindGroupLayout' : useLinearScalar ? 'linearScalarBindGroupLayout' : 'linearBindGroupLayout';
+    const componentVariant = useHalo ? 'Halo' : useComponentGravity ? 'Gravity' : '';
+    const pipelineField = useUmap
+      ? 'umapPipeline'
+      : useLinearScalar
+        ? `linearScalar${componentVariant}Pipeline`
+        : useLinearNormalized
+          ? `linearNormalized${componentVariant}Pipeline`
+          : `linear${componentVariant}Pipeline`;
+    const layoutField = useUmap
+      ? 'umapBindGroupLayout'
+      : useLinearScalar
+        ? `linearScalar${componentVariant}BindGroupLayout`
+        : useLinearNormalized
+          ? (componentVariant ? `linearNormalized${componentVariant}BindGroupLayout` : 'linearBindGroupLayout')
+          : `linear${componentVariant}BindGroupLayout`;
     if (this[pipelineField]) return;
     const entries = [
       { binding: 0, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
@@ -4241,26 +4744,47 @@ class WebGPUForceComputeBackend {
       { binding: 6, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
       { binding: 7, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
       { binding: 8, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
-      ...(!useUmap ? [{ binding: 9, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } }] : []),
-      ...(useUmap
-        ? [{ binding: 9, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } }]
-        : useLinearScalar
-          ? [
-            { binding: 10, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
-            { binding: 11, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
-          ]
-        : []),
-      { binding: useUmap ? 10 : useLinearScalar ? 12 : 10, visibility: this.shaderVisibility, buffer: { type: 'uniform' } },
     ];
+    let paramsBinding = 9;
+    if (useUmap) {
+      entries.push({ binding: 9, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } });
+      paramsBinding = 10;
+    } else {
+      let nextBinding = 9;
+      if (useHalo || useComponentGravity) {
+        entries.push({ binding: nextBinding, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } });
+        nextBinding += 1;
+      }
+      if (useLinearScalar) {
+        entries.push({ binding: nextBinding, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } });
+        nextBinding += 1;
+        entries.push({ binding: nextBinding, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } });
+        nextBinding += 1;
+      }
+      paramsBinding = nextBinding;
+    }
+    entries.push({ binding: paramsBinding, visibility: this.shaderVisibility, buffer: { type: 'uniform' } });
     this[layoutField] = this.device.createBindGroupLayout({ entries });
     const module = this.device.createShaderModule({
       code: useUmap
         ? COMPUTE_WGSL_UMAP
         : useLinearScalar
-          ? COMPUTE_WGSL_LINEAR_SCALAR
+          ? (useHalo
+            ? COMPUTE_WGSL_LINEAR_SCALAR_HALO
+            : useComponentGravity
+              ? COMPUTE_WGSL_LINEAR_SCALAR_GRAVITY
+              : COMPUTE_WGSL_LINEAR_SCALAR)
           : useLinearNormalized
-            ? COMPUTE_WGSL_LINEAR_NORMALIZED
-            : COMPUTE_WGSL_LINEAR,
+            ? (useHalo
+              ? COMPUTE_WGSL_LINEAR_NORMALIZED_HALO
+              : useComponentGravity
+                ? COMPUTE_WGSL_LINEAR_NORMALIZED_GRAVITY
+                : COMPUTE_WGSL_LINEAR_NORMALIZED)
+            : (useHalo
+              ? COMPUTE_WGSL_LINEAR_HALO
+              : useComponentGravity
+                ? COMPUTE_WGSL_LINEAR_GRAVITY
+                : COMPUTE_WGSL_LINEAR),
     });
     this[pipelineField] = this.device.createComputePipeline({
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [this[layoutField]] }),
@@ -4346,23 +4870,57 @@ class WebGPUForceComputeBackend {
     this.scalarWeightsUpload = createEmptyFloatArray();
     this.umapBindGroup = null;
     this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
   }
 
   _releaseLinearScalarBuffer() {
     this.neighborEdgesBuffer?.destroy?.();
     this.neighborEdgesBuffer = null;
     this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
   }
 
   _releaseComponentGravityBuffer() {
     this.componentGravityScaleBuffer?.destroy?.();
     this.componentGravityScaleBuffer = null;
     this.linearBindGroup = null;
+    this.linearGravityBindGroup = null;
+    this.linearHaloBindGroup = null;
+    this.linearNormalizedGravityBindGroup = null;
+    this.linearNormalizedHaloBindGroup = null;
     this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
   }
 
-  _rebuildBindGroup(useUmap = false, useLinearScalar = false) {
-    const layout = useUmap ? this.umapBindGroupLayout : useLinearScalar ? this.linearScalarBindGroupLayout : this.linearBindGroupLayout;
+  _releaseComponentHaloBuffer() {
+    this.componentHaloTargetBuffer?.destroy?.();
+    this.componentHaloTargetBuffer = null;
+    this.componentHaloDataUpload = createEmptyFloatArray();
+    this.linearBindGroup = null;
+    this.linearScalarBindGroup = null;
+    this.linearHaloBindGroup = null;
+    this.linearNormalizedHaloBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
+  }
+
+  _rebuildBindGroup(
+    useUmap = false,
+    useLinearScalar = false,
+    useLinearNormalized = false,
+    useHalo = false,
+    useComponentGravity = false,
+  ) {
+    const componentVariant = useHalo ? 'Halo' : useComponentGravity ? 'Gravity' : '';
+    const layout = useUmap
+      ? this.umapBindGroupLayout
+      : useLinearScalar
+        ? this[`linearScalar${componentVariant}BindGroupLayout`]
+        : useLinearNormalized
+          ? (componentVariant ? this[`linearNormalized${componentVariant}BindGroupLayout`] : this.linearBindGroupLayout)
+          : this[`linear${componentVariant}BindGroupLayout`];
     if (!layout) return;
     const entries = [
       { binding: 0, resource: { buffer: this.positionBuffer } },
@@ -4374,17 +4932,38 @@ class WebGPUForceComputeBackend {
       { binding: 6, resource: { buffer: this.neighborStartsBuffer } },
       { binding: 7, resource: { buffer: this.neighborCountsBuffer } },
       { binding: 8, resource: { buffer: this.neighborsBuffer } },
-      ...(!useUmap ? [{ binding: 9, resource: { buffer: this.componentGravityScaleBuffer } }] : []),
-      ...(useUmap ? [{ binding: 9, resource: { buffer: this.scalarWeightsBuffer } }] : []),
-      ...(!useUmap && useLinearScalar ? [
-        { binding: 10, resource: { buffer: this.neighborEdgesBuffer } },
-        { binding: 11, resource: { buffer: this.scalarWeightsBuffer } },
-      ] : []),
-      { binding: useUmap ? 10 : useLinearScalar ? 12 : 10, resource: { buffer: this.paramsBuffer } },
     ];
+    let paramsBinding = 9;
+    if (useUmap) {
+      entries.push({ binding: 9, resource: { buffer: this.scalarWeightsBuffer } });
+      paramsBinding = 10;
+    } else {
+      let nextBinding = 9;
+      if (useHalo) {
+        entries.push({ binding: nextBinding, resource: { buffer: this.componentHaloTargetBuffer } });
+        nextBinding += 1;
+      } else if (useComponentGravity) {
+        entries.push({ binding: nextBinding, resource: { buffer: this.componentGravityScaleBuffer } });
+        nextBinding += 1;
+      }
+      if (useLinearScalar) {
+        entries.push({ binding: nextBinding, resource: { buffer: this.neighborEdgesBuffer } });
+        nextBinding += 1;
+        entries.push({ binding: nextBinding, resource: { buffer: this.scalarWeightsBuffer } });
+        nextBinding += 1;
+      }
+      paramsBinding = nextBinding;
+    }
+    entries.push({ binding: paramsBinding, resource: { buffer: this.paramsBuffer } });
     const bindGroup = this.device.createBindGroup({ layout, entries });
     if (useUmap) this.umapBindGroup = bindGroup;
+    else if (useLinearScalar && useHalo) this.linearScalarHaloBindGroup = bindGroup;
+    else if (useLinearScalar && useComponentGravity) this.linearScalarGravityBindGroup = bindGroup;
     else if (useLinearScalar) this.linearScalarBindGroup = bindGroup;
+    else if (useLinearNormalized && useHalo) this.linearNormalizedHaloBindGroup = bindGroup;
+    else if (useLinearNormalized && useComponentGravity) this.linearNormalizedGravityBindGroup = bindGroup;
+    else if (useHalo) this.linearHaloBindGroup = bindGroup;
+    else if (useComponentGravity) this.linearGravityBindGroup = bindGroup;
     else this.linearBindGroup = bindGroup;
   }
 
@@ -4440,7 +5019,13 @@ class WebGPUForceComputeBackend {
     this.scratchVelocityBuffer = velocityBuffer;
 
     this.linearBindGroup = null;
+    this.linearGravityBindGroup = null;
+    this.linearHaloBindGroup = null;
+    this.linearNormalizedGravityBindGroup = null;
+    this.linearNormalizedHaloBindGroup = null;
     this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
     this.umapBindGroup = null;
     this.outputScaleBindGroup = null;
     this.outputScaleScratchBindGroup = null;
@@ -4460,6 +5045,7 @@ class WebGPUForceComputeBackend {
       neighbors,
       neighborEdges,
       componentGravityScale,
+      componentHaloTarget,
       nodeMass,
       neighborWeights,
       nodeStrength,
@@ -4472,8 +5058,10 @@ class WebGPUForceComputeBackend {
     const useUmap = payload.umapModel === true;
     const useLinearScalar = !useUmap && payload.linearScalarInputs === true;
     const useLinearNormalized = !useUmap && !useLinearScalar && payload.linearNormalizedInputs === true;
+    const useHalo = !useUmap && payload.componentHaloEnabled === true;
+    const useComponentGravity = !useUmap && payload.componentGravityEnabled === true;
     this.umapEnabled = useUmap;
-    this._ensurePipeline(useUmap, useLinearScalar, useLinearNormalized);
+    this._ensurePipeline(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
 
     this.nodeCapacity = Math.max(0, nodeCapacity | 0);
     this.activeCount = Math.max(0, activeCount | 0);
@@ -4492,10 +5080,15 @@ class WebGPUForceComputeBackend {
     this._ensureBuffer('neighborStartsBuffer', nodeU32Bytes, this.storageUsage, 'layout:gpu-force:neighbor-starts');
     this._ensureBuffer('neighborCountsBuffer', nodeU32Bytes, this.storageUsage, 'layout:gpu-force:neighbor-counts');
     this._ensureBuffer('neighborsBuffer', Math.max(1, neighbors.length) * 4, this.storageUsage, 'layout:gpu-force:neighbors');
-    if (useUmap) {
-      this._releaseComponentGravityBuffer();
-    } else {
+    if (useComponentGravity && !useHalo) {
       this._ensureBuffer('componentGravityScaleBuffer', Math.max(1, this.nodeCapacity) * 4, this.storageUsage, 'layout:gpu-force:component-gravity-scale');
+    } else {
+      this._releaseComponentGravityBuffer();
+    }
+    if (useHalo) {
+      this._ensureBuffer('componentHaloTargetBuffer', Math.max(1, this.nodeCapacity) * 16, this.storageUsage, 'layout:gpu-force:component-halo-target');
+    } else {
+      this._releaseComponentHaloBuffer();
     }
     if (useLinearScalar) {
       this._ensureBuffer(
@@ -4564,8 +5157,28 @@ class WebGPUForceComputeBackend {
       queue.writeBuffer(this.activeMaskBuffer, 0, activeMask.buffer, activeMask.byteOffset, nodeU32BytesUsed);
       queue.writeBuffer(this.neighborStartsBuffer, 0, neighborStarts.buffer, neighborStarts.byteOffset, nodeU32BytesUsed);
       queue.writeBuffer(this.neighborCountsBuffer, 0, neighborCounts.buffer, neighborCounts.byteOffset, nodeU32BytesUsed);
-      if (!useUmap && payload.componentGravityEnabled === true) {
+      if (useComponentGravity && !useHalo) {
         queue.writeBuffer(this.componentGravityScaleBuffer, 0, componentGravityScale.buffer, componentGravityScale.byteOffset, this.nodeCapacity * 4);
+      }
+      if (useHalo && componentHaloTarget instanceof Float32Array) {
+        const componentValues = ensureFloat32Capacity(this.componentHaloDataUpload, Math.max(1, this.nodeCapacity) * 4);
+        this.componentHaloDataUpload = componentValues;
+        componentValues.fill(0, 0, Math.max(1, this.nodeCapacity) * 4);
+        for (let nodeId = 0; nodeId < this.nodeCapacity; nodeId += 1) {
+          const sourceOffset = nodeId * 3;
+          const targetOffset = nodeId * 4;
+          componentValues[targetOffset] = componentHaloTarget[sourceOffset] ?? 0;
+          componentValues[targetOffset + 1] = componentHaloTarget[sourceOffset + 1] ?? 0;
+          componentValues[targetOffset + 2] = componentHaloTarget[sourceOffset + 2] ?? 0;
+          componentValues[targetOffset + 3] = useComponentGravity ? (componentGravityScale?.[nodeId] ?? 1) : 1;
+        }
+        queue.writeBuffer(
+          this.componentHaloTargetBuffer,
+          0,
+          componentValues.buffer,
+          componentValues.byteOffset,
+          this.nodeCapacity * 16,
+        );
       }
     }
     if (payload.neighborLength > 0) {
@@ -4616,7 +5229,7 @@ class WebGPUForceComputeBackend {
       );
     }
 
-    this._rebuildBindGroup(useUmap, useLinearScalar);
+    this._rebuildBindGroup(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
     this._rebuildOutputScaleBindGroups();
     this._rebuildRecenterBindGroup(false);
     this._rebuildRecenterBindGroup(true);
@@ -4752,8 +5365,23 @@ class WebGPUForceComputeBackend {
     const useUmap = forceModel === 1;
     const useLinearScalar = !useUmap && stepOptions.linearScalarInputs === true;
     const useLinearNormalized = !useUmap && !useLinearScalar && stepOptions.linearNormalizedInputs === true;
-    const pipeline = useUmap ? this.umapPipeline : useLinearScalar ? this.linearScalarPipeline : useLinearNormalized ? this.linearNormalizedPipeline : this.linearPipeline;
-    const bindGroup = useUmap ? this.umapBindGroup : useLinearScalar ? this.linearScalarBindGroup : this.linearBindGroup;
+    const useHalo = !useUmap && stepOptions.componentHaloEnabled === true;
+    const useComponentGravity = !useUmap && stepOptions.componentGravityEnabled === true;
+    const componentVariant = useHalo ? 'Halo' : useComponentGravity ? 'Gravity' : '';
+    const pipeline = useUmap
+      ? this.umapPipeline
+      : useLinearScalar
+        ? (componentVariant ? this[`linearScalar${componentVariant}Pipeline`] : this.linearScalarPipeline)
+        : useLinearNormalized
+          ? (componentVariant ? this[`linearNormalized${componentVariant}Pipeline`] : this.linearNormalizedPipeline)
+          : (componentVariant ? this[`linear${componentVariant}Pipeline`] : this.linearPipeline);
+    const bindGroup = useUmap
+      ? this.umapBindGroup
+      : useLinearScalar
+        ? (componentVariant ? this[`linearScalar${componentVariant}BindGroup`] : this.linearScalarBindGroup)
+        : useLinearNormalized
+          ? (componentVariant ? this[`linearNormalized${componentVariant}BindGroup`] : this.linearBindGroup)
+          : (componentVariant ? this[`linear${componentVariant}BindGroup`] : this.linearBindGroup);
     if (!pipeline || !bindGroup) return false;
 
     const chunkState = this._resolveChunkState(stepOptions);
@@ -4813,9 +5441,12 @@ class WebGPUForceComputeBackend {
       0,
       toFinite(stepOptions.umapNegativeSampleRate, DEFAULT_OPTIONS.umapNegativeSampleRate),
     );
+    if (!useUmap) {
+      paramsF32[24] = Math.max(0, toFinite(stepOptions.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength));
+    }
     paramsU32[28] = chunkState.start >>> 0;
     paramsU32[29] = chunkState.count >>> 0;
-    paramsU32[30] = !useUmap && stepOptions.componentGravityEnabled ? 1 : 0;
+    paramsU32[30] = useComponentGravity ? 1 : 0;
 
     const outputScale = Math.max(0.0001, toFinite(stepOptions.outputScale, DEFAULT_OPTIONS.outputScale));
     const rotationDamping = clamp(stepOptions.rotationDamping, 0, 1, DEFAULT_OPTIONS.rotationDamping);
@@ -4885,7 +5516,7 @@ class WebGPUForceComputeBackend {
       }
     } else if (chunkState.completesSweep) {
       this._swapSimulationBuffers();
-      this._rebuildBindGroup(useUmap, useLinearScalar);
+      this._rebuildBindGroup(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
       this._rebuildOutputScaleBindGroups();
 
       if (stepOptions.recenter === true) {
@@ -5207,6 +5838,7 @@ class WebGPUForceComputeBackend {
     this.neighborCountsBuffer?.destroy?.();
     this.neighborsBuffer?.destroy?.();
     this.componentGravityScaleBuffer?.destroy?.();
+    this.componentHaloTargetBuffer?.destroy?.();
     this._releaseUmapBuffer();
     this.paramsBuffer?.destroy?.();
     this.outputScaleParamsBuffer?.destroy?.();
@@ -5228,6 +5860,7 @@ class WebGPUForceComputeBackend {
     this.neighborCountsBuffer = null;
     this.neighborsBuffer = null;
     this.componentGravityScaleBuffer = null;
+    this.componentHaloTargetBuffer = null;
     this.scalarWeightsBuffer = null;
     this.paramsBuffer = null;
     this.outputScaleParamsBuffer = null;
@@ -5238,18 +5871,40 @@ class WebGPUForceComputeBackend {
     this.centroidReadbackBuffer = null;
     this.positionReadbackBuffer = null;
     this.linearBindGroup = null;
+    this.linearGravityBindGroup = null;
+    this.linearHaloBindGroup = null;
+    this.linearNormalizedGravityBindGroup = null;
+    this.linearNormalizedHaloBindGroup = null;
     this.umapBindGroup = null;
+    this.linearScalarBindGroup = null;
+    this.linearScalarGravityBindGroup = null;
+    this.linearScalarHaloBindGroup = null;
     this.outputScaleBindGroup = null;
     this.outputScaleScratchBindGroup = null;
     this.recenterBaseBindGroup = null;
     this.recenterRotationBindGroup = null;
     this.linearPipeline = null;
+    this.linearGravityPipeline = null;
+    this.linearHaloPipeline = null;
+    this.linearNormalizedPipeline = null;
+    this.linearNormalizedGravityPipeline = null;
+    this.linearNormalizedHaloPipeline = null;
+    this.linearScalarPipeline = null;
+    this.linearScalarGravityPipeline = null;
+    this.linearScalarHaloPipeline = null;
     this.umapPipeline = null;
     this.outputScalePipeline = null;
     this.recenterBasePipeline = null;
     this.recenterRotationPipeline = null;
     this.centroidPipeline = null;
     this.linearBindGroupLayout = null;
+    this.linearGravityBindGroupLayout = null;
+    this.linearHaloBindGroupLayout = null;
+    this.linearNormalizedGravityBindGroupLayout = null;
+    this.linearNormalizedHaloBindGroupLayout = null;
+    this.linearScalarBindGroupLayout = null;
+    this.linearScalarGravityBindGroupLayout = null;
+    this.linearScalarHaloBindGroupLayout = null;
     this.umapBindGroupLayout = null;
     this.outputScaleBindGroupLayout = null;
     this.recenterBaseBindGroupLayout = null;
@@ -5261,6 +5916,7 @@ class WebGPUForceComputeBackend {
     this.layoutChunkOffset = 0;
     this.zeroVelocities = createEmptyFloatArray();
     this.scalarWeightsUpload = createEmptyFloatArray();
+    this.componentHaloDataUpload = createEmptyFloatArray();
     this._readbackChain = Promise.resolve();
   }
 }
@@ -5312,6 +5968,10 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     this._nodeCapacity = 0;
     this._componentCount = 0;
     this._componentGravityEnabled = false;
+    this._componentHaloEnabled = false;
+    this._componentMetadataLastSyncMs = 0;
+    this._componentHaloLastSyncMs = 0;
+    this._componentMetadataDebounceTimer = null;
     this._topologyScratch = {
       activeIds: createEmptyUintArray(),
       activeMask: createEmptyUintArray(),
@@ -5328,9 +5988,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       nodeComponentSize: createEmptyUintArray(),
       componentSizes: createEmptyUintArray(),
       componentGravityScale: createEmptyFloatArray(),
+      componentHaloTarget: createEmptyFloatArray(),
       componentParent: createEmptyUintArray(),
       componentUnionSize: createEmptyUintArray(),
       componentRootToId: createEmptyUintArray(),
+      componentRankSortIds: createEmptyUintArray(),
       packedPositions: createEmptyFloatArray(),
       packedOutputPositions: createEmptyFloatArray(),
     };
@@ -5341,8 +6003,66 @@ export class GpuForcePositionDelegate extends PositionDelegate {
   }
 
   markTopologyDirty(reason = 'manual') {
+    if (reason !== 'component-metadata-debounce') {
+      this._cancelComponentMetadataDebounce();
+    }
     super.markTopologyDirty(reason);
     this._clearSparseReadbackCache();
+  }
+
+  _cancelComponentMetadataDebounce() {
+    if (this._componentMetadataDebounceTimer != null) {
+      const scheduler = this._context?.scheduler ?? this._context?.helios?.scheduler ?? null;
+      if (typeof scheduler?.clearScheduledTimeout === 'function') {
+        scheduler.clearScheduledTimeout(this._componentMetadataDebounceTimer);
+      } else {
+        clearTimeout(this._componentMetadataDebounceTimer);
+      }
+      this._componentMetadataDebounceTimer = null;
+    }
+  }
+
+  _scheduleComponentMetadataDebounce(context = {}) {
+    const debounceMs = resolveComponentMetadataDebounceMs(this.options.componentMetadataDebounceMs);
+    if (debounceMs <= 0) return;
+    this._cancelComponentMetadataDebounce();
+    const refreshContext = {
+      ...(this._context ?? {}),
+      ...context,
+    };
+    const scheduler = refreshContext.scheduler ?? refreshContext.helios?.scheduler ?? this._context?.scheduler ?? null;
+    const run = () => {
+      this._componentMetadataDebounceTimer = null;
+      this.markTopologyDirty('component-metadata-debounce');
+      scheduler?.requestLayout?.('component-metadata-debounce');
+      scheduler?.requestRender?.();
+    };
+    this._componentMetadataDebounceTimer = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(run, debounceMs)
+      : setTimeout(run, debounceMs);
+  }
+
+  _shouldDeferComponentMetadata({
+    activeSelectionChanged = false,
+    synchronizeReason = null,
+    topologyInputs = null,
+    forceInitialPositions = false,
+  } = {}) {
+    if (!activeSelectionChanged) return false;
+    if (forceInitialPositions) return false;
+    if (synchronizeReason === 'component-metadata-debounce') return false;
+    if (synchronizeReason === 'attach' || synchronizeReason === 'init' || synchronizeReason === 'backend-change') return false;
+    const umapModel = isUmapForceModel(this.options.forceModel);
+    if (!shouldUseComponentMetadata(this.options, umapModel)) return false;
+    const debounceMs = resolveComponentMetadataDebounceMs(this.options.componentMetadataDebounceMs);
+    if (debounceMs <= 0) return false;
+    const maxSyncMs = resolveComponentMetadataMaxSyncMs(this.options.componentMetadataMaxSyncMs);
+    const nodeWork = Math.max(0, topologyInputs?.nodeIndices?.length ?? 0);
+    const edgeWork = Math.max(0, topologyInputs?.edgeIndices?.length ?? 0);
+    const workEstimate = nodeWork + (edgeWork * 2);
+    const previouslySlow = this._componentMetadataLastSyncMs > maxSyncMs;
+    const largeWork = workEstimate >= 500_000;
+    return previouslySlow || largeWork;
   }
 
   _clearSparseReadbackCache() {
@@ -5371,6 +6091,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const prevComponentGravity = this.options.componentGravity;
     const prevComponentMainGravityScale = this.options.componentMainGravityScale;
     const prevComponentSingletonGravityScale = this.options.componentSingletonGravityScale;
+    const prevComponentHaloStrength = this.options.componentHaloStrength;
+    const prevComponentHaloRadiusScale = this.options.componentHaloRadiusScale;
+    const prevComponentHaloRecenter = this.options.componentHaloRecenter;
+    const prevComponentMetadataDebounceMs = this.options.componentMetadataDebounceMs;
+    const prevComponentMetadataMaxSyncMs = this.options.componentMetadataMaxSyncMs;
     this.options = {
       ...this.options,
       ...next,
@@ -5410,6 +6135,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       || prevComponentGravity !== this.options.componentGravity
       || prevComponentMainGravityScale !== this.options.componentMainGravityScale
       || prevComponentSingletonGravityScale !== this.options.componentSingletonGravityScale
+      || prevComponentHaloStrength !== this.options.componentHaloStrength
+      || prevComponentHaloRadiusScale !== this.options.componentHaloRadiusScale
+      || prevComponentHaloRecenter !== this.options.componentHaloRecenter
+      || prevComponentMetadataDebounceMs !== this.options.componentMetadataDebounceMs
+      || prevComponentMetadataMaxSyncMs !== this.options.componentMetadataMaxSyncMs
     );
     if (prevMode !== this.options.mode || centerChanged || modelChanged || edgeWeightChanged || nodeMassChanged || forceNormalizationChanged || componentOptionsChanged) {
       this.markTopologyDirty('options');
@@ -5425,6 +6155,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
   }
 
   dispose() {
+    this._cancelComponentMetadataDebounce();
     this._webgpu?.dispose?.();
     this._webgl?.dispose?.();
     this._webgpu = null;
@@ -5436,6 +6167,9 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     this._nodeCapacity = 0;
     this._componentCount = 0;
     this._componentGravityEnabled = false;
+    this._componentHaloEnabled = false;
+    this._componentMetadataLastSyncMs = 0;
+    this._componentHaloLastSyncMs = 0;
     this._topologyScratch = {
       activeIds: createEmptyUintArray(),
       activeMask: createEmptyUintArray(),
@@ -5452,9 +6186,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       nodeComponentSize: createEmptyUintArray(),
       componentSizes: createEmptyUintArray(),
       componentGravityScale: createEmptyFloatArray(),
+      componentHaloTarget: createEmptyFloatArray(),
       componentParent: createEmptyUintArray(),
       componentUnionSize: createEmptyUintArray(),
       componentRootToId: createEmptyUintArray(),
+      componentRankSortIds: createEmptyUintArray(),
       packedPositions: createEmptyFloatArray(),
       packedOutputPositions: createEmptyFloatArray(),
     };
@@ -5603,6 +6339,12 @@ export class GpuForcePositionDelegate extends PositionDelegate {
         : fallbackInputs.nodeCapacity,
       positionView: null,
     };
+    const activeSelectionChanged = Boolean(previousVersionSnapshot && versionSnapshot && (
+      Number(previousVersionSnapshot.nodeIndicesVersion) !== Number(versionSnapshot.nodeIndicesVersion)
+      || Number(previousVersionSnapshot.edgeIndicesVersion) !== Number(versionSnapshot.edgeIndicesVersion)
+      || Number(previousVersionSnapshot.nodeIndicesCount) !== Number(versionSnapshot.nodeIndicesCount)
+      || Number(previousVersionSnapshot.edgeIndicesCount) !== Number(versionSnapshot.edgeIndicesCount)
+    ));
 
     const resolved = this._resolveBackend(context);
     const isWebGPU = resolved.backend === 'webgpu' && Boolean(resolved.gpuDevice);
@@ -5641,6 +6383,17 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     }
 
     let payload = null;
+    const deferComponentMetadata = this._shouldDeferComponentMetadata({
+      activeSelectionChanged,
+      synchronizeReason,
+      topologyInputs,
+      forceInitialPositions: context.forceInitialPositions === true,
+    });
+    if (deferComponentMetadata) {
+      this._scheduleComponentMetadataDebounce(context);
+    } else {
+      this._cancelComponentMetadataDebounce();
+    }
     const forceNormalizationType = normalizeForceNormalizationType(this.options.forceNormalizationType);
     const linearEdgeWeightAttribute = !isUmapForceModel(this.options.forceModel)
       ? normalizeAttributeName(this.options.edgeWeightAttribute)
@@ -5677,12 +6430,23 @@ export class GpuForcePositionDelegate extends PositionDelegate {
           : null;
       }
       topologyInputs.edgesView = network?.edgesView instanceof Uint32Array ? network.edgesView : createEmptyUintArray();
+      const payloadOptions = deferComponentMetadata
+        ? {
+          ...this.options,
+          componentForces: 'off',
+          componentSeeding: false,
+          componentGravity: false,
+        }
+        : this.options;
       payload = buildTopologyPayload({
         ...topologyInputs,
       }, {
-        ...this.options,
+        ...payloadOptions,
         forceInitialPositions: context.forceInitialPositions === true,
       }, this._topologyScratch);
+      if (payload && deferComponentMetadata) {
+        payload.componentMetadataDeferred = true;
+      }
     };
     if (typeof network.withBufferAccess === 'function') {
       network.withBufferAccess(materializePayload);
@@ -5695,12 +6459,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     this._nodeCapacity = payload.nodeCapacity;
     this._componentCount = payload.componentCount ?? 0;
     this._componentGravityEnabled = payload.componentGravityEnabled === true;
-    const activeSelectionChanged = Boolean(previousVersionSnapshot && versionSnapshot && (
-      Number(previousVersionSnapshot.nodeIndicesVersion) !== Number(versionSnapshot.nodeIndicesVersion)
-      || Number(previousVersionSnapshot.edgeIndicesVersion) !== Number(versionSnapshot.edgeIndicesVersion)
-      || Number(previousVersionSnapshot.nodeIndicesCount) !== Number(versionSnapshot.nodeIndicesCount)
-      || Number(previousVersionSnapshot.edgeIndicesCount) !== Number(versionSnapshot.edgeIndicesCount)
-    ));
+    this._componentHaloEnabled = payload.componentHaloEnabled === true;
+    if (payload.componentMetadataDeferred !== true) {
+      this._componentMetadataLastSyncMs = Math.max(0, toFinite(payload.componentMetadataSyncMs, 0));
+      this._componentHaloLastSyncMs = Math.max(0, toFinite(payload.componentHaloSyncMs, 0));
+    }
     const resetForComponentSeeding = payload.componentSeedingApplied === true
       && (synchronizeReason !== 'version-change' || activeSelectionChanged);
     const shouldPreferPreserve = synchronizeReason !== 'attach'
@@ -5832,6 +6595,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       kAttraction: toFinite(this.options.kAttraction, DEFAULT_OPTIONS.kAttraction) * this.alpha,
       kGravity: toFinite(this.options.kGravity, DEFAULT_OPTIONS.kGravity) * this.alpha,
       componentGravityEnabled: this._componentGravityEnabled,
+      componentHaloEnabled: this._componentHaloEnabled,
+      componentHaloStrength: Math.max(
+        0,
+        toFinite(this.options.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength),
+      ) * this.alpha,
       umapA: Math.max(0.000001, toFinite(this.options.umapA, DEFAULT_OPTIONS.umapA)),
       umapB: Math.max(0.000001, toFinite(this.options.umapB, DEFAULT_OPTIONS.umapB)),
       umapGamma: Math.max(0, toFinite(this.options.umapGamma, DEFAULT_OPTIONS.umapGamma)),
@@ -6015,7 +6783,15 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const exact = this._sparseReadbackCache.get(this._sparseReadbackKey(kind, version, idsKey));
     if (exact) return exact;
     if (options.allowStaleVersion === false) return null;
-    return this._sparseReadbackLatest.get(this._sparseReadbackLatestKey(kind, idsKey)) ?? null;
+    const latest = this._sparseReadbackLatest.get(this._sparseReadbackLatestKey(kind, idsKey)) ?? null;
+    const maxStaleAgeMs = Number(options.maxStaleAgeMs);
+    if (
+      latest
+      && Number.isFinite(maxStaleAgeMs)
+      && maxStaleAgeMs >= 0
+      && readbackNow() - Number(latest.at) > maxStaleAgeMs
+    ) return null;
+    return latest;
   }
 
   _storeSparseReadbackCache(kind, idsKey, version, entry) {
@@ -6048,6 +6824,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const pendingKey = this._sparseReadbackLatestKey(kind, idsKey);
     if (this._sparseReadbackPending.has(pendingKey)) return;
     this._sparseReadbackPending.add(pendingKey);
+    const scheduler = context.scheduler
+      ?? context.helios?.scheduler
+      ?? this._context?.scheduler
+      ?? this._context?.helios?.scheduler
+      ?? null;
     const refreshOptions = {
       ...options,
       out: null,
@@ -6060,8 +6841,11 @@ export class GpuForcePositionDelegate extends PositionDelegate {
         ? this._snapshotNodeCentroidByIdImmediate(context, ids, refreshOptions)
         : this._snapshotNodePositionsByIdImmediate(context, ids, refreshOptions)))
       .then(() => {
-        context.helios?._labels?.requestFullReselect?.(`delegate-${kind}-readback-cache`);
-        context.scheduler?.requestRender?.();
+        // Graph-layer sparse readers intentionally pass a narrow context. Use
+        // the delegate's attached Scheduler as the fallback so a completed
+        // refresh is consumed on the next frame instead of waiting for an
+        // unrelated camera/layout event.
+        scheduler?.requestRender?.();
       })
       .catch((error) => {
         warnOnce(
@@ -6095,6 +6879,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
           source: `${cached.source ?? 'delegate'}-cache`,
           cached: true,
           stale: cached.version !== version,
+          sampledAt: cached.at,
         };
       }
       if (options.deferReadback === true) {
@@ -6105,15 +6890,58 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     return this._snapshotNodePositionsByIdImmediate(context, ids, options);
   }
 
+  /**
+   * Read a bounded sparse position set without crossing an asynchronous task
+   * boundary when the active backend can do so exactly. WebGL readPixels and
+   * CPU views are synchronous; WebGPU deliberately returns null here.
+   *
+   * This path is used by overlays immediately after the graph render so their
+   * anchors describe that same rendered position generation. Membership is
+   * still decided independently by the time-based label policy.
+   */
+  snapshotNodePositionsByIdSync(context = {}, nodeIds = [], options = {}) {
+    this._markDirtyForBackend(context);
+    this.ensureSynchronized(context);
+    if (this._webgpu) return null;
+    const ids = normalizeReadbackNodeIds(nodeIds);
+    const count = ids.length;
+    const version = this.version;
+    const idsKey = readbackIdsSignature(ids);
+    let positions = null;
+    let source = 'cpu';
+    if (this._webgl) {
+      positions = this._webgl.readNodePositionsById(ids, options);
+      source = 'webgl2';
+    } else {
+      positions = copyPositionsFromFullSnapshot(
+        this.getNodePositionView(context),
+        ids,
+        options.out,
+      );
+    }
+    if (!(positions instanceof Float32Array)) return null;
+    const sampledAt = readbackNow();
+    const result = { ids, positions, count, version, source, sampledAt };
+    if (idsKey) {
+      this._storeSparseReadbackCache('positions', idsKey, version, {
+        positions: cloneFloat32(positions),
+        count,
+        source,
+      });
+    }
+    return result;
+  }
+
   async _snapshotNodePositionsByIdImmediate(context = {}, ids = createEmptyUintArray(), options = {}) {
     const count = ids.length;
     const version = this.version;
     const idsKey = readbackIdsSignature(ids);
     if (this._webgpu) {
       const positions = await this._webgpu.readNodePositionsById(ids, options);
+      const sampledAt = readbackNow();
       const result = positions
-        ? { ids, positions, count, version, source: 'webgpu' }
-        : { ids, positions: resolveReadbackOut(options.out, count * 3), count, version, source: 'webgpu' };
+        ? { ids, positions, count, version, source: 'webgpu', sampledAt }
+        : { ids, positions: resolveReadbackOut(options.out, count * 3), count, version, source: 'webgpu', sampledAt };
       if (idsKey && result.positions instanceof Float32Array) {
         this._storeSparseReadbackCache('positions', idsKey, version, {
           positions: cloneFloat32(result.positions),
@@ -6125,9 +6953,10 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     }
     if (this._webgl) {
       const positions = this._webgl.readNodePositionsById(ids, options);
+      const sampledAt = readbackNow();
       const result = positions
-        ? { ids, positions, count, version, source: 'webgl2' }
-        : { ids, positions: resolveReadbackOut(options.out, count * 3), count, version, source: 'webgl2' };
+        ? { ids, positions, count, version, source: 'webgl2', sampledAt }
+        : { ids, positions: resolveReadbackOut(options.out, count * 3), count, version, source: 'webgl2', sampledAt };
       if (idsKey && result.positions instanceof Float32Array) {
         this._storeSparseReadbackCache('positions', idsKey, version, {
           positions: cloneFloat32(result.positions),
@@ -6139,7 +6968,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     }
     const view = this.getNodePositionView(context);
     const positions = copyPositionsFromFullSnapshot(view, ids, options.out);
-    const result = { ids, positions, count, version, source: 'cpu' };
+    const result = { ids, positions, count, version, source: 'cpu', sampledAt: readbackNow() };
     if (idsKey) {
       this._storeSparseReadbackCache('positions', idsKey, version, {
         positions: cloneFloat32(positions),

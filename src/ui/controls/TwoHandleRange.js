@@ -1,7 +1,7 @@
 import { createFpsThrottle } from './createFpsThrottle.js';
 
 export class TwoHandleRange {
-  constructor({ min, max, value, step, onChange, onCommit, allowRangeDrag = true }) {
+  constructor({ min, max, value, step, onChange, onCommit, allowRangeDrag = true, scheduler = null }) {
     this.element = document.createElement('div');
     this.element.className = 'helios-ui-range2';
 
@@ -57,7 +57,7 @@ export class TwoHandleRange {
     setVisual(lo0, hi0);
     const emitChange = createFpsThrottle((lo, hi) => {
       onChange?.([lo, hi]);
-    });
+    }, { scheduler });
     const emitCommit = (lo, hi) => {
       onCommit?.([lo, hi]);
     };

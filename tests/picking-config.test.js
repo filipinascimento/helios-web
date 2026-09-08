@@ -47,6 +47,7 @@ function createPickingHarness() {
     _inFlight: false,
     _rerun: false,
     _lastPickTime: -Infinity,
+    _hoverRequestVersion: 0,
   };
   helios.renderer = { canvas: null };
   helios.ready = { then() {} };
@@ -127,6 +128,141 @@ test('hover hit resolution ignores click-only node picking and keeps edge hover 
   });
 
   assert.deepEqual(hit, { kind: 'edge', index: 7, depth: 0.4 });
+});
+
+test('passive camera motion keeps hover live and schedules a capped repick', () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 40, clientY: 30, inside: true };
+  helios._picking.hover = { kind: 'node', index: 5, depth: 0.2 };
+  helios.renderer.camera = {
+    mode: '3d',
+    projection: 'perspective',
+    zoom: 1,
+    distance: 2,
+    viewport: { width: 100, height: 80 },
+  };
+  let frameCallback = null;
+  let hoverPicks = 0;
+  let idlePicks = 0;
+  helios._scheduleFrame = (callback) => {
+    frameCallback = callback;
+    return 17;
+  };
+  helios._scheduleHoverPick = () => { hoverPicks += 1; };
+  helios._scheduleCameraIdleHoverPick = () => { idlePicks += 1; };
+
+  Helios.prototype._scheduleCameraMove.call(helios, { origin: 'auto-fit' });
+  assert.equal(typeof frameCallback, 'function');
+  frameCallback(100);
+
+  assert.equal(helios._picking.suppressHover, false);
+  assert.deepEqual(helios._picking.hover, { kind: 'node', index: 5, depth: 0.2 });
+  assert.deepEqual(calls.reset, []);
+  assert.equal(hoverPicks, 1);
+  assert.equal(idlePicks, 0);
+});
+
+test('a coalesced camera event after drag release cannot unlock suppressed hover', () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 40, clientY: 30, inside: true };
+  helios._picking.suppressHover = true;
+  helios.renderer.camera = {
+    mode: '3d',
+    projection: 'perspective',
+    zoom: 1,
+    distance: 2,
+    viewport: { width: 100, height: 80 },
+  };
+  let frameCallback = null;
+  let hoverPicks = 0;
+  helios._scheduleFrame = (callback) => {
+    frameCallback = callback;
+    return 18;
+  };
+  helios._scheduleHoverPick = () => { hoverPicks += 1; };
+
+  Helios.prototype._scheduleCameraMove.call(helios, { origin: 'pointer' });
+  frameCallback(100);
+
+  assert.equal(helios._picking.suppressHover, true);
+  assert.equal(hoverPicks, 0);
+  assert.deepEqual(calls.reset, []);
+});
+
+test('drag release cannot queue a delayed hover and requires one fresh unpressed move', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._getInteractionCanvas = () => ({
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 100, height: 80 };
+    },
+  });
+  let hoverPicks = 0;
+  helios._scheduleHoverPick = () => { hoverPicks += 1; };
+  helios._clearScheduledTimeout = () => {};
+
+  Helios.prototype._handlePointerDown.call(helios, {
+    pointerId: 4,
+    pointerType: 'mouse',
+    clientX: 10,
+    clientY: 10,
+  });
+  Helios.prototype._handlePointerMove.call(helios, {
+    pointerId: 4,
+    pointerType: 'mouse',
+    clientX: 40,
+    clientY: 20,
+    buttons: 1,
+  });
+  await Helios.prototype._handlePointerUp.call(helios, {
+    type: 'pointerup',
+    pointerId: 4,
+    pointerType: 'mouse',
+  });
+
+  assert.equal(helios._picking.suppressHover, true);
+  assert.equal(hoverPicks, 0);
+  assert.deepEqual(calls.reset, ['camera']);
+
+  Helios.prototype._handlePointerMove.call(helios, {
+    pointerId: 4,
+    pointerType: 'mouse',
+    clientX: 41,
+    clientY: 20,
+    buttons: 0,
+  });
+  assert.equal(helios._picking.suppressHover, false);
+  assert.equal(hoverPicks, 1);
+});
+
+test('an in-flight hover pick cannot resurrect a label after pointer leave', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.options.maxFps = 0;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 40, clientY: 30, inside: true };
+  helios._resetHover = Helios.prototype._resetHover;
+  let resolvePick;
+  helios.indexPickingTracker = {
+    pick() {
+      return new Promise((resolve) => { resolvePick = resolve; });
+    },
+  };
+
+  const pending = Helios.prototype._runHoverPick.call(helios);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(typeof resolvePick, 'function');
+
+  Helios.prototype._handlePointerLeave.call(helios);
+  resolvePick({ node: 7, edge: -1, nodeDepth: 0.2, edgeDepth: null });
+  await pending;
+
+  assert.deepEqual(helios._picking.hover, { kind: null, index: -1, depth: null });
+  assert.equal(
+    (calls.emit ?? []).some(([type, detail]) => type === 'node:hover' && detail?.state === 'in'),
+    false,
+  );
 });
 
 test('touch tap emits synthetic click and suppresses ghost native clicks', async () => {

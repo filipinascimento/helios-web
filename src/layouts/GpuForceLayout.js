@@ -45,8 +45,13 @@ const DEFAULT_OPTIONS = {
   componentMode: 'weak',
   componentSeeding: false,
   componentGravity: true,
-  componentMainGravityScale: 1.5,
-  componentSingletonGravityScale: 0.25,
+  componentMainGravityScale: 1.0,
+  componentSingletonGravityScale: 1.0,
+  componentHaloStrength: 0.02,
+  componentHaloRadiusScale: 1.0,
+  componentHaloRecenter: true,
+  componentMetadataDebounceMs: 120,
+  componentMetadataMaxSyncMs: 16,
 };
 
 const DEFAULT_UMAP_OUTPUT_SCALE = 24;
@@ -571,7 +576,7 @@ export class GpuForceLayout extends Layout {
       bindings.push({
         key: 'componentForces',
         label: 'Components',
-        hint: 'Auto scales gravity for singleton-heavy layouts without changing dense connected layouts. Off disables component metadata. Force halo applies component gravity unconditionally without reseeding positions.',
+        hint: 'Auto uses component halo targets for disconnected singleton-heavy layouts. Off disables component metadata. Force halo applies the component halo whenever the active graph has multiple components.',
         type: 'select',
         options: [
           { value: 'auto', label: 'Auto' },
@@ -580,6 +585,36 @@ export class GpuForceLayout extends Layout {
         ],
         get: () => normalizeComponentForces(this.options.componentForces ?? DEFAULT_OPTIONS.componentForces),
         set: (value) => this.setSettings({ componentForces: normalizeComponentForces(value) }, { reheat: true }),
+      });
+      bindings.push({
+        key: 'componentHaloStrength',
+        label: 'Halo strength',
+        hint: 'Weak spring strength pulling disconnected components toward deterministic halo targets around the largest component.',
+        type: 'number',
+        min: 0,
+        max: 0.2,
+        step: 0.001,
+        inputMin: 0,
+        inputMax: 1,
+        sliderMin: 0,
+        sliderMax: 0.2,
+        get: () => Number(this.options.componentHaloStrength ?? DEFAULT_OPTIONS.componentHaloStrength),
+        set: (value) => this.setSettings({ componentHaloStrength: value }, { reheat: true }),
+      });
+      bindings.push({
+        key: 'componentHaloRadiusScale',
+        label: 'Halo radius',
+        hint: 'Scales deterministic component halo rings relative to the largest component and layout radius.',
+        type: 'number',
+        min: 0.1,
+        max: 4,
+        step: 0.01,
+        inputMin: 0.1,
+        inputMax: 8,
+        sliderMin: 0.1,
+        sliderMax: 4,
+        get: () => Number(this.options.componentHaloRadiusScale ?? DEFAULT_OPTIONS.componentHaloRadiusScale),
+        set: (value) => this.setSettings({ componentHaloRadiusScale: value }, { reheat: true }),
       });
     }
 

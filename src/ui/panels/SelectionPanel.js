@@ -370,6 +370,7 @@ export class SelectionPanel {
 
   create() {
     const helios = this.ui.helios ?? null;
+    const scheduler = helios?.scheduler ?? null;
     const content = document.createElement('div');
     content.style.setProperty('--helios-ui-label-col', '120px');
 
@@ -386,7 +387,7 @@ export class SelectionPanel {
       });
     }
 
-    const tooltips = createTooltipManager();
+    const tooltips = createTooltipManager({ scheduler });
     const createRow = (container, { title, hint, controls }) => {
       const built = createAlignedRowEl({
         title,
@@ -436,7 +437,6 @@ export class SelectionPanel {
     const clearEdgeHover = () => hoverBehavior.clearEdgeHover();
     const syncPicking = () => hoverBehavior.syncPicking();
     const applyHoverLabelConfig = () => hoverBehavior.applyHoverLabelConfig();
-    const applySelectionLabelDefaults = () => selectionBehavior.applySelectionLabelDefaults();
     const setSelectionBinding = (value = CURRENT_SELECTION_VALUE) => {
       selectionBehavior.setSelectionBinding(value);
       refreshSavedSelectionOptions();
@@ -664,10 +664,12 @@ export class SelectionPanel {
       saveDialogInput.value = value;
       if (typeof saveDialog.showModal === 'function' && !saveDialog.open) saveDialog.showModal();
       else saveDialog.setAttribute('open', '');
-      globalThis.setTimeout(() => {
+      const focusInput = () => {
         saveDialogInput.focus();
         saveDialogInput.select();
-      }, 0);
+      };
+      if (typeof scheduler?.scheduleTimeout === 'function') scheduler.scheduleTimeout(focusInput, 0);
+      else globalThis.setTimeout(focusInput, 0);
     };
 
     const collectSavedSelectionAttributes = () => selectionBehavior.collectSavedSelectionAttributes();
@@ -1059,6 +1061,7 @@ export class SelectionPanel {
         suggested: [0, 3],
         step: 0.05,
         inputMin: 0,
+        scheduler,
         onCommit: (value) => patch({ sizeMul: normalizeNonNegativeNumber(value, getter().sizeMul) }),
       });
       sliderControls.push(sizeControls);
@@ -1073,6 +1076,7 @@ export class SelectionPanel {
         suggested: [0, 5],
         step: 0.05,
         inputMin: 0,
+        scheduler,
         onCommit: (value) => patch({ opacityMul: normalizeNonNegativeNumber(value, getter().opacityMul) }),
       });
       sliderControls.push(opacityControls);
@@ -1089,6 +1093,7 @@ export class SelectionPanel {
         suggested: [0, 3],
         step: 0.05,
         inputMin: 0,
+        scheduler,
         onCommit: (value) => patch({ outlineMul: normalizeNonNegativeNumber(value, getter().outlineMul) }),
       });
       sliderControls.push(outlineControls);
@@ -1169,6 +1174,7 @@ export class SelectionPanel {
           step: 0.05,
           inputMin: 0,
           inputMax: 1,
+          scheduler,
           onCommit: (value) => tonePatch({ amount: clampNumber(value, { min: 0, max: 1 }) ?? toneGetter().amount }),
         });
         sliderControls.push(autoMixControls);
@@ -1207,6 +1213,7 @@ export class SelectionPanel {
         suggested: [0, 3],
         step: 0.05,
         inputMin: 0,
+        scheduler,
         onCommit: (value) => patch({ widthMul: normalizeNonNegativeNumber(value, getter().widthMul) }),
       });
       sliderControls.push(widthControls);
@@ -1221,6 +1228,7 @@ export class SelectionPanel {
         suggested: [0, 5],
         step: 0.05,
         inputMin: 0,
+        scheduler,
         onCommit: (value) => patch({ opacityMul: normalizeNonNegativeNumber(value, getter().opacityMul) }),
       });
       sliderControls.push(opacityControls);
@@ -1303,6 +1311,7 @@ export class SelectionPanel {
           step: 0.05,
           inputMin: 0,
           inputMax: 1,
+          scheduler,
           onCommit: (value) => tonePatch({ amount: clampNumber(value, { min: 0, max: 1 }) ?? toneGetter().amount }),
         });
         sliderControls.push(autoMixControls);

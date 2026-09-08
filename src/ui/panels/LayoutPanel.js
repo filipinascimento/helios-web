@@ -231,6 +231,7 @@ export class LayoutPanel {
 
   create() {
     const helios = this.ui.helios ?? null;
+    const scheduler = helios?.scheduler ?? null;
     const content = document.createElement('div');
     const layoutBehavior = helios?.behavior?.layout ?? helios?.useBehavior?.('layout');
     const storage = helios?.storage ?? null;
@@ -819,6 +820,7 @@ export class LayoutPanel {
               maxValue: sliderMax,
               inputMin,
               inputMax,
+              scheduler,
               format: (next) => formatInputNumber(next, binding),
               onCommit: (next) => {
                 const clamped = clampNumber(next, inputMin, inputMax);
@@ -842,6 +844,7 @@ export class LayoutPanel {
               step: binding.step ?? 0.01,
               inputMin,
               inputMax,
+              scheduler,
               onCommit: (next) => {
                 const clamped = clampNumber(next, inputMin, inputMax);
                 if (clamped == null) return;
@@ -972,8 +975,12 @@ export class LayoutPanel {
     };
 
     const applySelectedPositionAttribute = () => {
-      layoutBehavior.positionAttribute?.(selectedPositionAttribute);
-      const didSet = layoutBehavior.applyPositionAttribute?.(selectedPositionAttribute);
+      // Setting the attribute synchronously refreshes this panel. A running
+      // layout displays "Current positions", so retain the user's choice across
+      // that refresh rather than accidentally applying the old network buffer.
+      const requestedPositionAttribute = selectedPositionAttribute;
+      layoutBehavior.positionAttribute?.(requestedPositionAttribute);
+      const didSet = layoutBehavior.applyPositionAttribute?.(requestedPositionAttribute);
       if (!didSet) {
         sync(false);
         return;
@@ -1049,16 +1056,26 @@ export class LayoutPanel {
     ];
 
     const refreshMs = Math.max(150, Number(this.options.refreshMs ?? 400) || 400);
-    const refreshTimer = window.setInterval(() => sync(false), refreshMs);
-    const sampleTimer = window.setInterval(() => sampleBindingValues(performance.now()), 1000);
+    const scheduleInterval = typeof scheduler?.scheduleInterval === 'function'
+      ? (callback, delay) => scheduler.scheduleInterval(callback, delay)
+      : (callback, delay) => window.setInterval(callback, delay);
+    const clearIntervalHandle = typeof scheduler?.clearScheduledInterval === 'function'
+      ? (handle) => scheduler.clearScheduledInterval(handle)
+      : (handle) => window.clearInterval(handle);
+    const now = () => {
+      const schedulerNow = scheduler?.now?.();
+      return Number.isFinite(schedulerNow) ? Number(schedulerNow) : performance.now();
+    };
+    const refreshTimer = scheduleInterval(() => sync(false), refreshMs);
+    const sampleTimer = scheduleInterval(() => sampleBindingValues(now()), 1000);
 
     sync(true);
 
     const originalDestroy = panel.destroy?.bind(panel);
     if (originalDestroy) {
       panel.destroy = () => {
-        window.clearInterval(refreshTimer);
-        window.clearInterval(sampleTimer);
+        clearIntervalHandle(refreshTimer);
+        clearIntervalHandle(sampleTimer);
         for (const unsubscribe of unsubscribers) unsubscribe?.();
         for (const control of controlsByKey.values()) {
           control.destroy?.();

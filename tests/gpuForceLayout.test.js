@@ -8,6 +8,7 @@ import { predictLayoutTuningOptions } from '../src/layouts/layoutTuningModel.gen
 import {
   applyComponentAwareInitialPositions,
   buildActiveComponentMetadata,
+  buildComponentHaloTargets,
   GpuForcePositionDelegate,
   resolveUmapEpochCount,
   warmStartUmapPositionsFromTopology,
@@ -237,6 +238,7 @@ function createFakeWebGPUDevice() {
   const dispatchCalls = [];
   const copyCalls = [];
   const shaderModules = [];
+  const bindGroupLayouts = [];
   const queue = {
     writeBuffer(buffer, offset, data, dataOffset = 0, size = undefined) {
       let copy = null;
@@ -267,7 +269,10 @@ function createFakeWebGPUDevice() {
         destroy() {},
       };
     },
-    createBindGroupLayout(descriptor = {}) { return { descriptor }; },
+    createBindGroupLayout(descriptor = {}) {
+      bindGroupLayouts.push(descriptor);
+      return { descriptor };
+    },
     createShaderModule(descriptor = {}) {
       shaderModules.push(descriptor.code ?? '');
       return {};
@@ -301,7 +306,28 @@ function createFakeWebGPUDevice() {
     },
   };
 
-  return { device, writes, dispatchCalls, copyCalls, shaderModules };
+  return { device, writes, dispatchCalls, copyCalls, shaderModules, bindGroupLayouts };
+}
+
+function countStorageBindings(descriptor = {}) {
+  return (descriptor.entries ?? []).reduce((count, entry) => {
+    const type = entry?.buffer?.type;
+    return count + (type === 'storage' || type === 'read-only-storage' ? 1 : 0);
+  }, 0);
+}
+
+function maxStorageBindings(descriptors = []) {
+  return descriptors.reduce((maxCount, descriptor) => Math.max(maxCount, countStorageBindings(descriptor)), 0);
+}
+
+function writeDataAsFloat32(entry) {
+  if (entry?.data instanceof Float32Array) return entry.data;
+  if (entry?.data instanceof Uint8Array) {
+    const bytes = entry.data.buffer.slice(entry.data.byteOffset, entry.data.byteOffset + entry.data.byteLength);
+    return new Float32Array(bytes);
+  }
+  if (entry?.data instanceof ArrayBuffer) return new Float32Array(entry.data);
+  return new Float32Array(0);
 }
 
 function createFakeWebGL2Context() {
@@ -1359,7 +1385,6 @@ test('graph filter mutation reheats and wakes an idle layout', () => {
   helios._refreshGraphFilterNetworks = () => {};
   helios._syncLayoutNetworkFromFilter = () => false;
   helios._ensureGraphFilterState = () => ({ scope: 'render+layout' });
-  helios._labels = { requestFullReselect() {} };
   helios.emit = () => {};
   helios.getGraphFilter = () => ({});
 
@@ -1428,7 +1453,6 @@ test('Helios lists numeric 2D/3D node attributes for layout seeding and copies t
   let edgeBumps = 0;
   let geometryRequests = 0;
   let renderRequests = 0;
-  let labelRefreshes = 0;
   let resetInterpolationCalls = 0;
   const seedInterpolationBaselines = [];
   const helios = Object.create(Helios.prototype);
@@ -1442,9 +1466,6 @@ test('Helios lists numeric 2D/3D node attributes for layout seeding and copies t
   helios.scheduler = {
     requestGeometry: () => { geometryRequests += 1; },
     requestRender: () => { renderRequests += 1; },
-  };
-  helios._labels = {
-    requestFullReselect: () => { labelRefreshes += 1; },
   };
   helios._interpolationRuntime = {
     lastRenderedPositions: null,
@@ -1520,7 +1541,6 @@ test('Helios lists numeric 2D/3D node attributes for layout seeding and copies t
   assert.equal(edgeBumps, 0);
   assert.equal(geometryRequests, 3);
   assert.equal(renderRequests, 3);
-  assert.equal(labelRefreshes, 3);
   assert.equal(resetInterpolationCalls, 3);
   assert.deepEqual(seedInterpolationBaselines, [null, null, null]);
   assert.equal(seedFromNetworkPositionsCalls, 3);
@@ -1597,7 +1617,7 @@ test('GpuForcePositionDelegate normalizes simulation seed positions while preser
     60, 0, 0,
     -60, 0, 0,
   ]);
-  const { device, writes } = createFakeWebGPUDevice();
+  const { device, writes, bindGroupLayouts } = createFakeWebGPUDevice();
   const delegate = new GpuForcePositionDelegate({
     mode: '2d',
     center: [0, 0, 0],
@@ -1629,7 +1649,7 @@ test('GpuForcePositionDelegate adds deterministic depth jitter for planar 3D see
     -60, 0, 0,
     0, 40, 0,
   ]);
-  const { device, writes } = createFakeWebGPUDevice();
+  const { device, writes, bindGroupLayouts } = createFakeWebGPUDevice();
   const delegate = new GpuForcePositionDelegate({
     mode: '3d',
     center: [0, 0, 0],
@@ -1661,8 +1681,10 @@ test('GpuForcePositionDelegate default WebGPU linear path binds no scalar force 
 
   assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:neighbor-edges'));
   assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:scalar-weights'));
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
   assert.ok(!shaderModules.some((source) => source.includes('neighborEdges')));
   assert.ok(!shaderModules.some((source) => source.includes('scalarValues')));
+  assert.ok(!shaderModules.some((source) => source.includes('componentHaloData')));
 });
 
 test('GpuForcePositionDelegate degree normalization uses endpoint degree without scalar sources', () => {
@@ -1723,6 +1745,60 @@ test('GpuForcePositionDelegate strength normalization uploads derived strength a
   assert.ok(shaderModules.some((source) => source.includes('endpointStrengthNorm') && source.includes('scalarValues[nodeCapacity + edgeId]')));
 });
 
+test('GpuForcePositionDelegate WebGPU strength normalization can combine with component halo', () => {
+  const network = {
+    ...createWeightedTopologyNetwork({
+      positions: [
+        100, 0, 0,
+        101, 0, 0,
+        102, 0, 0,
+        200, 0, 0,
+        201, 0, 0,
+        240, 0, 0,
+      ],
+      edgeWeights: [2, 2, 3],
+      nodeStrength: [4, 4, 4, 3, 3, 0],
+    }),
+    edgeIndices: new Uint32Array([0, 1, 2]),
+    edgesView: new Uint32Array([
+      0, 1,
+      1, 2,
+      3, 4,
+    ]),
+  };
+  const { device, writes, shaderModules } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d',
+    forceNormalizationType: 'strength',
+    edgeWeightAttribute: 'w',
+    componentForces: 'halo',
+    outputScale: 1,
+    recenter: false,
+    alphaDecay: 0,
+  });
+
+  delegate.onAttach({ network, backend: 'webgpu', device });
+  delegate.step({ network, backend: 'webgpu', device, deltaMs: 16 });
+
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:neighbor-edges'));
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:scalar-weights'));
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
+  assert.ok(shaderModules.some((source) => (
+    source.includes('componentHaloData')
+    && source.includes('scalarValues[nodeCapacity + edgeId]')
+    && source.includes('@group(0) @binding(12) var<uniform> params')
+  )));
+
+  const paramsWrite = writes.filter((entry) => entry.label === 'layout:gpu-force:params').at(-1);
+  const paramsU32 = new Uint32Array(paramsWrite.data.buffer, paramsWrite.data.byteOffset, paramsWrite.data.byteLength / 4);
+  const paramsF32 = new Float32Array(paramsWrite.data.buffer, paramsWrite.data.byteOffset, paramsWrite.data.byteLength / 4);
+  assert.equal(paramsU32[11], 258);
+  assert.equal(paramsU32[30], 0);
+  approx(paramsF32[24], 0.02);
+});
+
 test('GpuForcePositionDelegate exposes WebGL2 texture resource when running on WebGL backend', () => {
   const network = createTopologyNetwork([
     0, 0, 0,
@@ -1768,6 +1844,44 @@ test('GpuForcePositionDelegate WebGL2 strength specialization binds scalar textu
   assert.ok(getUniformCalls().some((call) => call.location === 'u_neighborEdges' && call.value === 8));
   assert.ok(getUniformCalls().some((call) => call.location === 'u_scalarValues' && call.value === 9));
   assert.ok(getUniformCalls().some((call) => call.location === 'u_forceNormalizationMode' && call.value === 2));
+});
+
+test('GpuForcePositionDelegate WebGL2 component halo binds target texture', () => {
+  const network = {
+    ...createTopologyNetwork([
+      100, 0, 0,
+      101, 0, 0,
+      102, 0, 0,
+      200, 0, 0,
+      201, 0, 0,
+      240, 0, 0,
+    ]),
+    edgeIndices: new Uint32Array([0, 1, 2]),
+    edgesView: new Uint32Array([
+      0, 1,
+      1, 2,
+      3, 4,
+    ]),
+  };
+  const { gl, getUniformCalls, getShaderSources } = createFakeWebGL2ComputeContext();
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d',
+    componentForces: 'halo',
+    outputScale: 1,
+    recenter: false,
+    alphaDecay: 0,
+  });
+
+  delegate.onAttach({ network, backend: 'webgl2', gl });
+  const changed = delegate.step({ network, backend: 'webgl2', gl, deltaMs: 16 });
+
+  assert.equal(changed, true);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
+  assert.ok(getShaderSources().some((source) => source.includes('fetchComponentHaloTarget')));
+  assert.ok(getUniformCalls().some((call) => call.location === 'u_componentHaloTarget' && call.value === 8));
+  assert.ok(getUniformCalls().some((call) => call.location === 'u_componentHaloStrength' && Math.abs(call.value - 0.02) < 1e-9));
+  assert.ok(!getUniformCalls().some((call) => call.location === 'u_neighborEdges'));
 });
 
 test('GpuForcePositionDelegate preserves dynamic positions across version-change topology syncs', async () => {
@@ -2520,7 +2634,56 @@ test('buildActiveComponentMetadata auto activates when one component is dominant
   assert.equal(metadata.secondLargestComponentSize, 2);
   assert.equal(metadata.componentForcesActive, true);
   assert.equal(metadata.componentSeedingEnabled, false);
-  assert.equal(metadata.componentGravityEnabled, true);
+  assert.equal(metadata.componentGravityEnabled, false);
+});
+
+test('buildActiveComponentMetadata ranks components by descending active size', () => {
+  const nodeCapacity = 10;
+  const activeIds = new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const activeMask = new Uint32Array(nodeCapacity);
+  activeMask.fill(1);
+  const neighborCounts = new Uint32Array([1, 2, 2, 1, 1, 2, 1, 1, 1, 0]);
+  const neighborStarts = new Uint32Array(nodeCapacity);
+  let cursor = 0;
+  for (let i = 0; i < nodeCapacity; i += 1) {
+    neighborStarts[i] = cursor;
+    cursor += neighborCounts[i];
+  }
+  const neighbors = new Uint32Array(cursor);
+  const write = new Uint32Array(neighborStarts);
+  const addEdge = (a, b) => {
+    neighbors[write[a]++] = b;
+    neighbors[write[b]++] = a;
+  };
+  addEdge(0, 1);
+  addEdge(1, 2);
+  addEdge(2, 3);
+  addEdge(4, 5);
+  addEdge(5, 6);
+  addEdge(7, 8);
+
+  const metadata = buildActiveComponentMetadata({
+    nodeCapacity,
+    activeIds,
+    activeCount: activeIds.length,
+    activeMask,
+    neighborStarts,
+    neighborCounts,
+    neighbors,
+    options: { componentForces: 'halo' },
+    scratch: {},
+  });
+
+  const rankBySize = new Map();
+  for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
+    rankBySize.set(metadata.nodeComponentSize[nodeId], metadata.nodeComponentRank[nodeId]);
+  }
+
+  assert.equal(metadata.componentCount, 4);
+  assert.equal(rankBySize.get(4), 0);
+  assert.equal(rankBySize.get(3), 1);
+  assert.equal(rankBySize.get(2), 2);
+  assert.equal(rankBySize.get(1), 3);
 });
 
 test('applyComponentAwareInitialPositions moves smaller components into a halo', () => {
@@ -2583,6 +2746,103 @@ test('applyComponentAwareInitialPositions moves smaller components into a halo',
   assert.ok(Math.hypot(pairCentroidX, pairCentroidY) > 40);
 });
 
+test('buildComponentHaloTargets recenters the largest component and keeps singleton targets isotropic', () => {
+  const nodeCapacity = 48;
+  const activeIds = Uint32Array.from({ length: nodeCapacity }, (_, index) => index);
+  const activeMask = new Uint32Array(nodeCapacity);
+  activeMask.fill(1);
+  const neighborCounts = new Uint32Array(nodeCapacity);
+  for (let i = 0; i < 8; i += 1) {
+    neighborCounts[i] = (i > 0 ? 1 : 0) + (i + 1 < 8 ? 1 : 0);
+  }
+  const neighborStarts = new Uint32Array(nodeCapacity);
+  let cursor = 0;
+  for (let i = 0; i < nodeCapacity; i += 1) {
+    neighborStarts[i] = cursor;
+    cursor += neighborCounts[i];
+  }
+  const neighbors = new Uint32Array(cursor);
+  const write = new Uint32Array(neighborStarts);
+  for (let i = 0; i + 1 < 8; i += 1) {
+    neighbors[write[i]++] = i + 1;
+    neighbors[write[i + 1]++] = i;
+  }
+  const metadata = buildActiveComponentMetadata({
+    nodeCapacity,
+    activeIds,
+    activeCount: activeIds.length,
+    activeMask,
+    neighborStarts,
+    neighborCounts,
+    neighbors,
+    options: { componentForces: 'auto' },
+    scratch: {},
+  });
+  assert.equal(metadata.componentForcesActive, true);
+
+  const positions = new Float32Array(nodeCapacity * 3);
+  const outputPositions = new Float32Array(nodeCapacity * 3);
+  for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
+    const base = nodeId * 3;
+    positions[base] = 240 + (nodeId * 0.5);
+    positions[base + 1] = 80 + ((nodeId % 5) * 2);
+    positions[base + 2] = 0;
+    outputPositions[base] = positions[base];
+    outputPositions[base + 1] = positions[base + 1];
+    outputPositions[base + 2] = 0;
+  }
+
+  const halo = buildComponentHaloTargets({
+    positions,
+    outputPositions,
+    nodeCapacity,
+    activeIds,
+    activeCount: activeIds.length,
+    componentIds: metadata.componentIds,
+    componentRanks: metadata.componentRanks,
+    componentSizes: metadata.componentSizes,
+    componentCount: metadata.componentCount,
+    largestComponentId: metadata.largestComponentId,
+    center: [0, 0, 0],
+    radius: 160,
+    outputScale: 1,
+    mode: '2d',
+    scratch: {},
+  });
+
+  assert.equal(halo.componentHaloEnabled, true);
+  assert.equal(halo.componentHaloRecentered, true);
+
+  let mainX = 0;
+  let mainY = 0;
+  let mainCount = 0;
+  for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
+    if ((metadata.componentIds[nodeId] >>> 0) !== metadata.largestComponentId) continue;
+    mainX += positions[nodeId * 3];
+    mainY += positions[(nodeId * 3) + 1];
+    mainCount += 1;
+  }
+  approx(mainX / mainCount, 0, 1e-5);
+  approx(mainY / mainCount, 0, 1e-5);
+
+  let cosSum = 0;
+  let sinSum = 0;
+  let angleCount = 0;
+  for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
+    if ((metadata.componentIds[nodeId] >>> 0) === metadata.largestComponentId) continue;
+    const x = halo.componentHaloTarget[nodeId * 3];
+    const y = halo.componentHaloTarget[(nodeId * 3) + 1];
+    const radius = Math.hypot(x, y);
+    if (radius <= 1e-6) continue;
+    cosSum += x / radius;
+    sinSum += y / radius;
+    angleCount += 1;
+  }
+  const rayleigh = Math.hypot(cosSum, sinSum) / Math.max(1, angleCount);
+  assert.equal(angleCount, 40);
+  assert.ok(rayleigh < 0.2, `expected isotropic halo targets, got Rayleigh ${rayleigh}`);
+});
+
 test('GpuForcePositionDelegate uploads component gravity for active filtered WebGPU components', () => {
   const positionView = new Float32Array([
     0, 0, 0,
@@ -2611,31 +2871,30 @@ test('GpuForcePositionDelegate uploads component gravity for active filtered Web
     },
     getEdgeAttributeBuffer: (name) => (name === '$index' ? { version: 1 } : null),
   };
-  const { device, writes } = createFakeWebGPUDevice();
+  const { device, writes, bindGroupLayouts } = createFakeWebGPUDevice();
   const delegate = new GpuForcePositionDelegate({
     mode: '2d',
     outputScale: 1,
     recenter: false,
     componentForces: 'halo',
+    componentMainGravityScale: 1.5,
+    componentSingletonGravityScale: 0.25,
   });
 
   delegate.onAttach({ network, backend: 'webgpu', device });
   assert.equal(delegate._componentCount, 3);
   assert.equal(delegate._componentGravityEnabled, true);
+  assert.equal(delegate._componentHaloEnabled, true);
 
-  const gravityWrite = writes.find((entry) => entry.label === 'layout:gpu-force:component-gravity-scale');
-  assert.ok(gravityWrite?.data);
-  const gravityScales = gravityWrite.data instanceof Float32Array
-    ? gravityWrite.data
-    : new Float32Array(
-      gravityWrite.data.buffer.slice(
-        gravityWrite.data.byteOffset,
-        gravityWrite.data.byteOffset + gravityWrite.data.byteLength,
-      ),
-    );
-  assert.equal(gravityScales[0], 1.5);
-  assert.equal(gravityScales[1], 1.5);
-  assert.ok(gravityScales[3] < gravityScales[0]);
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  const haloWrite = writes.find((entry) => entry.label === 'layout:gpu-force:component-halo-target');
+  assert.ok(haloWrite?.data);
+  const haloData = writeDataAsFloat32(haloWrite);
+  assert.equal(haloData.length, 24);
+  assert.equal(haloData[3], 1.5);
+  assert.equal(haloData[7], 1.5);
+  assert.ok(haloData[(3 * 4) + 3] < haloData[3]);
+  assert.ok(maxStorageBindings(bindGroupLayouts) <= 10);
 
   delegate.step({ network, backend: 'webgpu', device, deltaMs: 16 });
   const paramsWrite = writes.findLast((entry) => entry.label === 'layout:gpu-force:params');
@@ -2647,6 +2906,89 @@ test('GpuForcePositionDelegate uploads component gravity for active filtered Web
     ),
   );
   assert.equal(params[30], 1);
+});
+
+test('GpuForcePositionDelegate default component halo uploads target without scalar gravity', () => {
+  const positionView = new Float32Array([
+    100, 0, 0,
+    101, 0, 0,
+    102, 0, 0,
+    200, 0, 0,
+    201, 0, 0,
+    240, 0, 0,
+  ]);
+  const network = {
+    nodeCapacity: 6,
+    edgeCapacity: 3,
+    nodeIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+    edgeIndices: new Uint32Array([0, 1, 2]),
+    edgesView: new Uint32Array([
+      0, 1,
+      1, 2,
+      3, 4,
+    ]),
+    withBufferAccess: (fn) => fn(),
+    getTopologyVersions: () => ({ node: 1, edge: 1 }),
+    getNodeAttributeBuffer: (name) => {
+      if (name === '_helios_visuals_position') return { view: positionView, version: 1 };
+      if (name === '$index') return { version: 1 };
+      return null;
+    },
+    getEdgeAttributeBuffer: (name) => (name === '$index' ? { version: 1 } : null),
+  };
+  const { device, writes, shaderModules, bindGroupLayouts } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d',
+    outputScale: 1,
+    recenter: false,
+    componentForces: 'halo',
+    alphaDecay: 0,
+  });
+
+  delegate.onAttach({ network, backend: 'webgpu', device });
+
+  assert.equal(delegate._componentCount, 3);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  const haloWrite = writes.find((entry) => entry.label === 'layout:gpu-force:component-halo-target');
+  assert.ok(haloWrite?.data);
+  const haloTargets = writeDataAsFloat32(haloWrite);
+  assert.equal(haloTargets.length, 24);
+  assert.equal(haloTargets[3], 1);
+  assert.equal(haloTargets[7], 1);
+  assert.ok(shaderModules.some((source) => source.includes('componentHaloData')));
+  assert.ok(!shaderModules.some((source) => source.includes('componentGravityScale')));
+  assert.ok(maxStorageBindings(bindGroupLayouts) <= 10);
+
+  const seedWrite = writes.find((entry) => entry.label === 'layout:gpu-force:positions');
+  assert.ok(seedWrite?.data);
+  const seed = seedWrite?.data instanceof Float32Array
+    ? seedWrite.data
+    : new Float32Array(
+      seedWrite.data.buffer.slice(
+        seedWrite.data.byteOffset,
+        seedWrite.data.byteOffset + seedWrite.data.byteLength,
+      ),
+    );
+  approx((seed[0] + seed[3] + seed[6]) / 3, 0, 1e-5);
+
+  delegate.step({ network, backend: 'webgpu', device, deltaMs: 16 });
+  const paramsWrite = writes.findLast((entry) => entry.label === 'layout:gpu-force:params');
+  const params = new Uint32Array(
+    paramsWrite.data.buffer.slice(
+      paramsWrite.data.byteOffset,
+      paramsWrite.data.byteOffset + paramsWrite.data.byteLength,
+    ),
+  );
+  const floats = new Float32Array(
+    paramsWrite.data.buffer.slice(
+      paramsWrite.data.byteOffset,
+      paramsWrite.data.byteOffset + paramsWrite.data.byteLength,
+    ),
+  );
+  assert.equal(params[30], 0);
+  approx(floats[24], 0.02, 1e-6);
 });
 
 test('GpuForcePositionDelegate componentForces off skips component gravity upload', () => {
@@ -2666,6 +3008,7 @@ test('GpuForcePositionDelegate componentForces off skips component gravity uploa
   delegate.onAttach({ network, backend: 'webgpu', device });
   assert.equal(delegate._componentGravityEnabled, false);
   assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
 
   delegate.step({ network, backend: 'webgpu', device, deltaMs: 16 });
   const paramsWrite = writes.findLast((entry) => entry.label === 'layout:gpu-force:params');
@@ -2726,10 +3069,12 @@ test('GpuForcePositionDelegate UMAP path skips component WebGPU resources', () =
 
   assert.equal(delegate._componentGravityEnabled, false);
   assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
   assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:scalar-weights'));
   const umapShader = shaderModules.find((source) => source.includes('@binding(9) var<storage, read> scalarWeights'));
   assert.ok(umapShader);
   assert.ok(!umapShader.includes('componentGravityScale'));
+  assert.ok(!umapShader.includes('componentHaloData'));
   assert.ok(umapShader.includes('@binding(10) var<uniform> params'));
 
   delegate.step({ network, backend: 'webgpu', device, deltaMs: 16 });
@@ -2766,12 +3111,14 @@ test('GpuForcePositionDelegate changing componentForces preserves WebGPU positio
   delegate.updateOptions({ componentForces: 'halo' });
   delegate.ensureSynchronized({ network, backend: 'webgpu', device });
 
-  assert.equal(delegate._componentGravityEnabled, true);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
   assert.equal(
     writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length,
     initialOutputWrites,
   );
-  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
 });
 
 test('GpuForcePositionDelegate preserves WebGPU positions when an active filter splits components', () => {
@@ -2829,10 +3176,188 @@ test('GpuForcePositionDelegate preserves WebGPU positions when an active filter 
   delegate.ensureSynchronized({ network, backend: 'webgpu', device });
 
   assert.equal(delegate._componentCount, 2);
-  assert.equal(delegate._componentGravityEnabled, true);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
   const outputWrites = writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output');
   assert.equal(outputWrites.length, initialOutputWrites);
-  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(!writes.some((entry) => entry.label === 'layout:gpu-force:component-gravity-scale'));
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
+});
+
+test('GpuForcePositionDelegate rebuilds component metadata when active edge filters split a bridge', () => {
+  const positionView = new Float32Array([
+    0, 0, 0,
+    1, 0, 0,
+    2, 0, 0,
+    3, 0, 0,
+    4, 0, 0,
+    5, 0, 0,
+  ]);
+  let edgeIndexVersion = 1;
+  let activeEdgeIndices = new Uint32Array([0, 1, 2, 3, 4]);
+  activeEdgeIndices.version = edgeIndexVersion;
+  const network = {
+    nodeCapacity: 6,
+    edgeCapacity: 5,
+    nodeIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+    get edgeIndices() {
+      return activeEdgeIndices;
+    },
+    edgesView: new Uint32Array([
+      0, 1,
+      1, 2,
+      2, 3,
+      3, 4,
+      4, 5,
+    ]),
+    withBufferAccess: (fn) => fn(),
+    getTopologyVersions: () => ({ node: 1, edge: 1 }),
+    getNodeAttributeBuffer: (name) => {
+      if (name === '_helios_visuals_position') return { view: positionView, version: 1 };
+      if (name === '$index') return { version: 1 };
+      return null;
+    },
+    getEdgeAttributeBuffer: (name) => (name === '$index' ? { version: edgeIndexVersion } : null),
+  };
+  const { device, writes } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d',
+    outputScale: 1,
+    recenter: false,
+    componentForces: 'halo',
+  });
+
+  delegate.onAttach({ network, backend: 'webgpu', device });
+  assert.equal(delegate._componentCount, 1);
+  const initialOutputWrites = writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length;
+
+  edgeIndexVersion += 1;
+  activeEdgeIndices = new Uint32Array([0, 1, 3, 4]);
+  activeEdgeIndices.version = edgeIndexVersion;
+  delegate.ensureSynchronized({ network, backend: 'webgpu', device });
+
+  assert.equal(delegate._componentCount, 2);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
+  assert.equal(
+    writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length,
+    initialOutputWrites,
+  );
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
+});
+
+test('GpuForcePositionDelegate debounces over-budget component metadata after active filter changes', async () => {
+  const positionView = new Float32Array([
+    0, 0, 0,
+    1, 0, 0,
+    2, 0, 0,
+    3, 0, 0,
+    4, 0, 0,
+    5, 0, 0,
+  ]);
+  let nodeIndexVersion = 1;
+  let activeNodeIndices = new Uint32Array([0, 1, 2, 3, 4, 5]);
+  activeNodeIndices.version = nodeIndexVersion;
+  const edgeIndices = new Uint32Array([0, 1, 2, 3, 4]);
+  edgeIndices.version = 1;
+  const network = {
+    nodeCapacity: 6,
+    edgeCapacity: 5,
+    get nodeIndices() {
+      return activeNodeIndices;
+    },
+    edgeIndices,
+    edgesView: new Uint32Array([
+      0, 1,
+      1, 2,
+      2, 3,
+      3, 4,
+      4, 5,
+    ]),
+    withBufferAccess: (fn) => fn(),
+    getTopologyVersions: () => ({ node: 1, edge: 1 }),
+    getNodeAttributeBuffer: (name) => {
+      if (name === '_helios_visuals_position') return { view: positionView, version: 1 };
+      if (name === '$index') return { version: nodeIndexVersion };
+      return null;
+    },
+    getEdgeAttributeBuffer: (name) => (name === '$index' ? { version: 1 } : null),
+  };
+  const { device, writes } = createFakeWebGPUDevice();
+  const layoutRequests = [];
+  let renderRequests = 0;
+  const scheduler = {
+    requestLayout(reason) {
+      layoutRequests.push(reason);
+    },
+    requestRender() {
+      renderRequests += 1;
+    },
+  };
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d',
+    outputScale: 1,
+    recenter: false,
+    componentForces: 'auto',
+    componentMetadataDebounceMs: 5,
+    componentMetadataMaxSyncMs: 1,
+  });
+
+  delegate.onAttach({ network, backend: 'webgpu', device, scheduler });
+  assert.equal(delegate._componentCount, 1);
+  delegate._componentMetadataLastSyncMs = 10;
+  const initialOutputWrites = writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length;
+
+  nodeIndexVersion += 1;
+  activeNodeIndices = new Uint32Array([0, 1, 2, 4, 5]);
+  activeNodeIndices.version = nodeIndexVersion;
+  delegate.ensureSynchronized({ network, backend: 'webgpu', device, scheduler });
+
+  assert.equal(delegate._componentCount, 0);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, false);
+  assert.ok(delegate._componentMetadataDebounceTimer != null);
+  assert.equal(
+    writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length,
+    initialOutputWrites,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(layoutRequests, ['component-metadata-debounce']);
+  assert.equal(renderRequests, 1);
+  delegate.ensureSynchronized({ network, backend: 'webgpu', device, scheduler });
+
+  assert.equal(delegate._componentCount, 2);
+  assert.equal(delegate._componentGravityEnabled, false);
+  assert.equal(delegate._componentHaloEnabled, true);
+  assert.equal(
+    writes.filter((entry) => entry.label === 'layout:gpu-force:positions-output').length,
+    initialOutputWrites,
+  );
+  assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:component-halo-target'));
+  delegate.dispose();
+});
+
+test('GpuForcePositionDelegate treats component metadata budget changes as topology options', () => {
+  const delegate = new GpuForcePositionDelegate({
+    componentMetadataDebounceMs: 120,
+    componentMetadataMaxSyncMs: 16,
+  });
+  delegate._topologyDirty = false;
+  delegate._componentMetadataDebounceTimer = setTimeout(() => {}, 1000);
+
+  delegate.updateOptions({ componentMetadataDebounceMs: 0 });
+
+  assert.equal(delegate._topologyDirty, true);
+  assert.equal(delegate._topologyDirtyReason, 'options');
+  assert.equal(delegate._componentMetadataDebounceTimer, null);
+
+  delegate._topologyDirty = false;
+  delegate.updateOptions({ componentMetadataMaxSyncMs: 8 });
+
+  assert.equal(delegate._topologyDirty, true);
+  assert.equal(delegate._topologyDirtyReason, 'options');
+  delegate.dispose();
 });
 
 test('GpuForcePositionDelegate reads edgesView after position buffer lookup during topology sync', () => {
@@ -2903,7 +3428,7 @@ test('GpuForcePositionDelegate recenters active nodes around the configured cent
   approx(centroidY, 0, 1e-6);
 });
 
-test('GpuForcePositionDelegate WebGL2 narrow position readback uses texel reads', async () => {
+test('GpuForcePositionDelegate WebGL2 narrow position readback batches a row span', async () => {
   const network = createTopologyNetwork([
     0, 0, 0,
     10, 0, 0,
@@ -2919,8 +3444,45 @@ test('GpuForcePositionDelegate WebGL2 narrow position readback uses texel reads'
   const reads = getReadPixelsCalls();
   assert.deepEqual(
     reads.map((entry) => [entry.x, entry.y, entry.width, entry.height]),
-    [[2, 0, 1, 1], [0, 0, 1, 1]],
+    [[0, 0, 3, 1]],
   );
+});
+
+test('GpuForcePositionDelegate WebGL2 sparse readback is bounded by touched texture rows', async () => {
+  const positions = new Float32Array(70 * 3);
+  const network = createTopologyNetwork(positions);
+  const { gl, getReadPixelsCalls } = createFakeWebGL2ComputeContext();
+  const recordReadPixels = gl.readPixels.bind(gl);
+  gl.readPixels = (x, y, width, height, format, type, target) => {
+    recordReadPixels(x, y, width, height, format, type, target);
+    for (let pixel = 0; pixel < width; pixel += 1) {
+      const offset = pixel * 4;
+      target[offset] = x + pixel;
+      target[offset + 1] = y;
+      target[offset + 2] = 100 + x + pixel;
+      target[offset + 3] = 1;
+    }
+  };
+  const delegate = new GpuForcePositionDelegate({ mode: '2d', outputScale: 1 });
+
+  delegate.onAttach({ network, backend: 'webgl2', gl });
+  const result = await delegate.snapshotNodePositionsById(
+    { network, backend: 'webgl2', gl },
+    [65, 1, 67, 66],
+  );
+
+  const reads = getReadPixelsCalls();
+  assert.deepEqual(
+    reads.map((entry) => [entry.x, entry.y, entry.width, entry.height]),
+    [[1, 0, 1, 1], [1, 1, 3, 1]],
+  );
+  assert.equal(delegate._webgl._gpu._sparseReadbackScratch.length, 12);
+  assert.deepEqual(Array.from(result.positions), [
+    1, 1, 101,
+    1, 0, 101,
+    3, 1, 103,
+    2, 1, 102,
+  ]);
 });
 
 test('GpuForcePositionDelegate tiles large WebGPU dispatches across dimensions', () => {
@@ -3111,9 +3673,11 @@ test('GpuForcePositionDelegate returns cached sparse readbacks during deferred i
   ]);
   const { device } = createFakeWebGPUDevice();
   const delegate = new GpuForcePositionDelegate({ mode: '2d', outputScale: 1 });
+  let renderRequests = 0;
+  const scheduler = { requestRender: () => { renderRequests += 1; } };
   const context = { network, backend: 'webgpu', device };
 
-  delegate.onAttach(context);
+  delegate.onAttach({ ...context, scheduler });
   const exact = await delegate.snapshotNodePositionsById(context, [2, 0]);
   delegate.bumpVersion();
   const cached = await delegate.snapshotNodePositionsById(context, [2, 0], {
@@ -3125,6 +3689,12 @@ test('GpuForcePositionDelegate returns cached sparse readbacks during deferred i
   assert.equal(cached.stale, true);
   assert.match(cached.source, /cache$/);
   assert.deepEqual(Array.from(cached.positions), Array.from(exact.positions));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(
+    renderRequests,
+    1,
+    'the attached Scheduler wakes rendering when the deferred refresh becomes current',
+  );
 });
 
 test('GpuForcePositionDelegate sparse CPU centroid ignores unreadable ids', async () => {

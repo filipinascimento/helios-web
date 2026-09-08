@@ -209,8 +209,11 @@ test('edge width clamp UI binding defaults on', () => {
   assert.equal(Helios.UI_BINDINGS.edgeWidthClampToNodeDiameter.defaultValue, true);
 });
 
-test('selected-only labels use available space by default', () => {
-  assert.equal(Helios.UI_BINDINGS.labelsSelectedOnlySpaceAware.defaultValue, true);
+test('label behavior state is not duplicated in legacy Helios UI bindings', () => {
+  assert.equal(
+    Object.keys(Helios.UI_BINDINGS).some((key) => key.startsWith('labels')),
+    false,
+  );
 });
 
 test('ambient occlusion UI bindings expose the intended defaults and slider ranges', () => {
@@ -753,97 +756,50 @@ test('supersampling accessor updates layer sizing mode live', () => {
   ]);
 });
 
-test('label accessors proxy configuration to the label controller', () => {
-  const calls = { render: 0, setConfig: 0, request: 0 };
+test('labels() is a minimal facade over LabelsBehavior product configuration', () => {
   const state = {
-    enabled: false,
-    selectionMode: 'ranked',
-    selectedOnlySpaceAware: false,
-    hoveredNodeEnabled: false,
+    mode: 'off',
     maxVisible: 120,
-    fontSizeScale: 1,
-    minScreenRadiusPx: 8,
-    outlineWidth: 2,
-    offsetRadiusFactor: 1,
-    offsetPx: 4,
-    maxChars: 0,
-    maxRows: 1,
-    fill: '#ffffff',
-    outlineColor: '#000000cc',
-    fontFamily: 'sans-serif',
-    source: null,
+    minScreenRadiusPx: 0,
+    stability: 'balanced',
+    responsiveness: 'balanced',
+  };
+  let updates = 0;
+  const behavior = {
+    labels(options) {
+      if (arguments.length === 0) return { ...state };
+      updates += 1;
+      if (options == null) state.mode = 'off';
+      else Object.assign(state, options);
+      return this;
+    },
   };
   const helios = Object.create(Helios.prototype);
-  helios.scheduler = { requestRender: () => { calls.render += 1; } };
-  helios._refreshUIBindings = () => {};
-  helios._labels = {
-    getConfig() { return { ...state }; },
-    setConfig(patch) {
-      calls.setConfig += 1;
-      Object.assign(state, patch);
-    },
-    requestFullReselect() { calls.request += 1; },
-  };
+  helios.getBehavior = (id) => (id === 'labels' ? behavior : null);
 
-  assert.equal(helios.labelsEnabled(), false);
-  helios.labelsEnabled(true);
-  assert.equal(state.enabled, true);
-  assert.equal(helios.labelsMode(), 'auto');
+  assert.deepEqual(helios.labels(), state);
+  assert.equal(helios.labels({
+    mode: 'auto',
+    maxVisible: 42,
+    stability: 'stable',
+    responsiveness: 'responsive',
+  }), helios);
+  assert.equal(updates, 1);
+  assert.deepEqual(helios.labels(), {
+    ...state,
+    mode: 'auto',
+    maxVisible: 42,
+    stability: 'stable',
+    responsiveness: 'responsive',
+  });
+  assert.throws(() => helios.labels(true), /object or null/);
+  helios.labels(null);
+  assert.equal(helios.labels().mode, 'off');
 
-  helios.labelsMode('selected-only');
-  assert.equal(state.selectionMode, 'selected-only');
-  assert.equal(helios.labelsMode(), 'selected-only');
-
-  helios.labelsEnabled(false);
-  assert.equal(state.enabled, false);
-  assert.equal(helios.labelsMode(), 'off');
-
-  helios.labels({ hoveredNodeEnabled: true });
-  assert.equal(state.hoveredNodeEnabled, true);
-
-  helios.labelsSelectedOnlySpaceAware(true);
-  assert.equal(state.selectedOnlySpaceAware, true);
-  assert.equal(helios.labelsSelectedOnlySpaceAware(), true);
-
-  helios.labelsMaxVisible(42);
-  assert.equal(state.maxVisible, 42);
-
-  helios.labelsFontSizeScale(1.5);
-  assert.equal(state.fontSizeScale, 1.5);
-
-  helios.labelsMinScreenRadius(12);
-  assert.equal(state.minScreenRadiusPx, 12);
-
-  helios.labelsOutlineWidth(3.5);
-  assert.equal(state.outlineWidth, 3.5);
-
-  helios.labelsOffsetRadiusFactor(-0.75);
-  assert.equal(state.offsetRadiusFactor, -0.75);
-
-  helios.labelsOffsetPx(10);
-  assert.equal(state.offsetPx, 10);
-
-  helios.labelsMaxChars(24);
-  assert.equal(state.maxChars, 24);
-
-  helios.labelsMaxRows(3);
-  assert.equal(state.maxRows, 3);
-
-  helios.labelFill('#ff0000aa');
-  assert.equal(state.fill, '#ff0000aa');
-
-  helios.labelOutlineColor('#00ff00aa');
-  assert.equal(state.outlineColor, '#00ff00aa');
-
-  helios.labelFontFamily('Menlo, monospace');
-  assert.equal(state.fontFamily, 'Menlo, monospace');
-
-  helios.labelSource('name');
-  assert.equal(state.source, 'name');
-
-  assert.ok(calls.setConfig >= 16);
-  assert.ok(calls.request >= 16);
-  assert.ok(calls.render >= 16);
+  assert.equal(typeof helios.labelsStabilityMotionRefreshMs, 'undefined');
+  assert.equal(typeof helios.labelsEnabled, 'undefined');
+  assert.equal(typeof helios.labelSource, 'undefined');
+  assert.equal(typeof helios.setLabels, 'undefined');
 });
 
 test('setMode() updates projection, active layout mode, and emits a mode change event', async () => {
@@ -856,7 +812,6 @@ test('setMode() updates projection, active layout mode, and emits a mode change 
     requestGeometry: 0,
     requestLayout: [],
     requestRender: 0,
-    requestLabels: [],
     refreshUI: 0,
     emitLayoutChanged: 0,
     layoutSetSettings: [],
@@ -906,9 +861,6 @@ test('setMode() updates projection, active layout mode, and emits a mode change 
     reheat: () => { calls.layoutReheat += 1; },
     requestUpdate: () => { calls.requestUpdate += 1; },
   };
-  helios._labels = {
-    requestFullReselect: (reason) => { calls.requestLabels.push(reason); },
-  };
   helios._refreshUIBindings = () => { calls.refreshUI += 1; };
   helios._emitLayoutChanged = () => { calls.emitLayoutChanged += 1; };
   helios._enforcePositionSourcePolicy = () => { calls.enforcePositionSourcePolicy += 1; };
@@ -935,7 +887,6 @@ test('setMode() updates projection, active layout mode, and emits a mode change 
   assert.equal(calls.requestGeometry, 1);
   assert.deepEqual(calls.requestLayout, ['mode']);
   assert.ok(calls.requestRender >= 1);
-  assert.deepEqual(calls.requestLabels, ['mode']);
   assert.equal(calls.refreshUI, 1);
   assert.equal(calls.emitLayoutChanged, 1);
   assert.deepEqual(calls.emitted, [{
@@ -1041,7 +992,6 @@ test('setMode() collapses node depth when landing in 2D', async () => {
     },
   };
   helios._layout = { requestUpdate: () => {} };
-  helios._labels = { requestFullReselect: () => {} };
   helios._refreshUIBindings = () => {};
   helios._emitLayoutChanged = () => {};
   helios._enforcePositionSourcePolicy = () => {};
@@ -1105,7 +1055,6 @@ test('setMode() also collapses active delegate depth when landing in 2D', async 
     },
   };
   helios._layout = { requestUpdate: () => {} };
-  helios._labels = { requestFullReselect: () => {} };
   helios._refreshUIBindings = () => {};
   helios._emitLayoutChanged = () => {};
   helios._enforcePositionSourcePolicy = () => {};
@@ -1148,7 +1097,6 @@ test('setMode() injects tiny delegate depth jitter without reseeding when gpu-fo
     requestGeometry: 0,
     requestLayout: [],
     requestRender: 0,
-    requestLabels: [],
     requestUpdate: 0,
     layoutSetSettings: [],
     layoutReheat: 0,
@@ -1223,9 +1171,6 @@ test('setMode() injects tiny delegate depth jitter without reseeding when gpu-fo
     requestGeometry: () => { calls.requestGeometry += 1; },
     requestLayout: (reason) => { calls.requestLayout.push(reason); },
     requestRender: () => { calls.requestRender += 1; },
-  };
-  helios._labels = {
-    requestFullReselect: (reason) => { calls.requestLabels.push(reason); },
   };
   helios._refreshUIBindings = () => { calls.refreshUI += 1; };
   helios._emitLayoutChanged = () => { calls.emitLayoutChanged += 1; };

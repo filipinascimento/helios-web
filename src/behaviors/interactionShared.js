@@ -171,22 +171,12 @@ export function syncPicking(context, options = {}) {
 }
 
 export function applyHoverLabelConfig(context) {
-  const helios = context?.helios ?? null;
   const hoverBehavior = context?.getBehavior?.('hover') ?? null;
   const labelsBehavior = context?.getBehavior?.('labels') ?? null;
-  if (!helios || !hoverBehavior) return;
-  if (labelsBehavior?.setHoverPolicy) {
-    labelsBehavior.setHoverPolicy({
-      enabled: hoverBehavior.state.hoverLabel,
-      source: hoverBehavior.state.hoverLabel
-        ? ((id, network) => hoverBehavior.resolveHoverLabelValue(id, network))
-        : null,
-    });
-    return;
-  }
-  helios.labels?.({
-    hoveredNodeEnabled: hoverBehavior.state.hoverLabel,
-    hoveredNodeSource: hoverBehavior.state.hoverLabel
+  if (!hoverBehavior || !labelsBehavior?.setHoverPolicy) return;
+  labelsBehavior.setHoverPolicy({
+    enabled: hoverBehavior.state.hoverLabel,
+    source: hoverBehavior.state.hoverLabel
       ? ((id, network) => hoverBehavior.resolveHoverLabelValue(id, network))
       : null,
   });

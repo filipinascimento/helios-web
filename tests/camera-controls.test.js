@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { Helios, HeliosStateManager } from '../src/index.js';
 import { resolveFigurePreviewRect } from '../src/export/figureExport.js';
 import { Camera } from '../src/rendering/Camera.js';
-import { applyCameraPose, captureCameraPose } from '../src/rendering/CameraTransitionController.js';
+import {
+  applyCameraPose,
+  CameraTransitionController,
+  captureCameraPose,
+} from '../src/rendering/CameraTransitionController.js';
 
 function createCamera(mode = '2d', width = 400, height = 400) {
   return new Camera(
@@ -740,6 +744,37 @@ test('default camera animation retargets from the in-flight pose', () => {
   assert.equal(helios._cameraControlRuntime.controlPoseTo.zoom, 8);
 });
 
+test('camera transition exposes an active phase and a terminal generation', async () => {
+  const camera = createCamera('2d');
+  let scheduled = null;
+  let nextHandle = 1;
+  const scheduler = {
+    now: () => 0,
+    scheduleFrame(callback) {
+      scheduled = callback;
+      return nextHandle++;
+    },
+    cancelScheduledFrame() {
+      scheduled = null;
+    },
+  };
+  const controller = new CameraTransitionController({ scheduler });
+  const fromPose = captureCameraPose(camera);
+  const toPose = { ...fromPose, zoom: 4 };
+  const transition = controller.transition(camera, { fromPose, toPose, durationMs: 100 });
+
+  assert.equal(controller.active, true);
+  assert.equal(controller.version, 1);
+  scheduled(50);
+  assert.equal(controller.active, true);
+  assert.equal(controller.version, 1);
+  scheduled(100);
+  assert.equal(await transition, true);
+  assert.equal(controller.active, false);
+  assert.equal(controller.version, 2);
+  assert.equal(camera.zoom, 4);
+});
+
 test('clearing followed nodes stops in-flight camera control pose before framing', () => {
   const { helios, camera } = createFrameNetworkHarness({
     config: { animationDurationMs: 520 },
@@ -797,7 +832,6 @@ test('restored layout positions invalidate prepared auto-fit bounds', () => {
     requestRender() {},
     setLayoutEnabled() {},
   };
-  helios._labels = { requestFullReselect() {} };
   helios._layout = {
     seedFromPositionSnapshot: () => true,
   };
@@ -2259,7 +2293,7 @@ test('auto fit dirty marking defers bounds preparation during active buffer acce
   assert.equal(helios._cameraControlRuntime.cameraBoundsDirty, true);
 });
 
-test('resize does not retrigger 3D auto fit, but keeps 2D auto fit responsive', () => {
+test('resize retriggers aspect-dependent auto fit in both 3D and 2D', () => {
   const helios3d = Object.create(Helios.prototype);
   helios3d.renderer = { camera: createCamera('3d') };
   helios3d._cameraControlConfig = { autoFit: true };
@@ -2270,8 +2304,8 @@ test('resize does not retrigger 3D auto fit, but keeps 2D auto fit responsive', 
 
   helios3d._handleResizeAutoFit();
 
-  assert.equal(helios3d._cameraControlRuntime.autoFitDirty, false);
-  assert.equal(helios3d._cameraControlRuntime.lastAutoFitAt, 123);
+  assert.equal(helios3d._cameraControlRuntime.autoFitDirty, true);
+  assert.equal(helios3d._cameraControlRuntime.lastAutoFitAt, Number.NEGATIVE_INFINITY);
 
   const helios2d = Object.create(Helios.prototype);
   helios2d.renderer = { camera: createCamera('2d') };
@@ -2341,3 +2375,47 @@ test('orbit animation advances analytically without queueing camera pose transit
   assert.notDeepEqual(afterFirst, before);
   assert.notDeepEqual(afterSecond, afterFirst);
 });
+
+for (const mode of ['2d', '3d']) {
+  test(`${mode} camera transitions preserve a resized live viewport through completion`, async () => {
+    const camera = createCamera(mode, 680, 700);
+    let scheduled;
+    const controller = new CameraTransitionController({ scheduler: {
+      now: () => 0,
+      scheduleFrame(callback) { scheduled = callback; return 1; },
+      cancelScheduledFrame() {},
+    } });
+    const fromPose = captureCameraPose(camera);
+    const toPose = { ...fromPose, zoom: 4, distance: 200 };
+    const pending = controller.transition(camera, { fromPose, toPose, durationMs: 100 });
+    for (const [time, width, height, devicePixelRatio] of [[40, 1000, 900, 2], [100, 800, 600, 1]]) {
+      const size = { width, height, devicePixelRatio };
+      camera.setViewport(size);
+      scheduled(time);
+      assert.deepEqual(camera.viewport, size, 'animation must not replay its captured canvas size');
+    }
+    assert.equal(await pending, true);
+    assert.equal(camera.zoom, 4);
+    assert.equal(fromPose.viewport.width, 680, 'the captured source remains immutable');
+    camera.destroy();
+  });
+
+  for (const pump of ['_stepCameraControlPoseInterpolation', '_stepCameraControlRenderPump']) {
+    test(`${mode} ${pump} keeps current viewport during auto-fit/follow interpolation`, () => {
+      const { helios, camera } = createFrameNetworkHarness({ mode });
+      const target = { ...captureCameraPose(camera), zoom: 4, distance: 200 };
+      helios._queueCameraControlPose(target, { animate: true, durationMs: 100 });
+      helios._cameraControlRuntime.controlPoseStartedAt = 1000;
+      helios._cameraControlConfig.autoFit = false;
+      helios._cameraControlConfig.followTarget = false;
+      for (const [time, width, height] of [[1040, 1000, 900], [1100, 800, 600]]) {
+        const size = { width, height, devicePixelRatio: 2 };
+        camera.setViewport(size);
+        helios[pump](time);
+        assert.deepEqual(camera.viewport, size, 'queued pose must not overwrite a window/panel resize');
+      }
+      assert.equal(camera.zoom, 4);
+      camera.destroy();
+    });
+  }
+}

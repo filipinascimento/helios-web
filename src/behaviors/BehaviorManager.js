@@ -127,6 +127,11 @@ export class BehaviorManager {
     try {
       behavior.attach?.(new BehaviorContext(this));
     } catch (error) {
+      try {
+        behavior.detach?.();
+      } catch (detachError) {
+        console.warn(`Helios behavior "${id}" cleanup failed after attach error.`, detachError);
+      }
       this._attached.delete(id);
       throw error;
     }

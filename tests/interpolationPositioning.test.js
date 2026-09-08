@@ -253,7 +253,6 @@ test('layout() seeds incoming network-backed layouts from the outgoing delegate 
     setLayouts: [],
     requestLayout: [],
     layoutChanged: [],
-    labelReasons: [],
     previousDisposed: 0,
   };
 
@@ -282,9 +281,6 @@ test('layout() seeds incoming network-backed layouts from the outgoing delegate 
   helios.layers = { size: { width: 120, height: 80 } };
   helios.scheduler.setLayout = (layout) => { calls.setLayouts.push(layout); };
   helios.scheduler.requestLayout = (reason) => { calls.requestLayout.push(reason); };
-  helios._labels = {
-    requestFullReselect: (reason) => { calls.labelReasons.push(reason); },
-  };
   helios.snapshotDelegatePositions = (options = {}) => options.delegate.snapshotNodePositions();
   helios._emitLayoutChanged = (layout) => { calls.layoutChanged.push(layout); };
 
@@ -310,7 +306,6 @@ test('layout() seeds incoming network-backed layouts from the outgoing delegate 
   assert.deepEqual(calls.setLayouts, [nextLayout]);
   assert.deepEqual(calls.layoutChanged, [nextLayout]);
   assert.deepEqual(calls.requestLayout, ['user', 'layout-handoff']);
-  assert.ok(calls.labelReasons.includes('layout-handoff'));
   assert.ok(getGeometryCalls() >= 1);
   assert.ok(getRenderCalls() >= 2);
 });

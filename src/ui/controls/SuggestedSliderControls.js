@@ -18,6 +18,7 @@ export class SuggestedSliderControls {
     inputMin = null,
     inputMax = null,
     onCommit = null,
+    scheduler = null,
   }) {
     this.element = document.createElement('div');
     this.element.className = 'helios-ui-slider-controls';
@@ -53,7 +54,7 @@ export class SuggestedSliderControls {
     set(value);
     const commitSliderValue = createFpsThrottle((nextValue) => {
       onCommit?.(nextValue);
-    });
+    }, { scheduler });
 
     const onSliderInput = () => {
       this.input.value = String(this.slider.value);

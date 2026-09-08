@@ -333,12 +333,13 @@ export class MappersPanel {
   create() {
     const ui = this.ui;
     const helios = this.helios;
+    const scheduler = helios?.scheduler ?? null;
     const mappersBehavior = helios?.behavior?.mappers ?? helios?.useBehavior?.('mappers');
     const net = () => helios?.network ?? null;
     const options = this.options ?? {};
     const showDistributions = options.showDistributions !== false;
 
-    const tooltips = createTooltipManager();
+    const tooltips = createTooltipManager({ scheduler });
     ui._controlCleanups.add(() => tooltips.destroy());
 
     const createAlignedRow = ({ title, hint, controls }) => createAlignedRowEl({
@@ -1976,6 +1977,7 @@ export class MappersPanel {
               step,
               inputMin: minAllowed,
               inputMax: maxAllowed,
+              scheduler,
               onCommit: (v) => commit(v, 'source'),
             });
             registerControl(srcControls);
@@ -1993,6 +1995,7 @@ export class MappersPanel {
               step,
               inputMin: minAllowed,
               inputMax: maxAllowed,
+              scheduler,
               onCommit: (v) => commit(v, 'target'),
             });
             registerControl(dstControls);
@@ -2009,6 +2012,7 @@ export class MappersPanel {
               step,
               inputMin: minAllowed,
               inputMax: maxAllowed,
+              scheduler,
               onCommit: (v) => commit(v),
             });
             registerControl(controls);
@@ -2348,6 +2352,7 @@ export class MappersPanel {
             max,
             step,
             value: domain,
+            scheduler,
             onChange: (next) => {
               const nextPending = { ...state.pending, type: 'linear', domain: next };
               markDomainAuto(nextPending, false);
@@ -2431,6 +2436,7 @@ export class MappersPanel {
             max: sliderMax,
             step: stepOut,
             value: range,
+            scheduler,
             onChange: (next) => {
               state.pending = { ...state.pending, type: 'linear', range: next };
               setDirty(true);
@@ -3386,7 +3392,10 @@ export class MappersPanel {
               const schedulePalettePosition = () => {
                 if (pendingPalettePosition) return;
                 pendingPalettePosition = true;
-                requestAnimationFrame(() => {
+                const scheduleFrame = typeof scheduler?.scheduleFrame === 'function'
+                  ? (callback) => scheduler.scheduleFrame(callback)
+                  : (callback) => requestAnimationFrame(callback);
+                scheduleFrame(() => {
                   pendingPalettePosition = false;
                   positionPalettePopover();
                 });
@@ -3569,6 +3578,7 @@ export class MappersPanel {
                   step: numericStep,
                   inputMin: suggestMin,
                   inputMax: suggestMax,
+                  scheduler,
                   onCommit: (v) => {
                     const n = clampNumber(v, { min: suggestMin, max: suggestMax });
                     if (n == null) return;
@@ -3694,6 +3704,7 @@ export class MappersPanel {
                 step: numericStep,
                 inputMin: suggestMin,
                 inputMax: suggestMax,
+                scheduler,
                 onCommit: (v) => {
                   const n = clampNumber(v, { min: suggestMin, max: suggestMax });
                   if (n == null) return;
@@ -3932,6 +3943,7 @@ export class MappersPanel {
             value: state.pending.colormap ?? 'interpolateInferno',
             fallbackValue: 'interpolateInferno',
             searchPlaceholder: 'Search colormaps (e.g. viridis, CET, cmasher)…',
+            scheduler,
             onChange: (key) => {
               state.pending = { ...state.pending, type: 'colormap', colormap: key };
               setDirty(true);
@@ -4000,6 +4012,7 @@ export class MappersPanel {
             step,
             value: domain,
             allowRangeDrag: !divergent,
+            scheduler,
             onChange: (next) => {
               const prevDomain = Array.isArray(state.pending.domain) ? state.pending.domain : domain;
               let nextDomain = divergent ? resolveDivergentDomainFromSlider(next, prevDomain) : next;
@@ -4108,6 +4121,7 @@ export class MappersPanel {
             step: 0.01,
             inputMin: 0,
             inputMax: 1,
+            scheduler,
             onCommit: (v) => {
               const a = clampNumber(v, { min: 0, max: 1 });
               if (a == null) return;
@@ -4969,6 +4983,7 @@ export class MappersPanel {
         minValue: 0.05,
         maxValue: 1000,
         digits: 2,
+        scheduler,
         onCommit: (value) => applyDensity({ bandwidth: value }),
       });
       registerControl(bandwidthControl);
@@ -4998,6 +5013,7 @@ export class MappersPanel {
         minValue: 1,
         maxValue: 1e8,
         digits: 2,
+        scheduler,
         onCommit: (value) => applyDensity({ weightScale: value }),
       });
       registerControl(weightControl);
@@ -5016,6 +5032,7 @@ export class MappersPanel {
         minValue: 1e-9,
         maxValue: 0.316227766,
         digits: 6,
+        scheduler,
         onCommit: (value) => applyDensity({ epsilon: value }),
       });
       registerControl(epsilonControl);
@@ -5034,6 +5051,7 @@ export class MappersPanel {
         minValue: 0.316227766,
         maxValue: 10,
         digits: 3,
+        scheduler,
         onCommit: (value) => applyDensity({ logRatioRange: value }),
       });
       registerControl(logRatioRangeControl);
@@ -5134,6 +5152,7 @@ export class MappersPanel {
         value: resolveDensityPickerColormap(cfg()),
         fallbackValue: 'interpolateOrRd',
         searchPlaceholder: 'Search colormaps…',
+        scheduler,
         filters: [
           {
             id: 'diverging',

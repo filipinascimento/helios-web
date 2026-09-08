@@ -23,7 +23,6 @@ import { createDefaultMappers, MapperCollection } from './pipeline/Mapper.js';
 import { createDebugLogger } from './utilities/DebugLogger.js';
 import { PositionDelegate } from './delegates/PositionDelegate.js';
 import { DEFAULT_NODE_OUTLINE_WIDTH, DEFAULT_NODE_SIZE, VISUAL_ATTRIBUTE_NAMES } from './pipeline/constants.js';
-import { SvgLabelController } from './labels/SvgLabelController.js';
 import { SvgLegendController } from './legends/SvgLegendController.js';
 import { HeliosFilter } from './filters/HeliosFilter.js';
 import { DensityLayer } from './rendering/engine/DensityLayer.js';
@@ -98,9 +97,11 @@ function createPickingGestureState() {
     active: false,
     moved: false,
     cameraMoved: false,
+    maxDisplacementPx: 0,
     wheelZoomed: false,
     lastWheelAt: -Infinity,
     lastCameraMoveAt: -Infinity,
+    lastManualCameraMoveAt: -Infinity,
     lastTouchAt: -Infinity,
     lastTapAt: -Infinity,
     lastTapClientX: 0,
@@ -2214,6 +2215,8 @@ export const EVENTS = Object.freeze({
 
   BEFORE_RENDER: 'render:before',
   AFTER_RENDER: 'render:after',
+  RENDERER_WILL_CHANGE: 'renderer:will-change',
+  RENDERER_CHANGED: 'renderer:changed',
 
   RESIZE: 'resize',
   CAMERA_MOVE: 'camera:move',
@@ -2267,6 +2270,12 @@ export const EVENTS = Object.freeze({
  * controls used when switching layouts or applying saved positions.
  * @param {object} [options.labels] - Initial label overlay options handled by
  * `LabelsBehavior`.
+ * @param {import('./labels/labelStyles.js').LabelStyleOverride|null} [options.labels.hoverStyle] -
+ * Hover label overrides; defaults to bold and +2pt. Null inherits the original label style.
+ * @param {import('./labels/labelStyles.js').LabelStyleOverride|null} [options.labels.selectedStyle] -
+ * Selected label overrides; defaults to bold and +2pt.
+ * @param {import('./labels/labelStyles.js').LabelStyleOverride|null} [options.labels.highlightedStyle] -
+ * Highlighted label overrides; defaults to bold without a size increase.
  * @param {object} [options.legends] - Initial legend overlay options handled by
  * `LegendsBehavior`.
  * @param {boolean|object} [options.density=false] - Density layer enablement or
@@ -2359,7 +2368,7 @@ export const EVENTS = Object.freeze({
  * const helios = new Helios(network, {
  *   container: document.querySelector('#app'),
  *   layout: { type: 'gpu-force', options: { mode: '3d' } },
- *   behaviors: { labels: { enabled: true, source: 'label' } },
+ *   behaviors: { labels: { mode: 'auto', source: 'label' } },
  * });
  * await helios.ready;
  */
@@ -2738,96 +2747,6 @@ export class Helios extends EventTarget {
       description: 'Keep fast edges active while the active layout is still updating positions.',
       defaultValue: EDGE_ADAPTIVE_QUALITY_DEFAULTS.fastDuringLayout,
     },
-    labelsMode: {
-      type: 'string',
-      label: 'Labels',
-      description: 'Choose whether labels are off, automatically ranked, or limited to selected nodes.',
-      defaultValue: 'off',
-    },
-    labelsSelectedOnlySpaceAware: {
-      type: 'boolean',
-      label: 'Space Aware',
-      description: 'When Selected Only is active, use the regular label culling and collision strategy instead of always forcing selected labels through.',
-      defaultValue: true,
-    },
-    labelsEnabled: {
-      type: 'boolean',
-      label: 'Show Labels',
-      description: 'Enable SVG node labels',
-      defaultValue: false,
-    },
-    labelsMaxVisible: {
-      type: 'number',
-      label: 'Max Labels',
-      description: 'Maximum number of labels rendered at once',
-      defaultValue: 120,
-      domain: { min: 0, max: 5000 },
-      recommendedRange: { min: 20, max: 400 },
-      step: 1,
-    },
-    labelsFontSizeScale: {
-      type: 'number',
-      label: 'Label Size Scale',
-      description: 'Global multiplier for label font size',
-      defaultValue: 1,
-      domain: { min: 0.25, max: 8 },
-      recommendedRange: { min: 0.5, max: 2.5 },
-      step: 0.05,
-    },
-    labelsMinScreenRadius: {
-      type: 'number',
-      label: 'Min Node Radius',
-      description: 'Minimum apparent node radius (px) required before labels are considered',
-      defaultValue: 0,
-      domain: { min: 0, max: 200 },
-      recommendedRange: { min: 0, max: 24 },
-      step: 0.5,
-    },
-    labelsOutlineWidth: {
-      type: 'number',
-      label: 'Label Outline Width',
-      description: 'Label stroke/halo width',
-      defaultValue: 2,
-      domain: { min: 0, max: 16 },
-      recommendedRange: { min: 0, max: 6 },
-      step: 0.25,
-    },
-    labelsOffsetRadiusFactor: {
-      type: 'number',
-      label: 'Label Radius Factor',
-      description: 'Scales the node-radius-based vertical anchor used for labels',
-      defaultValue: 1,
-      domain: { min: -8, max: 8 },
-      recommendedRange: { min: -1, max: 1 },
-      step: 0.05,
-    },
-    labelsOffsetPx: {
-      type: 'number',
-      label: 'Label Pixel Offset',
-      description: 'Additional vertical label offset in screen pixels',
-      defaultValue: 4,
-      domain: { min: -256, max: 256 },
-      recommendedRange: { min: -48, max: 48 },
-      step: 1,
-    },
-    labelsMaxChars: {
-      type: 'number',
-      label: 'Label Max Chars',
-      description: 'Maximum characters per row before truncation (0 = unlimited)',
-      defaultValue: 45,
-      domain: { min: 0, max: 512 },
-      recommendedRange: { min: 0, max: 64 },
-      step: 1,
-    },
-    labelsMaxRows: {
-      type: 'number',
-      label: 'Label Max Rows',
-      description: 'Maximum wrapped label rows (uses ellipsis when clipped)',
-      defaultValue: 2,
-      domain: { min: 1, max: 8 },
-      recommendedRange: { min: 1, max: 4 },
-      step: 1,
-    },
     legendsEnabled: {
       type: 'boolean',
       label: 'Show Legends',
@@ -2857,7 +2776,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Configuration
-   * @param {string} name - UI binding name such as `nodeSizeScale` or `labelsEnabled`.
+   * @param {string} name - UI binding name such as `nodeSizeScale` or `supersampling`.
    * @returns {object|null} Binding descriptor, or `null` when the name is unknown.
    */
   uiBindingInfo(name) {
@@ -3174,6 +3093,8 @@ export class Helios extends EventTarget {
       requestLabels: false,
     });
     this.renderer = null;
+    this._rendererGeneration = 0;
+    this._deviceGeneration = 0;
     this.attributeTracker = null;
     this.indexPickingTracker = null;
     this._anyListeners = new Set();
@@ -3254,6 +3175,7 @@ export class Helios extends EventTarget {
       _inFlight: false,
       _rerun: false,
       _lastPickTime: -Infinity,
+      _hoverRequestVersion: 0,
     };
     this._pickingListenersAttached = false;
     this._boundPickingHandlers = {
@@ -3429,7 +3351,6 @@ export class Helios extends EventTarget {
         return this.densityMap;
       },
     };
-    this._labels = new SvgLabelController(this, options.labels ?? {});
     this._legends = new SvgLegendController(this, options.legends ?? {});
     this.size = { ...this.layers.size };
     this.removeResizeListener = null;
@@ -4326,11 +4247,11 @@ export class Helios extends EventTarget {
             if (!pose) return;
             pendingPose = pose;
             pendingDetail = detail;
-            if (timer != null) clearTimeout(timer);
-            timer = setTimeout(flush, 120);
+            if (timer != null) this._clearScheduledTimeout(timer);
+            timer = this._scheduleTimeout(flush, 120);
           });
           return () => {
-            if (timer != null) clearTimeout(timer);
+            if (timer != null) this._clearScheduledTimeout(timer);
             unsubscribe?.();
           };
         },
@@ -4399,6 +4320,8 @@ export class Helios extends EventTarget {
   _ensureCameraTransitionController() {
     if (!this._cameraTransitionController) {
       this._cameraTransitionController = new CameraTransitionController({
+        scheduler: this.scheduler,
+        now: () => this.scheduler?.now?.() ?? performance.now(),
         requestRender: () => this.scheduler?.requestRender?.(),
       });
     }
@@ -4456,8 +4379,11 @@ export class Helios extends EventTarget {
   _handleResizeAutoFit() {
     const config = this._cameraControlConfig ?? null;
     if (config?.autoFit !== true) return;
-    const cameraMode = this.renderer?.camera?.mode ?? null;
-    if (cameraMode === '3d') return;
+    // A fitted 3D distance depends on the current viewport aspect just as a
+    // 2D fit depends on its width and height. Leaving the old fit untouched
+    // after a resize updates the projection matrix but strands the camera at
+    // a distance solved for the previous aspect, so the network remains
+    // cropped/compressed until an unrelated later event dirties auto-fit.
     this._markAutoFitDirty(false);
   }
 
@@ -5685,7 +5611,7 @@ export class Helios extends EventTarget {
     if (!camera) return false;
     const resolved = this._resolveCameraControlPoseInterpolation(timestamp);
     if (!resolved.pose) return false;
-    applyCameraPose(camera, resolved.pose);
+    applyCameraPose(camera, { ...resolved.pose, viewport: camera.viewport });
     return resolved.active === true;
   }
 
@@ -5826,7 +5752,8 @@ export class Helios extends EventTarget {
     }
 
     if (interpolated.changed === true || wantsRender) {
-      applyCameraPose(camera, finalPose);
+      // Auto-fit/follow poses can outlive a resize; the render surface owns its size.
+      applyCameraPose(camera, { ...finalPose, viewport: camera.viewport });
     }
 
     return wantsRender;
@@ -6079,7 +6006,33 @@ export class Helios extends EventTarget {
     return false;
   }
 
-  async _createRendererAndTrackers(options = {}) {
+  _emitRendererWillChange(reason = 'replace') {
+    // Some unit-level lifecycle probes intentionally borrow Helios prototype
+    // methods without constructing EventTarget internals.
+    if (!(this._anyListeners instanceof Set)) return;
+    this.emit(EVENTS.RENDERER_WILL_CHANGE, {
+      reason,
+      renderer: this.renderer ?? null,
+      rendererGeneration: this._rendererGeneration,
+      deviceGeneration: this._deviceGeneration,
+      backend: this.renderer?.device?.type ?? null,
+    });
+  }
+
+  _emitRendererChanged(reason = 'created') {
+    this._rendererGeneration = bumpVersionCounter(this._rendererGeneration);
+    this._deviceGeneration = bumpVersionCounter(this._deviceGeneration);
+    if (!(this._anyListeners instanceof Set)) return;
+    this.emit(EVENTS.RENDERER_CHANGED, {
+      reason,
+      renderer: this.renderer ?? null,
+      rendererGeneration: this._rendererGeneration,
+      deviceGeneration: this._deviceGeneration,
+      backend: this.renderer?.device?.type ?? null,
+    });
+  }
+
+  async _createRendererAndTrackers(options = {}, lifecycleReason = 'created') {
     const extraStateSlotsRaw = this.options.extraStateSlots ?? 1;
     const extraStateSlots = Number.isFinite(extraStateSlotsRaw) ? Math.max(0, Math.floor(extraStateSlotsRaw)) : 1;
     const stateSlots = Math.min(32, 3 + extraStateSlots);
@@ -6148,7 +6101,7 @@ export class Helios extends EventTarget {
       });
     }
     this._applyPickingConfig();
-    this._labels?.requestFullReselect?.('renderer-created');
+    this._emitRendererChanged(lifecycleReason);
   }
 
   _resetMappersToDefault(network = this.network) {
@@ -6386,10 +6339,41 @@ export class Helios extends EventTarget {
     const materializeSelection = (scope) => {
       const selector = scope === 'node' ? selectorNode : selectorEdge;
       const fallback = scope === 'node' ? fallbackNodeIndices : fallbackEdgeIndices;
+      const count = Math.max(0, Math.floor(Number(selector?.count) || 0));
+      const dataPointer = Math.max(0, Math.floor(Number(selector?.dataPointer) || 0));
+      const sourceHeap = selector?.module?.HEAPU32?.buffer ?? null;
+      if (count > 0 && dataPointer > 0 && sourceHeap && (baseNetwork?._bufferSessionDepth ?? 0) > 0) {
+        return new Uint32Array(sourceHeap, dataPointer, count);
+      }
       if (typeof selector?.toTypedArray === 'function') {
         return selector.toTypedArray();
       }
       return fallback.slice();
+    };
+    const normalizeActiveIndex = (value) => {
+      const index = Number(value);
+      return Number.isInteger(index) && index >= 0 ? (index >>> 0) : null;
+    };
+    const hasSelectionIndex = (scope, index) => {
+      const normalized = normalizeActiveIndex(index);
+      if (normalized == null) return false;
+      const active = materializeSelection(scope);
+      for (let i = 0; i < active.length; i += 1) {
+        if ((active[i] >>> 0) === normalized) return true;
+      }
+      return false;
+    };
+    const hasSelectionIndices = (scope, indices) => {
+      const requested = Array.from(indices ?? []);
+      if (!requested.length) return [];
+      const active = materializeSelection(scope);
+      if (!active.length) return requested.map(() => false);
+      const activeSet = new Set();
+      for (let i = 0; i < active.length; i += 1) activeSet.add(active[i] >>> 0);
+      return requested.map((index) => {
+        const normalized = normalizeActiveIndex(index);
+        return normalized != null && activeSet.has(normalized);
+      });
     };
     const fillSelection = (scope, indices) => {
       const selector = scope === 'node' ? selectorNode : selectorEdge;
@@ -6486,6 +6470,12 @@ export class Helios extends EventTarget {
         if (property === '__heliosFilteredEdgeSelector') return selectorEdge;
         if (property === '__heliosFilterVersion') return safeNumber(version, 0);
         if (property === '__heliosBaseNetwork') return target;
+        if (property === 'hasNodeIndex') {
+          return (index) => hasSelectionIndex('node', index);
+        }
+        if (property === 'hasNodeIndices') {
+          return (indices) => hasSelectionIndices('node', indices);
+        }
         if (property === 'writeActiveNodes') {
           return (buffer) => copySelection('node', buffer);
         }
@@ -6708,7 +6698,6 @@ export class Helios extends EventTarget {
       this.scheduler?.requestLayout?.('filter');
     }
     this.scheduler?.requestRender?.();
-    this._labels?.requestFullReselect?.(`graph-filter:${reason}`);
     this.emit(EVENTS.GRAPH_FILTER_CHANGED, this.getGraphFilter());
   }
 
@@ -6963,6 +6952,10 @@ export class Helios extends EventTarget {
 
     this._detachPositionDelegate(activePositionDelegate);
 
+    if (recreateRenderer && this.renderer) {
+      this._emitRendererWillChange('network-replaced');
+    }
+
     this.scheduler?.stop?.();
     this._detachPickingListeners();
     this.indexPickingTracker?.destroy?.();
@@ -6986,7 +6979,6 @@ export class Helios extends EventTarget {
     this.visuals = new VisualAttributes(nextNetwork, this.debug);
     this.visuals.seedMissingPositions(resolveSeedBoundsForLayout(layoutOption, this.layers.size, this.options.mode));
     this._resetInterpolationRuntime({ keepIntervalHistory: false });
-    this._labels?.requestFullReselect?.('network-replaced');
 
     if (options.mappers === null) {
       this.nodeMapper = new MapperCollection('node', nextNetwork, this.markMappersDirty, this.debug);
@@ -7018,7 +7010,7 @@ export class Helios extends EventTarget {
     this._activateLayoutAfterNetworkReplace(previousLayoutState, 'network-replaced');
 
     if (recreateRenderer) {
-      await this._createRendererAndTrackers();
+      await this._createRendererAndTrackers({}, 'network-replaced');
       this._applyPositionPipelineToRenderer();
       this._refreshUIBindings();
       if (frameNetwork) {
@@ -7070,7 +7062,6 @@ export class Helios extends EventTarget {
     if (options.markNetworkDirty !== false) {
       this.storage?.markNetworkDirty?.('network-replaced');
     }
-    this._labels?.requestFullReselect?.('network-replaced-emitted');
 
     if (disposeOld && prevNetwork && typeof prevNetwork.dispose === 'function') {
       try {
@@ -8103,11 +8094,12 @@ export class Helios extends EventTarget {
     }
   }
 
-  _captureFigureOverlay(options) {
+  async _captureFigureOverlay(options) {
     if (typeof document === 'undefined') return null;
     const renderer = this.renderer ?? null;
     if (!renderer?.camera) return null;
-    const labelBaseConfig = this._labels?.getConfig?.() ?? {};
+    const labelsBehavior = this.behaviors?.get?.('labels') ?? null;
+    const labelBaseConfig = labelsBehavior?.labels?.() ?? {};
     const legendBaseConfig = this._legends?.getConfig?.() ?? { scale: 1 };
     const exportReferenceSize = {
       width: options.width,
@@ -8146,8 +8138,8 @@ export class Helios extends EventTarget {
           renderer.camera.setViewport(exportFigureLogicalViewport);
           exportUniforms = renderer.camera.getUniforms?.() ?? null;
         }
-        const labelGroup = this._labels?.createSnapshot?.({
-          timestamp: performance.now(),
+        const labelGroup = await labelsBehavior?.createSnapshot?.({
+          timestamp: this.scheduler?.now?.() ?? 0,
           uniforms: exportUniforms,
           config: {
             fontFamily: options.format === 'svg'
@@ -8294,7 +8286,7 @@ export class Helios extends EventTarget {
     try {
       const frame = await this._prepareFigureExportFrame();
       const bitmapCanvas = await this._captureFigureBitmap(exportOptions, frame);
-      const overlaySvg = this._captureFigureOverlay(exportOptions);
+      const overlaySvg = await this._captureFigureOverlay(exportOptions);
       return exportOptions.format === 'svg'
         ? this._composeFigureSvg(bitmapCanvas, overlaySvg, exportOptions)
         : await this._composeFigurePng(bitmapCanvas, overlaySvg, exportOptions);
@@ -8350,7 +8342,7 @@ export class Helios extends EventTarget {
 
     const frame = await this._prepareFigureExportFrame();
     const bitmapCanvas = await this._captureFigureBitmap(previewExportOptions, frame);
-    const overlaySvg = this._captureFigureOverlay(fullExportOptions);
+    const overlaySvg = await this._captureFigureOverlay(fullExportOptions);
     return await this._composeFigurePng(bitmapCanvas, overlaySvg, previewExportOptions);
   }
 
@@ -8404,7 +8396,7 @@ export class Helios extends EventTarget {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 250);
+      this._scheduleTimeout(() => URL.revokeObjectURL(url), 250);
     }
     return {
       blob,
@@ -8680,7 +8672,6 @@ export class Helios extends EventTarget {
       this.attributeTracker?.resize(size);
       this.indexPickingTracker?.resize(size);
       this._layout?.resize?.(size);
-      this._labels?.requestFullReselect?.('resize');
       this._tryPendingFrameNetwork();
       this._handleResizeAutoFit();
       if (!this.manualRendering) {
@@ -8732,24 +8723,7 @@ export class Helios extends EventTarget {
         renderer: this.renderer?.constructor?.name,
         size: this.size,
       });
-      if (this.firstGeometryUpdateComplete && this.renderer && typeof this.renderer.render === 'function') {
-        this.counters.renderFrames = bumpCounter(this.counters.renderFrames);
-        const dt = now - this._lastRenderTime;
-        this._lastRenderTime = now;
-        this._frameId += 1;
-        this._updateEdgeAdaptiveQualityBeforeRender(now);
-        this.emit(EVENTS.BEFORE_RENDER, { frameId: this._frameId, dt, frame, size: { ...this.size } });
-        const renderStart = performance.now();
-        this.renderer.render(frame, this.size);
-        const renderEnd = performance.now();
-        this._updateEdgeAdaptiveQualityAfterRender(
-          this._resolveEdgeAdaptiveFrameCostMs(renderEnd - renderStart, dt),
-          renderEnd,
-        );
-        this._labels?.update?.({ timestamp: now });
-        this._legends?.update?.({ timestamp: now });
-        this.emit(EVENTS.AFTER_RENDER, { frameId: this._frameId, dt, frame, size: { ...this.size } });
-      }
+      return this._renderPreparedFrame(frame, now, { manual: false });
     });
     let storageSessionsActive = false;
     if (this.storage?.ready && typeof this.storage.ready.then === 'function') {
@@ -8811,6 +8785,7 @@ export class Helios extends EventTarget {
       this.debug.log('helios', 'Manual rendering enabled, initial geometry applied');
     }
     this._applyPickingConfig();
+    this._emitRendererChanged('initial');
     this._scheduleStorageOverrideTrackingReady();
     this.debug.log('helios', 'Initialization complete');
     return this;
@@ -9090,7 +9065,6 @@ export class Helios extends EventTarget {
           this._markRestoredPositionsForCamera();
           this.scheduler?.requestGeometry?.();
           this.scheduler?.requestRender?.();
-          this._labels?.requestFullReselect?.(options.reason ?? 'layout-runtime-restore');
         }
       }
     }
@@ -9149,7 +9123,6 @@ export class Helios extends EventTarget {
     this._markRestoredPositionsForCamera();
     this.scheduler?.requestGeometry?.();
     this.scheduler?.requestRender?.();
-    this._labels?.requestFullReselect?.(options.reason ?? 'session-network-restore');
     return true;
   }
 
@@ -9439,7 +9412,6 @@ export class Helios extends EventTarget {
       this.visuals.markPositionsDirty();
       this.storage?.markPositionsDirty?.('layout-update');
       this.scheduler.requestGeometry();
-      this._labels?.requestFullReselect?.('layout-update');
       this.debug.log('layout', 'Layout update adopted handoff baseline without interpolation');
       return;
     }
@@ -9488,7 +9460,6 @@ export class Helios extends EventTarget {
     }
     this.storage?.markPositionsDirty?.('layout-update');
     this.scheduler.requestGeometry();
-    this._labels?.requestFullReselect?.('layout-update');
     this.debug.log('layout', 'Layout requested geometry update');
   }
 
@@ -9627,7 +9598,6 @@ export class Helios extends EventTarget {
       this.scheduler?.requestRender?.();
     }
     if (options.requestLabels !== false) {
-      this._labels?.requestFullReselect?.('positions-policy');
     }
     return true;
   }
@@ -9798,7 +9768,6 @@ export class Helios extends EventTarget {
       this.scheduler?.requestLayout?.('layout-handoff');
       this.scheduler?.requestGeometry?.();
       this.scheduler?.requestRender?.();
-      this._labels?.requestFullReselect?.('layout-handoff');
     }
 
     pending.retainedLayout?.dispose?.();
@@ -9975,11 +9944,40 @@ export class Helios extends EventTarget {
     Promise.resolve().then(() => this.scheduler?.requestRender?.());
   }
 
+  _schedulerNow() {
+    const now = this.scheduler?.now?.();
+    if (Number.isFinite(now)) return Number(now);
+    return performance.now();
+  }
+
+  _scheduleTimeout(callback, delayMs = 0) {
+    if (typeof this.scheduler?.scheduleTimeout === 'function') {
+      return this.scheduler.scheduleTimeout(callback, delayMs);
+    }
+    return setTimeout(callback, Math.max(0, Number(delayMs) || 0));
+  }
+
+  _clearScheduledTimeout(handle) {
+    if (handle == null) return;
+    if (typeof this.scheduler?.clearScheduledTimeout === 'function') {
+      this.scheduler.clearScheduledTimeout(handle);
+      return;
+    }
+    clearTimeout(handle);
+  }
+
+  _scheduleFrame(callback) {
+    if (typeof this.scheduler?.scheduleFrame === 'function') {
+      return this.scheduler.scheduleFrame(callback);
+    }
+    return requestAnimationFrame(callback);
+  }
+
   _clearEdgeAdaptiveTimer(name) {
     const runtime = this._edgeAdaptiveRuntime ?? null;
     const timer = runtime?.[name] ?? null;
     if (timer != null) {
-      clearTimeout(timer);
+      this._clearScheduledTimeout(timer);
       runtime[name] = null;
     }
   }
@@ -9990,7 +9988,7 @@ export class Helios extends EventTarget {
     if (!runtime || !config.enabled || config.fastDuringCamera !== true) return;
     this._clearEdgeAdaptiveTimer('cameraIdleTimer');
     const delay = Math.max(0, Number(config.interactionHoldMs ?? 0));
-    runtime.cameraIdleTimer = setTimeout(() => {
+    runtime.cameraIdleTimer = this._scheduleTimeout(() => {
       runtime.cameraIdleTimer = null;
       this.scheduler?.requestRender?.();
     }, delay);
@@ -10001,8 +9999,8 @@ export class Helios extends EventTarget {
     if (!runtime) return;
     this._clearEdgeAdaptiveTimer('probeTimer');
     if (!Number.isFinite(runtime.nextProbeAt)) return;
-    const delay = Math.max(0, runtime.nextProbeAt - performance.now());
-    runtime.probeTimer = setTimeout(() => {
+    const delay = Math.max(0, runtime.nextProbeAt - this._schedulerNow());
+    runtime.probeTimer = this._scheduleTimeout(() => {
       runtime.probeTimer = null;
       this.scheduler?.requestRender?.();
     }, delay);
@@ -10379,35 +10377,14 @@ export class Helios extends EventTarget {
     return this._pendingGraphLayerProps.get(name);
   }
 
-  _requestGraphPropLabelReselect(reason) {
-    if (this._suppressStateBindingUiEvent > 0) {
-      this._pendingStateBindingLabelReselectReason = reason;
-      if (this._pendingStateBindingLabelReselect) return;
-      this._pendingStateBindingLabelReselect = true;
-      const schedule = typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame
-        : (callback) => setTimeout(callback, 16);
-      schedule(() => {
-        this._pendingStateBindingLabelReselect = false;
-        const nextReason = this._pendingStateBindingLabelReselectReason ?? reason;
-        this._pendingStateBindingLabelReselectReason = null;
-        this._labels?.requestFullReselect?.(nextReason);
-      });
-      return;
-    }
-    this._labels?.requestFullReselect?.(reason);
-  }
-
   _setGraphLayerProp(name, value) {
     if (this.renderer?.graphLayer && name in this.renderer.graphLayer) {
       this.renderer.graphLayer[name] = value;
       this.scheduler.requestRender();
-      this._requestGraphPropLabelReselect(`graph-prop:${name}`);
       this._emitUIBindingChange(name, value);
       return this;
     }
     this._pendingGraphLayerProps.set(name, value);
-    this._requestGraphPropLabelReselect(`graph-prop-pending:${name}`);
     this._emitUIBindingChange(name, value);
     return this;
   }
@@ -11661,7 +11638,6 @@ export class Helios extends EventTarget {
       this.scheduler?.requestGeometry?.();
       this.scheduler?.requestLayout?.('mode');
       this.scheduler?.requestRender?.();
-      this._labels?.requestFullReselect?.('mode');
       this._refreshUIBindings?.();
 
       const camera = this.renderer?.camera ?? null;
@@ -12114,40 +12090,25 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Density And Labels
-   * @param {object|null} [options] - Label options, or `null` to disable labels.
-   * @param {boolean} [options.enabled] - Enable ranked or selected labels.
-   * @param {'ranked'|'selected-only'} [options.selectionMode] - Label selection policy.
+   * @param {object|null} [options] - Product-level label options, or `null` to disable labels.
+   * @param {'off'|'auto'|'selected-only'} [options.mode] - Label selection policy.
    * @param {number} [options.maxVisible] - Maximum number of labels to render.
    * @param {string|Function} [options.source] - Attribute name or callback used for label text.
+   * @param {number} [options.sourceVersion] - Explicit revision for mutable callback output.
+   * @param {number} [options.minScreenRadiusPx] - Minimum rendered node radius for admission.
+   * @param {'stable'|'balanced'|'responsive'} [options.stability] - Continuity preset.
+   * @param {'stable'|'balanced'|'responsive'} [options.responsiveness] - Convergence preset.
    * @returns {object|Helios} Current label configuration when omitted; otherwise this Helios instance.
+   * @remarks Legacy `setLabels`, `enabled`, and `selectionMode` aliases are intentionally unsupported.
    */
   labels(options) {
-    const labelsBehavior = this.behavior?.labels ?? null;
-    if (arguments.length === 0) {
-      return labelsBehavior?.labels?.() ?? this._getLabelsControllerConfig();
-    }
-    if (labelsBehavior) {
-      labelsBehavior.labels(options);
-      return this;
-    }
-    return this._applyLabelsControllerConfig(options == null ? { enabled: false, hoveredNodeEnabled: false } : options);
-  }
-
-  _getLabelsControllerConfig() {
-    return this._labels?.getConfig?.() ?? { enabled: false };
-  }
-
-  _applyLabelsControllerConfig(options, { silent = false } = {}) {
-    if (options == null) {
-      this._labels?.setConfig?.({ enabled: false, hoveredNodeEnabled: false });
-    } else if (typeof options === 'object') {
-      this._labels?.setConfig?.(options);
-    } else {
+    const labelsBehavior = this.getBehavior?.('labels') ?? null;
+    if (arguments.length === 0) return labelsBehavior?.labels?.() ?? { mode: 'off' };
+    if (options !== null && (typeof options !== 'object' || Array.isArray(options))) {
       throw new TypeError('labels(options) expects an object or null');
     }
-    this._labels?.requestFullReselect?.('api');
-    this.scheduler?.requestRender?.();
-    if (!silent) this._refreshUIBindings();
+    if (!labelsBehavior) throw new Error('LabelsBehavior is unavailable');
+    labelsBehavior.labels(options);
     return this;
   }
 
@@ -12703,246 +12664,6 @@ export class Helios extends EventTarget {
   }
 
   /**
-   * Read or set whether labels are enabled.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {boolean} [value] - Enable labels.
-   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsEnabled(value) {
-    const labelsBehavior = this.behavior?.labels ?? null;
-    if (arguments.length === 0) return labelsBehavior?.enabled?.() ?? (this.labelsMode() !== 'off');
-    labelsBehavior?.enabled?.(value);
-    if (labelsBehavior) return this;
-    return this.labelsMode(value === true ? 'auto' : 'off');
-  }
-
-  /**
-   * Read or set the label selection mode.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {'auto'|'selected-only'|'off'} [value] - Label mode.
-   * @returns {string|Helios} Current mode when omitted; otherwise this Helios instance.
-   */
-  labelsMode(value) {
-    const labelsBehavior = this.behavior?.labels ?? null;
-    if (arguments.length === 0) {
-      if (labelsBehavior) return labelsBehavior.mode();
-      const labels = this.labels?.() ?? { enabled: false };
-      if (labels.enabled !== true) return 'off';
-      return labels.selectionMode === 'selected-only' ? 'selected-only' : 'auto';
-    }
-    if (labelsBehavior) {
-      labelsBehavior.mode(value);
-      return this;
-    }
-    const raw = String(value ?? '').trim().toLowerCase();
-    if (raw === 'selected' || raw === 'selected-only' || raw === 'selected_only') {
-      return this.labels({ enabled: true, selectionMode: 'selected-only' });
-    }
-    if (raw === 'off' || raw === 'none' || raw === 'disabled' || raw === 'false') {
-      return this.labels({ enabled: false });
-    }
-    return this.labels({ enabled: true, selectionMode: 'ranked' });
-  }
-
-  /**
-   * Read or set the maximum number of visible labels.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Maximum label count.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsMaxVisible(value) {
-    if (arguments.length === 0) return Number(this.labels()?.maxVisible ?? 0);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ maxVisible: Math.max(0, Math.floor(numeric)) });
-  }
-
-  /**
-   * Read or set whether selected-only labels still avoid spatial collisions.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {boolean} [value] - Enable collision-aware selected labels.
-   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsSelectedOnlySpaceAware(value) {
-    if (arguments.length === 0) return this.labels()?.selectedOnlySpaceAware === true;
-    return this.labels({ selectedOnlySpaceAware: value === true });
-  }
-
-  /**
-   * Read or set the label font-size multiplier.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Font-size scale.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsFontSizeScale(value) {
-    if (arguments.length === 0) return Number(this.labels()?.fontSizeScale ?? 1);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ fontSizeScale: Math.max(0.25, numeric) });
-  }
-
-  /**
-   * Read or set the minimum on-screen node radius required for label candidates.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Minimum radius in CSS pixels.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsMinScreenRadius(value) {
-    if (arguments.length === 0) return Number(this.labels()?.minScreenRadiusPx ?? 0);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ minScreenRadiusPx: Math.max(0, numeric) });
-  }
-
-  /**
-   * Read or set label outline width.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Outline width in CSS pixels.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsOutlineWidth(value) {
-    if (arguments.length === 0) return Number(this.labels()?.outlineWidth ?? 0);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ outlineWidth: Math.max(0, numeric) });
-  }
-
-  /**
-   * Read or set the radial node-size multiplier used to offset labels.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Offset radius multiplier.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsOffsetRadiusFactor(value) {
-    if (arguments.length === 0) return Number(this.labels()?.offsetRadiusFactor ?? 1);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ offsetRadiusFactor: numeric });
-  }
-
-  /**
-   * Read or set the fixed pixel offset added to label placement.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Offset in CSS pixels.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsOffsetPx(value) {
-    if (arguments.length === 0) return Number(this.labels()?.offsetPx ?? 4);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ offsetPx: numeric });
-  }
-
-  /**
-   * Read or set the maximum number of characters per label row.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Maximum characters, or zero for no truncation.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsMaxChars(value) {
-    if (arguments.length === 0) return Number(this.labels()?.maxChars ?? 0);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ maxChars: Math.max(0, Math.floor(numeric)) });
-  }
-
-  /**
-   * Read or set the maximum number of rows per wrapped label.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {number} [value] - Maximum rows.
-   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
-   */
-  labelsMaxRows(value) {
-    if (arguments.length === 0) return Number(this.labels()?.maxRows ?? 1);
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return this;
-    return this.labels({ maxRows: Math.max(1, Math.floor(numeric)) });
-  }
-
-  /**
-   * Read or set label fill color.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {string|Array<number>} [color] - CSS color string or normalized RGBA tuple.
-   * @returns {string|Array<number>|Helios|null} Current color when omitted; otherwise this Helios instance.
-   */
-  labelFill(color) {
-    if (arguments.length === 0) return this.labels()?.fill ?? null;
-    if (typeof color === 'string' && color.trim()) return this.labels({ fill: color.trim() });
-    const normalized = normalizeColorInput(color);
-    if (normalized) return this.labels({ fill: normalized });
-    throw new Error('labelFill(color) expects a CSS color string or [r,g,b(,a)]');
-  }
-
-  /**
-   * Read or set label outline color.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {string|Array<number>} [color] - CSS color string or normalized RGBA tuple.
-   * @returns {string|Array<number>|Helios|null} Current color when omitted; otherwise this Helios instance.
-   */
-  labelOutlineColor(color) {
-    if (arguments.length === 0) return this.labels()?.outlineColor ?? null;
-    if (typeof color === 'string' && color.trim()) return this.labels({ outlineColor: color.trim() });
-    const normalized = normalizeColorInput(color);
-    if (normalized) return this.labels({ outlineColor: normalized });
-    throw new Error('labelOutlineColor(color) expects a CSS color string or [r,g,b(,a)]');
-  }
-
-  /**
-   * Read or set the CSS font-family used by labels.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {string} [value] - Font family string.
-   * @returns {string|Helios} Current font family when omitted; otherwise this Helios instance.
-   */
-  labelFontFamily(value) {
-    if (arguments.length === 0) return this.labels()?.fontFamily ?? '';
-    const next = String(value ?? '').trim();
-    return this.labels({ fontFamily: next });
-  }
-
-  /**
-   * Read or set the label text source.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {string|Function|null} [value] - Attribute name, callback, or `null` for default labels.
-   * @returns {string|Function|null|Helios} Current source when omitted; otherwise this Helios instance.
-   */
-  labelSource(value) {
-    if (arguments.length === 0) return this.labels()?.source ?? null;
-    if (typeof value === 'function') return this.labels({ source: value });
-    const next = value == null ? null : String(value).trim();
-    return this.labels({ source: next || null });
-  }
-
-  /**
    * Pre-runs mapper application before first render. Useful for large graphs
    * where the first geometry pass is expensive.
    * Can be awaited before `helios.ready` to shorten time to first render.
@@ -13045,7 +12766,6 @@ export class Helios extends EventTarget {
     this._requestLayoutReheat('data');
     this.scheduler.requestLayout('data');
     this.scheduler.requestGeometry();
-    this._labels?.requestFullReselect?.('add-nodes');
     return nodes;
   }
 
@@ -13072,7 +12792,6 @@ export class Helios extends EventTarget {
     this._requestLayoutReheat('data');
     this.scheduler.requestLayout('data');
     this.scheduler.requestGeometry();
-    this._labels?.requestFullReselect?.('add-edges');
     return edgeIndices;
   }
 
@@ -13117,7 +12836,6 @@ export class Helios extends EventTarget {
     this.scheduler.requestLayout('data');
     this.scheduler.requestGeometry();
     this.scheduler.requestRender();
-    this._labels?.requestFullReselect?.('network-changed');
     this.emit(EVENTS.NETWORK_REPLACED, {
       oldNetwork: this.network ?? null,
       network: this.network ?? null,
@@ -13251,7 +12969,6 @@ export class Helios extends EventTarget {
       });
     }
     this.scheduler.requestGeometry();
-    this._labels?.requestFullReselect?.('node-state');
     return this;
   }
 
@@ -13953,7 +13670,6 @@ export class Helios extends EventTarget {
       this._layout?.seedFromNetworkPositions?.();
       this.scheduler?.requestGeometry?.();
       this.scheduler?.requestRender?.();
-      this._labels?.requestFullReselect?.('layout-position-random');
       return true;
     }
 
@@ -14010,7 +13726,6 @@ export class Helios extends EventTarget {
     this._layout?.seedFromNetworkPositions?.();
     this.scheduler?.requestGeometry?.();
     this.scheduler?.requestRender?.();
-    this._labels?.requestFullReselect?.('layout-position-attribute');
     return true;
   }
 
@@ -14042,7 +13757,6 @@ export class Helios extends EventTarget {
     this._markAutoFitDirty(false);
     this.scheduler.requestGeometry();
     this.scheduler.requestRender();
-    this._labels?.requestFullReselect?.('positions-config');
     return this;
   }
 
@@ -14457,15 +14171,6 @@ export class Helios extends EventTarget {
    */
   setDensity(options) { return this.density(options); }
   /**
-   * Alias for `labels(options)`.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {object|null} options - Label options.
-   * @returns {object|Helios} Result of `labels(options)`.
-   */
-  setLabels(options) { return this.labels(options); }
-  /**
    * Alias for `legends(options)`.
    *
    * @public
@@ -14626,6 +14331,37 @@ export class Helios extends EventTarget {
     return this;
   }
 
+  _renderPreparedFrame(frame, timestamp, options = {}) {
+    if (!this.firstGeometryUpdateComplete || !this.renderer || typeof this.renderer.render !== 'function') {
+      return false;
+    }
+    const now = Number.isFinite(timestamp) ? Number(timestamp) : performance.now();
+    const dt = now - this._lastRenderTime;
+    this._lastRenderTime = now;
+    this._frameId += 1;
+    this.counters.renderFrames = bumpCounter(this.counters.renderFrames);
+    const detail = {
+      timestamp: now,
+      frameId: this._frameId,
+      dt,
+      frame,
+      size: { ...this.size },
+      manual: options.manual === true,
+    };
+    this._updateEdgeAdaptiveQualityBeforeRender(now);
+    this.emit(EVENTS.BEFORE_RENDER, detail);
+    const renderStart = performance.now();
+    this.renderer.render(frame, this.size);
+    const renderEnd = performance.now();
+    this._updateEdgeAdaptiveQualityAfterRender(
+      this._resolveEdgeAdaptiveFrameCostMs(renderEnd - renderStart, dt),
+      renderEnd,
+    );
+    this._legends?.update?.({ timestamp: now });
+    this.emit(EVENTS.AFTER_RENDER, detail);
+    return true;
+  }
+
   /**
    * Render one frame immediately when manual rendering is enabled.
    *
@@ -14666,10 +14402,7 @@ export class Helios extends EventTarget {
       camera: this.renderer?.camera,
     };
     this.attributeTracker?.render(frame, true);
-    if (this.renderer && typeof this.renderer.render === 'function') {
-      this.counters.renderFrames = bumpCounter(this.counters.renderFrames);
-      this.renderer.render(frame, this.size);
-    }
+    this._renderPreparedFrame(frame, timestamp, { manual: true });
   }
 
   /**
@@ -15168,11 +14901,11 @@ export class Helios extends EventTarget {
   _syncHoverTrackingState(reason = 'config') {
     if (!this._hasHoverPickingEnabled()) {
       if (this._picking.hoverThrottleTimer) {
-        clearTimeout(this._picking.hoverThrottleTimer);
+        this._clearScheduledTimeout(this._picking.hoverThrottleTimer);
         this._picking.hoverThrottleTimer = null;
       }
       if (this._picking.cameraIdleTimer) {
-        clearTimeout(this._picking.cameraIdleTimer);
+        this._clearScheduledTimeout(this._picking.cameraIdleTimer);
         this._picking.cameraIdleTimer = null;
       }
       this._picking._rerun = false;
@@ -15222,6 +14955,7 @@ export class Helios extends EventTarget {
     if (g.pointers.size === 0) {
       g.moved = false;
       g.cameraMoved = false;
+      g.maxDisplacementPx = 0;
     }
     g.active = true;
     g.pointers.set(event.pointerId, {
@@ -15239,13 +14973,20 @@ export class Helios extends EventTarget {
     const g = this._picking.gesture;
     const pointer = g.pointers.get(event?.pointerId);
     if (pointer && pointer.pointerType === 'touch') {
-      g.lastTouchAt = performance.now();
+      g.lastTouchAt = this._schedulerNow();
     }
     if (event?.type !== 'pointercancel' && pointer && pointer.pointerType === 'touch' && !g.moved && !g.cameraMoved) {
       await this._handleTouchTap(event, pointer);
     }
     g.pointers.delete(event?.pointerId);
     g.active = g.pointers.size > 0;
+    if (!g.active && (g.moved || g.cameraMoved)) {
+      // A drag release is not a fresh hover sample. Keep hover suppressed until
+      // the pointer actually moves again with no pressed button; otherwise a
+      // slow GPU pick can arrive long after camera settlement and unexpectedly
+      // add an overlay that masks several already-settled base labels.
+      this._suppressHoverUntilPointerMove('camera');
+    }
   }
 
   _handlePointerMove(event) {
@@ -15261,6 +15002,13 @@ export class Helios extends EventTarget {
       }));
       pointer.clientX = event.clientX ?? 0;
       pointer.clientY = event.clientY ?? 0;
+      g.maxDisplacementPx = Math.max(
+        Number(g.maxDisplacementPx) || 0,
+        Math.hypot(
+          pointer.clientX - pointer.startClientX,
+          pointer.clientY - pointer.startClientY,
+        ),
+      );
       const classification = classifyGestureForSuppression(
         startPoints,
         g.pointers.values(),
@@ -15281,11 +15029,11 @@ export class Helios extends EventTarget {
       clientY: event.clientY,
       inside: x >= 0 && y >= 0 && x <= rect.width && y <= rect.height,
     };
+    this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
     const touchActive = Array.from(g.pointers.values()).some((entry) => entry.pointerType === 'touch');
     // Suppress hover while dragging or during touch gestures.
     if ((event.buttons && event.buttons !== 0) || touchActive) {
-      this._picking.suppressHover = true;
-      this._resetHover('camera');
+      this._suppressHoverUntilPointerMove('camera');
       return;
     }
     this._picking.suppressHover = false;
@@ -15296,7 +15044,7 @@ export class Helios extends EventTarget {
     this._picking.pointer.inside = false;
     this._picking.suppressHover = false;
     if (this._picking.hoverThrottleTimer) {
-      clearTimeout(this._picking.hoverThrottleTimer);
+      this._clearScheduledTimeout(this._picking.hoverThrottleTimer);
       this._picking.hoverThrottleTimer = null;
     }
     this._picking.gesture.active = false;
@@ -15306,16 +15054,14 @@ export class Helios extends EventTarget {
 
   _handleWheel(_) {
     // Zoom can trigger camera changes; avoid hover spam while the camera is moving.
-    this._picking.suppressHover = true;
     this._picking.gesture.wheelZoomed = true;
-    this._picking.gesture.lastWheelAt = performance.now();
-    this._resetHover('camera');
-    this._scheduleCameraIdleHoverPick();
+    this._picking.gesture.lastWheelAt = this._schedulerNow();
+    this._suppressHoverUntilPointerMove('camera');
   }
 
   async _handleTouchTap(event, pointer) {
     const g = this._picking.gesture;
-    const now = performance.now();
+    const now = this._schedulerNow();
     g.suppressNativeClickUntil = now + 700;
     const dx = (event.clientX ?? 0) - (g.lastTapClientX ?? 0);
     const dy = (event.clientY ?? 0) - (g.lastTapClientY ?? 0);
@@ -15341,7 +15087,7 @@ export class Helios extends EventTarget {
     const synthetic = options.synthetic === true;
     const clickRequiresStationary = this._picking.options.clickRequiresStationary !== false;
     const g = this._picking.gesture;
-    const now = performance.now();
+    const now = this._schedulerNow();
     if (!synthetic && Number.isFinite(g.suppressNativeClickUntil) && now <= g.suppressNativeClickUntil) {
       return;
     }
@@ -15390,11 +15136,14 @@ export class Helios extends EventTarget {
   }
 
   _scheduleCameraMove(changeDetail = null) {
+    // Invalidate a read already in flight at the instant camera state changes,
+    // not one animation frame later when the coalesced event is emitted.
+    this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
     if (changeDetail?.origin || !this._pendingCameraMoveDetail) {
       this._pendingCameraMoveDetail = changeDetail ?? null;
     }
     if (this._cameraMoveRaf != null) return;
-    this._cameraMoveRaf = requestAnimationFrame((ts) => {
+    this._cameraMoveRaf = this._scheduleFrame((ts) => {
       this._cameraMoveRaf = null;
       const cameraChange = this._pendingCameraMoveDetail ?? null;
       this._pendingCameraMoveDetail = null;
@@ -15416,42 +15165,65 @@ export class Helios extends EventTarget {
           : null,
       };
       this.emit(EVENTS.CAMERA_MOVE, detail);
-      // Avoid hover spam during camera movement; resample once the camera settles.
-      this._picking.suppressHover = true;
       const g = this._picking.gesture;
-      g.lastCameraMoveAt = performance.now();
-      if (g.active) {
-        g.cameraMoved = true;
+      const moveNow = this.scheduler?.now?.();
+      g.lastCameraMoveAt = Number.isFinite(moveNow) ? moveNow : ts;
+      const wheelActive = Number.isFinite(g.lastWheelAt)
+        && g.lastCameraMoveAt - g.lastWheelAt <= 80;
+      if (g.active || wheelActive) {
+        // An active drag/touch/wheel gesture has no stable hover target. A
+        // delayed idle pick is deliberately not queued: it can resolve long
+        // after the labels settle. The next unpressed pointer move is the first
+        // authoritative hover sample for the new view.
+        if (g.active) {
+          g.cameraMoved = true;
+        }
+        g.lastManualCameraMoveAt = g.lastCameraMoveAt;
+        this._suppressHoverUntilPointerMove('camera');
+      } else {
+        // Programmatic camera motion (notably continuous auto-fit while a
+        // layout runs) must not suppress hover indefinitely. Preserve the
+        // current label until the capped picker resolves the newest point.
+        // However, suppression inherited from a completed pointer/wheel
+        // gesture is released only by a genuinely fresh unpressed pointer
+        // move. A coalesced camera event can run after pointerup; treating it
+        // as passive here would resurrect a delayed hover from the drag point.
+        if (this._picking.suppressHover === true) return;
+        this._picking.suppressHover = false;
+        if (this._picking.cameraIdleTimer) {
+          this._clearScheduledTimeout(this._picking.cameraIdleTimer);
+          this._picking.cameraIdleTimer = null;
+        }
+        if (this._picking.pointer.inside) this._scheduleHoverPick();
       }
-      this._resetHover('camera');
-      this._scheduleCameraIdleHoverPick();
     });
   }
 
-  _scheduleCameraIdleHoverPick() {
-    if (!this._hasHoverPickingEnabled()) return;
+  _suppressHoverUntilPointerMove(reason = 'camera') {
+    const alreadySuppressed = this._picking.suppressHover === true;
     if (this._picking.cameraIdleTimer) {
-      clearTimeout(this._picking.cameraIdleTimer);
-    }
-    this._picking.cameraIdleTimer = setTimeout(() => {
+      this._clearScheduledTimeout(this._picking.cameraIdleTimer);
       this._picking.cameraIdleTimer = null;
-      this._picking.suppressHover = false;
-      if (this._picking.pointer.inside) {
-        this._scheduleHoverPick();
-      }
-    }, 80);
+    }
+    if (this._picking.hoverThrottleTimer) {
+      this._clearScheduledTimeout(this._picking.hoverThrottleTimer);
+      this._picking.hoverThrottleTimer = null;
+    }
+    this._picking._rerun = false;
+    this._picking.suppressHover = true;
+    if (!alreadySuppressed) this._resetHover(reason);
   }
 
   _scheduleHoverPick() {
     if (!this._hasHoverPickingEnabled()) return;
     if (this._picking._raf != null) return;
-    this._picking._raf = requestAnimationFrame(() => {
+    this._picking._raf = this._scheduleFrame(() => {
       this._picking._raf = null;
       void this._runHoverPick();
     });
   }
 
-  async _ensureIndexPickingTargets() {
+  async _ensureIndexPickingTargets(options = {}) {
     if (!this.indexPickingTracker) return;
     const base = this.scheduler?.currentFrame ?? null;
     const renderNetwork = this._getRenderNetwork();
@@ -15460,10 +15232,13 @@ export class Helios extends EventTarget {
     const frame = {
       ...(base ?? null),
       network: renderNetwork,
-      timestamp: performance.now(),
+      timestamp: this._schedulerNow(),
       camera: this.renderer?.camera,
     };
-    await this.indexPickingTracker.render(frame, true);
+    // Clicks and explicit callers retain the forced freshness guarantee. Hover
+    // uses signature-aware rendering so Scheduler auto-updates and repicks do
+    // not duplicate the same picking pass during passive camera motion.
+    await this.indexPickingTracker.render(frame, options.force !== false);
   }
 
   _resolvePrimaryHit(picked) {
@@ -15495,11 +15270,11 @@ export class Helios extends EventTarget {
     }
     const maxFps = this._picking.options.maxFps ?? 30;
     const interval = maxFps > 0 ? (1000 / maxFps) : 0;
-    const now = performance.now();
+    const now = this._schedulerNow();
     if (interval > 0 && now - this._picking._lastPickTime < interval) {
       if (!this._picking.hoverThrottleTimer) {
         const remaining = Math.max(0, interval - (now - this._picking._lastPickTime));
-        this._picking.hoverThrottleTimer = setTimeout(() => {
+        this._picking.hoverThrottleTimer = this._scheduleTimeout(() => {
           this._picking.hoverThrottleTimer = null;
           this._scheduleHoverPick();
         }, remaining);
@@ -15512,10 +15287,33 @@ export class Helios extends EventTarget {
     }
     this._picking._inFlight = true;
     this._picking._lastPickTime = now;
+    const requestVersion = Number(this._picking._hoverRequestVersion ?? 0);
+    const pointer = { ...this._picking.pointer };
+    const requestIsCurrent = () => (
+      Number(this._picking._hoverRequestVersion ?? 0) === requestVersion
+      && this._picking.pointer.inside === true
+      && this._picking.suppressHover !== true
+      && this._hasHoverPickingEnabled()
+    );
+    const requestNewestRerun = () => {
+      if (this._picking.pointer.inside === true
+        && this._picking.suppressHover !== true
+        && this._hasHoverPickingEnabled()) {
+        this._picking._rerun = true;
+      }
+    };
     try {
-      await this._ensureIndexPickingTargets();
-      const { x, y, clientX, clientY } = this._picking.pointer;
+      await this._ensureIndexPickingTargets({ force: false });
+      if (!requestIsCurrent() || !this.indexPickingTracker) {
+        requestNewestRerun();
+        return;
+      }
+      const { x, y, clientX, clientY } = pointer;
       const picked = await this.indexPickingTracker.pick(x, y);
+      if (!requestIsCurrent()) {
+        requestNewestRerun();
+        return;
+      }
       const hit = this._resolveHoverHit(picked);
       const prev = this._picking.hover;
       const next = hit ?? { kind: null, index: -1, depth: null };
@@ -15531,7 +15329,6 @@ export class Helios extends EventTarget {
         this.emit(EVENTS.EDGE_HOVER, { state: 'in', index: next.index, depth: next.depth, x, y, clientX, clientY });
       }
       this._picking.hover = { ...next };
-      this._labels?.requestFullReselect?.('hover-change');
       this.scheduler?.requestRender?.();
     } finally {
       this._picking._inFlight = false;
@@ -15543,6 +15340,7 @@ export class Helios extends EventTarget {
   }
 
   _resetHover(reason) {
+    this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
     const prev = this._picking.hover;
     const { x, y, clientX, clientY } = this._picking.pointer ?? {};
     if (prev.kind === 'node' && prev.index >= 0) {
@@ -15569,7 +15367,8 @@ export class Helios extends EventTarget {
       });
     }
     this._picking.hover = { kind: null, index: -1, depth: null };
-    this._labels?.requestFullReselect?.('hover-reset');
+    if ((prev.kind === 'node' || prev.kind === 'edge') && prev.index >= 0) {
+    }
     this.scheduler?.requestRender?.();
   }
 
@@ -15657,6 +15456,7 @@ export class Helios extends EventTarget {
       this._autoThemeDefaults.stateCleanup = null;
     }
     this.scheduler.stop();
+    if (this.renderer) this._emitRendererWillChange('destroy');
     this.behaviors?.destroy?.();
     this._clearEdgeAdaptiveTimer('cameraIdleTimer');
     this._clearEdgeAdaptiveTimer('probeTimer');
@@ -15691,8 +15491,6 @@ export class Helios extends EventTarget {
     }
     this.renderer?.destroy?.();
     this._densityLayer = null;
-    this._labels?.destroy?.();
-    this._labels = null;
     this._legends?.destroy?.();
     this._legends = null;
     if (this.options?.disposeNetworkOnDestroy !== false && this.network && typeof this.network.dispose === 'function') {

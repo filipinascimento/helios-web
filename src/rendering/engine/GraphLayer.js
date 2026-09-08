@@ -64,9 +64,29 @@ function normalizeShadedDirection(value, fallback = SHADED_LIGHT_DIRECTION_DEFAU
   return [x / length, y / length, z / length];
 }
 
+function copySmallArray(value) {
+  if (!value || !Number.isFinite(value.length)) return null;
+  return Object.freeze(Array.from(value, (entry) => Number(entry)));
+}
+
+function equalSmallArray(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (!Object.is(Number(a[i]), Number(b[i]))) return false;
+  }
+  return true;
+}
+
+function finiteNumber(value, fallback = 0) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : fallback;
+}
+
 export class GraphLayer extends Layer {
   static NO_HOVER_INDEX = 0xffffffff;
   static FORCE_VISIBILITY_BOOST = 1000.0;
+  static MAX_SPARSE_RENDERED_POSITION_IDS = 4096;
 
   isSupportedTransparencyMode(mode) {
     switch (mode) {
@@ -237,7 +257,691 @@ export class GraphLayer extends Layer {
       sourceWebGLTexture: null,
       sourceTextureMeta: null,
     };
+    // Label reducers consume a committed, backend-neutral snapshot instead of
+    // reaching into renderer-private caches. backendGeneration identifies a
+    // device initialization; resourceGeneration changes when an exposed GPU
+    // handle changes.
+    this._labelRenderBackend = null;
+    this._labelBackendGeneration = 0;
+    this._labelResourceGeneration = 0;
+    this._labelFrameRevision = 0;
+    this._labelRenderResources = null;
+    this._labelResourceHandles = null;
+    this._labelVisualStyleRevision = 0;
+    this._labelVisualStyleSnapshot = null;
+    this._labelRenderedPositionProvider = null;
+    this._labelSparseSnapshotChain = Promise.resolve();
+    this._labelDisplayTrackingSnapshotChain = Promise.resolve();
+    this._labelSparseTargetScratch = new Float32Array(0);
     this.resetStateStyles();
+  }
+
+  /**
+   * Return the last complete graph-render resource snapshot for label work.
+   * The object contains GPU handles but never owns them.
+   *
+   * @returns {object|null} Last committed resource snapshot.
+   */
+  getLabelRenderResources() {
+    return this._labelRenderResources ?? null;
+  }
+
+  /** Raw compute device capability for bounded label reducers; WebGL returns null. */
+  getLabelComputeDevice() {
+    return null;
+  }
+
+  _beginLabelBackendGeneration(backend) {
+    this._labelRenderBackend = backend ?? null;
+    this._labelBackendGeneration = (this._labelBackendGeneration + 1) >>> 0;
+    this._labelResourceGeneration = (this._labelResourceGeneration + 1) >>> 0;
+    this._labelRenderResources = null;
+    this._labelResourceHandles = null;
+    this._labelRenderedPositionProvider = null;
+  }
+
+  _invalidateLabelRenderResources() {
+    this._labelRenderResources = null;
+    this._labelResourceHandles = null;
+    this._labelRenderedPositionProvider = null;
+  }
+
+  _normalizeSparseRenderedNodeIds(nodeIds) {
+    const maxIds = GraphLayer.MAX_SPARSE_RENDERED_POSITION_IDS;
+    if (nodeIds == null) return new Uint32Array(0);
+    const length = Number(nodeIds?.length);
+    if (Number.isFinite(length)) {
+      const count = Math.max(0, Math.floor(length));
+      if (count > maxIds) {
+        throw new RangeError(`Rendered-position snapshots are capped at ${maxIds} node ids.`);
+      }
+      const ids = new Uint32Array(count);
+      for (let i = 0; i < count; i += 1) ids[i] = Number(nodeIds[i]) >>> 0;
+      return ids;
+    }
+    if (typeof nodeIds?.[Symbol.iterator] !== 'function') {
+      throw new TypeError('nodeIds must be array-like or iterable.');
+    }
+    const collected = [];
+    for (const value of nodeIds) {
+      if (collected.length >= maxIds) {
+        throw new RangeError(`Rendered-position snapshots are capped at ${maxIds} node ids.`);
+      }
+      collected.push(Number(value) >>> 0);
+    }
+    return Uint32Array.from(collected);
+  }
+
+  _resolveSparsePositionOutput(out, length) {
+    if (out == null) return new Float32Array(length);
+    if (!(out instanceof Float32Array) || out.length < length) {
+      throw new TypeError(`out must be a Float32Array with at least ${length} entries.`);
+    }
+    return out;
+  }
+
+  _resolveSparseValidityOutput(out, length) {
+    if (out == null) return new Uint8Array(length);
+    if (!(out instanceof Uint8Array) || out.length < length) {
+      throw new TypeError(`validOut must be a Uint8Array with at least ${length} entries.`);
+    }
+    return out;
+  }
+
+  _ensureSparseTargetScratch(length) {
+    if (this._labelSparseTargetScratch.length < length) {
+      this._labelSparseTargetScratch = new Float32Array(length);
+    }
+    return this._labelSparseTargetScratch;
+  }
+
+  _copySparsePositionsFromView(view, ids, nodeCapacity, out) {
+    const count = ids.length;
+    out.fill(0, 0, count * 3);
+    if (!view) return out;
+    const readableCapacity = Math.min(
+      Math.max(0, Math.floor(Number(nodeCapacity) || 0)),
+      Math.floor((view.length ?? 0) / 3),
+    );
+    for (let i = 0; i < count; i += 1) {
+      const id = ids[i] >>> 0;
+      if (id >= readableCapacity) continue;
+      const sourceOffset = id * 3;
+      const targetOffset = i * 3;
+      out[targetOffset] = Number(view[sourceOffset]);
+      out[targetOffset + 1] = Number(view[sourceOffset + 1]);
+      out[targetOffset + 2] = Number(view[sourceOffset + 2]);
+    }
+    return out;
+  }
+
+  _createNetworkSparsePositionReader(network, attributeName) {
+    if (!network || !attributeName) return null;
+    return (ids, options = {}) => {
+      const required = ids.length * 3;
+      const out = this._resolveSparsePositionOutput(options.out, required);
+      out.fill(0, 0, required);
+      let version = null;
+      let nodeCapacity = 0;
+      let readable = false;
+      const read = () => {
+        const buffer = network.getNodeAttributeBuffer?.(attributeName) ?? null;
+        const view = buffer?.view ?? null;
+        version = Number.isFinite(buffer?.version) ? Number(buffer.version) : null;
+        nodeCapacity = Math.floor((view?.length ?? 0) / 3);
+        if (!view) return;
+        readable = true;
+        this._copySparsePositionsFromView(view, ids, nodeCapacity, out);
+      };
+      if (typeof network.withBufferAccess === 'function') {
+        network.withBufferAccess(read);
+      } else {
+        read();
+      }
+      return {
+        positions: readable ? out : null,
+        version,
+        nodeCapacity,
+        source: 'network-sparse',
+      };
+    };
+  }
+
+  _createSparseActiveMaskReader(network) {
+    if (!network) return null;
+    if (typeof network.hasNodeIndices === 'function') {
+      return (ids) => network.hasNodeIndices(ids);
+    }
+    if (typeof network.hasNodeIndex === 'function') {
+      return (ids) => {
+        const result = new Uint8Array(ids.length);
+        for (let i = 0; i < ids.length; i += 1) {
+          result[i] = network.hasNodeIndex(ids[i]) ? 1 : 0;
+        }
+        return result;
+      };
+    }
+    return null;
+  }
+
+  _setLabelRenderedPositionProvider(provider = null) {
+    this._labelRenderedPositionProvider = provider?.readTargetPositionsById
+      ? Object.freeze({ ...provider })
+      : null;
+    return this._labelRenderedPositionProvider;
+  }
+
+  _areSparsePositionProvidersStructurallyCompatible(a, b) {
+    if (a === b) return Boolean(a);
+    const same = (left, right) => Object.is(left, right);
+    return Boolean(
+      a
+      && b
+      && same(a.backend, b.backend)
+      && same(a.backendGeneration, b.backendGeneration)
+      && same(a.resourceGeneration, b.resourceGeneration)
+      && same(a.topologyVersion, b.topologyVersion)
+      && same(a.activeIdsVersion, b.activeIdsVersion)
+      && same(a.nodeCapacity, b.nodeCapacity)
+    );
+  }
+
+  getRenderedPositionSnapshotCapabilities() {
+    const provider = this._labelRenderedPositionProvider;
+    const exactInterpolation = Boolean(
+      provider
+      && (
+        provider.interpolationEnabled !== true
+        || provider.sourceView
+        || provider.sourceUsesTarget === true
+      )
+    );
+    return Object.freeze({
+      supported: Boolean(provider && exactInterpolation),
+      backend: provider?.backend ?? this._labelRenderBackend ?? null,
+      maxIds: GraphLayer.MAX_SPARSE_RENDERED_POSITION_IDS,
+      exactInterpolation,
+      targetSource: provider?.targetSource ?? null,
+      readbackMode: provider?.readbackMode ?? null,
+      reason: provider
+        ? (exactInterpolation ? null : 'interpolation-source-unavailable')
+        : 'no-rendered-position-provider',
+    });
+  }
+
+  /**
+   * Capture a bounded rendered-position set in the same task as the completed
+   * graph render. Only backends with an exact synchronous sparse provider
+   * participate (currently WebGL2 and CPU-backed delegates).
+   */
+  snapshotRenderedNodePositionsByIdSync(nodeIds, options = {}) {
+    const ids = this._normalizeSparseRenderedNodeIds(nodeIds);
+    const provider = this._labelRenderedPositionProvider;
+    const resources = this._labelRenderResources;
+    const count = ids.length;
+    if (!provider || !resources || typeof provider.readTargetPositionsByIdSync !== 'function') {
+      return null;
+    }
+    if (!this._areSparsePositionProvidersStructurallyCompatible(
+      provider,
+      this._labelRenderedPositionProvider,
+    )) return null;
+    if (
+      provider.interpolationEnabled === true
+      && !provider.sourceView
+      && provider.sourceUsesTarget !== true
+    ) return null;
+
+    const required = count * 3;
+    const out = this._resolveSparsePositionOutput(options.out, required);
+    const valid = this._resolveSparseValidityOutput(options.validOut, count);
+    out.fill(0, 0, required);
+    valid.fill(0, 0, count);
+    if (count === 0) {
+      return {
+        supported: true,
+        ids,
+        positions: out,
+        valid,
+        count: 0,
+        validCount: 0,
+        backend: provider.backend,
+        positionVersion: provider.positionVersion,
+        capturedPositionVersion: provider.positionVersion,
+        positionLagged: false,
+        sampledAt: null,
+        stale: false,
+        source: provider.targetSource,
+      };
+    }
+
+    const needsMix = provider.interpolationEnabled === true;
+    const targetOut = needsMix ? this._ensureSparseTargetScratch(required) : out;
+    targetOut.fill(0, 0, required);
+    let targetResult;
+    try {
+      targetResult = provider.readTargetPositionsByIdSync(ids, {
+        ...options,
+        out: targetOut,
+      });
+    } catch (_) {
+      return null;
+    }
+    const targetPositions = targetResult?.positions instanceof Float32Array
+      ? targetResult.positions
+      : (targetResult instanceof Float32Array ? targetResult : null);
+    if (!targetPositions || targetPositions.length < required) return null;
+
+    let activeMask = null;
+    if (typeof provider.readActiveMask === 'function') {
+      try {
+        activeMask = provider.readActiveMask(ids) ?? null;
+      } catch (_) {
+        activeMask = null;
+      }
+    }
+    const factor = needsMix
+      ? Math.max(0, Math.min(1, Number(provider.interpolationFactor ?? 1)))
+      : 1;
+    const sourceView = provider.sourceView;
+    const nodeCapacity = Math.max(0, Math.floor(Number(provider.nodeCapacity) || 0));
+    let validCount = 0;
+    for (let i = 0; i < count; i += 1) {
+      const id = ids[i] >>> 0;
+      const offset = i * 3;
+      const targetX = Number(targetPositions[offset]);
+      const targetY = Number(targetPositions[offset + 1]);
+      const targetZ = Number(targetPositions[offset + 2]);
+      let readable = id < nodeCapacity
+        && (activeMask == null || Boolean(activeMask[i]))
+        && Number.isFinite(targetX)
+        && Number.isFinite(targetY)
+        && Number.isFinite(targetZ);
+      let sourceX = targetX;
+      let sourceY = targetY;
+      let sourceZ = targetZ;
+      if (readable && needsMix && sourceView) {
+        const sourceOffset = id * 3;
+        sourceX = Number(sourceView[sourceOffset]);
+        sourceY = Number(sourceView[sourceOffset + 1]);
+        sourceZ = Number(sourceView[sourceOffset + 2]);
+        readable = sourceOffset + 2 < sourceView.length
+          && Number.isFinite(sourceX)
+          && Number.isFinite(sourceY)
+          && Number.isFinite(sourceZ);
+      }
+      if (!readable) continue;
+      out[offset] = sourceX + ((targetX - sourceX) * factor);
+      out[offset + 1] = sourceY + ((targetY - sourceY) * factor);
+      out[offset + 2] = sourceZ + ((targetZ - sourceZ) * factor);
+      valid[i] = 1;
+      validCount += 1;
+    }
+    const positionVersion = Number.isFinite(targetResult?.version)
+      ? Number(targetResult.version)
+      : provider.positionVersion;
+    return {
+      supported: true,
+      ids,
+      positions: out,
+      valid,
+      count,
+      validCount,
+      backend: provider.backend,
+      backendGeneration: provider.backendGeneration,
+      resourceGeneration: provider.resourceGeneration,
+      frameRevision: provider.frameRevision,
+      topologyVersion: provider.topologyVersion,
+      activeIdsVersion: provider.activeIdsVersion,
+      positionVersion,
+      capturedPositionVersion: provider.positionVersion,
+      positionLagged: positionVersion !== provider.positionVersion,
+      sourceVersion: provider.sourceVersion,
+      sampledAt: Number.isFinite(targetResult?.sampledAt)
+        ? Number(targetResult.sampledAt)
+        : null,
+      interpolationFactor: factor,
+      stale: false,
+      staleReason: null,
+      source: targetResult?.source ?? provider.targetSource,
+    };
+  }
+
+  async snapshotRenderedNodePositionsById(nodeIds, options = {}) {
+    const ids = this._normalizeSparseRenderedNodeIds(nodeIds);
+    const execute = async () => {
+      // A sparse lane may already contain an in-flight GPU readback. Capture
+      // the provider when this request actually starts, not when it is queued;
+      // otherwise normal WebGPU ping-pong resource advances can make a bounded
+      // tracking request stale before it has performed any work.
+      const capturedProvider = this._labelRenderedPositionProvider;
+      const capturedResources = this._labelRenderResources;
+      const count = ids.length;
+      const unsupported = (reason, extra = {}) => ({
+        supported: false,
+        reason,
+        ids,
+        positions: null,
+        valid: null,
+        count,
+        validCount: 0,
+        backend: capturedProvider?.backend ?? capturedResources?.backend ?? null,
+        ...extra,
+      });
+      if (!capturedProvider || !capturedResources) {
+        return unsupported('no-rendered-position-provider');
+      }
+      if (!this._areSparsePositionProvidersStructurallyCompatible(
+        capturedProvider,
+        this._labelRenderedPositionProvider,
+      )) {
+        return unsupported('provider-changed', { stale: true });
+      }
+      if (
+        capturedProvider.interpolationEnabled === true
+        && !capturedProvider.sourceView
+        && capturedProvider.sourceUsesTarget !== true
+      ) {
+        return unsupported('interpolation-source-unavailable');
+      }
+
+      const required = count * 3;
+      const out = this._resolveSparsePositionOutput(options.out, required);
+      const valid = this._resolveSparseValidityOutput(options.validOut, count);
+      out.fill(0, 0, required);
+      valid.fill(0, 0, count);
+      if (count === 0) {
+        return {
+          supported: true,
+          ids,
+          positions: out,
+          valid,
+          count: 0,
+          validCount: 0,
+          backend: capturedProvider.backend,
+          backendGeneration: capturedProvider.backendGeneration,
+          resourceGeneration: capturedProvider.resourceGeneration,
+          frameRevision: capturedProvider.frameRevision,
+          topologyVersion: capturedProvider.topologyVersion,
+          activeIdsVersion: capturedProvider.activeIdsVersion,
+          positionVersion: capturedProvider.positionVersion,
+          capturedPositionVersion: capturedProvider.positionVersion,
+          positionLagged: false,
+          sourceVersion: capturedProvider.sourceVersion,
+          interpolationFactor: capturedProvider.interpolationFactor,
+          stale: false,
+          staleReason: null,
+          source: capturedProvider.targetSource,
+        };
+      }
+
+      const needsMix = capturedProvider.interpolationEnabled === true;
+      const targetOut = needsMix ? this._ensureSparseTargetScratch(required) : out;
+      targetOut.fill(0, 0, required);
+      let targetResult;
+      try {
+        targetResult = await capturedProvider.readTargetPositionsById(ids, {
+          ...options,
+          out: targetOut,
+        });
+      } catch (error) {
+        return unsupported('target-read-failed', { error });
+      }
+      const targetPositions = targetResult?.positions instanceof Float32Array
+        ? targetResult.positions
+        : (targetResult instanceof Float32Array ? targetResult : null);
+      if (!targetPositions || targetPositions.length < required) {
+        return unsupported(targetResult?.deferred ? 'target-read-deferred' : 'target-read-unavailable', {
+          deferred: targetResult?.deferred === true,
+        });
+      }
+
+      let activeMask = null;
+      if (typeof capturedProvider.readActiveMask === 'function') {
+        try {
+          activeMask = capturedProvider.readActiveMask(ids) ?? null;
+        } catch (_) {
+          activeMask = null;
+        }
+      }
+      const factor = capturedProvider.interpolationEnabled === true
+        ? Math.max(0, Math.min(1, Number(capturedProvider.interpolationFactor ?? 1)))
+        : 1;
+      const sourceView = capturedProvider.sourceView;
+      const nodeCapacity = Math.max(0, Math.floor(Number(capturedProvider.nodeCapacity) || 0));
+      let validCount = 0;
+      for (let i = 0; i < count; i += 1) {
+        const id = ids[i] >>> 0;
+        const offset = i * 3;
+        const targetX = Number(targetPositions[offset]);
+        const targetY = Number(targetPositions[offset + 1]);
+        const targetZ = Number(targetPositions[offset + 2]);
+        let readable = id < nodeCapacity
+          && (activeMask == null || Boolean(activeMask[i]))
+          && Number.isFinite(targetX)
+          && Number.isFinite(targetY)
+          && Number.isFinite(targetZ);
+        let sourceX = targetX;
+        let sourceY = targetY;
+        let sourceZ = targetZ;
+        if (readable && needsMix && sourceView) {
+          const sourceOffset = id * 3;
+          sourceX = Number(sourceView[sourceOffset]);
+          sourceY = Number(sourceView[sourceOffset + 1]);
+          sourceZ = Number(sourceView[sourceOffset + 2]);
+          readable = sourceOffset + 2 < sourceView.length
+            && Number.isFinite(sourceX)
+            && Number.isFinite(sourceY)
+            && Number.isFinite(sourceZ);
+        }
+        if (!readable) {
+          out[offset] = 0;
+          out[offset + 1] = 0;
+          out[offset + 2] = 0;
+          continue;
+        }
+        out[offset] = sourceX + ((targetX - sourceX) * factor);
+        out[offset + 1] = sourceY + ((targetY - sourceY) * factor);
+        out[offset + 2] = sourceZ + ((targetZ - sourceZ) * factor);
+        valid[i] = 1;
+        validCount += 1;
+      }
+
+      const currentProvider = this._labelRenderedPositionProvider;
+      const structurallyStale = !this._areSparsePositionProvidersStructurallyCompatible(
+        capturedProvider,
+        currentProvider,
+      );
+      const resolvedPositionVersion = Number.isFinite(targetResult?.version)
+        ? Number(targetResult.version)
+        : capturedProvider.positionVersion;
+      return {
+        supported: true,
+        ids,
+        positions: out,
+        valid,
+        count,
+        validCount,
+        backend: capturedProvider.backend,
+        backendGeneration: capturedProvider.backendGeneration,
+        resourceGeneration: capturedProvider.resourceGeneration,
+        frameRevision: capturedProvider.frameRevision,
+        topologyVersion: capturedProvider.topologyVersion,
+        activeIdsVersion: capturedProvider.activeIdsVersion,
+        positionVersion: resolvedPositionVersion,
+        capturedPositionVersion: capturedProvider.positionVersion,
+        positionLagged: resolvedPositionVersion !== capturedProvider.positionVersion,
+        sourceVersion: capturedProvider.sourceVersion,
+        sampledAt: Number.isFinite(targetResult?.sampledAt)
+          ? Number(targetResult.sampledAt)
+          : null,
+        interpolationFactor: factor,
+        stale: structurallyStale,
+        staleReason: structurallyStale ? 'structural-generation-changed' : null,
+        source: targetResult?.source ?? capturedProvider.targetSource,
+      };
+    };
+
+    const chainKey = options.priority === 'display-tracking'
+      ? '_labelDisplayTrackingSnapshotChain'
+      : '_labelSparseSnapshotChain';
+    const previous = this[chainKey] ?? Promise.resolve();
+    const current = previous.catch(() => {}).then(execute);
+    this[chainKey] = current.catch(() => {});
+    return current;
+  }
+
+  _captureLabelFrameGeometry(cameraUniforms = null, context = null) {
+    if (!cameraUniforms) return { camera: null, viewport: null };
+
+    const logicalWidth = finiteNumber(cameraUniforms.viewport?.width, finiteNumber(this.size?.width, 1));
+    const logicalHeight = finiteNumber(cameraUniforms.viewport?.height, finiteNumber(this.size?.height, 1));
+    const devicePixelRatio = Math.max(
+      0,
+      finiteNumber(cameraUniforms.viewport?.devicePixelRatio, finiteNumber(this.size?.devicePixelRatio, 1)),
+    );
+    const contextViewport = Array.isArray(context?.viewport) || ArrayBuffer.isView(context?.viewport)
+      ? context.viewport
+      : null;
+    const rasterWidth = Math.max(
+      0,
+      finiteNumber(contextViewport?.[2], finiteNumber(context?.width, logicalWidth * devicePixelRatio)),
+    );
+    const rasterHeight = Math.max(
+      0,
+      finiteNumber(contextViewport?.[3], finiteNumber(context?.height, logicalHeight * devicePixelRatio)),
+    );
+    const viewport = Object.freeze({
+      width: logicalWidth,
+      height: logicalHeight,
+      devicePixelRatio,
+      rasterX: finiteNumber(contextViewport?.[0], 0),
+      rasterY: finiteNumber(contextViewport?.[1], 0),
+      rasterWidth,
+      rasterHeight,
+    });
+    const camera = Object.freeze({
+      mode: cameraUniforms.mode ?? null,
+      projectionType: cameraUniforms.projectionType ?? null,
+      viewProjection: copySmallArray(cameraUniforms.viewProjection),
+      view: copySmallArray(cameraUniforms.view),
+      position: copySmallArray(cameraUniforms.position),
+      up: copySmallArray(cameraUniforms.up),
+      right: copySmallArray(cameraUniforms.right),
+    });
+    return { camera, viewport };
+  }
+
+  _captureLabelVisualStyle(options = {}) {
+    // Match the effective value uploaded by GraphLayerWebGPUBase. A disabled
+    // no-state style must not leak its retained scale/discard values into a
+    // label reducer that borrows the renderer's state buffer.
+    const noStateScale = this.nodeNoStateStyleEnabled === true
+      ? this.nodeNoStateScale
+      : [1, 1, 1, 0];
+    const candidate = {
+      sizeMode: options.sizeMode === 'uniform' ? 'uniform' : 'buffer',
+      sizeUniformValue: finiteNumber(options.sizeUniformValue, 0),
+      outlineMode: options.outlineMode === 'uniform' ? 'uniform' : 'buffer',
+      outlineUniformValue: finiteNumber(options.outlineUniformValue, 0),
+      nodeOpacityBase: finiteNumber(this.nodeOpacityBase, 0),
+      nodeOpacityScale: finiteNumber(this.nodeOpacityScale, 1),
+      nodeSizeBase: finiteNumber(this.nodeSizeBase, 0),
+      nodeSizeScale: finiteNumber(this.nodeSizeScale, 1),
+      outlineWidthBase: finiteNumber(this.nodeOutlineWidthBase, 0),
+      outlineWidthScale: finiteNumber(this.nodeOutlineWidthScale, 0),
+      semanticZoomExponent: finiteNumber(this.semanticZoomExponent, 0),
+      stateSlotCount: Math.max(0, Math.floor(finiteNumber(this.stateSlotCount, 0))),
+      noStateStyleEnabled: this.nodeNoStateStyleEnabled === true,
+      hoveredNodeIndex: this.hoveredNodeIndex >>> 0,
+      hoveredNodeState: this.hoveredNodeState >>> 0,
+      hoveredNodeIsVirtual: this.hoveredNodeIsVirtual === true,
+      noStateScale,
+      stateScale: this.nodeStateScale,
+      hoverScale: this.nodeHoverScale,
+    };
+    const previous = this._labelVisualStyleSnapshot;
+    const unchanged = Boolean(
+      previous
+      && previous.sizeMode === candidate.sizeMode
+      && Object.is(previous.sizeUniformValue, candidate.sizeUniformValue)
+      && previous.outlineMode === candidate.outlineMode
+      && Object.is(previous.outlineUniformValue, candidate.outlineUniformValue)
+      && Object.is(previous.nodeOpacityBase, candidate.nodeOpacityBase)
+      && Object.is(previous.nodeOpacityScale, candidate.nodeOpacityScale)
+      && Object.is(previous.nodeSizeBase, candidate.nodeSizeBase)
+      && Object.is(previous.nodeSizeScale, candidate.nodeSizeScale)
+      && Object.is(previous.outlineWidthBase, candidate.outlineWidthBase)
+      && Object.is(previous.outlineWidthScale, candidate.outlineWidthScale)
+      && Object.is(previous.semanticZoomExponent, candidate.semanticZoomExponent)
+      && previous.stateSlotCount === candidate.stateSlotCount
+      && previous.noStateStyleEnabled === candidate.noStateStyleEnabled
+      && previous.hoveredNodeIndex === candidate.hoveredNodeIndex
+      && previous.hoveredNodeState === candidate.hoveredNodeState
+      && previous.hoveredNodeIsVirtual === candidate.hoveredNodeIsVirtual
+      && equalSmallArray(previous.noStateScale, candidate.noStateScale)
+      && equalSmallArray(previous.stateScale, candidate.stateScale)
+      && equalSmallArray(previous.hoverScale, candidate.hoverScale)
+    );
+    if (unchanged) return previous;
+
+    this._labelVisualStyleRevision = (this._labelVisualStyleRevision + 1) >>> 0;
+    const snapshot = Object.freeze({
+      revision: this._labelVisualStyleRevision,
+      stateStyleVersion: this._labelVisualStyleRevision,
+      sizeMode: candidate.sizeMode,
+      sizeUniformValue: candidate.sizeUniformValue,
+      outlineMode: candidate.outlineMode,
+      outlineUniformValue: candidate.outlineUniformValue,
+      nodeOpacityBase: candidate.nodeOpacityBase,
+      nodeOpacityScale: candidate.nodeOpacityScale,
+      nodeSizeBase: candidate.nodeSizeBase,
+      nodeSizeScale: candidate.nodeSizeScale,
+      outlineWidthBase: candidate.outlineWidthBase,
+      outlineWidthScale: candidate.outlineWidthScale,
+      semanticZoomExponent: candidate.semanticZoomExponent,
+      stateSlotCount: candidate.stateSlotCount,
+      noStateStyleEnabled: candidate.noStateStyleEnabled,
+      hoveredNodeIndex: candidate.hoveredNodeIndex,
+      hoveredNodeState: candidate.hoveredNodeState,
+      hoveredNodeIsVirtual: candidate.hoveredNodeIsVirtual,
+      noStateScale: copySmallArray(candidate.noStateScale),
+      stateScale: copySmallArray(candidate.stateScale),
+      hoverScale: copySmallArray(candidate.hoverScale),
+    });
+    this._labelVisualStyleSnapshot = snapshot;
+    return snapshot;
+  }
+
+  _commitLabelRenderResources(snapshot) {
+    if (!snapshot || snapshot.backend !== this._labelRenderBackend) return null;
+    const handles = [
+      snapshot.activeIds?.resource ?? null,
+      snapshot.positions?.targetResource ?? null,
+      snapshot.positions?.sourceResource ?? null,
+      snapshot.sizes?.resource ?? null,
+      snapshot.outlines?.resource ?? null,
+      snapshot.states?.resource ?? null,
+    ];
+    const previousHandles = this._labelResourceHandles;
+    if (
+      previousHandles
+      && (
+        previousHandles.length !== handles.length
+        || handles.some((handle, index) => previousHandles[index] !== handle)
+      )
+    ) {
+      this._labelResourceGeneration = (this._labelResourceGeneration + 1) >>> 0;
+    }
+    this._labelResourceHandles = handles;
+    this._labelFrameRevision = (this._labelFrameRevision + 1) >>> 0;
+    this._labelRenderResources = Object.freeze({
+      ...snapshot,
+      backendGeneration: this._labelBackendGeneration,
+      resourceGeneration: this._labelResourceGeneration,
+      frameRevision: this._labelFrameRevision,
+    });
+    return this._labelRenderResources;
   }
 
   getCameraUniforms(camera, context = null) {
@@ -803,6 +1507,41 @@ export class GraphLayer extends Layer {
       ? Math.max(0, Math.floor(Number(webglRaw.count)))
       : count;
     const webglTextureMeta = webglRaw?.meta ?? null;
+    let readPositionsById = null;
+    let readPositionsByIdSync = null;
+    let sparseReadbackMode = null;
+    if (typeof delegate.snapshotNodePositionsById === 'function') {
+      readPositionsById = async (nodeIds, options = {}) => {
+        const result = await delegate.snapshotNodePositionsById(context, nodeIds, options);
+        if (result instanceof Float32Array) {
+          return { positions: result, version, source: 'delegate-sparse' };
+        }
+        return result ?? { positions: null, version, source: 'delegate-sparse' };
+      };
+      sparseReadbackMode = 'delegate-sparse';
+      if (typeof delegate.snapshotNodePositionsByIdSync === 'function') {
+        readPositionsByIdSync = (nodeIds, options = {}) => (
+          delegate.snapshotNodePositionsByIdSync(context, nodeIds, options)
+        );
+      }
+    } else if (!hasGpuResource && (
+      typeof delegate.getNodePositionView === 'function'
+      || typeof delegate.getPositionView === 'function'
+    )) {
+      readPositionsById = (nodeIds, options = {}) => {
+        const out = this._resolveSparsePositionOutput(options.out, nodeIds.length * 3);
+        const currentView = pickValue(delegate.getNodePositionView, delegate.getPositionView);
+        const currentCapacity = Math.floor((currentView?.length ?? 0) / 3);
+        this._copySparsePositionsFromView(currentView, nodeIds, currentCapacity, out);
+        return {
+          positions: currentView ? out : null,
+          version: Number.isFinite(delegate.version) ? Number(delegate.version) : version,
+          nodeCapacity: currentCapacity,
+          source: 'delegate-cpu-sparse',
+        };
+      };
+      sparseReadbackMode = 'delegate-cpu-sparse';
+    }
 
     if (!view && !webgpuBuffer && !webglTexture) return null;
     return {
@@ -814,6 +1553,9 @@ export class GraphLayer extends Layer {
       webglTextureVersion,
       webglTextureCount,
       webglTextureMeta,
+      readPositionsById,
+      readPositionsByIdSync,
+      sparseReadbackMode,
     };
   }
 }

@@ -41,6 +41,7 @@ export class LegendsPanel {
 
   create() {
     const helios = this.ui.helios ?? null;
+    const scheduler = helios?.scheduler ?? null;
     const content = document.createElement('div');
     this.ui._lastLegendsPanel = this;
     const legendsBehavior = helios?.behavior?.legends ?? helios?.useBehavior?.('legends');
@@ -59,7 +60,7 @@ export class LegendsPanel {
       });
     }
 
-    const tooltips = createTooltipManager();
+    const tooltips = createTooltipManager({ scheduler });
     const stateManager = helios?.states ?? helios?.storage ?? null;
     const createIndicator = (path) => this.ui.createStateIndicator?.(path, 'legends', {
       register: false,
@@ -135,6 +136,7 @@ export class LegendsPanel {
         step: item.step ?? ui.step ?? 1,
         inputMin: min,
         inputMax: max,
+        scheduler,
         onCommit: (value) => {
           const numeric = toFiniteNumber(value, null);
           if (numeric == null) return;

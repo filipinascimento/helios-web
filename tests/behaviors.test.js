@@ -147,6 +147,21 @@ class PersistentProbeBehavior extends ProbeBehavior {
   }
 }
 
+class FailingAttachBehavior extends Behavior {
+  static id = 'failing-attach';
+
+  constructor() {
+    super();
+    this.cleaned = false;
+  }
+
+  attach(context) {
+    super.attach(context);
+    this.addCleanup(() => { this.cleaned = true; });
+    throw new Error('attach failed');
+  }
+}
+
 test('behavior manager registers and reuses built-in behaviors by name', () => {
   const helios = new MockHelios();
   const registry = new BehaviorRegistry()
@@ -176,7 +191,7 @@ test('behavior manager registers and reuses built-in behaviors by name', () => {
   assert.equal(manager.get('hover'), hover);
   assert.equal(manager.get('mappers'), mappers);
   assert.equal(manager.get('filters'), filters);
-  assert.equal(labels.state.enabled, true);
+  assert.equal(labels.state.mode, 'auto');
   assert.equal(labels.state.maxVisible, 42);
   assert.equal(selection.state.nodeClick, false);
   assert.equal(selection.state.edgeClick, true);
@@ -206,7 +221,7 @@ test('Helios default behavior initialization attaches built-ins and applies opti
       assert.equal(attached.has(id), true, `${id} should be attached by default`);
     }
   }
-  assert.equal(helios.behaviors.get('labels').state.enabled, true);
+  assert.equal(helios.behaviors.get('labels').state.mode, 'auto');
   assert.equal(helios.behaviors.get('labels').state.source, 'label');
   assert.equal(helios.behaviors.get('hover').state.edgeHover, true);
 });
@@ -231,6 +246,18 @@ test('behavior manager attaches and detaches instantiated custom behaviors', () 
   assert.equal(manager.detach('probe'), true);
   assert.equal(probe.detachCount, 1);
   assert.equal(manager.get('probe'), null);
+});
+
+test('behavior manager detaches partially attached behaviors when attach fails', () => {
+  const helios = new MockHelios();
+  const registry = new BehaviorRegistry().register('failing-attach', FailingAttachBehavior);
+  const manager = new BehaviorManager(helios, registry);
+  const behavior = new FailingAttachBehavior();
+
+  assert.throws(() => manager.use(behavior), /attach failed/);
+  assert.equal(behavior.cleaned, true);
+  assert.equal(behavior.context, null);
+  assert.equal(manager.has('failing-attach'), false);
 });
 
 test('behavior manager destroy detaches active behavior cleanups', () => {
@@ -281,8 +308,9 @@ test('built-in behaviors expose state entries for durable state', () => {
   assert.ok(entries.layout.parameters);
   assert.ok(entries.legends.enabled);
   assert.ok(entries.labels.mode);
-  assert.ok(entries.labels.fontFamily);
-  assert.ok(entries.labels.fill);
+  assert.ok(entries.labels.stability);
+  assert.ok(entries.labels.responsiveness);
+  assert.ok(entries.labels.minScreenRadiusPx);
   assert.ok(entries.mappers.node);
   assert.ok(entries.mappers['node.color']);
   assert.ok(entries.mappers['edge.width']);
@@ -293,8 +321,8 @@ test('built-in behaviors expose state entries for durable state', () => {
   assert.deepEqual(entries.layout.parameters.aliases, ['layout.parameters']);
   assert.deepEqual(entries.legends.enabled.aliases, ['legends.enabled']);
   assert.deepEqual(entries.filters.rules.aliases, ['filters.rules']);
-  assert.deepEqual(entries.labels.enabled.aliases, ['labels.enabled']);
-  assert.deepEqual(entries.labels.fontFamily.aliases, ['labels.fontFamily']);
+  assert.equal(Object.hasOwn(entries.labels, 'enabled'), false);
+  assert.deepEqual(entries.labels.stability.aliases, ['labels.stability']);
   assert.deepEqual(entries.mappers.node.aliases, ['mappers.node']);
   assert.deepEqual(entries.mappers['node.color'].aliases, ['mappers.node.color']);
   assert.deepEqual(entries.selection.selectedNodes.aliases, ['selection.selectedNodes']);
@@ -365,11 +393,11 @@ test('complex behavior state entries dirty stable keys across programmatic, UI-s
   selection.setSelectorRules([{ scope: 'node', type: 'query', query: 'score > 0' }]);
   assert.equal(helios.states.status('selection.selectors.node.rules').state, 'changed');
 
-  labels.fontFamily('Menlo, monospace');
-  assert.equal(helios.states.status('labels.fontFamily').state, 'changed');
-  helios.states.set('labels.fill', '#123456ff', { source: 'ui' });
-  assert.equal(labels.fill(), '#123456ff');
-  assert.equal(helios.states.status('labels.fill').state, 'changed');
+  labels.stability('stable');
+  assert.equal(helios.states.status('labels.stability').state, 'changed');
+  helios.states.set('labels.responsiveness', 'responsive', { source: 'ui' });
+  assert.equal(labels.responsiveness(), 'responsive');
+  assert.equal(helios.states.status('labels.responsiveness').state, 'changed');
 
   helios.storage.restoreSnapshot({
     state: {
@@ -377,18 +405,18 @@ test('complex behavior state entries dirty stable keys across programmatic, UI-s
         'mappers.edge.width': { type: 'constant', value: 4 },
         'filters.rules': [{ scope: 'edge', type: 'query', query: 'weight > 1' }],
         'selection.selectedEdges': [0],
-        'labels.outlineColor': '#abcdefcc',
+        'labels.minScreenRadius': 2.5,
       },
     },
   });
   assert.equal(mappers.getSerializedChannelConfig('edge', 'width').value, 4);
   assert.equal(filters.state.rules[0].scope, 'edge');
   assert.deepEqual(helios.states.get('selection.selectedEdges'), [0]);
-  assert.equal(labels.outlineColor(), '#abcdefcc');
+  assert.equal(labels.minScreenRadius(), 2.5);
   assert.equal(helios.states.status('mappers.edge.width').state, 'changed');
   assert.equal(helios.states.status('filters.rules').state, 'changed');
   assert.equal(helios.states.status('selection.selectedEdges').state, 'changed');
-  assert.equal(helios.states.status('labels.outlineColor').state, 'changed');
+  assert.equal(helios.states.status('labels.minScreenRadius').state, 'changed');
 });
 
 test('layout parameter state entries keep programmatic, UI-style, and restore writes on the same key', () => {
@@ -491,7 +519,6 @@ function makeDestroyHarness(options = {}) {
     indexPickingTracker: { destroy: () => calls.push('indexPickingTracker.destroy') },
     renderer: { destroy: () => calls.push('renderer.destroy') },
     _densityLayer: {},
-    _labels: { destroy: () => calls.push('labels.destroy') },
     _legends: { destroy: () => calls.push('legends.destroy') },
     network: { dispose: () => calls.push('network.dispose') },
     layers: { destroy: () => calls.push('layers.destroy') },
@@ -617,7 +644,7 @@ test('behavior manager serializes and restores attached behavior state', () => {
   assert.equal(restoredAppearance.serialize().options.background, '#112233ff');
   assert.equal(restoredAppearance.serialize().options.shaded.enabled, true);
   assert.equal(labels.state.maxVisible, 18);
-  assert.equal(restoredLabels.state.enabled, true);
+  assert.equal(restoredLabels.state.mode, 'auto');
   assert.equal(restoredLabels.state.maxVisible, 18);
   assert.equal(restored.state.nodeClick, false);
   assert.equal(restoredHover.state.hoverLabel, false);
@@ -688,7 +715,6 @@ function createHeliosBehaviorHarness() {
   helios.on = MockHelios.prototype.on;
   helios.emit = MockHelios.prototype.emit;
   helios.network = null;
-  helios._labelsConfig = { enabled: false, source: '$id', selectionMode: 'ranked' };
   helios._legendsConfig = { enabled: true, placements: {}, titles: {} };
   helios._layout = {
     getParameterBindings() {
@@ -740,12 +766,6 @@ function createHeliosBehaviorHarness() {
   helios.edgeNoStateStyle = function edgeNoStateStyle(value) {
     if (arguments.length === 0) return helios._edgeNoStateStyle;
     helios._edgeNoStateStyle = value;
-    return helios;
-  };
-  helios._getLabelsControllerConfig = () => ({ ...helios._labelsConfig });
-  helios._applyLabelsControllerConfig = (options) => {
-    if (options == null) helios._labelsConfig = { enabled: false, hoveredNodeEnabled: false };
-    else helios._labelsConfig = { ...helios._labelsConfig, ...options };
     return helios;
   };
   helios._getLegendsControllerConfig = () => ({

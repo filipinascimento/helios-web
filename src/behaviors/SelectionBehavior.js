@@ -137,7 +137,6 @@ export class SelectionBehavior extends Behavior {
     super.attach(context);
     const helios = this.context?.helios ?? null;
     this.ensureStateStyleDefaults();
-    this.applySelectionLabelDefaults();
     this.applySelectedConnectedEdges();
     this.syncPicking();
     this.applyOtherElementsState();
@@ -411,21 +410,6 @@ export class SelectionBehavior extends Behavior {
       storageKeys: ['selection.selectors.node.rules'],
     });
     return this;
-  }
-
-  applySelectionLabelDefaults() {
-    if (this.options.enableSelectionLabels === false) return;
-    const labelsBehavior = this.context?.getBehavior?.('labels') ?? null;
-    if (labelsBehavior?.applySelectionDefaults) {
-      labelsBehavior.applySelectionDefaults();
-      return;
-    }
-    const helios = this.context?.helios ?? null;
-    const current = helios?.labels?.() ?? {};
-    helios?.labels?.({
-      enabled: current.enabled === true ? current.enabled : true,
-      selectionMode: current.enabled === true && current.selectionMode === 'ranked' ? 'ranked' : 'selected-only',
-    });
   }
 
   setNodeSelected(index, selected, options = {}) {
@@ -800,7 +784,6 @@ export class SelectionBehavior extends Behavior {
     this.ensureStateStyleDefaults();
     this.applySelectedConnectedEdges();
     this.applyOtherElementsState();
-    this.applySelectionLabelDefaults();
     this.syncPicking();
     this.emitChange('network-replaced');
   }

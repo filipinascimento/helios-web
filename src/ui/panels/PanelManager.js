@@ -13,6 +13,7 @@ export class PanelManager {
     this.allowDock = Boolean(options.allowDock ?? true);
     this.dockThreshold = options.dockThreshold ?? 18;
     this.labelColumn = options.labelColumn ?? { mode: 'auto', minPx: 120, maxPx: 220 };
+    this.scheduler = options.scheduler ?? null;
     this.panels = new Map();
     this._zCounter = 1;
     this._measureCanvas = null;
@@ -706,10 +707,10 @@ export class PanelManager {
   _scheduleAutoFitLabelColumn(panel) {
     const config = this.labelColumn;
     if (!config || config.mode !== 'auto') return;
-    const doc = panel?.element?.ownerDocument ?? document;
-    const win = doc.defaultView ?? window;
-    const raf = win?.requestAnimationFrame ?? ((cb) => setTimeout(cb, 0));
-    raf(() => {
+    const scheduleFrame = typeof this.scheduler?.scheduleFrame === 'function'
+      ? (callback) => this.scheduler.scheduleFrame(callback)
+      : (callback) => requestAnimationFrame(callback);
+    scheduleFrame(() => {
       if (!panel?.element?.isConnected) return;
       this._autoFitLabelColumn(panel.element, config);
     });

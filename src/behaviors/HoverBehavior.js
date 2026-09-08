@@ -51,10 +51,6 @@ export class HoverBehavior extends Behavior {
       otherHighlightEdgeStyle: normalizeEdgeStyle(DEFAULT_OTHER_HIGHLIGHT_EDGE_STYLE, DEFAULT_OTHER_HIGHLIGHT_EDGE_STYLE),
       otherHighlightNodeTone: normalizeAutoBackgroundTone(DEFAULT_AUTO_BACKGROUND_TONE_DISABLED, DEFAULT_AUTO_BACKGROUND_TONE_DISABLED),
       otherHighlightEdgeTone: normalizeAutoBackgroundTone(DEFAULT_AUTO_BACKGROUND_TONE_DISABLED, DEFAULT_AUTO_BACKGROUND_TONE_DISABLED),
-      initialHoverLabelConfig: {
-        hoveredNodeEnabled: false,
-        hoveredNodeSource: null,
-      },
     };
     this.update(options);
   }
@@ -62,14 +58,6 @@ export class HoverBehavior extends Behavior {
   attach(context) {
     super.attach(context);
     const helios = this.context?.helios ?? null;
-    const labelsBehavior = this.context?.getBehavior?.('labels') ?? null;
-    if (!labelsBehavior) {
-      const initialLabelsConfig = helios?.labels?.() ?? { enabled: false };
-      this.state.initialHoverLabelConfig = {
-        hoveredNodeEnabled: initialLabelsConfig.hoveredNodeEnabled === true,
-        hoveredNodeSource: initialLabelsConfig.hoveredNodeSource ?? null,
-      };
-    }
     this.ensureStateStyleDefaults();
     this.applyHoverStylePolicy();
     this.applyHoverLabelConfig();
@@ -89,7 +77,6 @@ export class HoverBehavior extends Behavior {
   detach() {
     const labelsBehavior = this.context?.getBehavior?.('labels') ?? null;
     if (labelsBehavior?.clearHoverPolicy) labelsBehavior.clearHoverPolicy({ silent: true });
-    else this.context?.helios?.labels?.(this.state.initialHoverLabelConfig);
     this.clearNodeHover({ silent: true });
     this.clearEdgeHover({ silent: true });
     const graphLayer = this.context?.helios?.renderer?.graphLayer ?? null;
@@ -100,8 +87,12 @@ export class HoverBehavior extends Behavior {
   }
 
   update(options = {}) {
+    const previouslyNeededNodeHover = needsNodeHoverTracking(this.context);
     super.update(options);
     if (!options || typeof options !== 'object') return this;
+    const keys = Object.keys(options);
+    const labelOnly = keys.length > 0 && keys.every(key =>
+      key === 'hoverLabel' || key === 'enableHoverLabels' || key === 'hoverLabelSource');
     const state = this.state;
     if (Object.prototype.hasOwnProperty.call(options, 'enableNodeHover')) state.nodeHover = options.enableNodeHover !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'nodeHover')) state.nodeHover = options.nodeHover === true;
@@ -134,11 +125,18 @@ export class HoverBehavior extends Behavior {
       if (!needsNodeHoverTracking(this.context)) this.clearNodeHover({ silent: true });
       if (!needsEdgeHoverTracking(this.context)) this.clearEdgeHover({ silent: true });
       this.applyHoverLabelConfig();
-      this.applyHoverConnectedEdges();
-      this.applyHighlightConnectedEdges();
-      this.context?.helios?.hoverStyleFromHighlight?.(state.hoverStyleFromHighlight);
-      this.syncPicking();
-      this.applyOtherElementsState();
+      if (!labelOnly) {
+        this.applyHoverConnectedEdges();
+        this.applyHighlightConnectedEdges();
+        this.context?.helios?.hoverStyleFromHighlight?.(state.hoverStyleFromHighlight);
+        this.syncPicking();
+        this.applyOtherElementsState();
+      } else if (previouslyNeededNodeHover !== needsNodeHoverTracking(this.context)) {
+        // Labels can be the only consumer of hover tracking. Reconfigure in
+        // that case, but preserve the picker and current hit for label-only
+        // changes while another hover consumer remains active.
+        this.syncPicking();
+      }
     }
     this.emitChange('options');
     return this;
@@ -214,6 +212,13 @@ export class HoverBehavior extends Behavior {
 
   clearNodeHover(options = {}) {
     if (this.state.hoveredNode < 0 && options.force !== true) return;
+    const hoveredNode = this.state.hoveredNode;
+    if (hoveredNode >= 0) {
+      // The forced label overlay is owned by LabelsBehavior, not by the public
+      // hover event stream. Clear it even for silent/programmatic resets so
+      // restore and teardown-style paths cannot leave a stale hover label.
+      this.context?.getBehavior?.('labels')?.clearHoverTarget?.(hoveredNode);
+    }
     this.state.hoveredNode = -1;
     this.context?.helios?.hoverNodeState?.(null, 0);
     this.applyOtherElementsState();
@@ -255,14 +260,6 @@ export class HoverBehavior extends Behavior {
   }
 
   handleNetworkReplaced() {
-    const labelsBehavior = this.context?.getBehavior?.('labels') ?? null;
-    if (!labelsBehavior) {
-      const labelsConfig = this.context?.helios?.labels?.() ?? { enabled: false };
-      this.state.initialHoverLabelConfig = {
-        hoveredNodeEnabled: labelsConfig.hoveredNodeEnabled === true,
-        hoveredNodeSource: labelsConfig.hoveredNodeSource ?? null,
-      };
-    }
     this.clearNodeHover({ silent: true, force: true });
     this.clearEdgeHover({ silent: true, force: true });
     this.ensureStateStyleDefaults();

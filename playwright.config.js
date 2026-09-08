@@ -1,6 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
 const isLinux = process.platform === 'linux';
+const port = Number.parseInt(process.env.HELIOS_PLAYWRIGHT_PORT ?? '4173', 10);
+if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+  throw new RangeError('HELIOS_PLAYWRIGHT_PORT must be a valid TCP port');
+}
+const baseURL = `http://127.0.0.1:${port}`;
+const runFullWebGpuMatrix = process.env.HELIOS_WEBGPU_ALL === '1';
 
 export default defineConfig({
   testDir: './tests',
@@ -23,7 +29,11 @@ export default defineConfig({
     },
     {
       name: 'chromium-webgpu-headed',
-      grep: /@webgpu/,
+      // GPU-specific tests remain the default for this project. The explicit
+      // environment switch lets interaction suites reuse the exact same
+      // headed Metal launch without making every ordinary E2E run duplicate
+      // the full matrix.
+      grep: runFullWebGpuMatrix ? undefined : /@webgpu/,
       use: {
         browserName: 'chromium',
         channel: 'chrome',
@@ -33,7 +43,7 @@ export default defineConfig({
             '--enable-unsafe-webgpu',
             '--disable-dawn-features=disallow_unsafe_apis',
             '--use-angle=metal',
-            '--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:4173',
+            `--unsafely-treat-insecure-origin-as-secure=${baseURL}`,
             '--enable-features=AllowUnsafeWebGPU,UnsafeWebGPU',
             ...(isLinux ? ['--enable-features=Vulkan,UseSkiaRenderer'] : []),
           ],
@@ -42,12 +52,12 @@ export default defineConfig({
     },
   ],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL,
     headless: true,
   },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173',
+    command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: {

@@ -540,4 +540,96 @@ test.describe('docs main app network io', () => {
     // Target should not change on rotate (only rotation changes).
     expect(after.target).toEqual(centroid.target);
   });
+
+  test('3D auto fit recomputes distance after a material aspect-ratio resize', async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1400, height: 700 });
+    await page.goto('/?renderer=webgl&layout=none&mode=3d&nodes=1200&session=0');
+    await page.waitForFunction(() => Boolean(window.__helios?.ready));
+    await page.evaluate(async () => {
+      await window.__helios.ready;
+      window.__helios.cameraControls({ autoFit: true, animation: false });
+      window.__helios.frameNetwork({ animate: false });
+      window.__helios.requestRender();
+    });
+    await page.waitForFunction(() => (
+      window.__helios?._cameraControlRuntime?.autoFitDirty === false
+      && !window.__helios?._pendingFrameNetwork
+    ));
+
+    const measure = () => page.evaluate(() => {
+      const helios = window.__helios;
+      const camera = helios.renderer.camera;
+      const uniforms = camera.getUniforms?.() ?? {};
+      const vp = uniforms.viewProjection ?? camera.viewProjectionMatrix;
+      return helios.network.withBufferAccess(() => {
+        const ids = helios.network.nodeIndices ?? [];
+        const positions = helios.network.getNodeAttributeBuffer('_helios_visuals_position').view;
+        const step = Math.max(1, Math.floor(ids.length / 2000));
+        let finiteCount = 0;
+        let insideCount = 0;
+        let maxAbsX = 0;
+        let maxAbsY = 0;
+        for (let index = 0; index < ids.length; index += step) {
+          const offset = Number(ids[index]) * 3;
+          const x = positions[offset];
+          const y = positions[offset + 1];
+          const z = positions[offset + 2];
+          const clipX = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+          const clipY = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+          const clipW = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+          if (!Number.isFinite(clipX) || !Number.isFinite(clipY)
+            || !Number.isFinite(clipW) || Math.abs(clipW) < 1e-6) continue;
+          const ndcX = clipX / clipW;
+          const ndcY = clipY / clipW;
+          finiteCount += 1;
+          if (Math.abs(ndcX) <= 1 && Math.abs(ndcY) <= 1) insideCount += 1;
+          maxAbsX = Math.max(maxAbsX, Math.abs(ndcX));
+          maxAbsY = Math.max(maxAbsY, Math.abs(ndcY));
+        }
+        const canvas = document.querySelector('canvas.helios-layer-canvas3d');
+        const rect = canvas.getBoundingClientRect();
+        return {
+          distance: Number(camera.distance),
+          viewport: camera.viewport ? { ...camera.viewport } : null,
+          canvasCss: { width: rect.width, height: rect.height },
+          canvasBacking: { width: canvas.width, height: canvas.height },
+          insideRatio: finiteCount > 0 ? insideCount / finiteCount : 0,
+          maxAbsX,
+          maxAbsY,
+        };
+      }, { nodeIndices: true });
+    });
+
+    const wide = await measure();
+    await page.setViewportSize({ width: 600, height: 900 });
+    await page.waitForFunction((wideDistance) => {
+      const helios = window.__helios;
+      const canvas = document.querySelector('canvas.helios-layer-canvas3d');
+      const rect = canvas?.getBoundingClientRect?.();
+      return Boolean(
+        rect?.width === 600
+        && rect?.height === 900
+        && helios?._cameraControlRuntime?.autoFitDirty === false
+        && !helios?._pendingFrameNetwork
+        && Number(helios?.renderer?.camera?.distance) > Number(wideDistance) * 1.05
+      );
+    }, wide.distance, { timeout: 10_000 });
+    const portrait = await measure();
+
+    await testInfo.attach('resize-3d-autofit.json', {
+      body: JSON.stringify({ wide, portrait }, null, 2),
+      contentType: 'application/json',
+    });
+    const context = JSON.stringify({ wide, portrait });
+    expect(portrait.distance, context).toBeGreaterThan(wide.distance * 1.05);
+    expect(portrait.viewport.width, context).toBe(600);
+    expect(portrait.viewport.height, context).toBe(900);
+    expect(portrait.canvasCss, context).toEqual({ width: 600, height: 900 });
+    expect(portrait.canvasBacking.width, context).toBeGreaterThanOrEqual(600);
+    expect(portrait.canvasBacking.height, context).toBeGreaterThanOrEqual(900);
+    expect(portrait.insideRatio, context).toBeGreaterThanOrEqual(0.90);
+    expect(portrait.maxAbsX, context).toBeLessThanOrEqual(1.35);
+    expect(portrait.maxAbsY, context).toBeLessThanOrEqual(1.35);
+  });
 });

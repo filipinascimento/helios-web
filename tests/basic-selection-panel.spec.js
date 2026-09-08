@@ -324,9 +324,7 @@ test.describe('main app selection panel', () => {
       highlightConnectedEdges: window.__heliosSelectionPanel?.hoverState?.highlightConnectedEdges ?? null,
       hoverAffectsOtherElements: window.__heliosSelectionPanel?.hoverState?.hoverAffectsOtherElements ?? null,
       selectedConnectedEdges: window.__heliosSelectionPanel?.selectionState?.selectedConnectedEdges ?? null,
-      labelsMode: window.__helios.labelsMode?.() ?? null,
-      labelSelectionMode: window.__helios.labels?.()?.selectionMode ?? null,
-      hoveredNodeLabels: window.__helios.labels?.()?.hoveredNodeEnabled ?? null,
+      labelsMode: window.__helios.labels?.()?.mode ?? null,
       maxVisible: window.__helios.labels?.()?.maxVisible ?? null,
       otherSelectedNodeTone: window.__heliosSelectionPanel?.selectionState?.otherSelectedNodeTone ?? null,
       otherSelectedEdgeTone: window.__heliosSelectionPanel?.selectionState?.otherSelectedEdgeTone ?? null,
@@ -356,9 +354,7 @@ test.describe('main app selection panel', () => {
       highlightConnectedEdges: false,
       hoverAffectsOtherElements: false,
       selectedConnectedEdges: true,
-      labelsMode: 'selected-only',
-      labelSelectionMode: 'selected-only',
-      hoveredNodeLabels: true,
+      labelsMode: 'auto',
       maxVisible: 120,
       otherSelectedNodeTone: { enabled: true, amount: 0.4 },
       otherSelectedEdgeTone: { enabled: true, amount: 0.4 },
@@ -483,13 +479,13 @@ test.describe('main app selection panel', () => {
     await expect.poll(async () => page.evaluate(() => {
       const config = window.__helios.labels?.() ?? null;
       return {
-        enabled: config?.enabled ?? false,
-        hoveredNodeEnabled: config?.hoveredNodeEnabled ?? false,
+        mode: config?.mode ?? null,
+        hoverLabel: window.__helios?.behavior?.hover?.getPublicState?.()?.hoverLabel ?? false,
         maxVisible: config?.maxVisible ?? null,
       };
     })).toEqual({
-      enabled: true,
-      hoveredNodeEnabled: true,
+      mode: 'auto',
+      hoverLabel: true,
       maxVisible: 120,
     });
 

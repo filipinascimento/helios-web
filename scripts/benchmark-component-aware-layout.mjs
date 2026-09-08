@@ -1,10 +1,26 @@
+import { readFile } from 'node:fs/promises';
 import {
-  applyComponentAwareInitialPositions,
   buildActiveComponentMetadata,
+  buildComponentHaloTargets,
 } from '../src/delegates/GpuForcePositionDelegate.js';
 
+function readArgValue(names) {
+  for (const name of names) {
+    const index = process.argv.indexOf(name);
+    if (index >= 0 && index + 1 < process.argv.length) return process.argv[index + 1];
+  }
+  return null;
+}
+
 const LARGE = process.argv.includes('--large');
-const NODE_COUNTS = LARGE ? [100_000, 250_000, 500_000] : [10_000, 50_000];
+const MILLION_ONLY = process.argv.includes('--million') || process.argv.includes('--one-million');
+const GT_PATH = readArgValue(['--gt', '--real', '--real-gt']);
+const GT_ONLY = process.argv.includes('--gt-only') || process.argv.includes('--real-only');
+const NODE_COUNTS = MILLION_ONLY
+  ? [1_000_000]
+  : LARGE
+    ? [100_000, 250_000, 500_000, 1_000_000]
+    : [10_000, 50_000];
 
 function now() {
   return performance.now();
@@ -57,6 +73,12 @@ function pairsAndChains(nodeCount) {
   return { name: 'all_pairs', starts, counts, neighbors };
 }
 
+function allSingletons(nodeCount) {
+  const counts = new Uint32Array(nodeCount);
+  const starts = new Uint32Array(nodeCount);
+  return { name: 'all_singletons', starts, counts, neighbors: new Uint32Array(0) };
+}
+
 function shatteredBlocks(nodeCount) {
   const blockSize = 37;
   const counts = new Uint32Array(nodeCount);
@@ -88,6 +110,97 @@ function makeClumpedPositions(nodeCount) {
     positions[base + 2] = 0;
   }
   return positions;
+}
+
+function positionsFromNodeAttribute(attribute, nodeCapacity) {
+  const view = attribute?.view;
+  const dimension = Math.max(0, Math.floor(Number(attribute?.dimension) || 0));
+  if (!(view instanceof Float32Array) || dimension < 2) return null;
+  const positions = new Float32Array(nodeCapacity * 3);
+  const limit = Math.min(nodeCapacity, Math.floor(view.length / dimension));
+  for (let nodeId = 0; nodeId < limit; nodeId += 1) {
+    const src = nodeId * dimension;
+    const dst = nodeId * 3;
+    positions[dst] = Number.isFinite(view[src]) ? view[src] : 0;
+    positions[dst + 1] = Number.isFinite(view[src + 1]) ? view[src + 1] : 0;
+    positions[dst + 2] = dimension > 2 && Number.isFinite(view[src + 2]) ? view[src + 2] : 0;
+  }
+  return positions;
+}
+
+function resolvePositionAttributeInfo(network) {
+  const candidateNames = [
+    '_helios_visuals_position',
+    '_pos',
+    'pos',
+    'position',
+    'positions',
+  ];
+  for (const name of candidateNames) {
+    const info = network?.getNodeAttributeInfo?.(name) ?? null;
+    const dimension = Math.max(0, Math.floor(Number(info?.dimension) || 0));
+    if (dimension >= 2) return { name, dimension };
+  }
+  return null;
+}
+
+function clonePositionAttributeView(network, attributeInfo) {
+  if (!attributeInfo?.name) return null;
+  const buffer = network?.getNodeAttributeBuffer?.(attributeInfo.name) ?? null;
+  const dimension = Math.max(
+    0,
+    Math.floor(Number(buffer?.dimension ?? attributeInfo.dimension) || 0),
+  );
+  if (buffer?.view instanceof Float32Array && dimension >= 2) {
+    return {
+      name: attributeInfo.name,
+      dimension,
+      view: new Float32Array(buffer.view),
+    };
+  }
+  return null;
+}
+
+function buildWeakAdjacencyFromEdges({ nodeCapacity, activeIds, edgeIndices, edgesView }) {
+  const activeCount = activeIds.length;
+  const activeMask = new Uint32Array(nodeCapacity);
+  for (let i = 0; i < activeCount; i += 1) {
+    const nodeId = activeIds[i] >>> 0;
+    if (nodeId < nodeCapacity) activeMask[nodeId] = 1;
+  }
+
+  const counts = new Uint32Array(nodeCapacity);
+  let usableEdges = 0;
+  for (let i = 0; i < edgeIndices.length; i += 1) {
+    const edgeId = edgeIndices[i] >>> 0;
+    const base = edgeId * 2;
+    if (base + 1 >= edgesView.length) continue;
+    const source = edgesView[base] >>> 0;
+    const target = edgesView[base + 1] >>> 0;
+    if (source >= nodeCapacity || target >= nodeCapacity) continue;
+    if (!activeMask[source] || !activeMask[target]) continue;
+    if (source === target) continue;
+    counts[source] += 1;
+    counts[target] += 1;
+    usableEdges += 1;
+  }
+
+  const { starts, length } = prefixStarts(counts);
+  const neighbors = new Uint32Array(length);
+  const cursor = new Uint32Array(starts);
+  for (let i = 0; i < edgeIndices.length; i += 1) {
+    const edgeId = edgeIndices[i] >>> 0;
+    const base = edgeId * 2;
+    if (base + 1 >= edgesView.length) continue;
+    const source = edgesView[base] >>> 0;
+    const target = edgesView[base + 1] >>> 0;
+    if (source >= nodeCapacity || target >= nodeCapacity) continue;
+    if (!activeMask[source] || !activeMask[target]) continue;
+    if (source === target) continue;
+    neighbors[cursor[source]++] = target;
+    neighbors[cursor[target]++] = source;
+  }
+  return { activeMask, starts, counts, neighbors, usableEdges };
 }
 
 function componentCentroidMetrics(metadata, positions, activeIds, activeCount) {
@@ -136,16 +249,18 @@ function componentCentroidMetrics(metadata, positions, activeIds, activeCount) {
   };
 }
 
-function runCase(nodeCount, graph, componentForces = 'auto') {
-  const activeIds = makeActiveIds(nodeCount);
-  const activeMask = new Uint32Array(nodeCount);
-  activeMask.fill(1);
+function runCase(nodeCount, graph, componentForces = 'auto', options = {}) {
+  const nodeCapacity = Math.max(0, Math.floor(Number(options.nodeCapacity ?? nodeCount) || 0));
+  const activeIds = options.activeIds ?? makeActiveIds(nodeCapacity);
+  const activeCount = activeIds.length;
+  const activeMask = options.activeMask ?? new Uint32Array(nodeCapacity);
+  if (!options.activeMask) activeMask.fill(1);
   const scratch = {};
   const t0 = now();
   const metadata = buildActiveComponentMetadata({
-    nodeCapacity: nodeCount,
+    nodeCapacity,
     activeIds,
-    activeCount: nodeCount,
+    activeCount,
     activeMask,
     neighborStarts: graph.starts,
     neighborCounts: graph.counts,
@@ -155,69 +270,164 @@ function runCase(nodeCount, graph, componentForces = 'auto') {
   });
   const t1 = now();
 
-  const baseline = makeClumpedPositions(nodeCount);
-  const baselineMetrics = componentCentroidMetrics(metadata, baseline, activeIds, nodeCount);
-  const seeded = new Float32Array(baseline);
+  const baseline = options.positions instanceof Float32Array
+    ? new Float32Array(options.positions)
+    : makeClumpedPositions(nodeCapacity);
+  const baselineMetrics = componentCentroidMetrics(metadata, baseline, activeIds, activeCount);
+  const haloPositions = new Float32Array(baseline);
+  const haloOutputPositions = new Float32Array(baseline);
   const t2 = now();
-  const seedApplied = metadata.componentSeedingEnabled === true
-    && applyComponentAwareInitialPositions({
-      positions: seeded,
-      nodeCapacity: nodeCount,
+  const halo = metadata.componentForcesActive === true
+    ? buildComponentHaloTargets({
+      positions: haloPositions,
+      outputPositions: haloOutputPositions,
+      nodeCapacity,
       activeIds,
-      activeCount: nodeCount,
+      activeCount,
       componentIds: metadata.componentIds,
       componentRanks: metadata.componentRanks,
       componentSizes: metadata.componentSizes,
       componentCount: metadata.componentCount,
       largestComponentId: metadata.largestComponentId,
       center: [0, 0, 0],
-      radius: 220,
+      radius: options.radius ?? 220,
+      outputScale: 1,
       mode: '2d',
       scratch,
-    });
+    })
+    : { componentHaloEnabled: false, componentHaloRecentered: false, componentHaloTarget: new Float32Array(0) };
   const t3 = now();
-  const seededMetrics = componentCentroidMetrics(metadata, seeded, activeIds, nodeCount);
+  const recenteredMetrics = componentCentroidMetrics(metadata, haloPositions, activeIds, activeCount);
+  const targetMetrics = halo.componentHaloTarget.length > 0
+    ? componentCentroidMetrics(metadata, halo.componentHaloTarget, activeIds, activeCount)
+    : recenteredMetrics;
 
   return {
+    ...(options.extra ?? {}),
     graph: graph.name,
     componentForces,
-    nodes: nodeCount,
-    edges2: graph.neighbors.length,
+    nodes: nodeCapacity,
+    activeNodes: activeCount,
+    edges2: options.edges2 ?? graph.neighbors.length,
     components: metadata.componentCount,
     largest: metadata.largestComponentSize,
     secondLargest: metadata.secondLargestComponentSize,
+    singletons: metadata.singletonComponentCount,
     componentForcesActive: metadata.componentForcesActive,
-    seedApplied,
+    haloEnabled: halo.componentHaloEnabled,
+    haloRecentered: halo.componentHaloRecentered,
     metadataMs: t1 - t0,
-    seedMs: t3 - t2,
+    haloMs: t3 - t2,
     baselineRayleigh: baselineMetrics.rayleigh,
-    seededRayleigh: seededMetrics.rayleigh,
+    targetRayleigh: targetMetrics.rayleigh,
     baselineMainDistance: baselineMetrics.mainDistance,
-    seededMainDistance: seededMetrics.mainDistance,
-    seededMaxRadius: seededMetrics.maxRadius,
+    recenteredMainDistance: recenteredMetrics.mainDistance,
+    targetMainDistance: targetMetrics.mainDistance,
+    targetMaxRadius: targetMetrics.maxRadius,
   };
 }
 
-for (const nodeCount of NODE_COUNTS) {
-  const graphs = [
-    giantWithSingletons(nodeCount),
-    pairsAndChains(nodeCount),
-    shatteredBlocks(nodeCount),
-  ];
-  for (const graph of graphs) {
-    const modes = graph.name === 'giant_singletons' ? ['auto'] : ['auto', 'halo'];
-    for (const mode of modes) {
-      const result = runCase(nodeCount, graph, mode);
-      console.log(JSON.stringify({
-        ...result,
-        metadataMs: Number(result.metadataMs.toFixed(3)),
-        seedMs: Number(result.seedMs.toFixed(3)),
-        baselineRayleigh: Number(result.baselineRayleigh.toFixed(4)),
-        seededRayleigh: Number(result.seededRayleigh.toFixed(4)),
-        baselineMainDistance: Number(result.baselineMainDistance.toFixed(3)),
-        seededMainDistance: Number(result.seededMainDistance.toFixed(3)),
-        seededMaxRadius: Number(result.seededMaxRadius.toFixed(3)),
-      }));
+function printResult(result) {
+  console.log(JSON.stringify({
+    ...result,
+    metadataMs: Number(result.metadataMs.toFixed(3)),
+    haloMs: Number(result.haloMs.toFixed(3)),
+    baselineRayleigh: Number(result.baselineRayleigh.toFixed(4)),
+    targetRayleigh: Number(result.targetRayleigh.toFixed(4)),
+    baselineMainDistance: Number(result.baselineMainDistance.toFixed(3)),
+    recenteredMainDistance: Number(result.recenteredMainDistance.toFixed(3)),
+    targetMainDistance: Number(result.targetMainDistance.toFixed(3)),
+    targetMaxRadius: Number(result.targetMaxRadius.toFixed(3)),
+  }));
+}
+
+async function runGtPath(path) {
+  const { default: HeliosNetwork } = await import('helios-network');
+  const payload = new Uint8Array(await readFile(path));
+  const network = await HeliosNetwork.fromGT(payload);
+  try {
+    const nodeCapacity = Math.max(0, Math.floor(Number(network.nodeCapacity) || 0));
+    const edgeCapacity = Math.max(0, Math.floor(Number(network.edgeCapacity) || 0));
+    const positionAttributeInfo = resolvePositionAttributeInfo(network);
+    const snapshot = network.withBufferAccess(() => {
+      const rawNodeIndices = network.nodeIndices instanceof Uint32Array
+        ? network.nodeIndices
+        : new Uint32Array(0);
+      const rawEdgeIndices = network.edgeIndices instanceof Uint32Array
+        ? network.edgeIndices
+        : new Uint32Array(0);
+      const rawEdges = network.edgesView instanceof Uint32Array
+        ? network.edgesView
+        : new Uint32Array(0);
+      return {
+        activeIds: rawNodeIndices.length
+          ? new Uint32Array(rawNodeIndices)
+          : makeActiveIds(nodeCapacity),
+        edgeIndices: rawEdgeIndices.length
+          ? new Uint32Array(rawEdgeIndices)
+          : makeActiveIds(edgeCapacity),
+        edgesView: new Uint32Array(rawEdges),
+        positionAttribute: clonePositionAttributeView(network, positionAttributeInfo),
+      };
+    }, {
+      nodeIndices: true,
+      edgeIndices: true,
+      edges: true,
+      nodeAttributes: true,
+    });
+    const adjacency = buildWeakAdjacencyFromEdges({
+      nodeCapacity,
+      activeIds: snapshot.activeIds,
+      edgeIndices: snapshot.edgeIndices,
+      edgesView: snapshot.edgesView,
+    });
+    const positions = positionsFromNodeAttribute(snapshot.positionAttribute, nodeCapacity)
+      ?? makeClumpedPositions(nodeCapacity);
+    const graph = {
+      name: 'real_gt',
+      starts: adjacency.starts,
+      counts: adjacency.counts,
+      neighbors: adjacency.neighbors,
+    };
+    printResult(runCase(nodeCapacity, graph, 'auto', {
+      activeIds: snapshot.activeIds,
+      activeMask: adjacency.activeMask,
+      edges2: adjacency.neighbors.length,
+      positions,
+      radius: 1200,
+      extra: {
+        path,
+        directed: Boolean(network.directed),
+        edges: edgeCapacity,
+        activeEdges: snapshot.edgeIndices.length,
+        usableEdges: adjacency.usableEdges,
+        positionAttribute: snapshot.positionAttribute?.name ?? null,
+      },
+    }));
+  } finally {
+    network?.destroy?.();
+  }
+}
+
+async function main() {
+  if (GT_PATH) {
+    await runGtPath(GT_PATH);
+  }
+  if (GT_ONLY) return;
+  for (const nodeCount of NODE_COUNTS) {
+    const graphs = [
+      giantWithSingletons(nodeCount),
+      pairsAndChains(nodeCount),
+      allSingletons(nodeCount),
+      shatteredBlocks(nodeCount),
+    ];
+    for (const graph of graphs) {
+      const modes = graph.name === 'giant_singletons' ? ['auto'] : ['auto', 'halo'];
+      for (const mode of modes) {
+        printResult(runCase(nodeCount, graph, mode));
+      }
     }
   }
 }
+
+await main();

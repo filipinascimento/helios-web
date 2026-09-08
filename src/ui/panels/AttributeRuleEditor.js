@@ -161,6 +161,7 @@ export function createAttributeRuleEditor(options = {}) {
     onDirty = null,
     testIds = {},
   } = options;
+  const scheduler = options.scheduler ?? helios?.scheduler ?? null;
 
   const element = document.createElement('div');
   element.style.display = 'grid';
@@ -497,6 +498,7 @@ export function createAttributeRuleEditor(options = {}) {
       max: rule.extent.max,
       value: rule.range,
       step: suggestStepFromExtent(rule.extent),
+      scheduler,
       onChange: (nextRange) => {
         setNumericRangeInUi(rule, nextRange);
         markDirty();

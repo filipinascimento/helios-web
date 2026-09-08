@@ -17,6 +17,8 @@
     "perf:history": "node scripts/run-performance-history.mjs",
     "perf:storage": "node scripts/run-storage-performance.mjs",
     "perf:component-layout": "node scripts/benchmark-component-aware-layout.mjs",
+    "perf:labels:cpu": "node --expose-gc scripts/benchmark-label-reduction.mjs",
+    "perf:labels:quality": "node scripts/benchmark-label-sparse-quality.mjs",
     "perf:profile:1m": "node scripts/profile-1m-webgpu.mjs",
     "calibration:generate": "node scripts/layout-calibration/generate-layout-calibration.mjs",
     "calibration:run": "node scripts/layout-calibration/run-layout-calibration.mjs",

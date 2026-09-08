@@ -1,13 +1,30 @@
 export const DEFAULT_UI_SLIDER_FPS = 30;
 
-function nowMs() {
+function resolveFpsThrottleOptions(fps, options) {
+  if (fps && typeof fps === 'object') {
+    return {
+      fps: fps.fps ?? fps.maxFps ?? DEFAULT_UI_SLIDER_FPS,
+      scheduler: fps.scheduler ?? null,
+    };
+  }
+  return {
+    fps,
+    scheduler: options?.scheduler ?? null,
+  };
+}
+
+function nowMs(scheduler = null) {
+  if (typeof scheduler?.now === 'function') return scheduler.now();
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') return performance.now();
   return Date.now();
 }
 
-export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS) {
+export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS, options = {}) {
+  const resolved = resolveFpsThrottleOptions(fps, options);
+  const scheduler = resolved.scheduler ?? null;
   const safeCallback = typeof callback === 'function' ? callback : () => {};
-  const intervalMs = Number.isFinite(fps) && fps > 0 ? 1000 / fps : 0;
+  const numericFps = Number(resolved.fps);
+  const intervalMs = Number.isFinite(numericFps) && numericFps > 0 ? 1000 / numericFps : 0;
 
   let timeoutId = null;
   let lastInvokeTime = -Infinity;
@@ -16,7 +33,11 @@ export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS) {
 
   const clearScheduled = () => {
     if (timeoutId == null) return;
-    globalThis.clearTimeout(timeoutId);
+    if (typeof scheduler?.clearScheduledTimeout === 'function') {
+      scheduler.clearScheduledTimeout(timeoutId);
+    } else {
+      globalThis.clearTimeout(timeoutId);
+    }
     timeoutId = null;
   };
 
@@ -26,18 +47,21 @@ export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS) {
     const context = pendingThis;
     pendingArgs = null;
     pendingThis = null;
-    lastInvokeTime = nowMs();
+    lastInvokeTime = nowMs(scheduler);
     safeCallback.apply(context, args);
   };
 
   const schedulePending = () => {
     if (timeoutId != null || !pendingArgs || intervalMs <= 0) return;
-    const remainingMs = Math.max(0, intervalMs - (nowMs() - lastInvokeTime));
-    timeoutId = globalThis.setTimeout(() => {
+    const remainingMs = Math.max(0, intervalMs - (nowMs(scheduler) - lastInvokeTime));
+    const invokeLater = () => {
       timeoutId = null;
       invokePending();
       if (pendingArgs) schedulePending();
-    }, remainingMs);
+    };
+    timeoutId = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(invokeLater, remainingMs)
+      : globalThis.setTimeout(invokeLater, remainingMs);
   };
 
   function throttled(...args) {
@@ -50,7 +74,7 @@ export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS) {
       return;
     }
 
-    if (timeoutId == null && (nowMs() - lastInvokeTime) >= intervalMs) {
+    if (timeoutId == null && (nowMs(scheduler) - lastInvokeTime) >= intervalMs) {
       invokePending();
       return;
     }

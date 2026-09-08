@@ -37,7 +37,7 @@ class MockHelios extends EventTarget {
   constructor() {
     super();
     this.network = new MockNetwork();
-    this._labels = { enabled: false, maxVisible: 120 };
+    this.labelOptions = { enabled: false, maxVisible: 120 };
     this._nodeStateStyles = new Map();
     this._edgeStateStyles = new Map();
     this._nodeNoStateStyle = null;
@@ -68,8 +68,8 @@ class MockHelios extends EventTarget {
   }
 
   labels(options) {
-    if (arguments.length === 0) return { ...this._labels };
-    this._labels = { ...this._labels, ...options };
+    if (arguments.length === 0) return { ...this.labelOptions };
+    this.labelOptions = { ...this.labelOptions, ...options };
     return this;
   }
 
@@ -212,6 +212,38 @@ test('hover behavior handles node and edge hover events and clears renderer hove
   assert.deepEqual(helios._hoverEdge, { index: null, mask: 0 });
 });
 
+test('silent programmatic node-hover clear also clears the forced label target', () => {
+  const helios = new MockHelios();
+  const clears = [];
+  const labels = {
+    setHoverPolicy() {},
+    clearHoverTarget(index) {
+      clears.push(index);
+    },
+  };
+  const behaviors = new Map([['labels', labels]]);
+  const selection = new SelectionBehavior();
+  const hover = new HoverBehavior();
+  behaviors.set('selection', selection);
+  behaviors.set('hover', hover);
+  const context = createContext(helios, behaviors);
+  selection.attach(context);
+  hover.attach(context);
+
+  helios.emit('node:hover', { state: 'in', index: 2 });
+  let changeCount = 0;
+  const unsubscribe = hover.on('change', () => { changeCount += 1; });
+  hover.clearNodeHover({ silent: true });
+
+  assert.equal(hover.state.hoveredNode, -1);
+  assert.deepEqual(clears, [2]);
+  assert.equal(changeCount, 0, 'silent controls only the public behavior change event');
+
+  unsubscribe();
+  hover.detach();
+  selection.detach();
+});
+
 test('virtual hover does not dim other elements unless explicitly enabled', () => {
   const { helios } = attachHover();
 
@@ -260,4 +292,27 @@ test('hover behavior serializes hover options without persisting transient hover
   assert.equal(restored.state.hoverStyleFromHighlight, true);
   assert.equal(restored.state.hoveredNode, -1);
   assert.equal(restored.state.hoveredEdge, -1);
+});
+
+
+test('label-only toggles preserve active picking resources and the current node', () => {
+  const { helios, hover } = attachHover();
+  helios.emit('node:hover', { state: 'in', index: 2 });
+  const nodePicker = helios._picking.node;
+  const edgePicker = helios._picking.edge;
+  for (const options of [{ hoverLabel: false }, { hoverLabel: true }, { hoverLabelSource: '$index' }]) {
+    hover.update(options);
+    assert.equal(helios._picking.node, nodePicker);
+    assert.equal(helios._picking.edge, edgePicker);
+    assert.equal(hover.state.hoveredNode, 2);
+  }
+});
+
+test('label-only tracking still enables and disables when no other hover consumer exists', () => {
+  const { helios, hover } = attachHover({ nodeHover: false, hoverConnectedEdges: false, hoverLabel: false });
+  assert.equal(helios._picking.node.hoverEnabled, false);
+  hover.update({ hoverLabel: true });
+  assert.equal(helios._picking.node.hoverEnabled, true);
+  hover.update({ enableHoverLabels: false });
+  assert.equal(helios._picking.node.hoverEnabled, false);
 });

@@ -13,7 +13,13 @@ export class Scheduler {
     this._needsGeometry = true;
     this._needsRender = true;
     this._lastTime = 0;
+    this._monotonicTime = 0;
     this._raf = null;
+    this._scheduledTimers = new Set();
+    this._scheduledIntervals = new Set();
+    this._scheduledFrames = new Set();
+    this._lifecycleListeners = new Set();
+    this._lifecycleGeneration = 0;
     this._layoutBusy = false;
     this._layoutActive = false;
     this.layoutEnabled = options.layoutEnabled !== false;
@@ -93,6 +99,120 @@ export class Scheduler {
     this.renderPump = typeof callback === 'function' ? callback : null;
   }
 
+  normalizeTime(timestamp = null) {
+    const frameTime = Number.isFinite(this._lastTime) && this._lastTime > 0
+      ? this._lastTime
+      : 0;
+    const elapsedTime = typeof performance?.now === 'function'
+      ? performance.now()
+      : frameTime;
+    // RAF timestamps describe the start of the most recent frame. Scheduler-
+    // owned timeouts and asynchronous GPU completions can legitimately occur
+    // later, before another RAF tick updates `_lastTime`. Returning only the
+    // stale frame timestamp made the next render appear to move backwards in
+    // time and could abort the label state machine. Keep layout delta ownership
+    // on `_lastTime`, but expose one monotonic elapsed-time clock to scheduled
+    // work and render lifecycle consumers.
+    const resolved = Math.max(
+      frameTime,
+      Number.isFinite(elapsedTime) ? elapsedTime : 0,
+      Number.isFinite(timestamp) ? Number(timestamp) : 0,
+      Number.isFinite(this._monotonicTime) ? this._monotonicTime : 0,
+    );
+    this._monotonicTime = resolved;
+    return resolved;
+  }
+
+  now() {
+    return this.normalizeTime();
+  }
+
+  subscribeLifecycle(listener) {
+    if (typeof listener !== 'function') return () => {};
+    this._lifecycleListeners.add(listener);
+    return () => this._lifecycleListeners.delete(listener);
+  }
+
+  getLifecycleGeneration() {
+    return this._lifecycleGeneration;
+  }
+
+  _emitLifecycle(type, timestamp) {
+    if (!this._lifecycleListeners.size) return;
+    const detail = {
+      type,
+      generation: this._lifecycleGeneration,
+      timestamp: this.normalizeTime(timestamp),
+      running: this.running,
+    };
+    for (const listener of this._lifecycleListeners) {
+      try {
+        listener(detail);
+      } catch (error) {
+        console.warn('Scheduler lifecycle listener failed', error);
+      }
+    }
+  }
+
+  scheduleTimeout(callback, delayMs = 0) {
+    if (typeof callback !== 'function') return null;
+    const delay = Math.max(0, Number(delayMs) || 0);
+    const handle = setTimeout(() => {
+      this._scheduledTimers.delete(handle);
+      // A Scheduler-owned deadline is elapsed-time work, not a rendered-frame
+      // sample. `_lastTime` can legitimately trail while RAF is throttled or
+      // the renderer is idle, so deliver the current monotonic time here. The
+      // callback remains lifecycle-owned and is still cleared by stop().
+      callback(this.now());
+    }, delay);
+    handle?.unref?.();
+    this._scheduledTimers.add(handle);
+    return handle;
+  }
+
+  clearScheduledTimeout(handle) {
+    if (handle == null) return;
+    clearTimeout(handle);
+    this._scheduledTimers.delete(handle);
+  }
+
+  scheduleInterval(callback, delayMs = 0) {
+    if (typeof callback !== 'function') return null;
+    const delay = Math.max(0, Number(delayMs) || 0);
+    const handle = setInterval(() => {
+      callback(this.now());
+    }, delay);
+    handle?.unref?.();
+    this._scheduledIntervals.add(handle);
+    return handle;
+  }
+
+  clearScheduledInterval(handle) {
+    if (handle == null) return;
+    clearInterval(handle);
+    this._scheduledIntervals.delete(handle);
+  }
+
+  scheduleFrame(callback) {
+    if (typeof callback !== 'function') return null;
+    const handle = requestAnimationFrame((timestamp) => {
+      this._scheduledFrames.delete(handle);
+      // Chromium can quantize `performance.now()` a tenth of a millisecond
+      // below the RAF timestamp delivered to this callback. Remember every
+      // Scheduler-owned frame timestamp so a following render cannot observe
+      // that tiny apparent regression and abort time-based state machines.
+      callback(this.normalizeTime(timestamp));
+    });
+    this._scheduledFrames.add(handle);
+    return handle;
+  }
+
+  cancelScheduledFrame(handle) {
+    if (handle == null) return;
+    cancelAnimationFrame(handle);
+    this._scheduledFrames.delete(handle);
+  }
+
   requestLayout() {
     // Backwards-compatible signature: requestLayout(reason)
     const reason = arguments.length ? arguments[0] : null;
@@ -155,20 +275,33 @@ export class Scheduler {
     if (this.running) return;
     this.running = true;
     this._lastTime = performance.now();
+    this._monotonicTime = Math.max(this._monotonicTime, this._lastTime);
+    this._lifecycleGeneration = this._lifecycleGeneration >= Number.MAX_SAFE_INTEGER - 1
+      ? 1
+      : this._lifecycleGeneration + 1;
     this._lastRenderTime = this._lastTime;
     this._lastAttributeTime = -Infinity;
     this._lastAttributeRenderCount = this._renderCount;
     this.debug.log('scheduler', 'Scheduler started');
+    this._emitLifecycle('started', this._lastTime);
     this._restartAttributeTimer();
     this._raf = requestAnimationFrame((ts) => this.tick(ts));
   }
 
   stop() {
+    const stoppedAt = performance.now();
+    this._emitLifecycle('stopping', stoppedAt);
     this.running = false;
     if (this._raf !== null) {
       cancelAnimationFrame(this._raf);
       this._raf = null;
     }
+    for (const handle of this._scheduledFrames) cancelAnimationFrame(handle);
+    this._scheduledFrames.clear();
+    for (const handle of this._scheduledTimers) clearTimeout(handle);
+    this._scheduledTimers.clear();
+    for (const handle of this._scheduledIntervals) clearInterval(handle);
+    this._scheduledIntervals.clear();
     this._clearAttributeTimer();
     this._layoutBusy = false;
     if (this._layoutActive) {
@@ -259,6 +392,11 @@ export class Scheduler {
     if (!this.running) {
       return;
     }
+    // Learn *every* RAF timestamp before any throttling early return. Chrome
+    // may quantize performance.now() 0.1 ms below the RAF timestamp. A later
+    // Scheduler timeout must still observe a value at least as new as this
+    // frame, even when max-FPS throttling skips the rest of the tick.
+    const schedulerTimestamp = this.normalizeTime(timestamp);
     if (this.maxFrameInterval > 0 && timestamp - this._lastRenderTime < this.maxFrameInterval) {
       this._raf = requestAnimationFrame((ts) => this.tick(ts));
       return;
@@ -347,7 +485,7 @@ export class Scheduler {
 
     if (this.renderPump && this.currentFrame) {
       try {
-        const wantsRender = this.renderPump({ timestamp, frame: this.currentFrame });
+        const wantsRender = this.renderPump({ timestamp: schedulerTimestamp, frame: this.currentFrame });
         if (wantsRender) this.requestRender();
       } catch (error) {
         console.warn('Scheduler render pump failed', error);
@@ -355,6 +493,10 @@ export class Scheduler {
     }
 
     if (this.renderCallback && this.currentFrame && this._needsRender) {
+      // Consume the request before entering the callback so a callback or a
+      // render lifecycle listener can request the *next* frame without that
+      // request being overwritten when this render completes.
+      this._needsRender = false;
       const renderStart = perf?.enabled ? performance.now() : 0;
       const rendered = this.renderCallback(this.currentFrame);
       if (renderStart) {
@@ -363,7 +505,6 @@ export class Scheduler {
       if (rendered === false) {
         this._needsRender = true;
       } else {
-        this._needsRender = false;
         this._renderCount += 1;
         this._maybeRunAttributeUpdate('render');
       }

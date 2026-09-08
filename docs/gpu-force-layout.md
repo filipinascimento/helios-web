@@ -119,7 +119,7 @@ WebGL2 path:
 
 For each active node `i`, total force is:
 
-`F_i = F_repulsion_i + F_spring_i + (componentGravityScale_i * F_gravity_i)`
+`F_i = F_repulsion_i + F_spring_i + (componentGravityScale_i * F_gravity_i) + F_halo_i`
 
 with velocity-position update:
 
@@ -205,7 +205,8 @@ When UMAP mode is active:
 - `linkDistance` and exposed `minDistance` tuning are hidden because the force
   law is driven by the exported UMAP parameters instead
 - component-aware layout controls are disabled: UMAP does not compute component
-  metadata, seed components, or apply component gravity
+  metadata, seed components, upload halo targets, or apply scalar component
+  gravity
 
 ### 4.2 Linear force normalization specializations
 
@@ -289,28 +290,40 @@ components over the active layout graph. That means `render+layout` filters are
 honored: filtered-out nodes and edges do not participate in component labels.
 
 When more than one active component exists, component labels are computed for
-`componentForces: 'auto'`, `'halo'`, and `'supernode-experimental'`, but the
-gravity behavior is activated conservatively:
+`componentForces: 'auto'`, `'halo'`, and `'supernode-experimental'`, but halo
+target generation is activated conservatively:
 
 - `'auto'` activates only when there is a clear largest component for smaller
-  components to orbit
-- `'halo'` enables component gravity even when components are equal-sized
+  components to orbit, or when the graph contains many tiny components
+- `'halo'` enables deterministic component halo targets for any multi-component
+  active graph
 - `'off'` skips component metadata and preserves the previous behavior
 
 When activated:
 
-- the largest component receives a stronger gravity multiplier
-- singleton and small components receive weaker gravity, leaving sampled
-  repulsion room to scatter them around the main component instead of pulling
-  them into one shared basin
+- the largest component is optionally recentered at topology-sync time
+- non-main components receive deterministic golden-angle halo targets around
+  the largest component
+- the shader adds a weak spring toward each node's absolute halo target:
+  `F_halo_i = componentHaloStrength * (target_i - x_i)`
 
 Component-aware placement seeding exists only as an opt-in
 `componentSeeding: true` path. Changing `componentForces` preserves current
-positions and only updates component metadata/gravity buffers.
+positions and only updates component metadata and halo buffers.
 
 This is intentionally not a per-frame component-centroid solver. Component
-labels and gravity scales are topology-time metadata, and the WebGPU hot loop
-adds only a conditional scalar multiplier to the existing gravity term.
+labels and halo targets are topology-time metadata, and the GPU hot loop adds
+only one sampled per-node target and a small vector correction. Scalar
+component gravity remains available as an explicit tuning override when
+`componentMainGravityScale` or `componentSingletonGravityScale` is set to a
+non-neutral value.
+
+When active filters change after component metadata has exceeded
+`componentMetadataMaxSyncMs`, or when the active topology is large enough to be
+treated as expensive, the delegate can run one no-halo synchronization frame and
+schedule a debounced component recompute after `componentMetadataDebounceMs`.
+The follow-up sync rebuilds labels and halo targets from the current active
+topology without reseeding positions.
 
 ### 4.7 Post-step rigid rotation damping
 
@@ -413,12 +426,17 @@ From `GpuForceLayout` / `GpuForcePositionDelegate`:
 - `kGravity`: `0.001`
 - `edgeWeightAttribute`: `null`
 - `forceNormalizationType`: `'local-degree'`
-- `componentForces`: `'auto'` (`'halo'` enables component gravity unconditionally; `'off'` disables component metadata)
+- `componentForces`: `'auto'` (`'halo'` enables deterministic component halo targets unconditionally for multi-component active graphs; `'off'` disables component metadata)
 - `componentMode`: `'weak'`
 - `componentSeeding`: `false` (opt-in placement seed; force controls do not reseed by default)
 - `componentGravity`: `true`
-- `componentMainGravityScale`: `1.5`
-- `componentSingletonGravityScale`: `0.25`
+- `componentHaloStrength`: `0.02`
+- `componentHaloRadiusScale`: `1`
+- `componentHaloRecenter`: `true`
+- `componentMainGravityScale`: `1`
+- `componentSingletonGravityScale`: `1`
+- `componentMetadataDebounceMs`: `120`
+- `componentMetadataMaxSyncMs`: `16`
 - `eta`: `0.4`
 - `damping`: `0.82`
 - `maxStep`: `2.5`
@@ -440,7 +458,8 @@ Notes:
 - In UMAP mode, `kGravity` defaults to `0` unless explicitly overridden.
 - In UMAP mode, `componentForces`, `componentSeeding`, and `componentGravity`
   are forced off and are not exposed as parameter bindings.
-- `recenter` is currently plumbed in uniforms but not used by the WGSL step logic.
+- `recenter` runs as a post-step correction pass rather than inside the main
+  force shader.
 
 ## 8. GPU vs CPU Responsibility Matrix
 
@@ -455,7 +474,8 @@ CPU responsibilities:
 
 - topology extraction from network buffers
 - adjacency list build (`neighborStarts/counts/neighbors`)
-- active weak connected-component labeling for component-aware seeding/gravity
+- active weak connected-component labeling and halo target generation for
+  component-aware layout
 - parameter/command encoding and queue submission each tick, including WebGPU
   chunk range selection when chunked scheduling is active
 - optional readback/sync methods
@@ -523,4 +543,3 @@ If movement stalls:
 
 - Topology preprocessing is still CPU-based.
 - WebGL2 GPU compute requires `EXT_color_buffer_float`; otherwise it falls back to CPU simulation plus texture upload.
-- `recenter` flag is currently reserved/not active in WGSL force step.

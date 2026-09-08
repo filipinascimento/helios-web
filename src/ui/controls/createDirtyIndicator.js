@@ -103,7 +103,7 @@ export function createDirtyIndicator({
       zIndex: '2147483100',
     });
     resolveMenuRoot(indicator).appendChild(menu);
-    setTimeout(() => {
+    const installCloseListener = () => {
       const close = (event) => {
         if (!menu.contains(event.target) && event.target !== indicator) {
           menu.remove();
@@ -111,7 +111,10 @@ export function createDirtyIndicator({
         }
       };
       indicator.ownerDocument.addEventListener('pointerdown', close, true);
-    }, 0);
+    };
+    const scheduler = helios?.scheduler ?? null;
+    if (typeof scheduler?.scheduleTimeout === 'function') scheduler.scheduleTimeout(installCloseListener, 0);
+    else setTimeout(installCloseListener, 0);
   };
 
   indicator.addEventListener('click', (event) => {

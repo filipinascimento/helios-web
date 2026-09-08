@@ -79,6 +79,36 @@ mapper.setChannel('color', {
 });
 ```
 
+If the source attribute was created from strings, categorize it on the network
+before applying the mapper. Categorization replaces the string storage with
+numeric category IDs and keeps the original labels in the attribute's category
+dictionary. The mapper `domain` must contain those IDs, not the original label
+strings:
+
+```js
+network.nodeAttribute('group', ['Biology', 'Physics', 'Biology'], { type: 'string' });
+network.categorizeNodeAttribute('group', { sortOrder: 'alphabetical' });
+
+const colorsByLabel = new Map([
+  ['Biology', '#51cf66ff'],
+  ['Physics', '#4dabf7ff'],
+]);
+const entries = network.getNodeAttributeCategoryDictionary('group').entries;
+
+helios.behavior.mappers.setChannelConfig('node', 'color', {
+  type: 'categorical',
+  attributes: 'group',
+  domain: entries.map(({ id }) => id),
+  range: entries.map(({ label }) => colorsByLabel.get(label) ?? '#888888ff'),
+  defaultValue: '#888888ff',
+});
+```
+
+Call `setChannelConfig(...)` after `await helios.ready`; no UI panel or timeout
+is required. The Mappers panel's **Convert to categorical** button performs the
+same network conversion interactively. See the complete
+[UI-free categorical colors example](examples/categorical-colors-no-ui/).
+
 In `HeliosUI`, the Mappers panel provides:
 
 - Source-first mapper editing: choose the attribute/source first, then choose from compatible mapper types for that source and visual channel.

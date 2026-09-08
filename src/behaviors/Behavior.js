@@ -24,8 +24,9 @@ function createDetailEvent(type, detail) {
  *   static id = 'pulse';
  *   attach(context) {
  *     super.attach(context);
- *     const timer = setInterval(() => context.helios.requestRender(), 500);
- *     this.addCleanup(() => clearInterval(timer));
+ *     const scheduler = context.helios?.scheduler;
+ *     const timer = scheduler?.scheduleInterval?.(() => context.helios.requestRender(), 500);
+ *     this.addCleanup(() => scheduler?.clearScheduledInterval?.(timer));
  *     return this;
  *   }
  * }

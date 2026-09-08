@@ -108,6 +108,50 @@ Total storages: min `2`, max `7`.
 
 Total storages: min `3`, max `8`.
 
+## Label Candidate Reduction Spike
+
+The `WebGpuLabelCandidateReducer` used by the live WebGPU label backend reuses
+borrowed graph-render resources and owns only bounded scratch/output buffers.
+
+### Score And Stable-ID Passes
+
+| Storage | What | Core | Activates When |
+| --- | --- | --- | --- |
+| `activeIds` | Maps active instances to full node IDs. | Yes | Always. Borrowed. |
+| `targetPositions` | Packed node xyz targets. | Yes | Always. Borrowed. |
+| `sourcePositions` | Packed interpolation sources. | Yes | Bound to target when interpolation is disabled. Borrowed. |
+| `nodeSizes` | Per-node rendered size input. | Yes | Bound to a tiny dummy when size is uniform. Borrowed otherwise. |
+| `nodeOutlines` | Per-node outline-width input. | Yes | Bound to a tiny dummy when outline is uniform. Borrowed otherwise. |
+| `nodeSemantic` | Optional quantized semantic band. | Yes | Bound to a tiny dummy until a semantic resource exists. |
+| `nodeStates` | Per-node state masks for size/outline/discard and label priority. | Yes | Borrowed when current node states are available; otherwise a tiny dummy. |
+| `slots` | Bounded `{atomic score, atomic full ID}` per dual-grid/global slot. | Yes | Always. Reducer-owned. |
+
+Total storages per pass: `8`.
+
+The production label reducer enables uniform flag `32` to derive semantic
+priority from the existing state mask: selected (`2`) maps to tier 2,
+highlighted (`4`) to tier 1, and ordinary nodes to tier 0. Selected wins when
+both bits are set. No extra state buffer, selection upload or storage binding
+is added. The generic reducer keeps its explicit semantic input when this flag
+is disabled. The CPU path uses the same tiers.
+
+### Compact Emit Pass
+
+| Storage | What | Core | Activates When |
+| --- | --- | --- | --- |
+| `targetPositions` | Packed node xyz targets. | Yes | Always. Borrowed. |
+| `sourcePositions` | Packed interpolation sources. | Yes | Always; may alias target. Borrowed. |
+| `nodeSizes` | Size input or dummy. | Yes | Always. |
+| `nodeOutlines` | Outline input or dummy. | Yes | Always. |
+| `nodeSemantic` | Semantic bands or dummy. | Yes | Always. |
+| `nodeStates` | State masks or dummy. | Yes | Always. |
+| `slots` | Winning full IDs from the reduction passes. | Yes | Always. Reducer-owned. |
+| `output` | Atomic count plus compact 48-byte candidate records. | Yes | Always. Reducer-owned and copied to MAP_READ staging. |
+
+Total storages per pass: `8`. Reducer-owned slot, output, and readback capacity
+is capped by 4,096 slot winners. No active-ID or position buffer is copied to
+the CPU.
+
 ## Summary
 
 | Section | Min | Max |
@@ -120,6 +164,8 @@ Total storages: min `3`, max `8`.
 | Density: Composite | 0 | 0 |
 | Picking Nodes | 2 | 7 |
 | Picking Edges | 3 | 8 |
+| Label Candidate Reduction: Score/ID | 8 | 8 |
+| Label Candidate Reduction: Emit | 8 | 8 |
 
 ## GPU Layout Processing: WebGPU
 
@@ -138,12 +184,15 @@ These tables describe the storage-buffer inputs used by the GPU-force layout com
 | `neighborStartsBuffer` | Per-node adjacency start offsets. | Yes | Always. |
 | `neighborCountsBuffer` | Per-node adjacency counts. | Yes | Always. |
 | `neighborsBuffer` | Flattened adjacency ids. | Yes | Always. |
-| `componentGravityScaleBuffer` | Per-node component gravity multiplier. | No | Non-UMAP GPU-force only; uploaded/fetched only when active component gravity is enabled. |
+| `componentGravityScaleBuffer` | Per-node component gravity multiplier. | No | Non-UMAP GPU-force when active component gravity is enabled and component halo is inactive. |
+| `componentHaloTargetBuffer` | Packed per-node component halo data: absolute simulation-space target in `xyz`, optional component gravity multiplier in `w`. | No | Non-UMAP GPU-force component halo is active. |
 | `scalarWeightsBuffer` | Packed node mass and neighbor weights. | No | UMAP force model is active; uses the old binding slot where component gravity is absent. |
 | `neighborEdgesBuffer` | Original sparse edge id for each flattened neighbor slot. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 | `scalarWeightsBuffer` | Packed node strength values followed by sparse edge weights. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 
-Total storages: min `10`, max `12`.
+Total storages: min `9`, max `12`. The default component-halo path uses the
+packed halo buffer and stays at `10` storage buffers so it fits adapters with a
+`maxStorageBuffersPerShaderStage` limit of `10`.
 
 Chunked WebGPU layout scheduling reuses the same main-compute storage buffers.
 It only changes the dispatched node-id range and delays the full
@@ -190,7 +239,7 @@ Total storages: min `3`, max `3`.
 
 | Section | Min | Max |
 | --- | ---: | ---: |
-| Layout Compute: Main | 9 | 11 |
+| Layout Compute: Main | 9 | 12 |
 | Layout Compute: Output Scale | 2 | 2 |
 | Layout Compute: Recenter | 3 | 3 |
 | Layout Compute: Selection Centroid Readback | 3 | 3 |
@@ -326,12 +375,13 @@ These tables describe the texture inputs used by the GPU-force layout texture-co
 | `neighborCountsTexture` | Per-node adjacency counts. | Yes | Always. |
 | `neighborsTexture` | Flattened adjacency ids. | Yes | Always. |
 | `componentGravityScaleTexture` | Per-node component gravity multiplier. | No | Non-UMAP GPU-force only; uploaded/fetched only when active component gravity is enabled. |
+| `componentHaloTargetTexture` | Per-node absolute simulation-space component halo target. | No | Non-UMAP GPU-force component halo is active. |
 | `nodeMassTexture` | Per-node mass values. | No | UMAP force model is active. |
 | `neighborWeightsTexture` | Per-neighbor UMAP weights. | No | UMAP force model is active. |
 | `neighborEdgesTexture` | Original sparse edge id for each flattened neighbor slot. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 | `scalarValuesTexture` | Packed node strength values followed by sparse edge weights. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 
-Total textures: min `8`, max `10`.
+Total textures: min `8`, max `11`.
 
 ### Reduction Passes
 
@@ -367,7 +417,7 @@ Total textures: min `4`, max `4`.
 
 | Section | Min | Max |
 | --- | ---: | ---: |
-| Layout Compute: Main | 7 | 9 |
+| Layout Compute: Main | 8 | 11 |
 | Layout Compute: Reduction Init | 2 | 2 |
 | Layout Compute: Reduction Combine | 1 | 1 |
 | Layout Compute: Recenter | 4 | 4 |
