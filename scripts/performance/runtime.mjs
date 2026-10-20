@@ -1,0 +1,270 @@
+import HeliosNetwork, { AttributeType } from 'helios-network';
+import { Helios } from '@helios-benchmark-source';
+import { CASES, coordinate, fillEdgeChunk, summarize } from './core.mjs';
+
+const now = () => performance.now();
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+function diagnostics(device) {
+  const counts = {};
+  const restore = [];
+  const wrap = (object, name, bytes) => {
+    if (!object || typeof object[name] !== 'function') return;
+    const original = object[name];
+    object[name] = function (...args) {
+      counts[name] = (counts[name] ?? 0) + 1;
+      if (bytes) counts[`${name}Bytes`] = (counts[`${name}Bytes`] ?? 0) + bytes(args);
+      return original.apply(this, args);
+    };
+    restore.push(() => { object[name] = original; });
+  };
+  if (device.device) {
+    const gpu = device.device;
+    for (const name of ['createBuffer', 'createTexture', 'createBindGroup', 'createRenderPipeline', 'createComputePipeline']) wrap(gpu, name);
+    wrap(gpu.queue, 'submit');
+    wrap(gpu.queue, 'writeBuffer', (args) => {
+      const elementBytes = args[2]?.BYTES_PER_ELEMENT ?? 1;
+      return args[4] == null ? args[2].byteLength - (args[3] ?? 0) * elementBytes : args[4] * elementBytes;
+    });
+  } else {
+    for (const name of ['texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
+  }
+  return { counts, restore: () => restore.forEach((fn) => fn()) };
+}
+
+function effectiveContract(helios, config, scenario) {
+  const device = helios.renderer.device;
+  const labelBackend = scenario.labels
+    ? helios.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend
+    : null;
+  const contract = {
+    nodes: helios.network.nodeCount, edges: helios.network.edgeCount, seed: config.seed,
+    scenario: config.case, mode: helios.renderer.camera.mode, backend: device.type,
+    width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+    canvasWidth: helios.layers.canvas.width, canvasHeight: helios.layers.canvas.height,
+    transparency: helios.edgeTransparencyMode(), edgeFast: helios.edgeFastRendering(),
+    adaptiveEdges: helios.edgeAdaptiveQualityEnabled(), density: helios.densityEnabled(),
+    labels: helios.labels().mode, shaded: helios.shadedEnabled(), ao: helios.ambientOcclusionEnabled(),
+    labelBackend,
+    edgeRendering: helios.renderer.graphLayer.edgeRenderingMode,
+    sampleCount: device.sampleCount ?? null, supersampling: helios.options.supersampling,
+    frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics,
+    settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
+    layout: 'static', labelBudget: helios.labels().maxVisible,
+    densitySettings: helios.density(), labelSettings: helios.labels(),
+    aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
+    nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
+    edgeWidthBase: helios.edgeWidthBase(), edgeWidthScale: helios.edgeWidthScale(),
+    edgeOpacityBase: helios.edgeOpacityBase(), edgeOpacityScale: helios.edgeOpacityScale(),
+  };
+  assert(contract.backend === (config.renderer === 'webgpu' ? 'webgpu' : 'webgl2'), 'Backend fallback is forbidden');
+  assert(contract.nodes === config.nodes && contract.edges === config.nodes * scenario.edgesPerNode,
+    `Graph count mismatch: requested ${config.nodes}/${config.nodes * scenario.edgesPerNode}, got ${contract.nodes}/${contract.edges}`);
+  assert(contract.mode === scenario.mode && contract.transparency === scenario.transparency, 'Rendering mode mismatch');
+  assert(!contract.edgeFast && !contract.adaptiveEdges, 'Adaptive or fast edges unexpectedly enabled');
+  assert(contract.density === scenario.density && contract.shaded === scenario.shaded && contract.ao === scenario.ao, 'Feature mismatch');
+  assert(contract.labels === (scenario.labels ? 'auto' : 'off'), 'Label mode mismatch');
+  assert(!scenario.labels || contract.labelBudget === 120, 'Label budget mismatch');
+  assert(!scenario.labels || config.renderer !== 'webgpu' || labelBackend === 'webgpu', 'WebGPU label reduction fell back to CPU');
+  assert(contract.edgeRendering === 'quad' && contract.dpr === config.dpr, 'Geometry or DPR mismatch');
+  return contract;
+}
+
+async function drain(device) {
+  const start = now();
+  if (device.device) await device.device.queue.onSubmittedWorkDone();
+  else device.gl.finish();
+  return now() - start;
+}
+
+window.runBenchmark = async (config) => {
+  const scenario = CASES[config.case];
+  const startup = now();
+  let adapter = null;
+  if (config.renderer === 'webgpu') {
+    adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) return { status: 'unsupported', reason: 'No WebGPU adapter available' };
+    // Conservative known lower bound only; allocation failure remains a failed run.
+    const largestKnownAttribute = Math.max(config.nodes * 16, config.nodes * scenario.edgesPerNode * 32);
+    if (largestKnownAttribute > adapter.limits.maxStorageBufferBindingSize) {
+      return { status: 'unsupported', reason: 'Known graph attribute exceeds adapter storage binding limit',
+        largestKnownAttribute, limit: adapter.limits.maxStorageBufferBindingSize };
+    }
+  }
+  const network = await HeliosNetwork.create({ directed: false, initialNodes: 0,
+    initialEdges: Math.max(1, config.nodes * scenario.edgesPerNode) });
+  for (let start = 0; start < config.nodes; start += 65536) {
+    network.addNodes(Math.min(65536, config.nodes - start));
+  }
+  const edgeCount = config.nodes * scenario.edgesPerNode;
+  const edgeChunk = new Uint32Array(65536 * 2);
+  for (let start = 0; start < edgeCount; start += 65536) {
+    network.addEdges(fillEdgeChunk(edgeChunk, start, Math.min(65536, edgeCount - start), config.nodes, scenario.edgesPerNode));
+  }
+  for (const [name, dimensions] of [['_helios_visuals_position', 3], ['_helios_visuals_color', 4],
+    ['_helios_visuals_size', 1], ['benchmark_weight', 1]]) {
+    network.defineNodeAttribute(name, AttributeType.Float, dimensions);
+  }
+  for (const [name, dimensions] of [['_helios_visuals_edge_color', 8],
+    ['_helios_visuals_edge_opacity', 2], ['_helios_visuals_edge_width', 2]]) {
+    network.defineEdgeAttribute(name, AttributeType.Float, dimensions);
+  }
+  const helios = new Helios(network, {
+    container: document.querySelector('#graph'), renderer: config.renderer, mode: scenario.mode,
+    clearColor: [0.063, 0.075, 0.102, 1], layout: { type: 'static' }, mappers: null,
+    ui: false, quickControls: false,
+    antialias: false, supersampling: 1, edgeRendering: 'quad', edgeFastRendering: false,
+    transparencyModeEdges: scenario.transparency, powerPreference: 'high-performance',
+  });
+  window.__helios = helios;
+  await helios.ready;
+  helios.stopLayout('benchmark-static');
+  helios.cameraControls({ autoFit: false, orbit: false, followTarget: false });
+  helios.edgeAdaptiveQualityEnabled(false);
+  helios.edgeFastRendering(false);
+  helios.nodeSizeBase(0);
+  helios.nodeSizeScale(1);
+  helios.nodeOpacityBase(0);
+  helios.nodeOpacityScale(1);
+  helios.edgeWidthBase(0.6);
+  helios.edgeWidthScale(0);
+  helios.edgeOpacityBase(0.3);
+  helios.edgeOpacityScale(0);
+  helios.shadedEnabled(scenario.shaded);
+  helios.shadedNodes(scenario.shaded);
+  helios.shadedEdges(scenario.shaded);
+  helios.ambientOcclusionEnabled(scenario.ao);
+  network.withBufferAccess(() => {
+    const position = network.getNodeAttributeBuffer('_helios_visuals_position').view;
+    const color = network.getNodeAttributeBuffer('_helios_visuals_color').view;
+    const size = network.getNodeAttributeBuffer('_helios_visuals_size').view;
+    const weights = network.getNodeAttributeBuffer('benchmark_weight').view;
+    const edgeColors = network.getEdgeAttributeBuffer('_helios_visuals_edge_color').view;
+    const edgeOpacities = network.getEdgeAttributeBuffer('_helios_visuals_edge_opacity').view;
+    const edgeWidths = network.getEdgeAttributeBuffer('_helios_visuals_edge_width').view;
+    for (let id = 0; id < config.nodes; id += 1) {
+      position[id * 3] = coordinate(id, 0, config.seed);
+      position[id * 3 + 1] = coordinate(id, 1, config.seed);
+      position[id * 3 + 2] = scenario.mode === '3d' ? coordinate(id, 2, config.seed) : 0;
+      color[id * 4] = 0.25 + (id % 7) * 0.1;
+      color[id * 4 + 1] = 0.4;
+      color[id * 4 + 2] = 0.85;
+      color[id * 4 + 3] = 1;
+      size[id] = 2;
+      weights[id] = 0.2 + (id % 101) / 100;
+    }
+    for (let id = 0; id < edgeCount * 2; id += 1) {
+      edgeColors[id * 4] = 0.55;
+      edgeColors[id * 4 + 1] = 0.7;
+      edgeColors[id * 4 + 2] = 1;
+      edgeColors[id * 4 + 3] = 1;
+      edgeOpacities[id] = 1;
+      edgeWidths[id] = 1;
+    }
+  });
+  helios.visuals.bumpNodeAttributes('_helios_visuals_position', '_helios_visuals_color', '_helios_visuals_size', 'benchmark_weight');
+  helios.visuals.bumpEdgeAttributes('_helios_visuals_edge_color', '_helios_visuals_edge_opacity', '_helios_visuals_edge_width');
+  helios.visuals.markPositionsDirty();
+  helios.scheduler.requestGeometry();
+  helios.density({ enabled: scenario.density, property: 'benchmark_weight', qualityScale: 1 });
+  helios.labels(scenario.labels ? { mode: 'auto', source: '$index', maxVisible: 120, minScreenRadiusPx: 0 } : null);
+
+  const device = helios.renderer.device;
+  const gpuErrors = [];
+  device.device?.addEventListener('uncapturederror', (event) => gpuErrors.push(event.error.message));
+  device.device?.lost.then((info) => gpuErrors.push(`Device lost: ${info.reason}: ${info.message}`));
+  const hardware = device.device ? {
+    adapter: Object.fromEntries(['vendor', 'architecture', 'device', 'description', 'isFallbackAdapter']
+      .map((key) => [key, device.adapter.info?.[key] ?? null])),
+    limits: Object.fromEntries(['maxBufferSize', 'maxStorageBufferBindingSize', 'maxStorageBuffersPerShaderStage',
+      'maxTextureDimension2D'].map((key) => [key, device.device.limits[key]])),
+    features: [...device.device.features],
+  } : (() => {
+    const gl = device.gl;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return { renderer: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+      vendor: gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR),
+      maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+  })();
+  let completion = null;
+  let recording = false;
+  const submittedAt = [];
+  const cpu = [];
+  const originalRender = helios.renderer.render;
+  helios.renderer.render = function (...args) {
+    const start = now();
+    const result = originalRender.apply(this, args);
+    const end = now();
+    if (recording) { submittedAt.push(start); cpu.push(end - start); }
+    if (completion) { const resolve = completion; completion = null; resolve(); }
+    return result;
+  };
+  const pose = (step, total) => {
+    const phase = 2 * Math.PI * step / total;
+    helios.setCameraPose({ mode: scenario.mode, target: [0, 0, 0], distance: 800,
+      zoom: 1.2 + 0.15 * Math.sin(phase), pan2D: [30 * Math.sin(phase), 20 * Math.cos(phase)],
+      rotation: scenario.mode === '3d' ? [0, Math.sin(phase / 8), 0, Math.cos(phase / 8)] : [0, 0, 0, 1],
+    }, { source: 'test', applyState: false });
+  };
+  const step = async (index, total, updatePose = true) => {
+    // The previous render resolves this promise in a microtask after the scheduler
+    // clears its dirty flag. Request the next pose immediately, without inserting
+    // an extra RAF that would artificially halve the measured submission cadence.
+    const rendered = new Promise((resolve) => { completion = resolve; });
+    if (updatePose) pose(index, total);
+    helios.requestRender();
+    await rendered;
+  };
+  for (let i = 0; i < config.warmup; i += 1) await step(i, config.warmup);
+  const settle = async () => {
+    // Keep camera revisions stable while asynchronous label candidates settle.
+    // Reapplying the same pose on every frame would continuously invalidate them.
+    pose(0, 1);
+    const began = now();
+    do { await step(0, 1, false); } while (now() - began < 1500);
+  };
+  await settle();
+  await drain(device);
+  const waitForLabels = async () => {
+    if (!scenario.labels) return;
+    const deadline = now() + 15000;
+    while (!document.querySelector('.helios-label-layer text[data-node-id]') && now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+  await waitForLabels();
+  const initialLabelCount = document.querySelectorAll('.helios-label-layer text[data-node-id]').length;
+  assert(!scenario.labels || initialLabelCount > 0, 'Labels did not become visible during warm-up');
+  await drain(device);
+  const startupMs = now() - startup;
+  const instrumentation = config.diagnostics ? diagnostics(device) : null;
+  const contract = effectiveContract(helios, config, scenario);
+  recording = true;
+  const start = now();
+  for (let i = 0; i < config.frames; i += 1) await step(i, config.frames);
+  recording = false;
+  const elapsedMs = now() - start;
+  const queueDrainMs = await drain(device);
+  instrumentation?.restore();
+  assert(submittedAt.length === config.frames, 'Measured render count differs from requested camera steps');
+  // Settle at one fixed pose outside measurement before screenshots.
+  await settle();
+  await drain(device);
+  await waitForLabels();
+  const labelCount = document.querySelectorAll('.helios-label-layer text[data-node-id]').length;
+  assert(!scenario.labels || labelCount > 0, 'Labels requested but none rendered');
+  assert(gpuErrors.length === 0, gpuErrors.join('\n'));
+  assert(JSON.stringify(contract) === JSON.stringify(effectiveContract(helios, config, scenario)), 'Settings changed during measurement');
+  const intervals = submittedAt.slice(1).map((time, index) => time - submittedAt[index]);
+  assert(intervals.length > 0, 'Need at least two render submissions');
+  return {
+    status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount,
+    counters: instrumentation?.counts ?? null,
+    metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
+      submittedFps: (submittedAt.length - 1) * 1000 / (submittedAt.at(-1) - submittedAt[0]),
+      completedWindowMsPerFrame: (elapsedMs + queueDrainMs) / config.frames,
+      completedWindowFps: config.frames * 1000 / (elapsedMs + queueDrainMs) },
+    raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu }, gpuErrors,
+    timingScope: 'CPU renderer.render duration and actual submission intervals; not GPU execution or presentation time',
+  };
+};

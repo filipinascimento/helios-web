@@ -20,6 +20,7 @@
     "perf:labels:cpu": "node --expose-gc scripts/benchmark-label-reduction.mjs",
     "perf:labels:quality": "node scripts/benchmark-label-sparse-quality.mjs",
     "perf:profile:1m": "node scripts/profile-1m-webgpu.mjs",
+    "perf:compare": "node scripts/performance/run.mjs",
     "calibration:generate": "node scripts/layout-calibration/generate-layout-calibration.mjs",
     "calibration:run": "node scripts/layout-calibration/run-layout-calibration.mjs",
     "calibration:fit": "node scripts/layout-calibration/fit-layout-model.mjs",

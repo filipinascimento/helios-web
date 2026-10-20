@@ -6,6 +6,8 @@ Helios Web wraps the [`helios-network`](https://www.npmjs.com/package/helios-net
 
 The [October 2026 rendering optimization review](./rendering-optimization-review-2026-10-19.md) identifies source-backed opportunities in shaders, geometry, uploads, picking, density, and ambient occlusion, with priorities and feature-preservation checks.
 
+The [step-by-step implementation plan](./rendering-optimization-plan.md) defines GPU-first constraints, dependencies, detailed changes, and compatibility gates. The [before/after benchmark environment](../scripts/performance/README.md) compares explicit revisions with seeded workloads up to millions of nodes.
+
 ## Installation
 
 ```bash

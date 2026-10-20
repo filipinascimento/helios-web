@@ -32,6 +32,7 @@ see [label configuration](docs/README.md).
 - Examples: <https://heliosweb.io/docs/examples/>
 - API reference: <https://heliosweb.io/docs/api/>
 - npm package: <https://www.npmjs.com/package/helios-web>
+- Rendering optimization: [implementation plan](docs/rendering-optimization-plan.md) and [before/after benchmarks](scripts/performance/README.md)
 
 ## Install
 

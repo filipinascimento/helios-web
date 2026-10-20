@@ -1,5 +1,10 @@
 # Changes
 
+### Rendering optimization plan and comparison environment (2026-10-19)
+
+- Add a detailed implementation sequence and feature-preservation gates covering shaders, uploads, density, picking, AO, labels, and GPU geometry.
+- Add `npm run perf:compare` for sequential, seeded baseline/candidate comparisons with source snapshots, hardware/configuration evidence, raw timings, screenshots, and explicit failure reporting. Include 10k smoke, 100k/1M/2M scale, and optional 5M capacity workloads. Production rendering is unchanged.
+
 ### Rendering optimization review (2026-10-19)
 
 - Document ten optimization candidates and three geometry/label experiments with current source locations, feature-preservation constraints, and a benchmark and validation plan. No runtime behavior changes.

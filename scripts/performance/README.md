@@ -1,0 +1,93 @@
+# Rendering comparison environment
+
+This harness compares two Helios source snapshots with one shared browser fixture and dependency installation. It serves each snapshot with Vite, launches Chrome sequentially, alternates baseline/candidate order between repetitions, and saves raw measurements and screenshots. It never changes the working checkout.
+
+The renderer checkpoint is `4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc`. The optimization branch is `codex/rendering-optimizations`.
+
+## Run
+
+From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
+
+```sh
+# All six feature combinations, 10,000 nodes, three paired repetitions.
+npm run perf:compare
+
+# Explicit before/after revisions; WORKTREE snapshots the current src directory.
+npm run perf:compare -- --baseline 4ea4d49 --candidate WORKTREE
+
+# Calibrate noise with the exact same revision on both sides.
+npm run perf:compare -- --baseline 4ea4d49 --candidate 4ea4d49 --repetitions 5
+
+# Million-node rendering and edge workloads.
+npm run perf:compare -- --suite scale --cases nodes2d,edges2d --repetitions 5
+
+# Density/labels and combined advanced rendering at one million nodes.
+npm run perf:compare -- --nodes 1000000 --cases density2d,labels2d,advanced3d --repetitions 5
+
+# Five million nodes is an explicit capacity experiment, not the default smoke run.
+npm run perf:compare -- --suite capacity --cases nodes2d --repetitions 1
+
+# WebGL2 uses the same fixture and requested features.
+npm run perf:compare -- --renderer webgl --suite smoke
+
+# Allocation/API counters: compare only against another diagnostic run.
+npm run perf:compare -- --cases weighted3d,density2d --diagnostics true
+
+# Resolution and DPR are part of the comparison contract.
+npm run perf:compare -- --cases advanced3d --width 1920 --height 1080 --dpr 2
+
+# A short environment check; insufficient for performance conclusions.
+npm run perf:compare -- --cases nodes2d --nodes 1000000,2000000 --frames 12 --warmup 4 --repetitions 1
+```
+
+The default is 120 measured camera steps and 30 warm-up steps per run, at 1280 × 720 CSS pixels and DPR 1. A fixed pose settles for at least 1.5 seconds before measurement and again before screenshots. Warm-up drains submitted GPU work and waits up to 15 additional seconds for enabled labels to appear; these waits are outside measurement. The first repetition runs A then B; the second runs B then A. Only one benchmark browser runs at a time. Do not run unrelated rendering tests concurrently. Keep power mode, display refresh rate, thermal state, browser version, and other GPU applications stable.
+
+Use `--help` for every argument. All options require a value except `--help`. Output defaults to an ignored, timestamped `artifacts/performance-comparison/` directory. Choose a new directory for each invocation.
+
+## Workloads
+
+| Case | Nodes/edges | Enabled features |
+| --- | --- | --- |
+| `nodes2d` | N / 0 | 2D circles, camera pan/zoom |
+| `edges2d` | N / 2N | 2D quad edges, alpha compositing |
+| `weighted3d` | N / 2N | 3D, weighted transparency, node and edge shading |
+| `density2d` | N / 0 | Weighted density field plus nodes |
+| `labels2d` | N / 0 | Automatic labels, budget 120, `$index` text |
+| `advanced3d` | N / 2N | Density, labels, weighted edges, shading, and AO together |
+
+`smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
+
+Positions are seeded, stateless, uniformly distributed in a fixed volume. Edges join each node to IDs offset by 1 and 31, with wraparound. With these positions, many edges span the screen: the edge cases deliberately include substantial overdraw. They are not a representative substitute for every real graph distribution. Node size, edge width/opacity, quality settings, and the camera trace stay fixed between revisions. Static positions isolate rendering; GPU force-layout throughput is a separate acceptance workload in the implementation plan.
+
+Graph creation uses bounded 65,536-element batches and direct writes to WASM attributes inside `withBufferAccess`. Generation occurs before measurement. The harness adds no per-node CPU geometry calculation to measured frames. It uses the ordinary Helios scheduler so enabled density and labels still run. Controls UI is disabled on both sides to isolate rendering; label overlays remain enabled in their cases.
+
+## What gets measured
+
+- Actual `renderer.render` submission intervals, with raw samples and nearest-rank p50/p95.
+- CPU duration inside `renderer.render`, explicitly excluding scheduler preparation, label work outside that call, and GPU execution.
+- Submitted frames per second. This can be display-limited and is not measured presented FPS.
+- Completed-window time per frame and frames/s: measured submission-window time plus its final queue drain, divided by requested frames. Warm-up is drained before this window starts. This reveals queued GPU backlog, but is still an amortized application measurement, not a per-pass GPU timer or a guarantee that every deferred label task has completed.
+- Initialization plus warm-up elapsed time. This is not a clean cold-start benchmark.
+- End-of-window queue-drain latency (`onSubmittedWorkDone` / `gl.finish`), outside measured frames. This is not a per-frame GPU timer.
+- Optional warm-window API counts: WebGPU buffer/texture/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
+- A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled.
+
+GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, dynamic layout replay, and sparse mutation workloads are **not implemented here yet**. Their implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+
+## Evidence and validity
+
+Each output contains:
+
+- `report.json`: revisions, source hashes, dependency hashes, lockfile hash, harness hash, OS/CPU/memory, browser/adapter/limits, requested and effective settings, raw samples, API counts, failures, and paired comparisons.
+- `summary.md`: a compact comparison table. Negative timing change means less time.
+- `baseline-source.tar` and `candidate-source.tar`: exact source and package snapshots, including local edits for `WORKTREE`.
+- `harness/`: the shared benchmark implementation used for that run.
+- One PNG per successful run.
+
+Both snapshots use the same currently installed dependencies. Different dependency declarations cause the run to stop. Direct dependency trees are hashed; transitive dependencies are identified by the lockfile, not individually content-hashed. The harness is intended for renderer-only comparisons. If network/WASM or dependency changes are part of the experiment, create separately locked installations and extend dependency provenance before claiming a fair comparison.
+
+A missing adapter or a known oversized storage binding is `unsupported`; exceptions, timeouts, device loss, console errors, missing labels, WebGPU label reduction falling back to CPU, or changed effective settings are `failed`. Neither contributes a timing speedup. Any unsuccessful or incomparable pair produces a nonzero exit code. Supported cases still retain their results. Label reducer backend is recorded independently from the renderer backend.
+
+Source-identical runs are clearly marked **control comparisons**, even when the package scripts differ. Three repetitions are exploratory. For an optimization decision, use at least five paired repetitions, inspect dispersion, repeat another session, and pass the correctness matrix. Screenshot differences are diagnostic and are not an equivalence certificate; they cannot establish correct picking, state behavior, or absence of missing geometry.
+
+The known-buffer preflight is a lower-bound check, not a total-memory estimator. It cannot guarantee allocation success. Large workloads may fail under browser/device budgets, and this is recorded rather than hidden.
