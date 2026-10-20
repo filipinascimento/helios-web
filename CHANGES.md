@@ -1,5 +1,12 @@
 # Changes
 
+### Reuse density weights across camera and position updates (2026-10-20)
+
+- Cache normalized difference/log-ratio weights by network, active-index order/storage, property and state revisions, comparison settings, and degree topology. Unknown revisions recompute; fresh WASM views are acquired per frame without retaining old heaps.
+- Use existing stable active-index buffers instead of copying them to density scratch storage each frame. Keep accumulation and compositing on the GPU; camera/layout changes still redraw splats. Degree buffers address sparse IDs using base capacity and refresh for unknown topology revisions.
+- Upload weights only when their data revision or GPU storage changes, on both WebGPU and WebGL. Reuse WebGL weight texture storage for same-sized updates.
+- Add numeric/cache regression tests, browser checks for mutations/filtering/order/export and running GPU layout, and benchmark counters plus separate property/focus mutation workloads.
+
 ### Reuse WebGPU postprocess bindings (2026-10-19)
 
 - Reuse owned texture views and bind groups in weighted-edge resolve, ambient occlusion, and both density modes. Cache by actual GPU resources, layout, and device, with at most two entries per pass role to support alternating GPU layout buffers.

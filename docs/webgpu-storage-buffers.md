@@ -70,6 +70,19 @@ Total storages: min `0`, max `0`.
 
 Total storages: min `3`, max `3`.
 
+Density weight contents now use a data revision independent of camera, positions,
+bandwidth, colormap, and composite settings. Stable frames reuse the existing GPU
+weight buffer/texture. Log-ratio uses separately cached numerator and denominator
+weight resources with the same data revision. Input revisions include active-node
+order, relevant properties, interaction focus, and degree topology. Missing
+revisions force recomputation and upload.
+
+Active indices come directly from the network's existing WASM storage; density
+does not allocate an additional full active-index scratch buffer. Fresh WASM views
+are acquired inside buffer access each frame. Only existing owned weight arrays,
+an optional owned focus subset, and scalar dependency metadata survive frames.
+Accumulation targets are still redrawn each render, including style-only renders.
+
 ### Composite Pass
 
 | Storage | What | Core | Activates When |

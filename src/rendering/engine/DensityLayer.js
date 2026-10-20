@@ -2,6 +2,12 @@ import { Layer } from './Layer.js';
 import { resolveColormap } from '../../colors/colormaps.js';
 import { NODE_STATE_ATTRIBUTE } from '../../pipeline/constants.js';
 import { WebGPUBindGroupCache } from '../resources/WebGPUBindGroupCache.js';
+import { BufferIdentity } from '../resources/BufferIdentity.js';
+
+const isKnownRevision = (value) => (typeof value === 'number' && Number.isFinite(value))
+  || (typeof value === 'string' && value.length > 0);
+const sameDependencies = (a, b) => a && b && a.length === b.length
+  && a.every((value, index) => Object.is(value, b[index]));
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -641,6 +647,9 @@ export class DensityLayer extends Layer {
     this.config = { ...defaultDensityConfig(), ...(options.initialConfig ?? {}) };
     this.runtime = { diverging: false, valueDomain: null };
     this.version = 0;
+    this._bufferIdentity = new BufferIdentity();
+    this._weightRevision = 0;
+    this._weightCache = null;
 
     this._weightArray = null;
     this._lastWeightCount = 0;
@@ -649,19 +658,7 @@ export class DensityLayer extends Layer {
       numerator: null,
       denominator: null,
     };
-    this._activeNodeIndicesArray = null;
-    this._activeEdgeIndicesArray = null;
-    this._activeIndexScratch = {
-      node: null,
-      edge: null,
-    };
-
-    this._degreeCache = {
-      network: null,
-      edgeVersion: -1,
-      usesOverride: false,
-      values: null,
-    };
+    this._degreeCache = null;
     this._zoomScaleDistanceRef3D = null;
 
     this.webgl = {
@@ -735,7 +732,6 @@ export class DensityLayer extends Layer {
       colormapDiverging: null,
       fallbackNodeIndicesVersion: null,
       fallbackNodePositionVersion: null,
-      weightUploadVersion: 0,
     };
   }
 
@@ -840,7 +836,8 @@ export class DensityLayer extends Layer {
   destroy() {
     this.destroyWebGL();
     this.destroyWebGPU();
-    this.releaseAllActiveIndexScratch();
+    this._weightCache = null;
+    this._degreeCache = null;
   }
 
   render(context, frame) {
@@ -873,76 +870,6 @@ export class DensityLayer extends Layer {
     });
   }
 
-  canUseWasmNodeIndexWriter(network) {
-    if (!network) return false;
-    const module = network.module ?? null;
-    return Boolean(
-      module
-      && typeof module._malloc === 'function'
-      && typeof module._free === 'function'
-      && module.HEAPU32
-      && typeof network.writeActiveNodes === 'function',
-    );
-  }
-
-  canUseWasmEdgeIndexWriter(network) {
-    if (!network) return false;
-    return typeof network.writeActiveEdges === 'function' && this.canUseWasmNodeIndexWriter(network);
-  }
-
-  releaseActiveIndexScratch(scope) {
-    const current = this._activeIndexScratch?.[scope] ?? null;
-    if (!current) return;
-    try {
-      if (current.ptr && typeof current.module?._free === 'function') {
-        current.module._free(current.ptr);
-      }
-    } catch (error) {
-      console.warn(`DensityLayer: failed to release ${scope} active-index scratch buffer.`, error);
-    }
-    this._activeIndexScratch[scope] = null;
-  }
-
-  releaseAllActiveIndexScratch() {
-    this.releaseActiveIndexScratch('node');
-    this.releaseActiveIndexScratch('edge');
-  }
-
-  ensureActiveIndexScratch(network, scope, requiredCount) {
-    const module = network?.module ?? null;
-    if (!module) return null;
-    const nextRequired = Math.max(1, Math.floor(Number(requiredCount) || 0));
-    const existing = this._activeIndexScratch?.[scope] ?? null;
-    if (existing && existing.module !== module) {
-      this.releaseActiveIndexScratch(scope);
-    }
-
-    const current = this._activeIndexScratch?.[scope] ?? null;
-    if (current?.ptr && current.capacity >= nextRequired) {
-      return current;
-    }
-
-    const bytes = nextRequired * Uint32Array.BYTES_PER_ELEMENT;
-    const ptr = module._malloc(bytes);
-    if (!ptr) {
-      throw new Error(`Failed to allocate WASM scratch buffer for active ${scope} indices`);
-    }
-    if (current?.ptr) {
-      try {
-        current.module?._free?.(current.ptr);
-      } catch (error) {
-        console.warn(`DensityLayer: failed to release old ${scope} active-index scratch buffer.`, error);
-      }
-    }
-    const next = {
-      module,
-      ptr,
-      capacity: nextRequired,
-    };
-    this._activeIndexScratch[scope] = next;
-    return next;
-  }
-
   computeWeights(network, config) {
     return this.withBufferAccess(() => this.computeWeightsUnsafe(network, config));
   }
@@ -957,120 +884,93 @@ export class DensityLayer extends Layer {
     return `${count}:${hash.toString(16)}`;
   }
 
+  // Only scalar metadata survives a frame. In particular, do not retain views
+  // into the WASM heap: memory growth can detach every previously acquired view.
+  viewDependencies(view) {
+    return view ? [this._bufferIdentity.get(view.buffer), view.byteOffset, view.byteLength] : [null];
+  }
+
+  propertyDependencies(network, name) {
+    if (!name || name === 'Uniform' || name === 'None' || name === 'Degree') return [];
+    try {
+      if (network.hasNodeAttribute?.(name) === false) return ['missing'];
+      const attribute = network.getNodeAttributeBuffer?.(name);
+      if (!attribute?.view || !isKnownRevision(attribute.version)) return null;
+      return [attribute.version, attribute.dimension ?? 1, ...this.viewDependencies(attribute.view)];
+    } catch (_) {
+      // Preserve the existing missing-property behavior, but never cache an
+      // unknown input. The ordinary computation will read it again this frame.
+      return null;
+    }
+  }
+
+  degreeDependencies(network, edgeIndices) {
+    let edgeVersion = null;
+    try {
+      edgeVersion = network.getTopologyVersions?.()?.edge;
+    } catch (_) {
+      return null;
+    }
+    if (!isKnownRevision(edgeVersion) || !isKnownRevision(edgeIndices?.version)) return null;
+    return [network, network.nodeCapacity ?? network.nodeCount, edgeVersion, edgeIndices.version,
+      ...this.viewDependencies(edgeIndices), ...this.viewDependencies(network.edgesView)];
+  }
+
+  weightDependencies(network, config, nodeIndices, edgeIndices) {
+    if (!isKnownRevision(nodeIndices?.version)) return null;
+    const focusMode = normalizeInteractionFilter(config.interactionFilter, 'auto');
+    const properties = [config.property, config.compareProperty];
+    const dependencies = [network, network.nodeCount, network.nodeCapacity,
+      nodeIndices.version, ...this.viewDependencies(nodeIndices),
+      ...properties, config.comparisonMode, config.normalizeVs, focusMode];
+    if (properties.includes('Degree')) {
+      const degree = this.degreeDependencies(network, edgeIndices);
+      if (!degree) return null;
+      dependencies.push(...degree);
+    }
+    if (focusMode !== 'off') properties.push(NODE_STATE_ATTRIBUTE);
+    for (const property of properties) {
+      const attribute = this.propertyDependencies(network, property);
+      if (!attribute) return null;
+      dependencies.push(...attribute);
+    }
+    return dependencies;
+  }
+
   computeWeightsUnsafe(network, config) {
-    const compareEnabled = config.compareProperty && config.compareProperty !== 'None';
-    const needsEdgeIndices = config.property === 'Degree' || (compareEnabled && config.compareProperty === 'Degree');
-    const useWasmNodeWriter = this.canUseWasmNodeIndexWriter(network);
-    const useWasmEdgeWriter = needsEdgeIndices && this.canUseWasmEdgeIndexWriter(network);
-
-    let fallbackNodeIndices = null;
-    let fallbackEdgeIndices = null;
-    if (!useWasmNodeWriter) {
-      fallbackNodeIndices = network?.nodeIndices ?? null;
+    // HeliosNetwork exposes stable active-index storage with a revision that
+    // includes membership AND render order (including filtered-network order).
+    // Acquire fresh views under withBufferAccess; no scratch copy or allocation.
+    const nodeIndices = network?.nodeIndices ?? null;
+    const needsEdges = config.property === 'Degree' || config.compareProperty === 'Degree';
+    const edgeIndices = needsEdges ? network?.edgeIndices ?? null : null;
+    const dependencies = this.weightDependencies(network, config, nodeIndices, edgeIndices);
+    let cached = this._weightCache;
+    if (!sameDependencies(cached?.dependencies, dependencies)) {
+      const focused = this.applyInteractionFilter(network, config, nodeIndices);
+      const count = focused?.length ?? 0;
+      const computed = config.comparisonMode === 'logRatio'
+        ? this.buildLogRatioComputed(network, config, focused, edgeIndices, count)
+        : this.buildDifferenceComputed(network, config, focused, edgeIndices, count);
+      computed.weightVersion = ++this._weightRevision;
+      computed.nodeIndexVersion = this.computeNodeIndexVersion(computed.nodeIndices, computed.count);
+      computed.usesActiveNodeIndexBuffer = computed.nodeIndices === nodeIndices;
+      // The only retained indices are the already-owned focus subset. The full
+      // active list is reacquired from WASM on every call, even on a cache hit.
+      cached = { dependencies, focused: focused !== nodeIndices ? focused : null,
+        computed: { ...computed, nodeIndices: null } };
+      this._weightCache = dependencies ? cached : null;
     }
-    if (needsEdgeIndices && !useWasmEdgeWriter) {
-      fallbackEdgeIndices = network?.edgeIndices ?? null;
-    }
-
-    if (useWasmNodeWriter) {
-      this.ensureActiveIndexScratch(network, 'node', network?.nodeCount ?? 0);
-    }
-    if (needsEdgeIndices && useWasmEdgeWriter) {
-      this.ensureActiveIndexScratch(network, 'edge', network?.edgeCount ?? 0);
-    }
-
-    let result = null;
-    let overflowRequest = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      overflowRequest = null;
-      let nodeIndices = fallbackNodeIndices;
-      let edgeIndices = fallbackEdgeIndices;
-
-      if (useWasmNodeWriter) {
-        const module = network?.module ?? null;
-        const nodeScratch = this._activeIndexScratch?.node ?? null;
-        if (!module || !nodeScratch?.ptr || nodeScratch.module !== module) {
-          nodeIndices = null;
-        } else {
-          const target = new Uint32Array(module.HEAPU32.buffer, nodeScratch.ptr, nodeScratch.capacity);
-          const required = Math.max(0, Math.floor(Number(network.writeActiveNodes(target) || 0)));
-          if (required > nodeScratch.capacity) {
-            overflowRequest = { scope: 'node', count: required };
-          } else {
-            nodeIndices = target.subarray(0, required);
-          }
-        }
-      }
-
-      if (!overflowRequest && needsEdgeIndices && useWasmEdgeWriter) {
-        const module = network?.module ?? null;
-        const edgeScratch = this._activeIndexScratch?.edge ?? null;
-        if (!module || !edgeScratch?.ptr || edgeScratch.module !== module) {
-          edgeIndices = null;
-        } else {
-          const target = new Uint32Array(module.HEAPU32.buffer, edgeScratch.ptr, edgeScratch.capacity);
-          const required = Math.max(0, Math.floor(Number(network.writeActiveEdges(target) || 0)));
-          if (required > edgeScratch.capacity) {
-            overflowRequest = { scope: 'edge', count: required };
-          } else {
-            edgeIndices = target.subarray(0, required);
-          }
-        }
-      }
-
-      if (overflowRequest) {
-        // retry after growing scratch storage
-      } else {
-        const count = nodeIndices?.length ?? 0;
-        if (!count) {
-          result = {
-            mode: 'difference',
-            nodeIndices: null,
-            count: 0,
-            weights: null,
-            diverging: false,
-            positionCount: Math.max(0, Math.floor(Number(network?.nodeCount ?? 0))),
-            colormapKey: config.colormap,
-            valueDomain: null,
-          };
-        } else {
-          const focusedNodeIndices = this.applyInteractionFilter(network, config, nodeIndices);
-          const focusedCount = focusedNodeIndices?.length ?? 0;
-          result = config.comparisonMode === 'logRatio'
-            ? this.buildLogRatioComputed(network, config, focusedNodeIndices, edgeIndices, focusedCount)
-            : this.buildDifferenceComputed(network, config, focusedNodeIndices, edgeIndices, focusedCount);
-          if (result) {
-            result.nodeIndexVersion = this.computeNodeIndexVersion(result.nodeIndices, result.count);
-            result.usesActiveNodeIndexBuffer = result.nodeIndices === nodeIndices;
-          }
-        }
-      }
-
-      if (!overflowRequest) {
-        return result ?? {
-          mode: 'difference',
-          nodeIndices: null,
-          count: 0,
-          weights: null,
-          diverging: false,
-          positionCount: Math.max(0, Math.floor(Number(network?.nodeCount ?? 0))),
-          colormapKey: config.colormap,
-          valueDomain: null,
-        };
-      }
-      this.ensureActiveIndexScratch(network, overflowRequest.scope, overflowRequest.count);
-    }
-
-    return result ?? {
-      mode: 'difference',
-      nodeIndices: null,
-      count: 0,
-      weights: null,
-      diverging: false,
-      positionCount: Math.max(0, Math.floor(Number(network?.nodeCount ?? 0))),
-      colormapKey: config.colormap,
-      valueDomain: null,
-    };
+    const computed = { ...cached.computed,
+      nodeIndices: cached.computed.count ? cached.focused ?? nodeIndices : null };
+    // These settings affect compositing, not normalized weights. Always resolve
+    // them from the current config even when the weight data was reused.
+    computed.colormapKey = computed.mode === 'logRatio'
+      ? config.logRatioColormap ?? config.divergingColormap
+      : (computed.diverging ? config.divergingColormap : config.colormap);
+    computed.valueDomain = computed.mode === 'logRatio'
+      ? [-config.logRatioRange, config.logRatioRange] : null;
+    return computed;
   }
 
   applyInteractionFilter(network, config, nodeIndices) {
@@ -1269,47 +1169,28 @@ export class DensityLayer extends Layer {
   }
 
   getDegreeValues(network, edgeIndicesOverride = null) {
-    let edgeVersion = 0;
-    const usesOverride = edgeIndicesOverride instanceof Uint32Array;
-    try {
-      edgeVersion = toFiniteNumber(network?.getTopologyVersions?.()?.edge, 0);
-    } catch (error) {
-      console.warn('DensityLayer: failed to read edge topology version; using conservative degree-cache fallback.', error);
-      edgeVersion = toFiniteNumber(edgeIndicesOverride?.length ?? network?.edgeCount, 0);
-    }
-
-    const sameCache = (
-      this._degreeCache.network === network
-      && this._degreeCache.edgeVersion === edgeVersion
-      && this._degreeCache.usesOverride === usesOverride
-      && this._degreeCache.values
-    );
-    if (sameCache) {
+    const edgeIndices = edgeIndicesOverride ?? network?.edgeIndices ?? null;
+    const dependencies = this.degreeDependencies(network, edgeIndices);
+    if (sameDependencies(this._degreeCache?.dependencies, dependencies)) {
       return this._degreeCache.values;
     }
-
-    const nodeCount = Math.max(0, Math.floor(Number(network?.nodeCount ?? 0)));
-    const degrees = new Float32Array(nodeCount);
-    this.withBufferAccess(() => {
-      const edgeIndices = edgeIndicesOverride ?? network?.edgeIndices ?? null;
-      const edgesView = network?.edgesView ?? null;
-      if (!edgesView || !edgeIndices || !edgeIndices.length) return;
+    // Sparse/filtered IDs still address the base network's capacity, not the
+    // number of active nodes in the current filter.
+    const capacity = Math.max(0, Math.floor(Number(network?.nodeCapacity ?? network?.nodeCount ?? 0)));
+    const degrees = this._degreeCache?.values?.length === capacity
+      ? this._degreeCache.values : new Float32Array(capacity);
+    degrees.fill(0);
+    const edgesView = network?.edgesView ?? null;
+    if (edgesView && edgeIndices) {
       for (let i = 0; i < edgeIndices.length; i += 1) {
         const edgeId = edgeIndices[i] >>> 0;
-        const base = edgeId * 2;
-        const source = edgesView[base] >>> 0;
-        const target = edgesView[base + 1] >>> 0;
+        const source = edgesView[edgeId * 2] >>> 0;
+        const target = edgesView[edgeId * 2 + 1] >>> 0;
         if (source < degrees.length) degrees[source] += 1;
         if (target < degrees.length) degrees[target] += 1;
       }
-    });
-
-    this._degreeCache = {
-      network,
-      edgeVersion,
-      usesOverride,
-      values: degrees,
-    };
+    }
+    this._degreeCache = { dependencies, values: degrees };
     return degrees;
   }
 
@@ -1792,16 +1673,18 @@ export class DensityLayer extends Layer {
     };
   }
 
-  uploadWebGLWeightTexture(gl, textureKey, layoutKey, metaKey, weights, count) {
-    const weightKey = `${this.version}|${textureKey}|${count}|${this.webgl[metaKey]?.tick ?? 0}`;
+  uploadWebGLWeightTexture(gl, textureKey, layoutKey, metaKey, weights, count, version) {
+    const texture = this.webgl[textureKey];
+    const dependencies = [texture, version, count, ...this.viewDependencies(weights)];
+    if (isKnownRevision(version) && sameDependencies(this.webgl[metaKey]?.dependencies, dependencies)) return;
     this.webgl[layoutKey] = this.uploadWebGLFloatTexture(
       gl,
-      this.webgl[textureKey],
+      texture,
       weights,
-      { count },
-      weightKey,
+      { ...(this.webgl[metaKey]?.texture === texture ? this.webgl[layoutKey] : null), count },
+      version,
     );
-    this.webgl[metaKey] = { version: weightKey, tick: (this.webgl[metaKey]?.tick ?? 0) + 1 };
+    this.webgl[metaKey] = { texture, dependencies };
   }
 
   renderWebGLSplatPass(gl, framebuffer, weightTexture, weightLayout, frame, cameraUniforms, computed, densityWidth, densityHeight, bandwidthViewport, positionBinding) {
@@ -1917,7 +1800,8 @@ export class DensityLayer extends Layer {
       return;
     }
 
-    this.uploadWebGLWeightTexture(gl, 'nodeWeightsTex', 'nodeWeightsLayout', 'nodeWeightsMeta', computed.weights, computed.count);
+    this.uploadWebGLWeightTexture(gl, 'nodeWeightsTex', 'nodeWeightsLayout', 'nodeWeightsMeta',
+      computed.weights, computed.count, computed.weightVersion);
     this.renderWebGLSplatPass(
       gl,
       this.webgl.densityFbo,
@@ -1969,6 +1853,7 @@ export class DensityLayer extends Layer {
       'numeratorWeightsMeta',
       computed.numeratorWeights,
       computed.count,
+      computed.weightVersion,
     );
     this.uploadWebGLWeightTexture(
       gl,
@@ -1977,6 +1862,7 @@ export class DensityLayer extends Layer {
       'denominatorWeightsMeta',
       computed.denominatorWeights,
       computed.count,
+      computed.weightVersion,
     );
 
     this.renderWebGLSplatPass(
@@ -2466,12 +2352,12 @@ export class DensityLayer extends Layer {
         computed.numeratorWeights,
         {
           label: 'Density log-ratio numerator weights',
-          version: `${this.version}:logratio:numerator:${this.webgpu.weightUploadVersion}`,
+          version: computed.weightVersion,
           count: computed.count,
+          trackViewIdentity: true,
         },
         storageUsage,
       );
-      this.webgpu.weightUploadVersion += 1;
 
       const denominatorBuffer = resourceCache.uploadBuffer(
         gpu,
@@ -2480,12 +2366,12 @@ export class DensityLayer extends Layer {
         computed.denominatorWeights,
         {
           label: 'Density log-ratio denominator weights',
-          version: `${this.version}:logratio:denominator:${this.webgpu.weightUploadVersion}`,
+          version: computed.weightVersion,
           count: computed.count,
+          trackViewIdentity: true,
         },
         storageUsage,
       );
-      this.webgpu.weightUploadVersion += 1;
 
       const numeratorBindGroup = this.webgpuBindingCache.get(
         gpu, 'density-splat-numerator', this.webgpu.splatLayout,
@@ -2557,12 +2443,12 @@ export class DensityLayer extends Layer {
         computed.weights,
         {
           label: 'Density node weights',
-          version: `${this.version}:${this.webgpu.weightUploadVersion}`,
+          version: computed.weightVersion,
           count: computed.count,
+          trackViewIdentity: true,
         },
         storageUsage,
       );
-      this.webgpu.weightUploadVersion += 1;
 
       this.webgpu.bindGroupSplat = this.webgpuBindingCache.get(
         gpu, 'density-splat', this.webgpu.splatLayout,

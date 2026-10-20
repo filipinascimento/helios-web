@@ -134,7 +134,7 @@ test('density bindings follow alternating layout buffers, colormaps, resize, and
     }) } };
   const camera = { viewProjection: new Float32Array(16) };
   const computed = { mode: 'weighted', count: 2, positionCount: 2,
-    weights: new Float32Array([1, 2]), colormapKey: 'interpolateOrRd', diverging: false };
+    weights: new Float32Array([1, 2]), weightVersion: 1, colormapKey: 'interpolateOrRd', diverging: false };
   const render = () => layer.renderWebGPU(context, {}, camera, computed);
   render();
   const originalComposite = layer.webgpu.bindGroupComposite;
@@ -146,7 +146,9 @@ test('density bindings follow alternating layout buffers, colormaps, resize, and
   }
   assert.equal(groups.length, 3, 'two splat groups and one composite');
   assert.equal(views.length, initialViews);
-  assert.ok(writes.length > 20, 'caching bindings must not suppress changing uniform/weight uploads');
+  assert.equal(writes.filter((write) => write[2] === computed.weights).length, 1,
+    'alternating GPU layout positions do not upload unchanged weights');
+  assert.ok(writes.length > 20, 'camera and composite uniforms still update');
   assert.equal(draws.filter((draw) => draw[1] === 2).length, 11);
   shared.positionBuffer = positions[0];
   render();
@@ -156,6 +158,11 @@ test('density bindings follow alternating layout buffers, colormaps, resize, and
   assert.notEqual(layer.webgpu.bindGroupComposite, originalComposite);
   assert.equal(layer.webgpu.bindGroupSplat, originalSplat);
   assert.equal(groups.length, 4);
+  computed.weights[0] = 3;
+  computed.weightVersion++;
+  render();
+  assert.equal(writes.filter((write) => write[2] === computed.weights).length, 2);
+  assert.equal(groups.length, 4, 'changed content in the same GPU buffer reuses its binding');
   context.width = 200;
   render();
   assert.equal(groups.length, 5);
@@ -164,6 +171,12 @@ test('density bindings follow alternating layout buffers, colormaps, resize, and
     denominatorWeights: new Float32Array([0, 1]), numeratorTotal: 1, denominatorTotal: 1 });
   render();
   assert.equal(groups.length, 8);
+  assert.equal(writes.filter((write) => write[2] === computed.numeratorWeights).length, 1);
+  assert.equal(writes.filter((write) => write[2] === computed.denominatorWeights).length, 1);
+  computed.weightVersion++;
+  render();
+  assert.equal(writes.filter((write) => write[2] === computed.numeratorWeights).length, 2);
+  assert.equal(writes.filter((write) => write[2] === computed.denominatorWeights).length, 2);
   render();
   assert.equal(groups.length, 8);
   assert.equal(layer.webgpu.bindGroupCompositeLogRatio.entries[1].resource.texture, layer.webgpu.numeratorTexture);

@@ -35,6 +35,9 @@ npm run perf:compare -- --renderer webgl --suite smoke
 # Allocation/API counters: compare only against another diagnostic run.
 npm run perf:compare -- --cases weighted3d,density2d --diagnostics true
 
+# Density cache stage against the preceding implementation; edits every 8 frames.
+npm run perf:compare -- --baseline 395ab05 --cases density2d,densityProperty2d,densityFocus2d --nodes 1000000 --diagnostics true --repetitions 5
+
 # Resolution and DPR are part of the comparison contract.
 npm run perf:compare -- --cases advanced3d --width 1920 --height 1080 --dpr 2
 
@@ -54,6 +57,8 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | `edges2d` | N / 2N | 2D quad edges, alpha compositing |
 | `weighted3d` | N / 2N | 3D, weighted transparency, node and edge shading |
 | `density2d` | N / 0 | Weighted density field plus nodes |
+| `densityProperty2d` | N / 0 | Same density workload, one scalar property edit every 8 measured frames |
+| `densityFocus2d` | N / 0 | Same density workload, one selected node switches between IDs 0 and 1 every 8 measured frames |
 | `labels2d` | N / 0 | Automatic labels, budget 120, `$index` text |
 | `advanced3d` | N / 2N | Density, labels, weighted edges, shading, and AO together |
 
@@ -67,6 +72,8 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 
 - Actual `renderer.render` submission intervals, with raw samples and nearest-rank p50/p95.
 - CPU duration inside `renderer.render`, explicitly excluding scheduler preparation, label work outside that call, and GPU execution.
+- Diagnostic CPU duration inside density weight preparation, including cache lookup, focus filtering, normalization, and index hashing. This call is already inside `renderer.render`; it must not be added to submission CPU time a second time. Diagnostics also count difference/log-ratio builds and actual density weight uploads/bytes on each backend.
+- For mutation cases, synchronous mutation API time is recorded separately. It is included in completed-window wall time, but outside `renderer.render`. A property edit changes one scalar value and bumps its revision; focus edits use the ordinary selection API. Both restore the initial state before the final fixed-pose screenshot.
 - Submitted frames per second. This can be display-limited and is not measured presented FPS.
 - Completed-window time per frame and frames/s: measured submission-window time plus its final queue drain, divided by requested frames. Warm-up is drained before this window starts. This reveals queued GPU backlog, but is still an amortized application measurement, not a per-pass GPU timer or a guarantee that every deferred label task has completed.
 - Initialization plus warm-up elapsed time. This is not a clean cold-start benchmark.
@@ -74,7 +81,7 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Optional warm-window API counts: WebGPU buffer/texture/texture-view/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
 - A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled.
 
-GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, dynamic layout replay, and sparse mutation workloads are **not implemented here yet**. Their implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, dynamic layout performance replay, and mutation workloads beyond the density property/focus cases are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
 
 ## Evidence and validity
 

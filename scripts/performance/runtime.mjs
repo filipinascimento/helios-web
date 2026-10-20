@@ -5,9 +5,11 @@ import { CASES, coordinate, fillEdgeChunk, summarize } from './core.mjs';
 const now = () => performance.now();
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
-function diagnostics(device) {
-  const counts = {};
+function diagnostics(device, density) {
+  const counts = { densityWeightUploads: 0, densityWeightUploadBytes: 0,
+    buildDifferenceComputed: 0, buildLogRatioComputed: 0 };
   const restore = [];
+  const densityComputeMs = [];
   const wrap = (object, name, bytes) => {
     if (!object || typeof object[name] !== 'function') return;
     const original = object[name];
@@ -25,12 +27,39 @@ function diagnostics(device) {
     wrap(gpu.queue, 'submit');
     wrap(gpu.queue, 'writeBuffer', (args) => {
       const elementBytes = args[2]?.BYTES_PER_ELEMENT ?? 1;
-      return args[4] == null ? args[2].byteLength - (args[3] ?? 0) * elementBytes : args[4] * elementBytes;
+      const bytes = args[4] == null ? args[2].byteLength - (args[3] ?? 0) * elementBytes : args[4] * elementBytes;
+      if (/^Density (node weights|log-ratio .* weights):/.test(args[0]?.label ?? '')) {
+        counts.densityWeightUploads = (counts.densityWeightUploads ?? 0) + 1;
+        counts.densityWeightUploadBytes = (counts.densityWeightUploadBytes ?? 0) + bytes;
+      }
+      return bytes;
     });
   } else {
     for (const name of ['texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
   }
-  return { counts, restore: () => restore.forEach((fn) => fn()) };
+  if (density) {
+    for (const name of ['buildDifferenceComputed', 'buildLogRatioComputed']) wrap(density, name);
+    const compute = density.computeWeightsUnsafe;
+    density.computeWeightsUnsafe = function (...args) {
+      const start = now();
+      try { return compute.apply(this, args); }
+      finally { densityComputeMs.push(now() - start); }
+    };
+    restore.push(() => { density.computeWeightsUnsafe = compute; });
+    if (device.gl) {
+      const upload = density.uploadWebGLFloatTexture;
+      density.uploadWebGLFloatTexture = function (...args) {
+        if (['nodeWeightsTex', 'numeratorWeightsTex', 'denominatorWeightsTex']
+          .some((key) => this.webgl[key] === args[1])) {
+          counts.densityWeightUploads = (counts.densityWeightUploads ?? 0) + 1;
+          counts.densityWeightUploadBytes = (counts.densityWeightUploadBytes ?? 0) + args[2].byteLength;
+        }
+        return upload.apply(this, args);
+      };
+      restore.push(() => { density.uploadWebGLFloatTexture = upload; });
+    }
+  }
+  return { counts, densityComputeMs, restore: () => restore.forEach((fn) => fn()) };
 }
 
 function effectiveContract(helios, config, scenario) {
@@ -52,6 +81,7 @@ function effectiveContract(helios, config, scenario) {
     frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics,
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
     layout: 'static', labelBudget: helios.labels().maxVisible,
+    mutation: scenario.mutation ?? 'none', mutationEveryFrames: scenario.mutation ? 8 : null,
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
     nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
@@ -238,16 +268,39 @@ window.runBenchmark = async (config) => {
   assert(!scenario.labels || initialLabelCount > 0, 'Labels did not become visible during warm-up');
   await drain(device);
   const startupMs = now() - startup;
-  const instrumentation = config.diagnostics ? diagnostics(device) : null;
+  const instrumentation = config.diagnostics ? diagnostics(device, helios._densityLayer) : null;
   const contract = effectiveContract(helios, config, scenario);
+  const mutationMs = [];
+  const mutate = (index) => {
+    if (!scenario.mutation || index % 8 !== 0) return;
+    const began = now();
+    if (scenario.mutation === 'property') {
+      network.withBufferAccess(() => {
+        network.getNodeAttributeBuffer('benchmark_weight').view[0] = index % 16 === 0 ? 8 : 0.2;
+      });
+      network.bumpNodeAttributeVersion('benchmark_weight');
+    } else {
+      helios.behavior.selection.selectNodes([index % 16 === 0 ? 0 : 1], { mode: 'replace' });
+    }
+    mutationMs.push(now() - began);
+  };
   recording = true;
   const start = now();
-  for (let i = 0; i < config.frames; i += 1) await step(i, config.frames);
+  for (let i = 0; i < config.frames; i += 1) {
+    mutate(i);
+    await step(i, config.frames);
+  }
   recording = false;
   const elapsedMs = now() - start;
   const queueDrainMs = await drain(device);
   instrumentation?.restore();
   assert(submittedAt.length === config.frames, 'Measured render count differs from requested camera steps');
+  if (scenario.mutation === 'property') {
+    network.withBufferAccess(() => { network.getNodeAttributeBuffer('benchmark_weight').view[0] = 0.2; });
+    network.bumpNodeAttributeVersion('benchmark_weight');
+  } else if (scenario.mutation === 'focus') {
+    helios.behavior.selection.selectNodes([], { mode: 'replace' });
+  }
   // Settle at one fixed pose outside measurement before screenshots.
   await settle();
   await drain(device);
@@ -262,10 +315,13 @@ window.runBenchmark = async (config) => {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount,
     counters: instrumentation?.counts ?? null,
     metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
+      densityComputeMs: instrumentation?.densityComputeMs.length ? summarize(instrumentation.densityComputeMs) : null,
+      mutationMs: mutationMs.length ? summarize(mutationMs) : null,
       submittedFps: (submittedAt.length - 1) * 1000 / (submittedAt.at(-1) - submittedAt[0]),
       completedWindowMsPerFrame: (elapsedMs + queueDrainMs) / config.frames,
       completedWindowFps: config.frames * 1000 / (elapsedMs + queueDrainMs) },
-    raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu }, gpuErrors,
+    raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu,
+      densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs }, gpuErrors,
     timingScope: 'CPU renderer.render duration and actual submission intervals; not GPU execution or presentation time',
   };
 };
