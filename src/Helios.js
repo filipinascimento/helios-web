@@ -2191,8 +2191,8 @@ function bumpVersionCounter(value) {
  * literals when wiring app behavior to render, layout, camera, picking, mapper,
  * filter, or network replacement changes.
  * @example
- * helios.on(EVENTS.NODE_HOVER, (event) => {
- *   console.log(event.detail?.index);
+ * helios.on(EVENTS.NODE_HOVER_IN, (event) => {
+ *   console.log('entered node', event.detail?.index);
  * });
  */
 export const EVENTS = Object.freeze({
@@ -2202,7 +2202,11 @@ export const EVENTS = Object.freeze({
   MODE_CHANGED: 'mode:changed',
 
   NODE_HOVER: 'node:hover',
+  NODE_HOVER_IN: 'node:hover:in',
+  NODE_HOVER_OUT: 'node:hover:out',
   EDGE_HOVER: 'edge:hover',
+  EDGE_HOVER_IN: 'edge:hover:in',
+  EDGE_HOVER_OUT: 'edge:hover:out',
 
   GRAPH_CLICK: 'graph:click',
   GRAPH_DBLCLICK: 'graph:dblclick',
@@ -15319,14 +15323,14 @@ export class Helios extends EventTarget {
       const next = hit ?? { kind: null, index: -1, depth: null };
       if (prev.kind === next.kind && prev.index === next.index) return;
       if (prev.kind === 'node' && prev.index >= 0) {
-        this.emit(EVENTS.NODE_HOVER, { state: 'out', index: prev.index, depth: prev.depth, x, y, clientX, clientY });
+        this._emitHoverTransition('node', 'out', { index: prev.index, depth: prev.depth, x, y, clientX, clientY });
       } else if (prev.kind === 'edge' && prev.index >= 0) {
-        this.emit(EVENTS.EDGE_HOVER, { state: 'out', index: prev.index, depth: prev.depth, x, y, clientX, clientY });
+        this._emitHoverTransition('edge', 'out', { index: prev.index, depth: prev.depth, x, y, clientX, clientY });
       }
       if (next.kind === 'node' && next.index >= 0) {
-        this.emit(EVENTS.NODE_HOVER, { state: 'in', index: next.index, depth: next.depth, x, y, clientX, clientY });
+        this._emitHoverTransition('node', 'in', { index: next.index, depth: next.depth, x, y, clientX, clientY });
       } else if (next.kind === 'edge' && next.index >= 0) {
-        this.emit(EVENTS.EDGE_HOVER, { state: 'in', index: next.index, depth: next.depth, x, y, clientX, clientY });
+        this._emitHoverTransition('edge', 'in', { index: next.index, depth: next.depth, x, y, clientX, clientY });
       }
       this._picking.hover = { ...next };
       this.scheduler?.requestRender?.();
@@ -15339,13 +15343,23 @@ export class Helios extends EventTarget {
     }
   }
 
+  _emitHoverTransition(kind, state, detail = {}) {
+    if ((kind !== 'node' && kind !== 'edge') || (state !== 'in' && state !== 'out')) return;
+    const payload = { ...detail, state };
+    const hoverEvent = kind === 'node' ? EVENTS.NODE_HOVER : EVENTS.EDGE_HOVER;
+    const transitionEvent = kind === 'node'
+      ? (state === 'in' ? EVENTS.NODE_HOVER_IN : EVENTS.NODE_HOVER_OUT)
+      : (state === 'in' ? EVENTS.EDGE_HOVER_IN : EVENTS.EDGE_HOVER_OUT);
+    this.emit(hoverEvent, payload);
+    this.emit(transitionEvent, { ...payload });
+  }
+
   _resetHover(reason) {
     this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
     const prev = this._picking.hover;
     const { x, y, clientX, clientY } = this._picking.pointer ?? {};
     if (prev.kind === 'node' && prev.index >= 0) {
-      this.emit(EVENTS.NODE_HOVER, {
-        state: 'out',
+      this._emitHoverTransition('node', 'out', {
         index: prev.index,
         depth: prev.depth,
         reason,
@@ -15355,8 +15369,7 @@ export class Helios extends EventTarget {
         clientY,
       });
     } else if (prev.kind === 'edge' && prev.index >= 0) {
-      this.emit(EVENTS.EDGE_HOVER, {
-        state: 'out',
+      this._emitHoverTransition('edge', 'out', {
         index: prev.index,
         depth: prev.depth,
         reason,

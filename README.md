@@ -79,6 +79,23 @@ await helios.ready;
 helios.frameNetwork({ animate: false });
 ```
 
+Listen for node hover entry and exit independently without enabling the UI:
+
+```js
+import { EVENTS } from 'helios-web';
+
+helios.on(EVENTS.NODE_HOVER_IN, ({ detail }) => {
+  console.log('entered node', detail.index);
+});
+
+helios.on(EVENTS.NODE_HOVER_OUT, ({ detail }) => {
+  console.log('left node', detail.index);
+});
+```
+
+The existing `EVENTS.NODE_HOVER` event remains available for listeners that
+prefer one callback and a `detail.state` value of `in` or `out`.
+
 The full app at <https://heliosweb.io/app/> starts with a 10k-node
 Watts-Strogatz network and includes the standard panels for layout, mappers,
 filters, export, persistence, and interaction.

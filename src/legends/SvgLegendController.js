@@ -1,6 +1,7 @@
 import { createColormapScale } from '../colors/colormaps.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const CONTINUOUS_RAMP_SAMPLES = 257;
 const DEFAULT_FONT_FAMILY = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const ILLUSTRATOR_FONT_FAMILY = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const DEFAULT_CATEGORICAL_OTHERS_LABEL = 'Other';
@@ -583,7 +584,7 @@ function resolveTextOutlineStrokeWidth(config, fontSize) {
   return Math.max(0, toFinite(config?.textOutlineWidth, DEFAULT_CONFIG.textOutlineWidth)) * 2 * scale;
 }
 
-function createContinuousLegendRampHref(item, n = 256) {
+function createContinuousLegendRampHref(item, n = CONTINUOUS_RAMP_SAMPLES) {
   if (typeof document === 'undefined') return '';
   const samples = Math.max(2, clampInt(n, 2, 2048));
   const canvas = document.createElement('canvas');
@@ -1757,14 +1758,16 @@ export class SvgLegendController {
       gradient.setAttribute('x2', '0%');
       gradient.setAttribute('y2', '0%');
       const scale = createColormapScale(item.colormap, { domain: item.domain, clamp: true });
-      const steps = item.divergent ? [0, 0.5, 1] : [0, 0.2, 0.4, 0.6, 0.8, 1];
-      steps.forEach((step) => {
+      // Tick positions do not describe nonlinear colormaps. Sample the full
+      // ramp, including its exact midpoint, as the renderer and picker do.
+      for (let i = 0; i < CONTINUOUS_RAMP_SAMPLES; i += 1) {
+        const step = i / (CONTINUOUS_RAMP_SAMPLES - 1);
         const stop = document.createElementNS(SVG_NS, 'stop');
         const value = (item.domain[0] ?? 0) + ((item.domain[1] ?? 1) - (item.domain[0] ?? 0)) * step;
         stop.setAttribute('offset', `${step * 100}%`);
         stop.setAttribute('stop-color', rgbaArrayToCss(scale(value)));
         gradient.appendChild(stop);
-      });
+      }
       defs?.appendChild?.(gradient);
 
       const bar = document.createElementNS(SVG_NS, 'rect');

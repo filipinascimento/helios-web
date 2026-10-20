@@ -1,5 +1,19 @@
 # Changes
 
+### Rendering optimization review (2026-10-19)
+
+- Document ten optimization candidates and three geometry/label experiments with current source locations, feature-preservation constraints, and a benchmark and validation plan. No runtime behavior changes.
+
+### Continuous legend colormap fidelity (2026-09-30)
+
+- Sample the complete colormap for native SVG legends instead of interpolating only three diverging or six sequential colors. Preserve the exact neutral midpoint, including black-centered dark-theme ramps.
+- Add a browser regression that rasterizes the actual legend gradients and checks intermediate colors against the native interpolator for Prinsenvlag, Iceburn, and NeonBurst.
+
+### Split hover transition events (2026-09-10)
+
+- Add `node:hover:in`, `node:hover:out`, `edge:hover:in`, and `edge:hover:out`, exposed through matching `EVENTS` constants. Preserve the existing combined hover events and their `detail.state` payloads for backward compatibility.
+- Emit split exit events for ordinary pointer transitions and programmatic hover resets, with the same index, coordinates, depth, and reset reason as the combined event.
+
 ### Multiline label wrapping repair (2026-09-08)
 
 - Enforce the per-row character limit for long words and identifiers, preserve explicit newlines, and ellipsize only when the row budget is exceeded. Keep emoji and combining sequences intact, with a fast path for short labels that already fit.

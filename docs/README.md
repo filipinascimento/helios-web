@@ -2,6 +2,10 @@
 
 Helios Web wraps the [`helios-network`](https://www.npmjs.com/package/helios-network) core in a renderer that prefers WebGPU and gracefully falls back to WebGL2. This directory collects library-focused documentation so the package can be consumed without digging through the source tree.
 
+## Performance review
+
+The [October 2026 rendering optimization review](./rendering-optimization-review-2026-10-19.md) identifies source-backed opportunities in shaders, geometry, uploads, picking, density, and ambient occlusion, with priorities and feature-preservation checks.
+
 ## Installation
 
 ```bash
@@ -364,8 +368,9 @@ aliases are intentionally removed.
 
 Source JSDoc reflects this breaking surface, but this package currently has no
 declaration-generation script. `src/index.d.ts` is therefore not hand-edited;
-its legacy label-option aliases and new state-style options remain a declaration-generation tooling gap
-until that workflow is restored.
+its legacy label-option aliases, new state-style options, and split hover-event
+constants remain a declaration-generation tooling gap until that workflow is
+restored.
 
 String sources are persisted by name. If a function-valued source can change
 its output without changing function identity, pass an incremented
@@ -383,6 +388,25 @@ Helios uses the standard `EventTarget` API and provides two orthogonal helper me
   - `helios.listen(type[.namespace], null)` removes the `listen` handler for that key.
   - `on()` and `listen()` never remove/replace each other’s handlers; on dispatch, both run (in DOM listener registration order).
   - Supports `AbortSignal` via `options.signal`.
+
+Hover transitions have dedicated events when an application wants separate
+enter and leave callbacks:
+
+```js
+helios.on(EVENTS.NODE_HOVER_IN, ({ detail }) => {
+  showNodeTooltip(detail.index);
+});
+
+helios.on(EVENTS.NODE_HOVER_OUT, ({ detail }) => {
+  hideNodeTooltip(detail.index);
+});
+```
+
+The matching event strings are `node:hover:in`, `node:hover:out`,
+`edge:hover:in`, and `edge:hover:out`. The existing `node:hover` and
+`edge:hover` events remain available and include `detail.state` set to `in` or
+`out`. Every actual hover transition emits both the existing combined event and
+the corresponding split event.
 
 ## Renderer Convenience Accessors
 
@@ -429,6 +453,10 @@ See [`docs/persistence.md`](./persistence.md) for storage manager setup, state
 entry registration, UI panel schemas, sessions, and portable network state.
 
 ## Legends and Density Focus
+
+Continuous color legends sample the complete native colormap independently of
+their tick positions. Diverging ramps include the exact neutral midpoint, so the
+legend preserves the same intermediate colors as the mapper picker and renderer.
 
 Categorical node-color legends are interactive by default. Hovering a category
 sets real `HIGHLIGHTED` state for matching nodes. Connected edges can opt into

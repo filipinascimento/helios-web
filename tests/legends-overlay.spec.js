@@ -25,6 +25,103 @@ async function readLegends(page) {
 }
 
 test.describe('legends overlay', () => {
+  test('continuous legend ramps preserve the native colormap between ticks', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32');
+    await waitForHelios(page);
+
+    await page.evaluate(async () => {
+      const { ColormapPickerControl } = await import('/src/ui/controls/ColormapPickerControl.js');
+      const entries = ['cmasher:prinsenvlag', 'cmasher:iceburn', 'CET_L08-NeonBurst']
+        .map((key) => ({ key, label: key, group: 'other' }));
+      window.__legendColormapPicker = new ColormapPickerControl({
+        catalog: { entries, byKey: new Map(entries.map((entry) => [entry.key, entry])) },
+        value: entries[0].key,
+      });
+      document.body.appendChild(window.__legendColormapPicker.element);
+      window.__helios.legends({ showNodeColor: false, continuousHeight: 256 });
+    });
+
+    for (const [kind, colormap] of [
+      ['density', 'cmasher:prinsenvlag'],
+      ['density', 'cmasher:iceburn'],
+      ['nodeColor', 'CET_L08-NeonBurst'],
+    ]) {
+      await page.evaluate(({ kind, colormap }) => {
+        const helios = window.__helios;
+        window.__legendColormapPicker.setValue(colormap);
+        if (kind === 'density') {
+          helios.density({
+            enabled: true,
+            property: '_helios_visuals_size',
+            compareProperty: 'Uniform',
+            comparisonMode: 'logRatio',
+            logRatioZScore: true,
+            logRatioColormap: colormap,
+          });
+        } else {
+          helios.densityEnabled(false);
+          helios.nodeMapper.channel('color').from('$index').colormap(colormap, { domain: [0, 31] }).done();
+          helios.legends({ showNodeColor: true });
+        }
+      }, { kind, colormap });
+
+      await page.waitForFunction(async ({ kind, colormap }) => {
+        const bar = document.querySelector(`.helios-legend[data-legend-kind="${kind}"] rect[fill^="url("]`);
+        const id = /#([^)]*)/.exec(bar?.getAttribute('fill') ?? '')?.[1];
+        const gradient = document.getElementById(id);
+        const { colormapToInterpolator } = await import('/src/colors/colormaps.js');
+        const firstColor = colormapToInterpolator(colormap)(0).slice(0, 3)
+          .map((value) => Math.round(value * 255));
+        return gradient?.firstElementChild?.getAttribute('stop-color')?.includes(firstColor.join(', '));
+      }, { kind, colormap });
+      await page.screenshot({ path: `test-results/native-legend-${kind}-${colormap.replace(':', '-')}.png` });
+
+      const error = await page.evaluate(async ({ kind, colormap }) => {
+        const legend = document.querySelector(`.helios-legend[data-legend-kind="${kind}"]`);
+        const bar = legend?.querySelector('rect[fill^="url("]');
+        const id = /#([^)]*)/.exec(bar.getAttribute('fill'))?.[1];
+        const gradient = document.getElementById(id);
+        const { colormapToInterpolator } = await import('/src/colors/colormaps.js');
+        const interpolate = colormapToInterpolator(colormap);
+
+        // Rasterize the exact gradient produced by the visible native legend.
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('width', '16');
+        svg.setAttribute('height', '256');
+        const defs = document.createElementNS(svg.namespaceURI, 'defs');
+        defs.appendChild(gradient.cloneNode(true));
+        svg.appendChild(defs);
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        rect.setAttribute('width', '16');
+        rect.setAttribute('height', '256');
+        rect.setAttribute('fill', bar.getAttribute('fill'));
+        svg.appendChild(rect);
+        const image = new Image();
+        image.src = `data:image/svg+xml;base64,${btoa(new XMLSerializer().serializeToString(svg))}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 256;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const errors = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((t) => {
+          const y = 255 - Math.round(t * 255);
+          const actual = context.getImageData(8, y, 1, 1).data;
+          const expected = interpolate(1 - (y + 0.5) / 256).slice(0, 3)
+            .map((value) => Math.round(value * 255));
+          return Math.max(...expected.map((value, index) => Math.abs(value - actual[index])));
+        });
+        return {
+          maxError: Math.max(...errors),
+          midpoint: gradient.querySelector('stop[offset="50%"]')?.getAttribute('stop-color'),
+        };
+      }, { kind, colormap });
+      expect(error.maxError, `${colormap} native legend ramp`).toBeLessThanOrEqual(3);
+      if (colormap === 'cmasher:iceburn') expect(error.midpoint).toBe('rgba(0, 0, 0, 1)');
+    }
+    await page.screenshot({ path: 'test-results/native-legend-colormap.png' });
+  });
+
   test('legends panel binds to LegendsBehavior instead of owning legend policy', async ({ page }) => {
     await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800');
     await waitForHelios(page);

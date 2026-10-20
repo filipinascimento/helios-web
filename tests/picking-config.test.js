@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Helios } from '../src/index.js';
+import { EVENTS, Helios } from '../src/index.js';
 
 function createPickingHarness() {
   const calls = {
@@ -128,6 +128,87 @@ test('hover hit resolution ignores click-only node picking and keeps edge hover 
   });
 
   assert.deepEqual(hit, { kind: 'edge', index: 7, depth: 0.4 });
+});
+
+test('hover transitions expose stable combined and split event names', () => {
+  assert.equal(EVENTS.NODE_HOVER, 'node:hover');
+  assert.equal(EVENTS.NODE_HOVER_IN, 'node:hover:in');
+  assert.equal(EVENTS.NODE_HOVER_OUT, 'node:hover:out');
+  assert.equal(EVENTS.EDGE_HOVER, 'edge:hover');
+  assert.equal(EVENTS.EDGE_HOVER_IN, 'edge:hover:in');
+  assert.equal(EVENTS.EDGE_HOVER_OUT, 'edge:hover:out');
+});
+
+test('hover picking emits combined and split transition events for nodes and edges', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.edge.enabled = true;
+  helios._picking.options.maxFps = 0;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 42, clientY: 32, inside: true };
+  const hits = [
+    { node: 7, edge: -1, nodeDepth: 0.2, edgeDepth: null },
+    { node: -1, edge: 3, nodeDepth: null, edgeDepth: 0.4 },
+  ];
+  helios.indexPickingTracker = {
+    async pick() {
+      return hits.shift();
+    },
+  };
+
+  await Helios.prototype._runHoverPick.call(helios);
+  await Helios.prototype._runHoverPick.call(helios);
+
+  assert.deepEqual(calls.emit.map(([type]) => type), [
+    EVENTS.NODE_HOVER,
+    EVENTS.NODE_HOVER_IN,
+    EVENTS.NODE_HOVER,
+    EVENTS.NODE_HOVER_OUT,
+    EVENTS.EDGE_HOVER,
+    EVENTS.EDGE_HOVER_IN,
+  ]);
+  assert.deepEqual(calls.emit.map(([, detail]) => [detail.state, detail.index]), [
+    ['in', 7],
+    ['in', 7],
+    ['out', 7],
+    ['out', 7],
+    ['in', 3],
+    ['in', 3],
+  ]);
+});
+
+test('hover reset emits the matching split out event with the reset reason', () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.hover = { kind: 'node', index: 5, depth: 0.25 };
+  helios._picking.pointer = { x: 10, y: 11, clientX: 12, clientY: 13, inside: false };
+
+  Helios.prototype._resetHover.call(helios, 'outside');
+
+  assert.deepEqual(calls.emit.map(([type]) => type), [
+    EVENTS.NODE_HOVER,
+    EVENTS.NODE_HOVER_OUT,
+  ]);
+  assert.deepEqual(calls.emit.map(([, detail]) => detail), [
+    {
+      index: 5,
+      depth: 0.25,
+      reason: 'outside',
+      x: 10,
+      y: 11,
+      clientX: 12,
+      clientY: 13,
+      state: 'out',
+    },
+    {
+      index: 5,
+      depth: 0.25,
+      reason: 'outside',
+      x: 10,
+      y: 11,
+      clientX: 12,
+      clientY: 13,
+      state: 'out',
+    },
+  ]);
 });
 
 test('passive camera motion keeps hover live and schedules a capped repick', () => {
