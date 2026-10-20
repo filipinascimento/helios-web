@@ -173,6 +173,16 @@ test('unversioned attributes and indices are recomputed rather than treated as u
   assert.deepEqual(rounded(compute().weights), [1, 0, 0]);
 });
 
+test('None disables only the comparison channel, not an actual primary attribute named None', () => {
+  const { attributes, layer, compute } = fixture();
+  const attribute = { view: new Float32Array([1, 2, 1]), version: 1, dimension: 1 };
+  attributes.set('None', attribute);
+  layer.setConfig({ property: 'None', compareProperty: 'None' });
+  assert.deepEqual(rounded(compute().weights), [0.25, 0.5, 0.25]);
+  attribute.view.set([0, 0, 1]); attribute.version++;
+  assert.deepEqual(rounded(compute().weights), [0, 0, 1]);
+});
+
 test('WASM growth reacquires views and retains no old heap through density cache records', () => {
   const { network, layer, compute } = fixture();
   const memory = new WebAssembly.Memory({ initial: 1 });

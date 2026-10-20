@@ -891,7 +891,7 @@ export class DensityLayer extends Layer {
   }
 
   propertyDependencies(network, name) {
-    if (!name || name === 'Uniform' || name === 'None' || name === 'Degree') return [];
+    if (!name || name === 'Uniform' || name === 'Degree') return [];
     try {
       if (network.hasNodeAttribute?.(name) === false) return ['missing'];
       const attribute = network.getNodeAttributeBuffer?.(name);
@@ -919,10 +919,11 @@ export class DensityLayer extends Layer {
   weightDependencies(network, config, nodeIndices, edgeIndices) {
     if (!isKnownRevision(nodeIndices?.version)) return null;
     const focusMode = normalizeInteractionFilter(config.interactionFilter, 'auto');
-    const properties = [config.property, config.compareProperty];
+    const properties = [config.property];
+    if (config.compareProperty && config.compareProperty !== 'None') properties.push(config.compareProperty);
     const dependencies = [network, network.nodeCount, network.nodeCapacity,
       nodeIndices.version, ...this.viewDependencies(nodeIndices),
-      ...properties, config.comparisonMode, config.normalizeVs, focusMode];
+      config.property, config.compareProperty, config.comparisonMode, config.normalizeVs, focusMode];
     if (properties.includes('Degree')) {
       const degree = this.degreeDependencies(network, edgeIndices);
       if (!degree) return null;
