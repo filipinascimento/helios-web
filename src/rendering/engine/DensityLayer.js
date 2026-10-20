@@ -941,9 +941,12 @@ export class DensityLayer extends Layer {
   computeWeightsUnsafe(network, config) {
     // HeliosNetwork exposes stable active-index storage with a revision that
     // includes membership AND render order (including filtered-network order).
-    // Acquire fresh views under withBufferAccess; no scratch copy or allocation.
-    const nodeIndices = network?.nodeIndices ?? null;
+    // A topology refresh may allocate native index storage. Prime edges before
+    // acquiring nodes, then reacquire edges after any node-buffer growth. Neither
+    // view can survive a subsequent allocation, and no density scratch is needed.
     const needsEdges = config.property === 'Degree' || config.compareProperty === 'Degree';
+    if (needsEdges) void network?.edgeIndices;
+    const nodeIndices = network?.nodeIndices ?? null;
     const edgeIndices = needsEdges ? network?.edgeIndices ?? null : null;
     const dependencies = this.weightDependencies(network, config, nodeIndices, edgeIndices);
     let cached = this._weightCache;

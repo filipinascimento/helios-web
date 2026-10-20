@@ -205,6 +205,30 @@ test('WASM growth reacquires views and retains no old heap through density cache
   assert.ok(layer._weightCache.dependencies.every((value) => !ArrayBuffer.isView(value)));
 });
 
+test('degree index initialization finishes heap growth before acquiring active views', () => {
+  const { network, layer, compute } = fixture();
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  new Uint32Array(memory.buffer, 0, 3).set([0, 1, 2]);
+  new Uint32Array(memory.buffer, 32, 2).set([0, 1]);
+  new Uint32Array(memory.buffer, 64, 4).set([0, 1, 1, 2]);
+  let edgeCold = true;
+  let nodeCold = true;
+  Object.defineProperty(network, 'edgeIndices', { get() {
+    if (edgeCold) { edgeCold = false; memory.grow(1); }
+    return Object.assign(new Uint32Array(memory.buffer, 32, 2), { version: '1:0' });
+  } });
+  Object.defineProperty(network, 'nodeIndices', { get() {
+    if (nodeCold) { nodeCold = false; memory.grow(1); }
+    return Object.assign(new Uint32Array(memory.buffer, 0, 3), { version: '1:0' });
+  } });
+  Object.defineProperty(network, 'edgesView', {
+    get: () => new Uint32Array(memory.buffer, 64, 4),
+  });
+  layer.setConfig({ property: 'Degree' });
+  assert.deepEqual(rounded(compute().weights), [0.25, 0.5, 0.25]);
+  assert.equal(compute().nodeIndices.buffer, memory.buffer);
+});
+
 test('WebGL weights upload only for changed data or texture identity; unknown versions still upload', () => {
   const { layer } = fixture();
   const uploads = [];

@@ -145,11 +145,15 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
     const compute = layer.computeWeightsUnsafe;
     const versions = [];
     const buffers = new Set();
+    const positionVersions = new Set();
+    const gpuErrors = [];
+    h.renderer.device.device.addEventListener('uncapturederror', (event) => gpuErrors.push(event.error.message));
     let layoutSteps = 0;
     layer.computeWeightsUnsafe = function (...args) {
       const computed = compute.apply(this, args);
       versions.push(computed.weightVersion);
       buffers.add(h.renderer.graphLayer.getSharedSparseResources()?.buffers?.['indirect:node:positions']?.buffer);
+      positionVersions.add(h.renderer.graphLayer.positionDelegate?.version);
       return computed;
     };
     const layout = h.layout();
@@ -164,7 +168,7 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
     }
     h.stopLayout();
     await h.renderer.device.device.queue.onSubmittedWorkDone();
-    return { versions, buffers: buffers.size, layoutSteps,
+    return { versions, buffers: buffers.size, positionVersions: positionVersions.size, layoutSteps, gpuErrors,
       delegate: Boolean(h.renderer.graphLayer.positionDelegate),
       labelBackend: h.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend };
   });
@@ -173,5 +177,7 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
   expect(result.versions.length).toBeGreaterThanOrEqual(30);
   expect(new Set(result.versions).size).toBe(1);
   expect(result.buffers).toBeGreaterThan(0);
+  expect(result.positionVersions).toBeGreaterThan(1);
   expect(result.labelBackend).toBe('webgpu');
+  expect(result.gpuErrors).toEqual([]);
 });
