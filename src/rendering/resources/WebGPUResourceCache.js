@@ -1,5 +1,8 @@
+import { BufferIdentity } from './BufferIdentity.js';
+
 export class WebGPUResourceCache {
   constructor() {
+    this.bufferIdentity = new BufferIdentity();
     this.buffers = new Map();
     this.shaderModules = new Map();
     this.pipelines = new Map();
@@ -22,7 +25,8 @@ export class WebGPUResourceCache {
       version: null,
       topologyVersion: null,
       count: null,
-      viewSig: null,
+      viewBufferId: null,
+      viewByteOffset: null,
     };
     this.buffers.set(key, entry);
     return entry;
@@ -32,20 +36,24 @@ export class WebGPUResourceCache {
     if (!device || !queue || !typedArray) return null;
     const byteLength = typedArray.byteLength ?? 0;
     const entry = this.ensureBuffer(device, key, byteLength, usage, meta.label ?? 'storage');
-    if (!entry || !byteLength) return entry?.buffer ?? null;
+    if (!entry) return null;
+    if (!byteLength) {
+      entry.byteLength = 0;
+      return entry.buffer;
+    }
 
     const version = meta.version ?? null;
     const topologyVersion = meta.topologyVersion ?? null;
     const count = meta.count ?? null;
-    const viewSig = meta.trackViewIdentity
-      ? `${typedArray.buffer}|${typedArray.byteOffset}|${typedArray.byteLength}`
-      : null;
+    const viewBufferId = meta.trackViewIdentity ? this.bufferIdentity.get(typedArray.buffer) : null;
+    const viewByteOffset = meta.trackViewIdentity ? typedArray.byteOffset : null;
 
     const sameBytes = entry.byteLength === byteLength;
-    const sameVersion = version == null || entry.version === version;
+    const sameVersion = version != null && entry.version === version;
     const sameTopo = topologyVersion == null || entry.topologyVersion === topologyVersion;
     const sameCount = count == null || entry.count === count;
-    const sameView = viewSig == null || entry.viewSig === viewSig;
+    const sameView = viewBufferId == null
+      || (entry.viewBufferId === viewBufferId && entry.viewByteOffset === viewByteOffset);
 
     if (sameBytes && sameVersion && sameTopo && sameCount && sameView) {
       return entry.buffer;
@@ -73,7 +81,8 @@ export class WebGPUResourceCache {
         entry.version = version;
         entry.topologyVersion = topologyVersion;
         entry.count = meta.count ?? entry.count;
-        entry.viewSig = viewSig;
+        entry.viewBufferId = viewBufferId;
+        entry.viewByteOffset = viewByteOffset;
         this.buffers.set(key, entry);
         return entry.buffer;
       }
@@ -84,7 +93,8 @@ export class WebGPUResourceCache {
     entry.version = version;
     entry.topologyVersion = topologyVersion;
     entry.count = count;
-    entry.viewSig = viewSig;
+    entry.viewBufferId = viewBufferId;
+    entry.viewByteOffset = viewByteOffset;
     this.buffers.set(key, entry);
     return entry.buffer;
   }
@@ -110,5 +120,6 @@ export class WebGPUResourceCache {
     this.buffers.clear();
     this.shaderModules.clear();
     this.pipelines.clear();
+    this.bufferIdentity = new BufferIdentity();
   }
 }

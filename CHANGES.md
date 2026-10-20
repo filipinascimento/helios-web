@@ -1,5 +1,10 @@
 # Changes
 
+### Rendering resource identity correctness (2026-10-19)
+
+- Track backing-buffer identity weakly in WebGPU and WebGL upload caches, so equal-sized buffer replacements and WASM memory growth refresh GPU data without retaining old heaps.
+- Refresh unversioned uploads and empty-to-nonempty transitions; use partial WebGPU writes only when the backing storage and mapping remain unchanged.
+
 ### Rendering optimization plan and comparison environment (2026-10-19)
 
 - Add a detailed implementation sequence and feature-preservation gates covering shaders, uploads, density, picking, AO, labels, and GPU geometry.

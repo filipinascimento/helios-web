@@ -1,5 +1,8 @@
+import { BufferIdentity } from './BufferIdentity.js';
+
 export class WebGLResourceCache {
   constructor() {
+    this.bufferIdentity = new BufferIdentity();
     this.buffers = new Map();
     this.programs = new Map();
   }
@@ -15,7 +18,8 @@ export class WebGLResourceCache {
     entry.version = null;
     entry.topologyVersion = null;
     entry.count = null;
-    entry.viewSig = null;
+    entry.viewBufferId = null;
+    entry.viewByteOffset = null;
     this.buffers.set(key, entry);
     return buffer;
   }
@@ -26,21 +30,24 @@ export class WebGLResourceCache {
     if (!buffer) return null;
 
     const byteLength = typedArray.byteLength ?? 0;
-    if (!byteLength) return buffer;
+    const entry = this.buffers.get(key);
+    if (!byteLength) {
+      entry.byteLength = 0;
+      return buffer;
+    }
 
     const version = meta.version ?? null;
     const topologyVersion = meta.topologyVersion ?? null;
     const count = meta.count ?? null;
-    const viewSig = meta.trackViewIdentity
-      ? `${typedArray.buffer}|${typedArray.byteOffset}|${typedArray.byteLength}`
-      : null;
+    const viewBufferId = meta.trackViewIdentity ? this.bufferIdentity.get(typedArray.buffer) : null;
+    const viewByteOffset = meta.trackViewIdentity ? typedArray.byteOffset : null;
 
-    const entry = this.buffers.get(key);
     const sameBytes = entry?.byteLength === byteLength;
-    const sameVersion = version == null || entry?.version === version;
+    const sameVersion = version != null && entry?.version === version;
     const sameTopo = topologyVersion == null || entry?.topologyVersion === topologyVersion;
     const sameCount = count == null || entry?.count === count;
-    const sameView = viewSig == null || entry?.viewSig === viewSig;
+    const sameView = viewBufferId == null
+      || (entry?.viewBufferId === viewBufferId && entry?.viewByteOffset === viewByteOffset);
 
     if (sameBytes && sameVersion && sameTopo && sameCount && sameView) {
       return buffer;
@@ -53,7 +60,8 @@ export class WebGLResourceCache {
     entry.version = version;
     entry.topologyVersion = topologyVersion;
     entry.count = count;
-    entry.viewSig = viewSig;
+    entry.viewBufferId = viewBufferId;
+    entry.viewByteOffset = viewByteOffset;
     this.buffers.set(key, entry);
     return buffer;
   }
@@ -75,5 +83,6 @@ export class WebGLResourceCache {
     }
     this.buffers.clear();
     this.programs.clear();
+    this.bufferIdentity = new BufferIdentity();
   }
 }
