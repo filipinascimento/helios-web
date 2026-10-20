@@ -6,7 +6,17 @@ Reduce rendering cost while preserving the current visual, interaction, and data
 
 Checkpoint: `4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc`, on `main`, includes the existing hover-event and continuous-legend changes, their tests, and the source audit. Development branch: `codex/rendering-optimizations`. The checkpoint passed 921 unit tests, the library build, and the focused real-hover and continuous-legend browser tests before branching.
 
-This plan elaborates the [source-backed review](./rendering-optimization-review-2026-10-19.md). Candidate numbers below refer to that review. The plan and benchmark environment do not implement the proposed production optimizations. Potential benefit remains a hypothesis until measured against this checkpoint.
+This plan elaborates the [source-backed review](./rendering-optimization-review-2026-10-19.md). Candidate numbers below refer to that review. Implementation proceeds in separate commits; see the progress record below for completed work and measured evidence.
+
+## Implementation progress
+
+- Step 0: checkpoint and comparison environment committed in `4ea4d49` and `bf9d845`.
+- Step 2: backing-buffer identity, WASM growth, subview, empty-transition, unversioned-data, and partial-upload correctness implemented in `16387ea`; 932 unit tests passed at that commit.
+- Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
+- Step 1 remains partially complete. API allocation counts support this allocation-focused change; per-pass GPU timestamps, full scheduler traces, memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
+- Steps 4–12 remain planned. Step 13 gates were exercised for this stage; baseline failures and timing-sensitive tests are documented in the report. This stage does not reduce feature settings or move graph calculations from the GPU to the CPU.
+
+Measured outcome so far: the combined 10k scene creates 92.7% fewer bind groups and 88.7% fewer texture views, with identical warm upload bytes. CPU submission medians and small-scene throughput did not show an established improvement. Checks through 2M nodes/4M edges passed; the dense advanced case remains slow. Treat the report's validation limits as part of the baseline for subsequent work.
 
 ## Invariants for every change
 

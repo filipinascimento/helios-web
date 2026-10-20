@@ -4,6 +4,8 @@ This harness compares two Helios source snapshots with one shared browser fixtur
 
 The renderer checkpoint is `4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc`. The optimization branch is `codex/rendering-optimizations`.
 
+The [first implementation report](../../docs/rendering-optimization-results-2026-10-19.md) records binding/view allocation savings, unchanged small-scene CPU medians, checks through 2M nodes/4M edges, and baseline regression-test failures. Its linked evidence JSON includes image controls and reproducible commands.
+
 ## Run
 
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.

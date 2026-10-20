@@ -29,6 +29,12 @@ test('postprocess bindings survive resize, density modes, AO quality, and export
       await h.renderer.device.device.queue.onSubmittedWorkDone();
     };
     await window.__cacheFrames();
+    window.__cacheRenderCount = 0;
+    const originalRender = h.renderer.render;
+    h.renderer.render = function (...args) {
+      window.__cacheRenderCount++;
+      return originalRender.apply(this, args);
+    };
     window.__postprocessCreates = 0;
     const original = gpu.createBindGroup;
     gpu.createBindGroup = function (descriptor) {
@@ -39,12 +45,13 @@ test('postprocess bindings survive resize, density modes, AO quality, and export
   const stable = await page.evaluate(async () => {
     await window.__cacheFrames(10);
     const h = window.__helios;
-    return { created: window.__postprocessCreates, width: h.layers.size.width,
+    return { created: window.__postprocessCreates, frames: window.__cacheRenderCount, width: h.layers.size.width,
       roles: [h.renderer.graphLayer.weightedBindingCache.groups.size,
         h.renderer.graphLayer.ambientOcclusion.bindingCache.groups.size,
         h._densityLayer.webgpuBindingCache.groups.size] };
   });
   expect(stable.roles).toEqual([1, 4, 2]);
+  expect(stable.frames).toBeGreaterThanOrEqual(10);
   expect(stable.created).toBe(0);
   await page.setViewportSize({ width: 960, height: 640 });
   await page.evaluate(() => {
@@ -71,13 +78,16 @@ test('postprocess bindings survive resize, density modes, AO quality, and export
     const blob = await h.exportFigureBlob({ format: 'png', width: 480, height: 320, scale: 1 });
     await window.__cacheFrames();
     const before = window.__postprocessCreates;
+    const framesBefore = window.__cacheRenderCount;
     await window.__cacheFrames(10);
     return { bytes: blob.size, created: window.__postprocessCreates - before,
+      frames: window.__cacheRenderCount - framesBefore,
       validationErrors: window.__cacheValidationErrors,
       labels: document.querySelectorAll('.helios-label-layer text[data-node-id]').length };
   });
   expect(exported.bytes).toBeGreaterThan(1000);
   expect(exported.created).toBe(0);
+  expect(exported.frames).toBeGreaterThanOrEqual(10);
   expect(exported.labels).toBeGreaterThan(0);
   expect(exported.validationErrors).toEqual([]);
   expect(errors).toEqual([]);

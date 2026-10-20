@@ -5,6 +5,7 @@
 - Reuse owned texture views and bind groups in weighted-edge resolve, ambient occlusion, and both density modes. Cache by actual GPU resources, layout, and device, with at most two entries per pass role to support alternating GPU layout buffers.
 - Preserve uniform and weight uploads, rendering passes, shader calculations, label behavior, and quality settings. Rebuild bindings when resources change and release cache references on teardown.
 - Add native WebGPU resize/mode/quality/export regression coverage and texture-view counts to the comparison harness.
+- Record [measured allocation savings and validation](docs/rendering-optimization-results-2026-10-19.md), including 2M-node/4M-edge checks, image controls, and baseline test failures. Small-scene timing did not establish a CPU or frame-rate gain.
 
 ### Rendering resource identity correctness (2026-10-19)
 
