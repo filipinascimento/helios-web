@@ -422,6 +422,15 @@ Total textures: min `4`, max `4`.
 | Layout Compute: Reduction Combine | 1 | 1 |
 | Layout Compute: Recenter | 4 | 4 |
 
+## Postprocess resource lifetimes
+
+Weighted-edge resolve, AO, and density use `WebGPUBindGroupCache` for bindings and default views of their owned textures. Resource slots, buffer sizes, formats, and shader declarations are unchanged.
+
+- Each fixed pass role retains at most two bind groups, allowing alternating GPU layout position buffers. Cache lookup compares actual device, layout, sampler, texture, and buffer identities. Buffer contents may change without rebuilding a group.
+- Texture views follow their texture's identity. Resize, AO quality changes, colormap replacement, or export-induced attachment replacement create new views and bindings. Presentation surface textures are excluded.
+- The small cache is independent of node and edge count. It does not copy graph data, add GPU readbacks, or retain WASM views. Layer teardown clears cached references; each existing resource owner remains responsible for destroying its GPU resources.
+- WebGPU and WebGL upload caches track backing storage with weak numeric identities when callers request view-identity checks. Byte offset, byte length, content version, topology, and count govern reuse. Unknown content versions refresh data; replacing the backing buffer forbids a partial upload based on the previous storage.
+
 ## GPU Layout Providers: WebGL
 
 These are alternate GPU-side providers that can supply existing WebGL texture slots. They reuse the normal texture units, so they do not change the min/max counts above.

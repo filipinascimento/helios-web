@@ -1,6 +1,7 @@
 import { Layer } from './Layer.js';
 import { resolveColormap } from '../../colors/colormaps.js';
 import { NODE_STATE_ATTRIBUTE } from '../../pipeline/constants.js';
+import { WebGPUBindGroupCache } from '../resources/WebGPUBindGroupCache.js';
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -630,6 +631,7 @@ function normalizeInteractionFilter(value, fallback = 'auto') {
 export class DensityLayer extends Layer {
   constructor(options = {}) {
     super('density-layer');
+    this.webgpuBindingCache = new WebGPUBindGroupCache();
     this.getGraphLayer = options.getGraphLayer ?? (() => null);
     this.withBufferAccess = options.withBufferAccess ?? ((fn) => fn());
     this.getNodePositionView = options.getNodePositionView ?? (() => null);
@@ -2211,6 +2213,10 @@ export class DensityLayer extends Layer {
     this.webgpu.denominatorTexture?.destroy?.();
     this.webgpu.colormapTexture?.destroy?.();
     this.webgpu.ready = false;
+    this.webgpuBindingCache.clear();
+    this.webgpu.bindGroupSplat = null;
+    this.webgpu.bindGroupComposite = null;
+    this.webgpu.bindGroupCompositeLogRatio = null;
   }
 
   ensureWebGPUDensityTexture(width, height) {
@@ -2392,7 +2398,7 @@ export class DensityLayer extends Layer {
   renderWebGPUSplatPass(context, bindGroup, targetTexture, computed) {
     const accumulatePass = context.commandEncoder.beginRenderPass({
       colorAttachments: [{
-        view: targetTexture.createView(),
+        view: this.webgpuBindingCache.getDefaultView(targetTexture),
         clearValue: { r: 0, g: 0, b: 0, a: 0 },
         loadOp: 'clear',
         storeOp: 'store',
@@ -2481,24 +2487,26 @@ export class DensityLayer extends Layer {
       );
       this.webgpu.weightUploadVersion += 1;
 
-      const numeratorBindGroup = gpu.createBindGroup({
-        layout: this.webgpu.splatLayout,
-        entries: [
+      const numeratorBindGroup = this.webgpuBindingCache.get(
+        gpu, 'density-splat-numerator', this.webgpu.splatLayout,
+        [this.webgpu.cameraBuffer, shared.indexBuffer, shared.positionBuffer, numeratorBuffer],
+        () => [
           { binding: 0, resource: { buffer: this.webgpu.cameraBuffer } },
           { binding: 1, resource: { buffer: shared.indexBuffer } },
           { binding: 2, resource: { buffer: shared.positionBuffer } },
           { binding: 3, resource: { buffer: numeratorBuffer } },
         ],
-      });
-      const denominatorBindGroup = gpu.createBindGroup({
-        layout: this.webgpu.splatLayout,
-        entries: [
+      );
+      const denominatorBindGroup = this.webgpuBindingCache.get(
+        gpu, 'density-splat-denominator', this.webgpu.splatLayout,
+        [this.webgpu.cameraBuffer, shared.indexBuffer, shared.positionBuffer, denominatorBuffer],
+        () => [
           { binding: 0, resource: { buffer: this.webgpu.cameraBuffer } },
           { binding: 1, resource: { buffer: shared.indexBuffer } },
           { binding: 2, resource: { buffer: shared.positionBuffer } },
           { binding: 3, resource: { buffer: denominatorBuffer } },
         ],
-      });
+      );
 
       this.renderWebGPUSplatPass(context, numeratorBindGroup, this.webgpu.numeratorTexture, computed);
       this.renderWebGPUSplatPass(context, denominatorBindGroup, this.webgpu.denominatorTexture, computed);
@@ -2522,16 +2530,18 @@ export class DensityLayer extends Layer {
       compositeData[10] = this.config.logRatioZScore ? 1 : 0;
       gpu.queue.writeBuffer(this.webgpu.compositeLogRatioParamsBuffer, 0, compositeData);
 
-      this.webgpu.bindGroupCompositeLogRatio = gpu.createBindGroup({
-        layout: this.webgpu.compositeLogRatioLayout,
-        entries: [
+      this.webgpu.bindGroupCompositeLogRatio = this.webgpuBindingCache.get(
+        gpu, 'density-composite-log-ratio', this.webgpu.compositeLogRatioLayout,
+        [this.webgpu.sampler, this.webgpu.numeratorTexture, this.webgpu.denominatorTexture,
+          this.webgpu.colormapTexture, this.webgpu.compositeLogRatioParamsBuffer],
+        () => [
           { binding: 0, resource: this.webgpu.sampler },
-          { binding: 1, resource: this.webgpu.numeratorTexture.createView() },
-          { binding: 2, resource: this.webgpu.denominatorTexture.createView() },
-          { binding: 3, resource: this.webgpu.colormapTexture.createView() },
+          { binding: 1, resource: this.webgpuBindingCache.getDefaultView(this.webgpu.numeratorTexture) },
+          { binding: 2, resource: this.webgpuBindingCache.getDefaultView(this.webgpu.denominatorTexture) },
+          { binding: 3, resource: this.webgpuBindingCache.getDefaultView(this.webgpu.colormapTexture) },
           { binding: 4, resource: { buffer: this.webgpu.compositeLogRatioParamsBuffer } },
         ],
-      });
+      );
 
       compositePipeline = this.webgpu.pipelineCompositeLogRatio;
       compositeBindGroup = this.webgpu.bindGroupCompositeLogRatio;
@@ -2554,15 +2564,16 @@ export class DensityLayer extends Layer {
       );
       this.webgpu.weightUploadVersion += 1;
 
-      this.webgpu.bindGroupSplat = gpu.createBindGroup({
-        layout: this.webgpu.splatLayout,
-        entries: [
+      this.webgpu.bindGroupSplat = this.webgpuBindingCache.get(
+        gpu, 'density-splat', this.webgpu.splatLayout,
+        [this.webgpu.cameraBuffer, shared.indexBuffer, shared.positionBuffer, weightsBuffer],
+        () => [
           { binding: 0, resource: { buffer: this.webgpu.cameraBuffer } },
           { binding: 1, resource: { buffer: shared.indexBuffer } },
           { binding: 2, resource: { buffer: shared.positionBuffer } },
           { binding: 3, resource: { buffer: weightsBuffer } },
         ],
-      });
+      );
       this.renderWebGPUSplatPass(context, this.webgpu.bindGroupSplat, this.webgpu.densityTexture, computed);
 
       const compositeData = new Float32Array(8);
@@ -2573,15 +2584,17 @@ export class DensityLayer extends Layer {
       compositeData[4] = 0.18;
       gpu.queue.writeBuffer(this.webgpu.compositeParamsBuffer, 0, compositeData);
 
-      this.webgpu.bindGroupComposite = gpu.createBindGroup({
-        layout: this.webgpu.compositeLayout,
-        entries: [
+      this.webgpu.bindGroupComposite = this.webgpuBindingCache.get(
+        gpu, 'density-composite', this.webgpu.compositeLayout,
+        [this.webgpu.sampler, this.webgpu.densityTexture, this.webgpu.colormapTexture,
+          this.webgpu.compositeParamsBuffer],
+        () => [
           { binding: 0, resource: this.webgpu.sampler },
-          { binding: 1, resource: this.webgpu.densityTexture.createView() },
-          { binding: 2, resource: this.webgpu.colormapTexture.createView() },
+          { binding: 1, resource: this.webgpuBindingCache.getDefaultView(this.webgpu.densityTexture) },
+          { binding: 2, resource: this.webgpuBindingCache.getDefaultView(this.webgpu.colormapTexture) },
           { binding: 3, resource: { buffer: this.webgpu.compositeParamsBuffer } },
         ],
-      });
+      );
 
       compositePipeline = this.webgpu.pipelineComposite;
       compositeBindGroup = this.webgpu.bindGroupComposite;

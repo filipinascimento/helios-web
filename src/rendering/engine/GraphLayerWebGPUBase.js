@@ -17,6 +17,7 @@ import {
 } from './GraphLayer.js';
 import { FrameGraphRunner } from './framegraph/FrameGraphRunner.js';
 import { bumpCounter } from '../../utilities/counters.js';
+import { WebGPUBindGroupCache } from '../resources/WebGPUBindGroupCache.js';
 
 export class GraphLayerWebGPUBase extends GraphLayer {
   constructor(options = {}) {
@@ -41,6 +42,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.edgeResolveLayout = null;
     this.weightedSampler = null;
     this.weightedTextures = null;
+    this.weightedBindingCache = new WebGPUBindGroupCache();
     this.weightedSupported = null;
     this.warnedWeightedFallback = false;
     this.edgePipelineCache = new Map();
@@ -109,6 +111,8 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.edgeQuadBufferGpu?.destroy?.();
     this.weightedTextures?.color?.destroy?.();
     this.weightedTextures?.weight?.destroy?.();
+    this.weightedBindingCache.clear();
+    this.edgeResolveBindGroup = null;
   }
 
   setEdgeRenderingMode(mode) {
@@ -994,14 +998,15 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     if (!this.weightedSampler) {
       this.weightedSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     }
-    this.edgeResolveBindGroup = device.createBindGroup({
-      layout: this.edgeResolveLayout,
-      entries: [
+    this.edgeResolveBindGroup = this.weightedBindingCache.get(
+      device, 'weighted-resolve', this.edgeResolveLayout,
+      [this.weightedSampler, this.weightedTextures.color, this.weightedTextures.weight],
+      () => [
         { binding: 0, resource: this.weightedSampler },
-        { binding: 1, resource: this.weightedTextures.color.createView() },
-        { binding: 2, resource: this.weightedTextures.weight.createView() },
+        { binding: 1, resource: this.weightedBindingCache.getDefaultView(this.weightedTextures.color) },
+        { binding: 2, resource: this.weightedBindingCache.getDefaultView(this.weightedTextures.weight) },
       ],
-    });
+    );
   }
 
   getResolvePipeline(mode, swapchainFormat, sampleCount = 1) {
@@ -1101,13 +1106,13 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       const accumulatePass = commandEncoder.beginRenderPass({
         colorAttachments: [
           {
-            view: this.weightedTextures.color.createView(),
+            view: this.weightedBindingCache.getDefaultView(this.weightedTextures.color),
             clearValue: { r: 0, g: 0, b: 0, a: 0 },
             loadOp: 'clear',
             storeOp: 'store',
           },
           {
-            view: this.weightedTextures.weight.createView(),
+            view: this.weightedBindingCache.getDefaultView(this.weightedTextures.weight),
             clearValue: { r: 0, g: 0, b: 0, a: 0 },
             loadOp: 'clear',
             storeOp: 'store',

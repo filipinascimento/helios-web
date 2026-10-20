@@ -1,5 +1,11 @@
 # Changes
 
+### Reuse WebGPU postprocess bindings (2026-10-19)
+
+- Reuse owned texture views and bind groups in weighted-edge resolve, ambient occlusion, and both density modes. Cache by actual GPU resources, layout, and device, with at most two entries per pass role to support alternating GPU layout buffers.
+- Preserve uniform and weight uploads, rendering passes, shader calculations, label behavior, and quality settings. Rebuild bindings when resources change and release cache references on teardown.
+- Add native WebGPU resize/mode/quality/export regression coverage and texture-view counts to the comparison harness.
+
 ### Rendering resource identity correctness (2026-10-19)
 
 - Track backing-buffer identity weakly in WebGPU and WebGL upload caches, so equal-sized buffer replacements and WASM memory growth refresh GPU data without retaining old heaps.

@@ -21,6 +21,7 @@ function diagnostics(device) {
   if (device.device) {
     const gpu = device.device;
     for (const name of ['createBuffer', 'createTexture', 'createBindGroup', 'createRenderPipeline', 'createComputePipeline']) wrap(gpu, name);
+    wrap(globalThis.GPUTexture?.prototype, 'createView');
     wrap(gpu.queue, 'submit');
     wrap(gpu.queue, 'writeBuffer', (args) => {
       const elementBytes = args[2]?.BYTES_PER_ELEMENT ?? 1;

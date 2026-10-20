@@ -1,6 +1,7 @@
 import { invertMat4, resolveContextViewport } from './AmbientOcclusionCommon.js';
 import { normalizeAmbientOcclusionMode } from './AmbientOcclusionMode.js';
 import { getAmbientOcclusionQualityPreset } from './AmbientOcclusionQuality.js';
+import { WebGPUBindGroupCache } from '../resources/WebGPUBindGroupCache.js';
 
 function formatFloat(value) {
   const numeric = Number(value);
@@ -422,6 +423,7 @@ export class AmbientOcclusionWebGPU {
   constructor(device) {
     this.device = device;
     this.gpu = device?.device ?? null;
+    this.bindingCache = new WebGPUBindGroupCache();
     this.sampler = null;
     this.settingsBuffer = null;
     this.settingsArray = new Float32Array(64);
@@ -459,6 +461,11 @@ export class AmbientOcclusionWebGPU {
     this.blurHorizontalDirectionBuffer?.destroy?.();
     this.blurVerticalDirectionBuffer?.destroy?.();
     this.compositeSettingsBuffer?.destroy?.();
+    this.bindingCache.clear();
+    this.aoBindGroup = null;
+    this.blurHorizontalBindGroup = null;
+    this.blurVerticalBindGroup = null;
+    this.compositeBindGroup = null;
   }
 
   ensureBuffers() {
@@ -660,42 +667,46 @@ export class AmbientOcclusionWebGPU {
     ) {
       return false;
     }
-    this.aoBindGroup = this.gpu.createBindGroup({
-      layout: this.aoBindGroupLayout,
-      entries: [
+    this.aoBindGroup = this.bindingCache.get(
+      this.gpu, 'ao', this.aoBindGroupLayout,
+      [this.settingsBuffer, this.prepassDepth, this.aoRaw],
+      () => [
         { binding: 0, resource: { buffer: this.settingsBuffer } },
-        { binding: 1, resource: this.prepassDepth.createView() },
-        { binding: 2, resource: this.aoRaw.createView() },
+        { binding: 1, resource: this.bindingCache.getDefaultView(this.prepassDepth) },
+        { binding: 2, resource: this.bindingCache.getDefaultView(this.aoRaw) },
       ],
-    });
-    this.blurHorizontalBindGroup = this.gpu.createBindGroup({
-      layout: this.blurBindGroupLayout,
-      entries: [
+    );
+    this.blurHorizontalBindGroup = this.bindingCache.get(
+      this.gpu, 'ao-blur-horizontal', this.blurBindGroupLayout,
+      [this.settingsBuffer, this.prepassDepth, this.aoRaw, this.aoPing, this.blurHorizontalDirectionBuffer],
+      () => [
         { binding: 0, resource: { buffer: this.settingsBuffer } },
-        { binding: 1, resource: this.prepassDepth.createView() },
-        { binding: 2, resource: this.aoRaw.createView() },
-        { binding: 3, resource: this.aoPing.createView() },
+        { binding: 1, resource: this.bindingCache.getDefaultView(this.prepassDepth) },
+        { binding: 2, resource: this.bindingCache.getDefaultView(this.aoRaw) },
+        { binding: 3, resource: this.bindingCache.getDefaultView(this.aoPing) },
         { binding: 4, resource: { buffer: this.blurHorizontalDirectionBuffer } },
       ],
-    });
-    this.blurVerticalBindGroup = this.gpu.createBindGroup({
-      layout: this.blurBindGroupLayout,
-      entries: [
+    );
+    this.blurVerticalBindGroup = this.bindingCache.get(
+      this.gpu, 'ao-blur-vertical', this.blurBindGroupLayout,
+      [this.settingsBuffer, this.prepassDepth, this.aoPing, this.aoPong, this.blurVerticalDirectionBuffer],
+      () => [
         { binding: 0, resource: { buffer: this.settingsBuffer } },
-        { binding: 1, resource: this.prepassDepth.createView() },
-        { binding: 2, resource: this.aoPing.createView() },
-        { binding: 3, resource: this.aoPong.createView() },
+        { binding: 1, resource: this.bindingCache.getDefaultView(this.prepassDepth) },
+        { binding: 2, resource: this.bindingCache.getDefaultView(this.aoPing) },
+        { binding: 3, resource: this.bindingCache.getDefaultView(this.aoPong) },
         { binding: 4, resource: { buffer: this.blurVerticalDirectionBuffer } },
       ],
-    });
-    this.compositeBindGroup = this.gpu.createBindGroup({
-      layout: this.compositeBindGroupLayout,
-      entries: [
+    );
+    this.compositeBindGroup = this.bindingCache.get(
+      this.gpu, 'ao-composite', this.compositeBindGroupLayout,
+      [this.sampler, this.aoPong, this.compositeSettingsBuffer],
+      () => [
         { binding: 0, resource: this.sampler },
-        { binding: 1, resource: this.aoPong.createView() },
+        { binding: 1, resource: this.bindingCache.getDefaultView(this.aoPong) },
         { binding: 2, resource: { buffer: this.compositeSettingsBuffer } },
       ],
-    });
+    );
     return true;
   }
 
@@ -731,13 +742,13 @@ export class AmbientOcclusionWebGPU {
     const commandEncoder = context.commandEncoder;
     const prepass = commandEncoder.beginRenderPass({
       colorAttachments: [{
-        view: this.prepassColor.createView(),
+        view: this.bindingCache.getDefaultView(this.prepassColor),
         clearValue: { r: 0, g: 0, b: 0, a: 0 },
         loadOp: 'clear',
         storeOp: 'store',
       }],
       depthStencilAttachment: {
-        view: this.prepassDepth.createView(),
+        view: this.bindingCache.getDefaultView(this.prepassDepth),
         depthClearValue: 1.0,
         depthLoadOp: 'clear',
         depthStoreOp: 'store',

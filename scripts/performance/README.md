@@ -69,7 +69,7 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Completed-window time per frame and frames/s: measured submission-window time plus its final queue drain, divided by requested frames. Warm-up is drained before this window starts. This reveals queued GPU backlog, but is still an amortized application measurement, not a per-pass GPU timer or a guarantee that every deferred label task has completed.
 - Initialization plus warm-up elapsed time. This is not a clean cold-start benchmark.
 - End-of-window queue-drain latency (`onSubmittedWorkDone` / `gl.finish`), outside measured frames. This is not a per-frame GPU timer.
-- Optional warm-window API counts: WebGPU buffer/texture/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
+- Optional warm-window API counts: WebGPU buffer/texture/texture-view/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
 - A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled.
 
 GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, dynamic layout replay, and sparse mutation workloads are **not implemented here yet**. Their implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
