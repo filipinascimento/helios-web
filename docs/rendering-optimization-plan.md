@@ -179,6 +179,10 @@ part of this step; it needs projection/delegate-position revision and export-tar
 coverage before being enabled. No shader calculation or render quality is changed
 by the weight-cache stage.
 
+The [density implementation report](./density-optimization-results-2026-10-20.md)
+records the dependency contract, mutation checks, million-node comparisons, and
+limits of the measured CPU and frame-time results.
+
 **Review candidate 3. File:** `src/rendering/engine/DensityLayer.js`.
 
 1. Write down dependencies for active membership/order, property values, degree-based weights, interaction focus, normalization/comparison settings, projected splats, and final compositing.

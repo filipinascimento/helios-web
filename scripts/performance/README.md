@@ -6,12 +6,14 @@ The renderer checkpoint is `4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc`. The optim
 
 The [first implementation report](../../docs/rendering-optimization-results-2026-10-19.md) records binding/view allocation savings, unchanged small-scene CPU medians, checks through 2M nodes/4M edges, and baseline regression-test failures. Its linked evidence JSON includes image controls and reproducible commands.
 
+The [density weight reuse report](../../docs/density-optimization-results-2026-10-20.md) compares the next stage against `395ab05`, including CPU time, weight build/upload counts, property/focus mutations, native WebGL/WebGPU, and integrated 2M-node scenes. CPU savings and frame-rate results are reported separately.
+
 ## Run
 
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
 
 ```sh
-# All six feature combinations, 10,000 nodes, three paired repetitions.
+# All eight workload cases, 10,000 nodes, three paired repetitions.
 npm run perf:compare
 
 # Explicit before/after revisions; WORKTREE snapshots the current src directory.
