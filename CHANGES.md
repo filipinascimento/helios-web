@@ -1,5 +1,11 @@
 # Changes
 
+### Reuse density accumulation for style changes (2026-10-22)
+
+- Retain existing GPU density accumulation textures across colormap, topography, display-range, and other composite-only edits on WebGPU and WebGL. Composite passes still run with current settings.
+- Invalidate by weight revision, projection values, position revision/storage, bandwidth, logical viewport, target dimensions/resources, and shader bindings. Same-buffer GPU delegate updates redraw; unknown revisions and active interpolation do not reuse splats.
+- Add forced-redraw image comparisons, invalidation regressions, and fixed-camera style benchmarks for difference, log-ratio, and integrated advanced rendering. The comparison baseline is the previously accepted optimization (`51c09a6`).
+
 ### Reuse density weights across camera and position updates (2026-10-20)
 
 - Cache normalized difference/log-ratio weights by network, active-index order/storage, property and state revisions, comparison settings, and degree topology. Unknown revisions recompute; fresh WASM views are acquired per frame without retaining old heaps.

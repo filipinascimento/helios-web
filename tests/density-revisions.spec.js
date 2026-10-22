@@ -146,6 +146,13 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
     const versions = [];
     const buffers = new Set();
     const positionVersions = new Set();
+    const splatVersions = new Set();
+    const splat = layer.renderWebGPUSplatPass;
+    layer.renderWebGPUSplatPass = function (...args) {
+      const result = splat.apply(this, args);
+      if (result !== false) splatVersions.add(h.renderer.graphLayer.positionDelegate?.version);
+      return result;
+    };
     const gpuErrors = [];
     h.renderer.device.device.addEventListener('uncapturederror', (event) => gpuErrors.push(event.error.message));
     let layoutSteps = 0;
@@ -168,7 +175,7 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
     }
     h.stopLayout();
     await h.renderer.device.device.queue.onSubmittedWorkDone();
-    return { versions, buffers: buffers.size, positionVersions: positionVersions.size, layoutSteps, gpuErrors,
+    return { versions, buffers: buffers.size, positionVersions: positionVersions.size, splatVersions: splatVersions.size, layoutSteps, gpuErrors,
       delegate: Boolean(h.renderer.graphLayer.positionDelegate),
       labelBackend: h.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend };
   });
@@ -178,6 +185,7 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
   expect(new Set(result.versions).size).toBe(1);
   expect(result.buffers).toBeGreaterThan(0);
   expect(result.positionVersions).toBeGreaterThan(1);
+  expect(result.splatVersions).toBe(result.positionVersions);
   expect(result.labelBackend).toBe('webgpu');
   expect(result.gpuErrors).toEqual([]);
 });

@@ -7,8 +7,11 @@ export const CASES = Object.freeze({
   density2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false },
   densityProperty2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'property' },
   densityFocus2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'focus' },
+  densityStyle2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'style', camera: 'fixed' },
+  densityRatioStyle2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'style', camera: 'fixed', logRatio: true },
   labels2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: true, shaded: false, ao: false },
   advanced3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true },
+  advancedStyle3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true, mutation: 'style', camera: 'fixed' },
 });
 
 // Stateless generation makes graph contents independent of chunk size.

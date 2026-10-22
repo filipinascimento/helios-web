@@ -14,7 +14,13 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 2: backing-buffer identity, WASM growth, subview, empty-transition, unversioned-data, and partial-upload correctness implemented in `16387ea`; 932 unit tests passed at that commit.
 - Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
 - Step 1 remains partially complete. API allocation counts support this allocation-focused change; per-pass GPU timestamps, full scheduler traces, memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
-- Steps 4–12 remain planned. Step 13 gates were exercised for this stage; baseline failures and timing-sensitive tests are documented in the report. This stage does not reduce feature settings or move graph calculations from the GPU to the CPU.
+- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is the current candidate, compared against `51c09a6` on both backends. Steps 5–12 remain planned.
+- Step 13 gates are exercised for each stage; baseline failures and timing-sensitive tests remain documented. No stage reduces feature settings or moves graph calculations from the GPU to the CPU.
+
+Each accepted optimization becomes the baseline of the next comparison. Preserve
+the original `4ea4d49` checkpoint for periodic cumulative comparisons. A candidate
+with unresolved new regressions does not become the next baseline merely because
+it is faster.
 
 Measured outcome so far: the combined 10k scene creates 92.7% fewer bind groups and 88.7% fewer texture views, with identical warm upload bytes. CPU submission medians and small-scene throughput did not show an established improvement. Checks through 2M nodes/4M edges passed; the dense advanced case remains slow. Treat the report's validation limits as part of the baseline for subsequent work.
 
@@ -169,15 +175,16 @@ For CPU position input tests, mutate in a preallocated WASM buffer and report th
 
 ## Step 4 — Separate density data revisions from camera and style revisions
 
-**Implementation status, October 20:** Weight revision caching and upload reuse
+**Implementation status, October 22:** Weight revision caching and upload reuse
 are implemented for both backends, including direct reuse of stable WASM active
 indices. Numeric and browser regressions cover property/focus edits, filtered
 membership, render order, degree topology, unknown revisions, heap growth,
-CPU-position edits, running GPU layout, and exports. Splats still redraw each
-frame. Retaining accumulation textures for style-only edits remains a separate
-part of this step; it needs projection/delegate-position revision and export-target
-coverage before being enabled. No shader calculation or render quality is changed
-by the weight-cache stage.
+CPU-position edits, running GPU layout, and exports. The next candidate retains
+accumulation textures when only composite settings change. Its dependency record
+includes projection values, position storage/revisions, effective bandwidth,
+logical viewport, target dimensions/resources, and weight revisions. Unknown
+position revisions and active interpolation continue to redraw. No shader
+calculation or render quality is changed.
 
 The [density implementation report](./density-optimization-results-2026-10-20.md)
 records the dependency contract, mutation checks, million-node comparisons, and

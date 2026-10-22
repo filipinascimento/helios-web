@@ -13,7 +13,7 @@ The [density weight reuse report](../../docs/density-optimization-results-2026-1
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
 
 ```sh
-# All eight workload cases, 10,000 nodes, three paired repetitions.
+# All eleven workload cases, 10,000 nodes, three paired repetitions.
 npm run perf:compare
 
 # Explicit before/after revisions; WORKTREE snapshots the current src directory.
@@ -40,6 +40,9 @@ npm run perf:compare -- --cases weighted3d,density2d --diagnostics true
 # Density cache stage against the preceding implementation; edits every 8 frames.
 npm run perf:compare -- --baseline 395ab05 --cases density2d,densityProperty2d,densityFocus2d --nodes 1000000 --diagnostics true --repetitions 5
 
+# Splat reuse against the preceding accepted stage; style edits every frame.
+npm run perf:compare -- --baseline 51c09a6 --cases densityStyle2d,densityRatioStyle2d,advancedStyle3d --nodes 1000000 --diagnostics true --repetitions 5
+
 # Resolution and DPR are part of the comparison contract.
 npm run perf:compare -- --cases advanced3d --width 1920 --height 1080 --dpr 2
 
@@ -61,8 +64,11 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | `density2d` | N / 0 | Weighted density field plus nodes |
 | `densityProperty2d` | N / 0 | Same density workload, one scalar property edit every 8 measured frames |
 | `densityFocus2d` | N / 0 | Same density workload, one selected node switches between IDs 0 and 1 every 8 measured frames |
+| `densityStyle2d` | N / 0 | Fixed camera, topography toggles each measured frame |
+| `densityRatioStyle2d` | N / 0 | Same style trace with separate numerator/denominator log-ratio accumulation |
 | `labels2d` | N / 0 | Automatic labels, budget 120, `$index` text |
 | `advanced3d` | N / 2N | Density, labels, weighted edges, shading, and AO together |
+| `advancedStyle3d` | N / 2N | Same advanced features, fixed camera, topography toggles each measured frame |
 
 `smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
 
@@ -75,6 +81,7 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Actual `renderer.render` submission intervals, with raw samples and nearest-rank p50/p95.
 - CPU duration inside `renderer.render`, explicitly excluding scheduler preparation, label work outside that call, and GPU execution.
 - Diagnostic CPU duration inside density weight preparation, including cache lookup, focus filtering, normalization, and index hashing. This call is already inside `renderer.render`; it must not be added to submission CPU time a second time. Diagnostics also count difference/log-ratio builds and actual density weight uploads/bytes on each backend.
+- Diagnostic density splat-pass counts include only actual accumulation draws, excluding cache hits. Style traces hold the camera fixed and toggle topography every measured frame, preserving both states and resolution. Difference and log-ratio cases expose one versus two accumulation passes; the final screenshot restores the initial style.
 - For mutation cases, synchronous mutation API time is recorded separately. It is included in completed-window wall time, but outside `renderer.render`. A property edit changes one scalar value and bumps its revision; focus edits use the ordinary selection API. Both restore the initial state before the final fixed-pose screenshot.
 - Submitted frames per second. This can be display-limited and is not measured presented FPS.
 - Completed-window time per frame and frames/s: measured submission-window time plus its final queue drain, divided by requested frames. Warm-up is drained before this window starts. This reveals queued GPU backlog, but is still an amortized application measurement, not a per-pass GPU timer or a guarantee that every deferred label task has completed.

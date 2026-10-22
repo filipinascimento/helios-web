@@ -650,6 +650,7 @@ export class DensityLayer extends Layer {
     this._bufferIdentity = new BufferIdentity();
     this._weightRevision = 0;
     this._weightCache = null;
+    this._splatCache = new WeakMap();
 
     this._weightArray = null;
     this._lastWeightCount = 0;
@@ -838,6 +839,7 @@ export class DensityLayer extends Layer {
     this.destroyWebGPU();
     this._weightCache = null;
     this._degreeCache = null;
+    this._splatCache = new WeakMap();
   }
 
   render(context, frame) {
@@ -1222,6 +1224,28 @@ export class DensityLayer extends Layer {
 
   isDelegatePositionSourceActive(graphLayer) {
     return Boolean(graphLayer?.positionDelegate);
+  }
+
+  // A live delegate can update the same GPU resource in place. Resource identity
+  // alone is not a content revision. Unknown versions keep the ordinary redraw.
+  splatPositionDependencies(graphLayer, positionInfo) {
+    if (graphLayer?.getPositionInterpolationState?.()?.enabled
+      || graphLayer?.positionInterpolation?.enabled) return null;
+    const delegate = graphLayer?.positionDelegate;
+    if (delegate) {
+      return isKnownRevision(delegate.version) ? [delegate, delegate.version] : null;
+    }
+    return isKnownRevision(positionInfo?.version)
+      ? [positionInfo.version, ...this.viewDependencies(positionInfo.view)] : null;
+  }
+
+  splatDependencies(frame, cameraUniforms, computed, positions, resources, width, height, viewport, bandwidth) {
+    if (!positions || !isKnownRevision(computed.weightVersion)) return null;
+    // Copy the small matrix values: cameras mutate their uniform arrays in place.
+    // No WASM views or graph-sized CPU copies survive in this record.
+    return [frame?.network, computed.mode, computed.weightVersion, computed.count,
+      computed.positionCount, width, height, viewport.width, viewport.height, bandwidth,
+      ...cameraUniforms.viewProjection, ...positions, ...resources];
   }
 
   initializeWebGL(device) {
@@ -1651,6 +1675,7 @@ export class DensityLayer extends Layer {
         texture: sharedTex,
         texWidth: getTextureLayout(this.device.gl.getParameter(this.device.gl.MAX_TEXTURE_SIZE), sharedPositionCount).width,
         positionCount: sharedPositionCount,
+        dependencies: this.splatPositionDependencies(graphLayer, positionInfo),
       };
     }
 
@@ -1674,6 +1699,7 @@ export class DensityLayer extends Layer {
       texture: this.webgl.fallbackPositionsTex,
       texWidth: getTextureLayout(this.device.gl.getParameter(this.device.gl.MAX_TEXTURE_SIZE), count).width,
       positionCount: count,
+      dependencies: this.splatPositionDependencies(graphLayer, positionInfo),
     };
   }
 
@@ -1691,7 +1717,14 @@ export class DensityLayer extends Layer {
     this.webgl[metaKey] = { texture, dependencies };
   }
 
-  renderWebGLSplatPass(gl, framebuffer, weightTexture, weightLayout, frame, cameraUniforms, computed, densityWidth, densityHeight, bandwidthViewport, positionBinding) {
+  renderWebGLSplatPass(gl, framebuffer, weightTexture, weightLayout, frame, cameraUniforms, computed, densityWidth, densityHeight, bandwidthViewport, positionBinding, targetTexture) {
+    const splatBandwidth = this.resolveSplatBandwidthPx(frame?.camera, cameraUniforms);
+    const dependencies = this.splatDependencies(frame, cameraUniforms, computed, positionBinding.dependencies,
+      [gl, this.webgl.programSplat, framebuffer, weightTexture, this.webgl.nodeIndicesTex,
+        positionBinding.texture, positionBinding.texWidth, positionBinding.positionCount,
+        this.webgl.nodeIndicesLayout?.width, weightLayout?.width],
+      densityWidth, densityHeight, bandwidthViewport, splatBandwidth);
+    if (targetTexture && sameDependencies(this._splatCache.get(targetTexture), dependencies)) return false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(0, 0, densityWidth, densityHeight);
     gl.clearColor(0, 0, 0, 0);
@@ -1703,7 +1736,6 @@ export class DensityLayer extends Layer {
     gl.uniformMatrix4fv(this.webgl.uniforms.splat.u_viewProjection, false, cameraUniforms.viewProjection);
     gl.uniform2f(this.webgl.uniforms.splat.u_viewport, bandwidthViewport.width, bandwidthViewport.height);
     gl.uniform2f(this.webgl.uniforms.splat.u_densitySize, densityWidth, densityHeight);
-    const splatBandwidth = this.resolveSplatBandwidthPx(frame?.camera, cameraUniforms);
     gl.uniform1f(this.webgl.uniforms.splat.u_bandwidthPx, splatBandwidth);
     gl.uniform1i(this.webgl.uniforms.splat.u_nodeCount, computed.count);
     gl.uniform1i(this.webgl.uniforms.splat.u_indexTexWidth, this.webgl.nodeIndicesLayout?.width ?? computed.count);
@@ -1724,6 +1756,8 @@ export class DensityLayer extends Layer {
     gl.uniform1i(this.webgl.uniforms.splat.u_nodePositions, 2);
 
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, computed.count);
+    if (targetTexture) this._splatCache.set(targetTexture, dependencies);
+    return true;
   }
 
   renderWebGL(context, frame, cameraUniforms, computed) {
@@ -1818,6 +1852,7 @@ export class DensityLayer extends Layer {
       renderState.densityHeight,
       renderState.bandwidthViewport,
       renderState.positionBinding,
+      this.webgl.densityTex,
     );
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, context.target?.handle ?? null);
@@ -1881,6 +1916,7 @@ export class DensityLayer extends Layer {
       renderState.densityHeight,
       renderState.bandwidthViewport,
       renderState.positionBinding,
+      this.webgl.numeratorTex,
     );
     this.renderWebGLSplatPass(
       gl,
@@ -1894,6 +1930,7 @@ export class DensityLayer extends Layer {
       renderState.densityHeight,
       renderState.bandwidthViewport,
       renderState.positionBinding,
+      this.webgl.denominatorTex,
     );
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, context.target?.handle ?? null);
@@ -2282,10 +2319,13 @@ export class DensityLayer extends Layer {
     }
 
     if (!indexBuffer || !positionBuffer) return null;
-    return { indexBuffer, positionBuffer };
+    return { indexBuffer, positionBuffer,
+      dependencies: this.splatPositionDependencies(graphLayer, positionInfo) };
   }
 
-  renderWebGPUSplatPass(context, bindGroup, targetTexture, computed) {
+  renderWebGPUSplatPass(context, bindGroup, targetTexture, computed, dependencies = null) {
+    const key = dependencies && [...dependencies, context.device, this.webgpu.pipelineSplat, bindGroup];
+    if (sameDependencies(this._splatCache.get(targetTexture), key)) return false;
     const accumulatePass = context.commandEncoder.beginRenderPass({
       colorAttachments: [{
         view: this.webgpuBindingCache.getDefaultView(targetTexture),
@@ -2299,6 +2339,8 @@ export class DensityLayer extends Layer {
     accumulatePass.setVertexBuffer(0, this.webgpu.cornersBuffer);
     accumulatePass.draw(4, computed.count, 0, 0);
     accumulatePass.end();
+    this._splatCache.set(targetTexture, key);
+    return true;
   }
 
   renderWebGPU(context, frame, cameraUniforms, computed) {
@@ -2336,6 +2378,8 @@ export class DensityLayer extends Layer {
     cameraData[22] = computed.positionCount;
     cameraData[23] = 0;
     gpu.queue.writeBuffer(this.webgpu.cameraBuffer, 0, cameraData);
+    const splatDependencies = this.splatDependencies(frame, cameraUniforms, computed, shared.dependencies,
+      [], densityWidth, densityHeight, bandwidthViewport, cameraData[20]);
 
     if (context.passEncoder) {
       context.passEncoder.end();
@@ -2398,8 +2442,8 @@ export class DensityLayer extends Layer {
         ],
       );
 
-      this.renderWebGPUSplatPass(context, numeratorBindGroup, this.webgpu.numeratorTexture, computed);
-      this.renderWebGPUSplatPass(context, denominatorBindGroup, this.webgpu.denominatorTexture, computed);
+      this.renderWebGPUSplatPass(context, numeratorBindGroup, this.webgpu.numeratorTexture, computed, splatDependencies);
+      this.renderWebGPUSplatPass(context, denominatorBindGroup, this.webgpu.denominatorTexture, computed, splatDependencies);
 
       const supportWindow = resolveLogRatioSupportWindow(
         this.config.epsilon,
@@ -2464,7 +2508,7 @@ export class DensityLayer extends Layer {
           { binding: 3, resource: { buffer: weightsBuffer } },
         ],
       );
-      this.renderWebGPUSplatPass(context, this.webgpu.bindGroupSplat, this.webgpu.densityTexture, computed);
+      this.renderWebGPUSplatPass(context, this.webgpu.bindGroupSplat, this.webgpu.densityTexture, computed, splatDependencies);
 
       const compositeData = new Float32Array(8);
       compositeData[0] = this.config.weightScale;

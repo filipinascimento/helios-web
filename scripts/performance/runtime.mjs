@@ -6,7 +6,7 @@ const now = () => performance.now();
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
 function diagnostics(device, density) {
-  const counts = { densityWeightUploads: 0, densityWeightUploadBytes: 0,
+  const counts = { densitySplatPasses: 0, densityWeightUploads: 0, densityWeightUploadBytes: 0,
     buildDifferenceComputed: 0, buildLogRatioComputed: 0 };
   const restore = [];
   const densityComputeMs = [];
@@ -38,6 +38,16 @@ function diagnostics(device, density) {
     for (const name of ['texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
   }
   if (density) {
+    for (const name of ['renderWebGLSplatPass', 'renderWebGPUSplatPass']) {
+      const original = density[name];
+      density[name] = function (...args) {
+        const result = original.apply(this, args);
+        // Older revisions return undefined after a draw; cached passes return false.
+        if (result !== false) counts.densitySplatPasses = (counts.densitySplatPasses ?? 0) + 1;
+        return result;
+      };
+      restore.push(() => { density[name] = original; });
+    }
     for (const name of ['buildDifferenceComputed', 'buildLogRatioComputed']) wrap(density, name);
     const compute = density.computeWeightsUnsafe;
     density.computeWeightsUnsafe = function (...args) {
@@ -81,7 +91,8 @@ function effectiveContract(helios, config, scenario) {
     frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics,
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
     layout: 'static', labelBudget: helios.labels().maxVisible,
-    mutation: scenario.mutation ?? 'none', mutationEveryFrames: scenario.mutation ? 8 : null,
+    cameraTrace: scenario.camera ?? 'moving',
+    mutation: scenario.mutation ?? 'none', mutationEveryFrames: scenario.mutation === 'style' ? 1 : (scenario.mutation ? 8 : null),
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
     nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
@@ -198,6 +209,7 @@ window.runBenchmark = async (config) => {
   helios.visuals.markPositionsDirty();
   helios.scheduler.requestGeometry();
   helios.density({ enabled: scenario.density, property: 'benchmark_weight', qualityScale: 1 });
+  if (scenario.logRatio) helios.density({ compareProperty: 'Uniform', comparisonMode: 'logRatio' });
   helios.labels(scenario.labels ? { mode: 'auto', source: '$index', maxVisible: 120, minScreenRadiusPx: 0 } : null);
 
   const device = helios.renderer.device;
@@ -272,13 +284,15 @@ window.runBenchmark = async (config) => {
   const contract = effectiveContract(helios, config, scenario);
   const mutationMs = [];
   const mutate = (index) => {
-    if (!scenario.mutation || index % 8 !== 0) return;
+    if (!scenario.mutation || (scenario.mutation !== 'style' && index % 8 !== 0)) return;
     const began = now();
     if (scenario.mutation === 'property') {
       network.withBufferAccess(() => {
         network.getNodeAttributeBuffer('benchmark_weight').view[0] = index % 16 === 0 ? 8 : 0.2;
       });
       network.bumpNodeAttributeVersion('benchmark_weight');
+    } else if (scenario.mutation === 'style') {
+      helios.density({ topographic: index % 2 === 0 });
     } else {
       helios.behavior.selection.selectNodes([index % 16 === 0 ? 0 : 1], { mode: 'replace' });
     }
@@ -288,7 +302,7 @@ window.runBenchmark = async (config) => {
   const start = now();
   for (let i = 0; i < config.frames; i += 1) {
     mutate(i);
-    await step(i, config.frames);
+    await step(i, config.frames, scenario.camera !== 'fixed');
   }
   recording = false;
   const elapsedMs = now() - start;
@@ -300,6 +314,8 @@ window.runBenchmark = async (config) => {
     network.bumpNodeAttributeVersion('benchmark_weight');
   } else if (scenario.mutation === 'focus') {
     helios.behavior.selection.selectNodes([], { mode: 'replace' });
+  } else if (scenario.mutation === 'style') {
+    helios.density({ topographic: false });
   }
   // Settle at one fixed pose outside measurement before screenshots.
   await settle();

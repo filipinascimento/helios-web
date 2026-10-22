@@ -81,7 +81,15 @@ Active indices come directly from the network's existing WASM storage; density
 does not allocate an additional full active-index scratch buffer. Fresh WASM views
 are acquired inside buffer access each frame. Only existing owned weight arrays,
 an optional owned focus subset, and scalar dependency metadata survive frames.
-Accumulation targets are still redrawn each render, including style-only renders.
+Accumulation textures are retained across style-only renders on both backends.
+Reuse requires the same weight revision, projection matrix values, position
+revision/storage, bandwidth, logical viewport, density dimensions, shader/bindings,
+and actual target texture. Numerator and denominator targets are tracked separately.
+GPU delegates must expose a known `version` for reuse; in-place updates increment
+that version. Unknown revisions and active position interpolation redraw. Resize,
+export scaling, and resource replacement invalidate the affected target. Composite
+passes always apply current settings. No storage binding, texture format, or
+graph-sized allocation is added.
 
 ### Composite Pass
 
