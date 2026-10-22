@@ -44,7 +44,7 @@ test('GraphLayerWebGL computes tiled texture layout for >MAX_TEXTURE_SIZE texels
   assert.deepEqual(layout, { width: 16384, height: 4 });
 });
 
-test('GraphLayerWebGL uploads multi-row textures as padded texImage2D payloads', () => {
+test('GraphLayerWebGL uploads complete rows directly and pads only the tail', () => {
   const layer = new GraphLayerWebGL();
   const { gl, calls } = createMockGL(4);
   layer.gl = gl;
@@ -52,12 +52,12 @@ test('GraphLayerWebGL uploads multi-row textures as padded texImage2D payloads',
   const ok = layer.uploadFloatTexture('nodeSizes', {}, new Float32Array([1, 2, 3, 4, 5]), 1, 5, 1);
   assert.equal(ok, true);
   assert.equal(calls.texImage2D.length, 1);
-  assert.equal(calls.texSubImage2D.length, 0);
+  assert.equal(calls.texSubImage2D.length, 2);
   assert.equal(calls.texImage2D[0][3], 4); // width
   assert.equal(calls.texImage2D[0][4], 2); // height
-  assert.equal(calls.texImage2D[0][8].length, 8);
-  assert.equal(calls.texImage2D[0][8][4], 5);
-  assert.equal(calls.texImage2D[0][8][5], 0);
+  assert.equal(calls.texImage2D[0][8], null);
+  assert.deepEqual([...calls.texSubImage2D[0][8]], [1, 2, 3, 4]);
+  assert.deepEqual([...calls.texSubImage2D[1][8]], [5, 0, 0, 0]);
 });
 
 test('WebGLAttributeRenderer tiles integer textures across rows', () => {

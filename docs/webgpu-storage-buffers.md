@@ -289,6 +289,15 @@ Let `T = MAX_TEXTURE_SIZE`.
 - `edgeColors` uses 2 texels per edge and supports up to `floor(T^2 / 2)` edges.
 - Layout rule: `width = min(count, T)`, `height = ceil(count / width)`.
 
+Graph attribute texture uploads retain storage while the actual texture, context,
+width/height, internal/external format, and scalar type remain compatible. Content
+revision/view changes refresh via `texSubImage2D`; capacity or format changes use
+`texImage2D`. Tiling and texel formats are unchanged. Complete rows use the current
+source view, with at most a row or bounded zero block packed in reusable scratch.
+Upload pixel-store state is restored, and unknown revisions refresh normally.
+This policy applies to graph attribute uploads; tracker-owned textures keep their
+existing upload path. Delegated GPU position textures bypass CPU uploads as before.
+
 ## WebGL Graph Rendering: Nodes
 
 | Texture | What | Core | Activates When |

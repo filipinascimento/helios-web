@@ -111,3 +111,11 @@ Source-identical runs are clearly marked **control comparisons**, even when the 
 The known-buffer preflight is a lower-bound check, not a total-memory estimator. It cannot guarantee allocation success. Large workloads may fail under browser/device budgets, and this is recorded rather than hidden.
 
 The [density splat report](../../docs/density-splat-results-2026-10-22.md) compares `51c09a6` with `08e76fd` (core measurements at `90c52d3`). Its 62 image pairs are exact; large throughput gains apply to unchanged density inputs during style edits, not to continuous camera or layout motion.
+
+`positionUpdates2d` and `advancedPositionUpdates3d` change one existing CPU-backed
+position each measured frame and publish its normal geometry revision. They restore
+the original coordinate before image comparison. They measure the supported upload
+path; they do not move GPU layout computation to the CPU. Diagnostic runs count
+supplied texture-upload bytes, bytes passed through the graph padding helper, and
+its retained scratch capacity. API texture redefinitions are not physical driver
+allocation measurements. Use uninstrumented runs separately for timing.

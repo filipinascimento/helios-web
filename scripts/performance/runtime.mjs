@@ -5,7 +5,7 @@ import { CASES, coordinate, fillEdgeChunk, summarize } from './core.mjs';
 const now = () => performance.now();
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
-function diagnostics(device, density) {
+function diagnostics(device, density, graph) {
   const counts = { densitySplatPasses: 0, densityWeightUploads: 0, densityWeightUploadBytes: 0,
     buildDifferenceComputed: 0, buildLogRatioComputed: 0 };
   const restore = [];
@@ -35,7 +35,21 @@ function diagnostics(device, density) {
       return bytes;
     });
   } else {
-    for (const name of ['texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
+    for (const name of ['texImage2D', 'texSubImage2D']) {
+      // Count supplied typed-array bytes, not physical driver allocations.
+      wrap(device.gl, name, (args) => ArrayBuffer.isView(args[8]) ? args[8].byteLength : 0);
+    }
+    for (const name of ['bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
+    if (graph?._packTextureUpload) {
+      const pack = graph._packTextureUpload;
+      graph._packTextureUpload = function (view, length) {
+        counts.graphTexturePackedSourceBytes = (counts.graphTexturePackedSourceBytes ?? 0)
+          + Math.min(view.length, length) * view.BYTES_PER_ELEMENT;
+        counts.graphTextureZeroedBytes = (counts.graphTextureZeroedBytes ?? 0) + length * view.BYTES_PER_ELEMENT;
+        return pack.call(this, view, length);
+      };
+      restore.push(() => { graph._packTextureUpload = pack; });
+    }
   }
   if (density) {
     for (const name of ['renderWebGLSplatPass', 'renderWebGPUSplatPass']) {
@@ -92,7 +106,7 @@ function effectiveContract(helios, config, scenario) {
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
     layout: 'static', labelBudget: helios.labels().maxVisible,
     cameraTrace: scenario.camera ?? 'moving',
-    mutation: scenario.mutation ?? 'none', mutationEveryFrames: scenario.mutation === 'style' ? 1 : (scenario.mutation ? 8 : null),
+    mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
     nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
@@ -280,17 +294,25 @@ window.runBenchmark = async (config) => {
   assert(!scenario.labels || initialLabelCount > 0, 'Labels did not become visible during warm-up');
   await drain(device);
   const startupMs = now() - startup;
-  const instrumentation = config.diagnostics ? diagnostics(device, helios._densityLayer) : null;
+  const instrumentation = config.diagnostics ? diagnostics(device, helios._densityLayer, helios.renderer.graphLayer) : null;
   const contract = effectiveContract(helios, config, scenario);
   const mutationMs = [];
   const mutate = (index) => {
-    if (!scenario.mutation || (scenario.mutation !== 'style' && index % 8 !== 0)) return;
+    if (!scenario.mutation || (!['style', 'positions'].includes(scenario.mutation) && index % 8 !== 0)) return;
     const began = now();
     if (scenario.mutation === 'property') {
       network.withBufferAccess(() => {
         network.getNodeAttributeBuffer('benchmark_weight').view[0] = index % 16 === 0 ? 8 : 0.2;
       });
       network.bumpNodeAttributeVersion('benchmark_weight');
+    } else if (scenario.mutation === 'positions') {
+      // Exercise the existing CPU-backed input path; GPU layout stays GPU-backed.
+      network.withBufferAccess(() => {
+        network.getNodeAttributeBuffer('_helios_visuals_position').view[0] = coordinate(0, 0, config.seed) + (index % 2 === 0 ? 10 : -10);
+      });
+      helios.visuals.bumpNodeAttributes('_helios_visuals_position');
+      helios.visuals.markPositionsDirty();
+      helios.scheduler.requestGeometry();
     } else if (scenario.mutation === 'style') {
       helios.density({ topographic: index % 2 === 0 });
     } else {
@@ -307,6 +329,10 @@ window.runBenchmark = async (config) => {
   recording = false;
   const elapsedMs = now() - start;
   const queueDrainMs = await drain(device);
+  if (instrumentation && device.gl) {
+    instrumentation.counts.graphTextureScratchBytes = [...(helios.renderer.graphLayer._uploadScratch?.values() ?? [])]
+      .reduce((sum, view) => sum + view.byteLength, 0);
+  }
   instrumentation?.restore();
   assert(submittedAt.length === config.frames, 'Measured render count differs from requested camera steps');
   if (scenario.mutation === 'property') {
@@ -314,6 +340,11 @@ window.runBenchmark = async (config) => {
     network.bumpNodeAttributeVersion('benchmark_weight');
   } else if (scenario.mutation === 'focus') {
     helios.behavior.selection.selectNodes([], { mode: 'replace' });
+  } else if (scenario.mutation === 'positions') {
+    network.withBufferAccess(() => { network.getNodeAttributeBuffer('_helios_visuals_position').view[0] = coordinate(0, 0, config.seed); });
+    helios.visuals.bumpNodeAttributes('_helios_visuals_position');
+    helios.visuals.markPositionsDirty();
+    helios.scheduler.requestGeometry();
   } else if (scenario.mutation === 'style') {
     helios.density({ topographic: false });
   }

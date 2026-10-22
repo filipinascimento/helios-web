@@ -1,5 +1,11 @@
 # Changes
 
+### Retain WebGL graph attribute texture storage (2026-10-22)
+
+- Reuse compatible graph attribute texture storage across data revisions and upload complete rows directly from the current source view. Padding uses bounded row scratch rather than copying the whole graph.
+- Preserve texture dimensions/formats, integer channels, zero padding, flipped row order, and pixel-store state; refresh unknown revisions and replaced textures/views. Cache device limits for each context lifetime.
+- Add numeric and real-WebGL upload oracles, plus CPU-backed position-update benchmarks compared with the preceding accepted density stage. GPU layout continues to supply its existing GPU resources.
+
 ### Reuse density accumulation for style changes (2026-10-22)
 
 - Retain existing GPU density accumulation textures across colormap, topography, display-range, and other composite-only edits on WebGPU and WebGL. Composite passes still run with current settings.

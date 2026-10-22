@@ -821,6 +821,8 @@ export class GraphLayerWebGL extends GraphLayer {
       edgeIds: null,
     };
     this._uploadScratch = new Map();
+    this._textureStorage = new WeakMap();
+    this._textureLimits = null;
 
     this.nodeCount = 0;
     this.edgeCount = 0;
@@ -863,6 +865,8 @@ export class GraphLayerWebGL extends GraphLayer {
     super.initialize(device, size);
     this.device = device;
     this.gl = device.gl;
+    this._textureStorage = new WeakMap();
+    this._textureLimits = null;
     this.initializePrograms();
     this.initializeGeometry();
     this.initializeTextures();
@@ -875,6 +879,9 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
+    this._textureStorage = new WeakMap();
+    this._textureLimits = null;
+    this._uploadScratch.clear();
     this._invalidateLabelRenderResources();
     const { gl } = this;
     if (!gl) return;
@@ -1632,7 +1639,10 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   getTextureLayout(count) {
-    const max = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) ?? 16384;
+    if (this._textureLimits?.gl !== this.gl) {
+      this._textureLimits = { gl: this.gl, max: this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) ?? 16384 };
+    }
+    const max = this._textureLimits.max;
     const safeCount = Math.max(1, Math.floor(Number(count) || 0));
     const width = Math.min(max, safeCount);
     const height = Math.ceil(safeCount / width);
@@ -1648,22 +1658,51 @@ export class GraphLayerWebGL extends GraphLayer {
   uploadTexture2D(texture, view, components, count, formatInfo, type) {
     const { gl } = this;
     const { width, height } = this.getTextureLayout(count);
-    const valueCount = width * height * components;
+    const rowValues = width * components;
+    const valueCount = rowValues * height;
+    const usedValues = Math.min(view.length, valueCount);
+    const fullRows = Math.floor(usedValues / rowValues);
+    const storage = this._textureStorage.get(texture);
+    const sameStorage = storage?.gl === gl && storage.width === width && storage.height === height
+      && storage.internalFormat === formatInfo.internalFormat && storage.format === formatInfo.format
+      && storage.type === type;
+    const unpack = [gl.UNPACK_ALIGNMENT, gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS];
+    const previous = unpack.map((parameter) => gl.getParameter(parameter));
+    const flipY = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    const directView = (view.length === valueCount) ? view : this._packTextureUpload(view, valueCount);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      formatInfo.internalFormat,
-      width,
-      height,
-      0,
-      formatInfo.format,
-      type,
-      directView,
-    );
+    try {
+      for (let i = 0; i < unpack.length; i++) gl.pixelStorei(unpack[i], i === 0 ? 1 : 0);
+      if (!sameStorage) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, formatInfo.internalFormat, width, height, 0, formatInfo.format, type, null);
+        this._textureStorage.set(texture, { gl, width, height, ...formatInfo, type });
+      }
+      // Upload complete rows directly from the source view. Only the final row
+      // needs padding; never repack the entire graph to fill unused texels.
+      if (fullRows > 0) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, flipY ? height - fullRows : 0, width, fullRows, formatInfo.format, type,
+          view.subarray(0, fullRows * rowValues));
+      }
+      let row = fullRows;
+      if (usedValues % rowValues) {
+        const tail = this._packTextureUpload(view.subarray(fullRows * rowValues, usedValues), rowValues);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, flipY ? height - row - 1 : row, width, 1, formatInfo.format, type, tail);
+        row++;
+      }
+      // Preserve zero-filled missing input, including reused storage that held
+      // more data before. The scratch block is bounded independently of N.
+      if (row < height) {
+        const batchRows = Math.min(height - row, Math.max(1, Math.floor(65536 / rowValues)));
+        const zero = this._packTextureUpload(view.subarray(0, 0), batchRows * rowValues);
+        while (row < height) {
+          const rows = Math.min(batchRows, height - row);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, flipY ? height - row - rows : row, width, rows, formatInfo.format, type,
+            zero.subarray(0, rows * rowValues));
+          row += rows;
+        }
+      }
+    } finally {
+      for (let i = 0; i < unpack.length; i++) gl.pixelStorei(unpack[i], previous[i]);
+    }
   }
 
   _packTextureUpload(view, valueCount) {
@@ -1682,8 +1721,10 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   isSameView(meta, view, version, count) {
+    const knownVersion = (typeof version === 'number' && Number.isFinite(version))
+      || (typeof version === 'string' && version.length > 0);
     return Boolean(
-      meta
+      knownVersion && meta
       && meta.version === (version ?? 0)
       && meta.count === count
       && meta.buffer === view?.buffer
@@ -1692,8 +1733,9 @@ export class GraphLayerWebGL extends GraphLayer {
     );
   }
 
-  rememberView(slot, view, version, count) {
+  rememberView(slot, view, version, count, texture, components, type) {
     this.textureMeta[slot] = {
+      texture, components, type,
       version: version ?? 0,
       count,
       buffer: view?.buffer ?? null,
@@ -1704,8 +1746,10 @@ export class GraphLayerWebGL extends GraphLayer {
 
   uploadFloatTexture(slot, texture, view, components, count, version) {
     if (!view || !texture || !count) return false;
-    if (this.isSameView(this.textureMeta[slot], view, version, count)) return true;
     const { gl } = this;
+    const meta = this.textureMeta[slot];
+    if (meta?.texture === texture && meta.components === components && meta.type === gl.FLOAT
+      && this.isSameView(meta, view, version, count)) return true;
     const formatInfo = components === 1
       ? { internalFormat: gl.R32F, format: gl.RED }
       : (components === 2
@@ -1714,19 +1758,21 @@ export class GraphLayerWebGL extends GraphLayer {
           ? { internalFormat: gl.RGB32F, format: gl.RGB }
           : { internalFormat: gl.RGBA32F, format: gl.RGBA }));
     this.uploadTexture2D(texture, view, components, count, formatInfo, gl.FLOAT);
-    this.rememberView(slot, view, version, count);
+    this.rememberView(slot, view, version, count, texture, components, gl.FLOAT);
     return true;
   }
 
   uploadUintTexture(slot, texture, view, components, count, version) {
     if (!view || !texture || !count) return false;
-    if (this.isSameView(this.textureMeta[slot], view, version, count)) return true;
     const { gl } = this;
+    const meta = this.textureMeta[slot];
+    if (meta?.texture === texture && meta.components === components && meta.type === gl.UNSIGNED_INT
+      && this.isSameView(meta, view, version, count)) return true;
     const formatInfo = components === 2
       ? { internalFormat: gl.RG32UI, format: gl.RG_INTEGER }
       : { internalFormat: gl.R32UI, format: gl.RED_INTEGER };
     this.uploadTexture2D(texture, view, components, count, formatInfo, gl.UNSIGNED_INT);
-    this.rememberView(slot, view, version, count);
+    this.rememberView(slot, view, version, count, texture, components, gl.UNSIGNED_INT);
     return true;
   }
 

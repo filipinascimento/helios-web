@@ -2,6 +2,8 @@ export const SCHEMA_VERSION = 1;
 export const CHECKPOINT = '4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc';
 export const CASES = Object.freeze({
   nodes2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false },
+  positionUpdates2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'positions', camera: 'fixed' },
+  advancedPositionUpdates3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true, mutation: 'positions', camera: 'fixed' },
   edges2d: { mode: '2d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false },
   weighted3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: false },
   density2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false },
