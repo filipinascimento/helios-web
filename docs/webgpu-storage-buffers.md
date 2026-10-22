@@ -92,6 +92,8 @@ Unknown revisions and active position interpolation redraw. Resize,
 export scaling, and resource replacement invalidate the affected target. Composite
 passes always apply current settings. No storage binding, texture format, or
 graph-sized allocation is added.
+Every new weight revision also releases inactive accumulation records, so an
+unused difference/log-ratio mode cannot retain a replaced graph or delegate.
 
 ### Composite Pass
 

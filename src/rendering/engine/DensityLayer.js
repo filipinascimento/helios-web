@@ -959,6 +959,10 @@ export class DensityLayer extends Layer {
         ? this.buildLogRatioComputed(network, config, focused, edgeIndices, count)
         : this.buildDifferenceComputed(network, config, focused, edgeIndices, count);
       computed.weightVersion = ++this._weightRevision;
+      // All targets depend on these weights, including the inactive mode's
+      // targets. Drop their records now so graph/delegate owners are not kept
+      // alive until that mode happens to render again.
+      this._splatCache = new WeakMap();
       computed.nodeIndexVersion = this.computeNodeIndexVersion(computed.nodeIndices, computed.count);
       computed.usesActiveNodeIndexBuffer = computed.nodeIndices === nodeIndices;
       // The only retained indices are the already-owned focus subset. The full

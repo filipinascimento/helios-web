@@ -26,6 +26,22 @@ function fixture() {
 
 const rounded = (values) => Array.from(values, (value) => +value.toFixed(6));
 
+test('new density weights release inactive target records after graph replacement and empty transitions', () => {
+  const { layer, network, compute } = fixture();
+  compute();
+  const target = {};
+  layer._splatCache.set(target, [network]);
+  compute();
+  assert.equal(layer._splatCache.has(target), true, 'unchanged input retains accumulation');
+  layer.computeWeights({ ...network }, layer.config);
+  assert.equal(layer._splatCache.has(target), false, 'replaced graph releases even inactive modes');
+  layer._splatCache.set(target, [network]);
+  network.nodeIndices = Object.assign(new Uint32Array(), { version: 'empty' });
+  network.nodeCount = 0;
+  compute();
+  assert.equal(layer._splatCache.has(target), false, 'empty graphs release records without a draw');
+});
+
 test('density reuses weights and indices across projection and composite changes', () => {
   const { layer, network, attributes, compute } = fixture();
   const first = compute();
