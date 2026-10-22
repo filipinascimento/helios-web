@@ -14,7 +14,7 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 2: backing-buffer identity, WASM growth, subview, empty-transition, unversioned-data, and partial-upload correctness implemented in `16387ea`; 932 unit tests passed at that commit.
 - Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
 - Step 1 remains partially complete. API allocation counts support this allocation-focused change; per-pass GPU timestamps, full scheduler traces, memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
-- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Step 5 is the next candidate, compared against `d9ab43b`; steps 6–12 remain planned.
+- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Step 5 retains WebGL graph attribute texture storage through `b2e4e24`, compared against `d9ab43b`; [its measured results and compatibility limits](./webgl-texture-retention-results-2026-10-22.md) include 1M updates and 2M-node/4M-edge integration. Step 6 is next; steps 6–12 remain planned.
 - Step 13 gates are exercised for each stage; baseline failures and timing-sensitive tests remain documented. No stage reduces feature settings or moves graph calculations from the GPU to the CPU.
 
 Each accepted optimization becomes the baseline of the next comparison. Preserve
@@ -75,9 +75,9 @@ The initial runnable environment is in [`scripts/performance`](../scripts/perfor
 
 ### Initial implemented workloads
 
-The harness provides six cases: 2D nodes, 2D alpha quad edges, 3D shaded weighted edges, density, labels, and combined 3D density/labels/shading/weighted edges/AO. The default smoke size is 10k. The scale suite contains 100k, 1M, and 2M nodes. The explicit capacity tier contains 5M nodes. Edge cases use 2N edges, so the 2M-node edge case has 4M edges.
+The initial harness provided six cases: 2D nodes, 2D alpha quad edges, 3D shaded weighted edges, density, labels, and combined 3D density/labels/shading/weighted edges/AO. It now also includes density property/focus edits, difference/log-ratio/advanced style edits, and node-only/advanced CPU-backed position updates (13 cases total). The default smoke size is 10k. The scale suite contains 100k, 1M, and 2M nodes. The explicit capacity tier contains 5M nodes. Edge cases use 2N edges, so the 2M-node edge case has 4M edges.
 
-All current cases use static positions plus camera motion. They cover the integrated renderer and scheduler, including enabled density and label work. They do not yet isolate dynamic GPU layout, mutation upload patterns, picking latency, exports, or every visual setting. Those are required additions below, not implicitly certified by the initial environment.
+Camera cases use static positions and a fixed camera trace. Style and position-update cases hold the camera still and vary their declared inputs. They cover the integrated renderer and scheduler, including enabled density and label work. Performance coverage still excludes dynamic GPU layout, picking latency, exports, and a full cross-product of visual settings; browser correctness checks cover some of these separately.
 
 ### Initial commands
 
@@ -364,7 +364,7 @@ Pair pixel comparisons with functional checks. Use small deterministic graphs to
 
 The environment introduced with this plan is a runnable comparison foundation, not the complete acceptance matrix. It intentionally exposes timing limitations and records failures. Per-pass GPU timers, peak-memory accounting, picking latency, dynamic layout replay, mutation workloads, and detailed image/ID oracles are scheduled before the corresponding production changes.
 
-The checkpoint and branch are ready. Implement step 1 instrumentation alongside the first selected optimization, complete step 2's identity tests before expanding caching, and retain changes one at a time only after the relevant correctness and measured-performance gates pass.
+Steps 2–5 are implemented with per-stage evidence; step 1 measurement coverage remains partial. Continue with step 6 from the accepted step 5 evidence commit (production code `b2e4e24`). Each new optimization must use the preceding accepted stage as its primary baseline, retain an identical-source noise control, and also compare the accumulated result with original checkpoint `4ea4d49`. Add the missing subsystem-specific measurements before making corresponding GPU-time, memory, or interaction-latency claims.
 
 ## Local validation record
 

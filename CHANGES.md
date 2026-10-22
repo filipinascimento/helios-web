@@ -5,6 +5,7 @@
 - Reuse compatible graph attribute texture storage across data revisions and upload complete rows directly from the current source view. Padding uses bounded row scratch rather than copying the whole graph.
 - Preserve texture dimensions/formats, integer channels, zero padding, flipped row order, and pixel-store state; refresh unknown revisions and replaced textures/views. Cache device limits for each context lifetime.
 - Add numeric and real-WebGL upload oracles, plus CPU-backed position-update benchmarks compared with the preceding accepted density stage. GPU layout continues to supply its existing GPU resources.
+- Record short and longer-window 1M timing comparisons, 2M-node/4M-edge capacity checks, label-image controls, and baseline failure audits in [the measured results](docs/webgl-texture-retention-results-2026-10-22.md). The full browser matrix remains nonzero; no universal image-parity or GPU-time claim is made.
 
 ### Reuse density accumulation for style changes (2026-10-22)
 

@@ -365,14 +365,19 @@ window.runBenchmark = async (config) => {
   await settle();
   await drain(device);
   await waitForLabels();
-  const labelCount = document.querySelectorAll('.helios-label-layer text[data-node-id]').length;
+  const labelSnapshot = [...document.querySelectorAll('.helios-label-layer text[data-node-id]')]
+    .map((node) => ({ id: node.dataset.nodeId, text: node.textContent, x: node.getAttribute('x'),
+      y: node.getAttribute('y'), transform: node.getAttribute('transform'),
+      parentTransform: node.parentElement?.getAttribute('transform') ?? null }))
+    .sort((a, b) => Number(a.id) - Number(b.id));
+  const labelCount = labelSnapshot.length;
   assert(!scenario.labels || labelCount > 0, 'Labels requested but none rendered');
   assert(gpuErrors.length === 0, gpuErrors.join('\n'));
   assert(JSON.stringify(contract) === JSON.stringify(effectiveContract(helios, config, scenario)), 'Settings changed during measurement');
   const intervals = submittedAt.slice(1).map((time, index) => time - submittedAt[index]);
   assert(intervals.length > 0, 'Need at least two render submissions');
   return {
-    status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount,
+    status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
     counters: instrumentation?.counts ?? null,
     metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
       densityComputeMs: instrumentation?.densityComputeMs.length ? summarize(instrumentation.densityComputeMs) : null,

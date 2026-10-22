@@ -50,7 +50,7 @@ npm run perf:compare -- --cases advanced3d --width 1920 --height 1080 --dpr 2
 npm run perf:compare -- --cases nodes2d --nodes 1000000,2000000 --frames 12 --warmup 4 --repetitions 1
 ```
 
-The default is 120 measured camera steps and 30 warm-up steps per run, at 1280 × 720 CSS pixels and DPR 1. A fixed pose settles for at least 1.5 seconds before measurement and again before screenshots. Warm-up drains submitted GPU work and waits up to 15 additional seconds for enabled labels to appear; these waits are outside measurement. The first repetition runs A then B; the second runs B then A. Only one benchmark browser runs at a time. Do not run unrelated rendering tests concurrently. Keep power mode, display refresh rate, thermal state, browser version, and other GPU applications stable.
+The default is 120 measured render steps (camera movement or the declared mutation) and 30 warm-up steps per run, at 1280 × 720 CSS pixels and DPR 1. A fixed pose settles for at least 1.5 seconds before measurement and again before screenshots. Warm-up drains submitted GPU work and waits up to 15 additional seconds for enabled labels to appear; these waits are outside measurement. The first repetition runs A then B; the second runs B then A. Only one benchmark browser runs at a time. Do not run unrelated rendering tests concurrently. Keep power mode, display refresh rate, thermal state, browser version, and other GPU applications stable.
 
 Use `--help` for every argument. All options require a value except `--help`. Output defaults to an ignored, timestamped `artifacts/performance-comparison/` directory. Choose a new directory for each invocation.
 
@@ -59,6 +59,8 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | Case | Nodes/edges | Enabled features |
 | --- | --- | --- |
 | `nodes2d` | N / 0 | 2D circles, camera pan/zoom |
+| `positionUpdates2d` | N / 0 | Fixed camera, one CPU-backed position edit each measured frame |
+| `advancedPositionUpdates3d` | N / 2N | Same position trace with density, labels, weighted edges, shading, and AO |
 | `edges2d` | N / 2N | 2D quad edges, alpha compositing |
 | `weighted3d` | N / 2N | 3D, weighted transparency, node and edge shading |
 | `density2d` | N / 0 | Weighted density field plus nodes |
@@ -72,7 +74,7 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 
 `smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
 
-Positions are seeded, stateless, uniformly distributed in a fixed volume. Edges join each node to IDs offset by 1 and 31, with wraparound. With these positions, many edges span the screen: the edge cases deliberately include substantial overdraw. They are not a representative substitute for every real graph distribution. Node size, edge width/opacity, quality settings, and the camera trace stay fixed between revisions. Static positions isolate rendering; GPU force-layout throughput is a separate acceptance workload in the implementation plan.
+Positions are seeded, stateless, uniformly distributed in a fixed volume. Edges join each node to IDs offset by 1 and 31, with wraparound. With these positions, many edges span the screen: the edge cases deliberately include substantial overdraw. They are not a representative substitute for every real graph distribution. Node size, edge width/opacity, quality settings, and the camera trace stay fixed between revisions. The camera/style cases use static positions to isolate rendering; the position-update cases explicitly exercise CPU-backed uploads. GPU force-layout throughput is a separate acceptance workload in the implementation plan.
 
 Graph creation uses bounded 65,536-element batches and direct writes to WASM attributes inside `withBufferAccess`. Generation occurs before measurement. The harness adds no per-node CPU geometry calculation to measured frames. It uses the ordinary Helios scheduler so enabled density and labels still run. Controls UI is disabled on both sides to isolate rendering; label overlays remain enabled in their cases.
 
@@ -88,9 +90,9 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Initialization plus warm-up elapsed time. This is not a clean cold-start benchmark.
 - End-of-window queue-drain latency (`onSubmittedWorkDone` / `gl.finish`), outside measured frames. This is not a per-frame GPU timer.
 - Optional warm-window API counts: WebGPU buffer/texture/texture-view/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
-- A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled.
+- A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled. Final label IDs/text/transforms are recorded to distinguish temporal label differences from graph-rendering differences.
 
-GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, dynamic layout performance replay, and mutation workloads beyond the density property/focus cases are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, and dynamic GPU-layout performance replay are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
 
 ## Evidence and validity
 
@@ -119,3 +121,5 @@ path; they do not move GPU layout computation to the CPU. Diagnostic runs count
 supplied texture-upload bytes, bytes passed through the graph padding helper, and
 its retained scratch capacity. API texture redefinitions are not physical driver
 allocation measurements. Use uninstrumented runs separately for timing.
+
+The [WebGL texture-retention report](../../docs/webgl-texture-retention-results-2026-10-22.md) compares `d9ab43b` with `b2e4e24`, adds CPU-backed position-update workloads, and records reduced storage redefinitions and padding copies. It includes long-window timing controls, 2M-node/4M-edge integration, temporal label-image differences, and the nonzero browser matrix. GPU layout still supplies its existing GPU position resources directly.
