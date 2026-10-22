@@ -109,3 +109,5 @@ A missing adapter or a known oversized storage binding is `unsupported`; excepti
 Source-identical runs are clearly marked **control comparisons**, even when the package scripts differ. Three repetitions are exploratory. For an optimization decision, use at least five paired repetitions, inspect dispersion, repeat another session, and pass the correctness matrix. Screenshot differences are diagnostic and are not an equivalence certificate; they cannot establish correct picking, state behavior, or absence of missing geometry.
 
 The known-buffer preflight is a lower-bound check, not a total-memory estimator. It cannot guarantee allocation success. Large workloads may fail under browser/device budgets, and this is recorded rather than hidden.
+
+The [density splat report](../../docs/density-splat-results-2026-10-22.md) compares `51c09a6` with `08e76fd` (core measurements at `90c52d3`). Its 62 image pairs are exact; large throughput gains apply to unchanged density inputs during style edits, not to continuous camera or layout motion.

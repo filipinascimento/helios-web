@@ -14,7 +14,7 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 2: backing-buffer identity, WASM growth, subview, empty-transition, unversioned-data, and partial-upload correctness implemented in `16387ea`; 932 unit tests passed at that commit.
 - Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
 - Step 1 remains partially complete. API allocation counts support this allocation-focused change; per-pass GPU timestamps, full scheduler traces, memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
-- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is the current candidate, compared against `51c09a6` on both backends. Steps 5–12 remain planned.
+- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Steps 5–12 remain planned.
 - Step 13 gates are exercised for each stage; baseline failures and timing-sensitive tests remain documented. No stage reduces feature settings or moves graph calculations from the GPU to the CPU.
 
 Each accepted optimization becomes the baseline of the next comparison. Preserve
@@ -179,7 +179,7 @@ For CPU position input tests, mutate in a preallocated WASM buffer and report th
 are implemented for both backends, including direct reuse of stable WASM active
 indices. Numeric and browser regressions cover property/focus edits, filtered
 membership, render order, degree topology, unknown revisions, heap growth,
-CPU-position edits, running GPU layout, and exports. The next candidate retains
+CPU-position edits, running GPU layout, and exports. The accepted implementation through `08e76fd` retains
 accumulation textures when only composite settings change. Its dependency record
 includes projection values, position storage/revisions, effective bandwidth,
 logical viewport, target dimensions/resources, and weight revisions. Unknown
@@ -188,7 +188,7 @@ calculation or render quality is changed.
 
 The [density implementation report](./density-optimization-results-2026-10-20.md)
 records the dependency contract, mutation checks, million-node comparisons, and
-limits of the measured CPU and frame-time results.
+limits of the measured CPU and frame-time results. The [splat reuse report](./density-splat-results-2026-10-22.md) records the next sequential comparison, style-update throughput, and inherited browser failures.
 
 **Review candidate 3. File:** `src/rendering/engine/DensityLayer.js`.
 
