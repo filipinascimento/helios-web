@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { GraphLayerWebGL } from '../src/rendering/engine/GraphLayerWebGL.js';
 
 function fixture(max = 4) {
-  const calls = { allocations: 0, uploads: 0, limitQueries: 0, sourceBuffers: [] };
+  const calls = { allocations: 0, uploads: 0, limitQueries: 0, stateWrites: 0, sourceBuffers: [] };
   const storage = new Map();
   const constants = ['MAX_TEXTURE_SIZE', 'TEXTURE_2D', 'UNPACK_ALIGNMENT', 'UNPACK_ROW_LENGTH',
     'UNPACK_SKIP_PIXELS', 'UNPACK_SKIP_ROWS', 'UNPACK_FLIP_Y_WEBGL', 'R32F', 'RG32F', 'RGB32F',
@@ -14,7 +14,7 @@ function fixture(max = 4) {
   const gl = Object.fromEntries(constants.map((name) => [name, name]));
   Object.assign(gl, {
     getParameter(key) { if (key === gl.MAX_TEXTURE_SIZE) { calls.limitQueries++; return max; } return parameters.get(key); },
-    pixelStorei(key, value) { parameters.set(key, value); },
+    pixelStorei(key, value) { calls.stateWrites++; parameters.set(key, value); },
     bindTexture(_, texture) { this.texture = texture; },
     texImage2D(_, level, internalFormat, width, height, border, format, type, data) {
       assert.equal(data, null, 'allocate independently from content');
@@ -124,4 +124,13 @@ test('WebGL texture limits belong to their context and large padding scratch sta
   layer.uploadFloatTexture('data', {}, new Float32Array([1, 2, 3]), 1, 3, 1);
   assert.equal(second.calls.limitQueries, 1);
   assert.deepEqual(layer.getTextureLayout(3), { width: 2, height: 2 });
+});
+
+
+test('WebGL avoids redundant pixel-store writes when upload state is already canonical', () => {
+  const { layer, calls, parameters, gl } = fixture();
+  parameters.set(gl.UNPACK_ALIGNMENT, 1);
+  for (const key of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) parameters.set(key, 0);
+  layer.uploadFloatTexture('data', {}, new Float32Array([1, 2, 3, 4]), 1, 4, 1);
+  assert.equal(calls.stateWrites, 0);
 });

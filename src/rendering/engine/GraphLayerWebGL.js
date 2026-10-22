@@ -1671,7 +1671,10 @@ export class GraphLayerWebGL extends GraphLayer {
     const flipY = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     try {
-      for (let i = 0; i < unpack.length; i++) gl.pixelStorei(unpack[i], i === 0 ? 1 : 0);
+      for (let i = 0; i < unpack.length; i++) {
+        const value = i === 0 ? 1 : 0;
+        if (previous[i] !== value) gl.pixelStorei(unpack[i], value);
+      }
       if (!sameStorage) {
         gl.texImage2D(gl.TEXTURE_2D, 0, formatInfo.internalFormat, width, height, 0, formatInfo.format, type, null);
         this._textureStorage.set(texture, { gl, width, height, ...formatInfo, type });
@@ -1680,7 +1683,7 @@ export class GraphLayerWebGL extends GraphLayer {
       // needs padding; never repack the entire graph to fill unused texels.
       if (fullRows > 0) {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, flipY ? height - fullRows : 0, width, fullRows, formatInfo.format, type,
-          view.subarray(0, fullRows * rowValues));
+          usedValues === view.length && usedValues === fullRows * rowValues ? view : view.subarray(0, fullRows * rowValues));
       }
       let row = fullRows;
       if (usedValues % rowValues) {
@@ -1701,7 +1704,9 @@ export class GraphLayerWebGL extends GraphLayer {
         }
       }
     } finally {
-      for (let i = 0; i < unpack.length; i++) gl.pixelStorei(unpack[i], previous[i]);
+      for (let i = 0; i < unpack.length; i++) {
+        if (previous[i] !== (i === 0 ? 1 : 0)) gl.pixelStorei(unpack[i], previous[i]);
+      }
     }
   }
 

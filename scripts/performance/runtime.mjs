@@ -40,6 +40,19 @@ function diagnostics(device, density, graph) {
       wrap(device.gl, name, (args) => ArrayBuffer.isView(args[8]) ? args[8].byteLength : 0);
     }
     for (const name of ['bufferData', 'bufferSubData', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(device.gl, name);
+    if (graph?.uploadTexture2D) {
+      const upload = graph.uploadTexture2D;
+      graph.uploadTexture2D = function (...args) {
+        const beforeImages = counts.texImage2D ?? 0;
+        const beforeSubimages = counts.texSubImage2D ?? 0;
+        const result = upload.apply(this, args);
+        counts.graphTextureUploadCalls = (counts.graphTextureUploadCalls ?? 0) + 1;
+        counts.graphTextureRedefinitions = (counts.graphTextureRedefinitions ?? 0) + (counts.texImage2D ?? 0) - beforeImages;
+        counts.graphTextureSubimageCalls = (counts.graphTextureSubimageCalls ?? 0) + (counts.texSubImage2D ?? 0) - beforeSubimages;
+        return result;
+      };
+      restore.push(() => { graph.uploadTexture2D = upload; });
+    }
     if (graph?._packTextureUpload) {
       const pack = graph._packTextureUpload;
       graph._packTextureUpload = function (view, length) {
