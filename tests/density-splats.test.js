@@ -11,6 +11,8 @@ function fixture(backend) {
   const computed = { mode: 'difference', count: 3, positionCount: 3, weightVersion: 1 };
   const viewport = { width: 100, height: 80 };
   const state = { target: {}, positions: {}, group: {}, width: 100, height: 80 };
+  const rendered = { targetVersion: 1 };
+  graph.getLabelRenderResources = () => ({ positions: { ...rendered, targetResource: state.positions } });
   let draws = 0;
   const gl = new Proxy({ drawArraysInstanced: () => { draws++; } }, {
     get: (object, name) => object[name] ?? (() => {}),
@@ -23,7 +25,7 @@ function fixture(backend) {
   }) } };
   layer.webgpuBindingCache.getDefaultView = (texture) => texture;
   const render = () => {
-    const positions = layer.splatPositionDependencies(graph, info);
+    const positions = layer.splatPositionDependencies(graph, info, state.positions);
     if (backend === 'webgl') {
       return layer.renderWebGLSplatPass(gl, fbo, weights, { width: 3 }, frame, camera, computed,
         state.width, state.height, viewport,
@@ -33,7 +35,7 @@ function fixture(backend) {
       state.width, state.height, viewport, layer.resolveSplatBandwidthPx(frame.camera, camera));
     return layer.renderWebGPUSplatPass(context, state.group, state.target, computed, dependencies);
   };
-  return { layer, graph, info, frame, camera, computed, viewport, state, render, draws: () => draws };
+  return { layer, graph, info, frame, camera, computed, viewport, state, rendered, render, draws: () => draws };
 }
 
 for (const backend of ['webgl', 'webgpu']) {
@@ -91,10 +93,16 @@ for (const backend of ['webgl', 'webgpu']) {
     assert.equal(f.render(), false);
     f.graph.positionDelegate.version++;
     assert.equal(f.render(), true, 'in-place GPU position update redraws without a buffer swap');
+    f.rendered.targetVersion++;
+    assert.equal(f.render(), true, 'custom getVersion changes redraw even if delegate.version is unchanged');
     f.graph.positionDelegate = { version: 2 };
     assert.equal(f.render(), true, 'new delegate with the same version redraws');
     delete f.graph.positionDelegate.version;
     assert.equal(f.render(), true);
+    const fallback = f.layer.splatPositionDependencies(f.graph, f.info, null, false);
+    f.info.version++;
+    assert.notDeepEqual(f.layer.splatPositionDependencies(f.graph, f.info, null, false), fallback,
+      'a CPU position fallback follows the CPU revision even when a delegate exists');
     assert.equal(f.render(), true);
     f.graph.positionDelegate = null;
     f.info.version = null;

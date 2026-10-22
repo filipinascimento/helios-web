@@ -1228,12 +1228,18 @@ export class DensityLayer extends Layer {
 
   // A live delegate can update the same GPU resource in place. Resource identity
   // alone is not a content revision. Unknown versions keep the ordinary redraw.
-  splatPositionDependencies(graphLayer, positionInfo) {
+  splatPositionDependencies(graphLayer, positionInfo, resource = null, shared = true) {
     if (graphLayer?.getPositionInterpolationState?.()?.enabled
       || graphLayer?.positionInterpolation?.enabled) return null;
     const delegate = graphLayer?.positionDelegate;
-    if (delegate) {
-      return isKnownRevision(delegate.version) ? [delegate, delegate.version] : null;
+    if (delegate && shared) {
+      // Use the revision actually resolved for this draw, including custom
+      // getVersion() implementations. Never call the delegate again with live
+      // WASM views: synchronization callbacks may allocate or advance it.
+      const rendered = graphLayer.getLabelRenderResources?.()?.positions;
+      if (!isKnownRevision(delegate.version) || !isKnownRevision(rendered?.targetVersion)
+        || rendered.targetResource !== resource) return null;
+      return [delegate, delegate.version, rendered.targetVersion];
     }
     return isKnownRevision(positionInfo?.version)
       ? [positionInfo.version, ...this.viewDependencies(positionInfo.view)] : null;
@@ -1675,7 +1681,7 @@ export class DensityLayer extends Layer {
         texture: sharedTex,
         texWidth: getTextureLayout(this.device.gl.getParameter(this.device.gl.MAX_TEXTURE_SIZE), sharedPositionCount).width,
         positionCount: sharedPositionCount,
-        dependencies: this.splatPositionDependencies(graphLayer, positionInfo),
+        dependencies: this.splatPositionDependencies(graphLayer, positionInfo, sharedTex),
       };
     }
 
@@ -1699,7 +1705,7 @@ export class DensityLayer extends Layer {
       texture: this.webgl.fallbackPositionsTex,
       texWidth: getTextureLayout(this.device.gl.getParameter(this.device.gl.MAX_TEXTURE_SIZE), count).width,
       positionCount: count,
-      dependencies: this.splatPositionDependencies(graphLayer, positionInfo),
+      dependencies: this.splatPositionDependencies(graphLayer, positionInfo, null, false),
     };
   }
 
@@ -2320,7 +2326,7 @@ export class DensityLayer extends Layer {
 
     if (!indexBuffer || !positionBuffer) return null;
     return { indexBuffer, positionBuffer,
-      dependencies: this.splatPositionDependencies(graphLayer, positionInfo) };
+      dependencies: this.splatPositionDependencies(graphLayer, positionInfo, positionBuffer, useSharedPositions) };
   }
 
   renderWebGPUSplatPass(context, bindGroup, targetTexture, computed, dependencies = null) {
