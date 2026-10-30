@@ -1,5 +1,7 @@
 # WebGL attribute texture retention
 
+A [fresh performance recheck on October 30](./rendering-performance-recheck-2026-10-30.md) revisits the slower cases and documents CPU tradeoffs alongside the confirmed gains.
+
 This stage retains compatible WebGL graph attribute texture storage, then uploads
 new content with subimages. Full rows use the current input view directly; only
 the tail row and any missing-input zero block use bounded reusable scratch.

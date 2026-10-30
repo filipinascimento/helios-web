@@ -1,5 +1,7 @@
 # Density splat reuse performance and validation
 
+A [fresh performance recheck on October 30](./rendering-performance-recheck-2026-10-30.md) revisits the slower cases and documents CPU tradeoffs alongside the confirmed gains.
+
 Density accumulation textures now survive composite-only changes on WebGPU and
 WebGL. Changing colors, topography, display range, or support correction reuses
 the existing density field and runs the composite pass with the current settings.
