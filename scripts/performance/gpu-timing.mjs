@@ -10,35 +10,58 @@ export function weightedGpuTiming(device, layer, frameCapacity) {
   if (device.device) {
     const gpu = device.device;
     if (!gpu.features.has('timestamp-query')) return unavailable('timestamp-query unavailable');
-    const capacity = frameCapacity * 4;
-    if (capacity > 8192) throw new RangeError('GPU timing supports at most 2048 measured frames');
+    Object.assign(raw, { mainPass: [], aoPrepass: [], aoCompute: [], aoBlurHorizontal: [], aoBlurVertical: [], aoComposite: [] });
+    // A fixed, bounded query set also accommodates label-driven extra renders.
+    const capacity = 4096;
+    if (frameCapacity > 2048) throw new RangeError('GPU timing supports at most 2048 requested frames');
     const querySet = gpu.createQuerySet({ type: 'timestamp', count: capacity });
-    const bufferSize = Math.ceil(capacity * 8 / 256) * 256;
+    const bufferSize = capacity * 8;
     const resolve = gpu.createBuffer({ size: bufferSize, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
     const readback = gpu.createBuffer({ size: bufferSize, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const begin = GPUCommandEncoder.prototype.beginRenderPass;
-    const render = layer.renderWeighted;
-    let active = false;
-    let count = 0;
+    const beginRender = GPUCommandEncoder.prototype.beginRenderPass;
+    const beginCompute = GPUCommandEncoder.prototype.beginComputePass;
+    const renderWeighted = layer.renderWeighted, beginFrame = device.beginFrame;
+    const ao = layer.ambientOcclusion, renderAO = ao?.render;
+    let weightedActive = false, aoActive = false, mainActive = false, computeIndex = 0, count = 0;
     const roles = [];
-    layer.renderWeighted = function (...args) {
-      active = true;
-      try { return render.apply(this, args); } finally { active = false; }
-    };
-    GPUCommandEncoder.prototype.beginRenderPass = function (descriptor) {
-      if (!active) return begin.call(this, descriptor);
-      if (count + 2 > capacity) throw new Error('GPU timing capacity exceeded');
-      roles.push(descriptor.colorAttachments[0].loadOp === 'clear' ? 'accumulation' : 'resolve');
-      const result = begin.call(this, { ...descriptor, timestampWrites: { querySet,
+    const timed = (encoder, begin, descriptor, role) => {
+      if (!role) return begin.call(encoder, descriptor);
+      if (count + 2 > capacity) throw new Error('GPU timing query capacity exceeded; no partial timing result is reported');
+      roles.push(role);
+      const result = begin.call(encoder, { ...descriptor, timestampWrites: { querySet,
         beginningOfPassWriteIndex: count, endOfPassWriteIndex: count + 1 } });
       count += 2;
       return result;
     };
+    layer.renderWeighted = function (...args) {
+      weightedActive = true;
+      try { return renderWeighted.apply(this, args); } finally { weightedActive = false; }
+    };
+    device.beginFrame = function (...args) {
+      mainActive = true;
+      try { return beginFrame.apply(this, args); } finally { mainActive = false; }
+    };
+    if (ao) ao.render = function (...args) {
+      aoActive = true; computeIndex = 0;
+      try { return renderAO.apply(this, args); } finally { aoActive = false; }
+    };
+    GPUCommandEncoder.prototype.beginRenderPass = function (descriptor) {
+      const role = weightedActive ? (descriptor.colorAttachments[0].loadOp === 'clear' ? 'accumulation' : 'resolve')
+        : aoActive ? (descriptor.depthStencilAttachment?.depthLoadOp === 'clear' ? 'aoPrepass' : 'aoComposite')
+          : mainActive ? 'mainPass' : null;
+      return timed(this, beginRender, descriptor, role);
+    };
+    GPUCommandEncoder.prototype.beginComputePass = function (descriptor = {}) {
+      const role = aoActive ? ['aoCompute', 'aoBlurHorizontal', 'aoBlurVertical'][computeIndex++] : null;
+      return timed(this, beginCompute, descriptor, role);
+    };
     return { async finish() {
-      layer.renderWeighted = render;
-      GPUCommandEncoder.prototype.beginRenderPass = begin;
+      layer.renderWeighted = renderWeighted; device.beginFrame = beginFrame;
+      if (ao) ao.render = renderAO;
+      GPUCommandEncoder.prototype.beginRenderPass = beginRender;
+      GPUCommandEncoder.prototype.beginComputePass = beginCompute;
       try {
-        if (!count) return { supported: true, raw, metrics: {}, reason: 'No weighted passes' };
+        if (!count) return { supported: true, raw, metrics: {}, reason: 'No measured GPU passes' };
         const encoder = gpu.createCommandEncoder();
         encoder.resolveQuerySet(querySet, 0, count, resolve, 0);
         encoder.copyBufferToBuffer(resolve, 0, readback, 0, count * 8);

@@ -456,6 +456,11 @@ window.runBenchmark = async (config) => {
   return {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
     counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments,
+    aoAttachments: device.device && scenario.ao ? Object.fromEntries(
+      ['prepassColor', 'prepassDepth', 'aoRaw', 'aoPing', 'aoPong'].map((name) => {
+        const texture = helios.renderer.graphLayer.ambientOcclusion?.[name];
+        return [name, texture ? { width: texture.width, height: texture.height, format: texture.format } : null];
+      })) : null,
     metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
       renderSubmissions: submittedAt.length,
       extraRenderSubmissions: submittedAt.length - config.frames,

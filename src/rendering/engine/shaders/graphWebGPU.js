@@ -799,6 +799,13 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
 }
 
 @fragment
+fn edgeDepthFragment(input : EdgeVertexOutput) {
+  if (input.discardFlag == 1u) {
+    discard;
+  }
+}
+
+@fragment
 fn edgeFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
   if (input.discardFlag == 1u) {
     discard;

@@ -21,7 +21,7 @@ if (options.help) {
   --nodes 10000,1000000             overrides suite sizes
   --renderer webgpu|webgl           default webgpu; no fallback
   --repetitions 3 --frames 120 --warmup 30
-  --gpuTiming true                   Benchmark-only weighted GPU pass timers
+  --gpuTiming true                   Benchmark-only weighted, node/main, and AO GPU pass timers
   --width 1280 --height 720 --dpr 1 --seed 1212501065
   --channel chrome --headed true --diagnostics false --timeout 240000
   --output artifacts/performance-comparison/<name>

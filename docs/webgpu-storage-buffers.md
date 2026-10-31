@@ -477,6 +477,15 @@ Total textures: min `4`, max `4`.
 
 Weighted-edge resolve, AO, and density use `WebGPUBindGroupCache` for bindings and default views of their owned textures. The binding-cache change alone preserved resource slots and shader declarations; the step 6 weighted attachment change is documented below.
 
+The WebGPU AO prepass now owns only its full-resolution `depth24plus` target.
+It has no color attachment or color fragment output. Dedicated node/edge depth
+entry points preserve circle/discard coverage, spherical node depth, edge
+geometry, state handling, interpolation, and contributor selection. Existing
+vertex storage bindings are unchanged; no CPU geometry or depth copy is added.
+The three AO compute/filter textures remain `rgba8unorm` at the selected quality
+resolution. Removing the unused full-resolution RGBA/BGRA8 target avoids a nominal
+4 bytes per pixel (3.52 MiB at 1280 × 720); driver allocation/compression may differ.
+
 - Each fixed pass role retains at most two bind groups, allowing alternating GPU layout position buffers. Cache lookup compares actual device, layout, sampler, texture, and buffer identities. Buffer contents may change without rebuilding a group.
 - Texture views follow their texture's identity. Resize, AO quality changes, colormap replacement, or export-induced attachment replacement create new views and bindings. Presentation surface textures are excluded.
 - The small cache is independent of node and edge count. It does not copy graph data, add GPU readbacks, or retain WASM views. Layer teardown clears cached references; each existing resource owner remains responsible for destroying its GPU resources.

@@ -431,7 +431,6 @@ export class AmbientOcclusionWebGPU {
     this.blurVerticalDirectionBuffer = null;
     this.compositeSettingsBuffer = null;
     this.compositeSettingsArray = new Float32Array(4);
-    this.prepassColor = null;
     this.prepassDepth = null;
     this.aoRaw = null;
     this.aoPing = null;
@@ -452,7 +451,6 @@ export class AmbientOcclusionWebGPU {
   }
 
   destroy() {
-    this.prepassColor?.destroy?.();
     this.prepassDepth?.destroy?.();
     this.aoRaw?.destroy?.();
     this.aoPing?.destroy?.();
@@ -502,13 +500,7 @@ export class AmbientOcclusionWebGPU {
     const recreateAo = this.aoSize.width !== aoWidth || this.aoSize.height !== aoHeight;
 
     if (recreateFull) {
-      this.prepassColor?.destroy?.();
       this.prepassDepth?.destroy?.();
-      this.prepassColor = this.gpu.createTexture({
-        size: { width: fullWidth, height: fullHeight, depthOrArrayLayers: 1 },
-        format: colorFormat,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT,
-      });
       this.prepassDepth = this.gpu.createTexture({
         size: { width: fullWidth, height: fullHeight, depthOrArrayLayers: 1 },
         format: this.device.depthFormat ?? 'depth24plus',
@@ -741,12 +733,8 @@ export class AmbientOcclusionWebGPU {
 
     const commandEncoder = context.commandEncoder;
     const prepass = commandEncoder.beginRenderPass({
-      colorAttachments: [{
-        view: this.bindingCache.getDefaultView(this.prepassColor),
-        clearValue: { r: 0, g: 0, b: 0, a: 0 },
-        loadOp: 'clear',
-        storeOp: 'store',
-      }],
+      label: 'Helios AO depth prepass',
+      colorAttachments: [],
       depthStencilAttachment: {
         view: this.bindingCache.getDefaultView(this.prepassDepth),
         depthClearValue: 1.0,

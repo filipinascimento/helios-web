@@ -385,7 +385,8 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     const blendKey = options.blendKey ?? 'alpha';
     const depthMode = options.depthMode ?? 'depth';
     const sampleCount = Number.isFinite(options.sampleCount) && options.sampleCount > 1 ? 4 : 1;
-    const key = `${this.getNodeVariantKey(useIndices, variant)}|b:${blendKey}|d:${depthMode}|s:${sampleCount}`;
+    const depthOnly = options.depthOnly === true;
+    const key = `${this.getNodeVariantKey(useIndices, variant)}|b:${blendKey}|d:${depthMode}|s:${sampleCount}|z:${depthOnly ? 1 : 0}`;
     if (this.nodePipelineCache.has(key)) return this.nodePipelineCache.get(key);
     const device = this.device?.device;
     const nodeModule = this.getNodeModule(useIndices, variant);
@@ -418,8 +419,8 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       },
       fragment: {
         module: nodeModule,
-        entryPoint: 'nodeFragment',
-        targets: [{ format: this.device.format, blend }],
+        entryPoint: depthOnly ? 'nodeDepthFragment' : 'nodeFragment',
+        targets: depthOnly ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil,
       multisample: { count: sampleCount },
@@ -432,6 +433,8 @@ export class GraphLayerWebGPUBase extends GraphLayer {
 
   getBlendForMode(mode) {
     switch (mode) {
+      case 'ao-depth':
+        return { key: 'ao-depth', fragment: 'edgeDepthFragment' };
       case 'additive':
         return { key: 'additive', fragment: 'edgeFragment', blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'src-alpha', dstFactor: 'one', operation: 'add' } } };
       case 'screen':
@@ -460,7 +463,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       fragment: {
         module: edgeModule,
         entryPoint: fragmentEntryPoint,
-        targets: [{ format: this.device.format, blend }],
+        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
       multisample: { count: sampleCount },
@@ -483,7 +486,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       fragment: {
         module: edgeModule,
         entryPoint: fragmentEntryPoint,
-        targets: [{ format: this.device.format, blend }],
+        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
       multisample: { count: sampleCount },

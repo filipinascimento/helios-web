@@ -194,7 +194,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     const blendKey = options.blendKey ?? 'alpha';
     const depthMode = options.depthMode ?? 'depth';
     const sampleCount = Number.isFinite(options.sampleCount) && options.sampleCount > 1 ? 4 : 1;
-    const key = `${this.getNodeVariantKey(useIndices, variant)}|b:${blendKey}|d:${depthMode}|s:${sampleCount}`;
+    const depthOnly = options.depthOnly === true;
+    const key = `${this.getNodeVariantKey(useIndices, variant)}|b:${blendKey}|d:${depthMode}|s:${sampleCount}|z:${depthOnly ? 1 : 0}`;
     if (this.nodePipelineCache.has(key)) return this.nodePipelineCache.get(key);
     const device = this.device?.device;
     const nodeModule = this.getNodeModule(useIndices, variant);
@@ -225,8 +226,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       },
       fragment: {
         module: nodeModule,
-        entryPoint: 'nodeFragment',
-        targets: [{ format: this.device.format, blend }],
+        entryPoint: depthOnly ? 'nodeDepthFragment' : 'nodeFragment',
+        targets: depthOnly ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil,
       multisample: { count: sampleCount },
@@ -624,7 +625,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       fragment: {
         module: edgeModule,
         entryPoint: fragmentEntryPoint,
-        targets: [{ format: this.device.format, blend }],
+        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
       multisample: { count: resolvedSampleCount },
@@ -647,7 +648,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       fragment: {
         module: edgeModule,
         entryPoint: fragmentEntryPoint,
-        targets: [{ format: this.device.format, blend }],
+        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
       },
       depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
       multisample: { count: resolvedSampleCount },
@@ -1726,11 +1727,12 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         blendKey: 'alpha',
         blend: this.getBlendForMode('alpha').blend,
         depthMode: 'depth',
+        depthOnly: true,
         sampleCount: 1,
       })
       : null;
     const ambientOcclusionEdgePipelines = ambientOcclusionActive
-      ? this.getEdgePipelinesForMode('alpha', gpuDevice, useEdgeIndices, edgeVariant, 1, true)
+      ? this.getEdgePipelinesForMode('ao-depth', gpuDevice, useEdgeIndices, edgeVariant, 1, true)
       : null;
 
     const drawNodes = (passEncoder) => {

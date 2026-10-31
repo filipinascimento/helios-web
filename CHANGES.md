@@ -1,5 +1,12 @@
 # Changes
 
+### Make the WebGPU AO prepass depth-only (2026-10-31)
+
+- Remove its unused full-resolution color target and color writes. Dedicated fragments retain exact circular coverage, spherical node depth, edge discard behavior, and existing GPU geometry/state inputs.
+- Preserve both AO modes, quality levels, contributor selection, filtering, weighted transparency, labels/density, and export paths; add no CPU geometry, scan, or buffer-maintenance work.
+- Add exact depth/final-pixel comparison against the previous color-writing path across 48 configurations, allocation/lifecycle tests, and separate benchmark-only AO pass timers.
+- Record baseline comparisons, source-identical controls, 2M-node capacity coverage, and memory calculations in the [AO depth results](docs/ao-depth-optimization-results-2026-10-31.md).
+
 ### Retain WebGPU picking resources and batch pixel readbacks (2026-10-31)
 
 - Retain tracker uniform buffers/staging arrays and cache bindings by actual device, layout, and storage identity. Preserve the existing uniform contents and GPU tracking geometry.

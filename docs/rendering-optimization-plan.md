@@ -258,6 +258,8 @@ Implemented with bounded retained staging storage, atomic batched snapshots, ret
 
 **Review candidate 6. Files:** `AmbientOcclusionWebGPU.js`, `GraphLayerWebGPU.js`, node/edge shaders.
 
+Implemented with exact depth/final-color parity across 48 configurations and separate AO pass measurements. See [results](ao-depth-optimization-results-2026-10-31.md) for performance controls, storage savings, MSAA coverage, and broader-suite limits.
+
 1. Enumerate geometry and state inputs that affect AO depth/coverage: circle boundaries, sphere depth, outlines, edge width/trim, interpolation, discard states, and contributor selection.
 2. Add dedicated depth-only WebGPU variants. Keep the fragment stage when needed for circle discard and spherical depth.
 3. Remove color/lighting calculations that cannot affect coverage/depth. Remove the unused color attachment and update target layouts.

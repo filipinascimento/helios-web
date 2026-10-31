@@ -73,10 +73,19 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | `densityRatioStyle2d` | N / 0 | Same style trace with separate numerator/denominator log-ratio accumulation |
 | `labels2d` | N / 0 | Automatic labels, budget 120, `$index` text |
 | `advanced3d` | N / 2N | Density, labels, weighted edges, shading, and AO together |
+| `aoNodes3d` | N / 0 | Shaded 3D nodes with AO; no labels/density |
+| `ao3d` | N / 2N | Shaded 3D nodes and weighted edges with AO; no labels/density |
 | `advancedStyle3d` | N / 2N | Same advanced features, fixed camera, topography toggles each measured frame |
 | `picking2d` | N / 2N | One explicit node/edge ID and depth tracking render and pick per frame, alpha edges |
 | `picking3d` | N / 2N | Same pick trace in 3D with shading and weighted edges |
 | `advancedPicking3d` | N / 2N | Same 3D pick trace with AO, density, and labels |
+
+WebGPU `--gpuTiming true` also records the main render pass and separate AO
+prepass, compute, horizontal/vertical blur, and composite intervals. These are
+per-pass durations, not total frame latency; the main pass has different contents
+in alpha and weighted rendering. The fixed 4096-query capacity fails explicitly
+if exceeded. Queries are resolved/read after measurement. `aoAttachments` records
+actual owned texture formats and dimensions, independently of the timed window.
 
 `smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
 

@@ -428,6 +428,25 @@ fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
     output.depth = input.position.z / input.position.w;
   }
   return output;
+}
+
+@fragment
+fn nodeDepthFragment(input : VertexOutput) -> @builtin(frag_depth) f32 {
+  if (input.discardFlag == 1u) {
+    discard;
+  }
+  let dist = length(input.local);
+  if (dist > 1.0) {
+    discard;
+  }
+  let radius = input.radius;
+  let xyLenSq = dot(input.local * radius, input.local * radius);
+  let zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
+  let worldPos = input.centerWorld
+    + (input.rightWorld * input.local.x + input.upWorld * input.local.y) * radius
+    + normalize(input.viewDir) * zOffset;
+  let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
+  return clip.z / clip.w;
 }`;
 
   const EDGE_WGSL = /* wgsl */ `
@@ -842,6 +861,13 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   output.weight = select(weight, max(weight, ${FORCE_VISIBILITY_BOOST.toFixed(1)}), forceMaxAlpha);
   output.discardFlag = discardFlag;
   return output;
+}
+
+@fragment
+fn edgeDepthFragment(input : EdgeVertexOutput) {
+  if (input.discardFlag == 1u) {
+    discard;
+  }
 }
 
 @fragment
