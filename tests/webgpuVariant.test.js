@@ -179,7 +179,7 @@ test('weighted WebGPU resources size offscreen targets from the active frame ext
   };
   layer.ensureWeightedPipelines = () => true;
   layer.ensureWeightedResolveBindGroup = () => {};
-  layer.edgeWeightedPipeline = {};
+  layer.edgeWeightedQuadPipeline = {}; // The active geometry is quad.
   layer.edgeResolveBindGroup = {};
   layer.edgeResolveLayout = {};
 

@@ -1,5 +1,14 @@
 # Changes
 
+### Compile demanded shader variants and allow explicit prewarming (2026-10-31)
+
+- Complete the requested steps 7–11 with sequential checkpoint comparisons; [the final report](docs/rendering-optimization-results-steps-7-11-2026-10-31.md) records the full browser audit, million-node results and remaining measurement limits.
+
+- Select WebGL programs in the actual draw branch. Compile only the required WebGPU edge geometry, omit unused normal pipelines during weighted rendering, and request AO pipelines only for enabled contributors with geometry.
+- Extend `Helios.prewarm` with explicit `edgeGeometries` for the current rendered configuration. WebGPU compiles asynchronously; WebGL compiles during the call. No speculative work runs by default, and required draws retain their full requested settings.
+- Bound pending work to one coalesced, sequential job; reject invalidated jobs and compiler failures, preserve synchronous winners, and clear GPU shader caches on disposal. Keep existing storage layouts and demanded-variant retention policy.
+- Test exact pixels, actual compile counts, cache reuse, rapid geometry/mode changes, async races, failures and device loss; measure first use separately from warm throughput in the [shader variant results](docs/shader-variant-optimization-results-2026-10-31.md).
+
 ### Upload sparse state ranges and share identical WebGL sources (2026-10-31)
 
 - Record bounded logical-row metadata during existing sparse state mutations and transfer compatible ranges directly from WASM views. Keep dense mutation loops free of per-row range bookkeeping and refresh completely when version, storage, count or topology evidence is insufficient.

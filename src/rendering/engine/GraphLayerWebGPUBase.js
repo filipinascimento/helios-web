@@ -101,6 +101,13 @@ export class GraphLayerWebGPUBase extends GraphLayer {
   }
 
   destroy() {
+    this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
+    this._prewarmEdgeVariant = null;
+    for (const cache of [this.nodePipelineCache, this.nodeModules, this.edgePipelineCache, this.edgeQuadPipelineCache,
+      this.edgeModules, this.edgeWeightedModules, this.edgeResolvePipelineCache, this.edgeResolveModuleCache]) cache.clear();
+    this.edgeWeightedPipeline = null;
+    this.edgeWeightedQuadPipeline = null;
+    this.weightedPipelineFormats = null;
     // GPU buffers are cached at the device level for reuse across passes.
     // They are destroyed by the device cache on device teardown.
     this.cameraBuffer?.destroy?.();
@@ -119,6 +126,16 @@ export class GraphLayerWebGPUBase extends GraphLayer {
   }
 
   initializeWebGPU(device) {
+    this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
+    const generation = this._pipelineGeneration;
+    device.device.lost?.then(() => {
+      if (this._pipelineGeneration === generation) {
+        this._pipelineGeneration++;
+        this._prewarmEdgeVariant = null;
+      }
+    });
+    this.weightedPipelineFormats = null;
+    this._prewarmEdgeVariant = null;
     this.cameraArray = new Float32Array(48);
     this.cameraBuffer = device.device.createBuffer({
       size: this.cameraArray.byteLength,
@@ -453,79 +470,59 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     }
   }
 
-  createEdgePipelines(key, blend, edgeModule, depthStencil, fragmentEntryPoint, useIndices, edgeVariant, depthWriteEnabled, sampleCount = 1) {
-    const device = this.device?.device;
-    if (!device || !edgeModule || !depthStencil) return;
-    const edgeLayout = this.edgeBindGroupLayout;
-    const linePipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [edgeLayout] }),
-      vertex: { module: edgeModule, entryPoint: 'edgeVertex' },
-      fragment: {
-        module: edgeModule,
-        entryPoint: fragmentEntryPoint,
-        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
-      },
-      depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
-      multisample: { count: sampleCount },
-      primitive: { topology: 'line-list' },
-    });
-
-    const quadPipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [edgeLayout] }),
-      vertex: {
-        module: edgeModule,
-        entryPoint: 'edgeQuadVertex',
-        buffers: [
-          {
-            arrayStride: 8,
-            attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
-            stepMode: 'vertex',
-          },
-        ],
-      },
-      fragment: {
-        module: edgeModule,
-        entryPoint: fragmentEntryPoint,
-        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
-      },
-      depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
-      multisample: { count: sampleCount },
-      primitive: { topology: 'triangle-strip' },
-    });
-
-    const variantKey = this.getEdgeVariantKey(useIndices, edgeVariant);
-    const cacheKey = `${key}|${variantKey}|d${depthWriteEnabled ? 1 : 0}|s${sampleCount}`;
-    this.edgePipelineCache.set(cacheKey, linePipeline);
-    this.edgeQuadPipelineCache.set(cacheKey, quadPipeline);
+  edgePipelineDescriptor(module, layout, fragment, targets, depthStencil, sampleCount, geometry) {
+    return {
+      layout: this.device.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+      vertex: { module, entryPoint: geometry === 'quad' ? 'edgeQuadVertex' : 'edgeVertex',
+        ...(geometry === 'quad' ? { buffers: [{ arrayStride: 8,
+          attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' }] } : {}) },
+      fragment: { module, entryPoint: fragment, targets }, depthStencil,
+      multisample: { count: sampleCount }, primitive: { topology: geometry === 'quad' ? 'triangle-strip' : 'line-list' },
+    };
   }
 
-  getEdgePipelinesForMode(mode, gpuDevice, useIndices, edgeVariant, sampleCount = 1, depthWriteOverride = null) {
+  compileEdgePipeline(descriptor, install, asynchronous = false) {
+    const device = this.device.device, generation = this._pipelineGeneration;
+    if (!asynchronous) { install(device.createRenderPipeline(descriptor)); return; }
+    return device.createRenderPipelineAsync(descriptor).then((pipeline) => {
+      if (this.device?.device !== device || this._pipelineGeneration !== generation) {
+        throw new Error('Shader prewarm invalidated by renderer recreation or disposal.');
+      }
+      install(pipeline);
+    });
+  }
+
+  createEdgePipelines(key, blend, edgeModule, depthStencil, fragmentEntryPoint, useIndices, edgeVariant,
+    depthWriteEnabled, sampleCount = 1, geometry = this.getEffectiveEdgeRenderingMode(), asynchronous = false) {
+    const device = this.device?.device;
+    if (!device || !edgeModule || !depthStencil) return;
+    const layout = this.resolveEdgeBindings ? this.resolveEdgeBindings(useIndices, edgeVariant)?.layout : this.edgeBindGroupLayout;
+    if (!layout) return;
+    const variantKey = this.getEdgeVariantKey(useIndices, edgeVariant);
+    const cacheKey = `${key}|${variantKey}|d${depthWriteEnabled ? 1 : 0}|s${sampleCount}`;
+    const cache = geometry === 'quad' ? this.edgeQuadPipelineCache : this.edgePipelineCache;
+    if (cache.has(cacheKey)) return;
+    const descriptor = this.edgePipelineDescriptor(edgeModule, layout, fragmentEntryPoint,
+      fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
+      { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) }, sampleCount, geometry);
+    return this.compileEdgePipeline(descriptor, (pipeline) => {
+      if (!cache.has(cacheKey)) cache.set(cacheKey, pipeline);
+    }, asynchronous);
+  }
+
+  getEdgePipelinesForMode(mode, gpuDevice, useIndices, edgeVariant, sampleCount = 1, depthWriteOverride = null,
+    geometry = this.getEffectiveEdgeRenderingMode(), asynchronous = false) {
     if (!gpuDevice) return null;
     const { key, blend, fragment } = this.getBlendForMode(mode);
     const variantKey = this.getEdgeVariantKey(useIndices, edgeVariant);
-    const depthWriteEnabled = depthWriteOverride == null
-      ? (this.edgeDepthWrite === true)
-      : (depthWriteOverride === true);
-    const resolvedSampleCount = Number.isFinite(sampleCount) && sampleCount > 1 ? 4 : 1;
-    const cacheKey = `${key}|${variantKey}|d${depthWriteEnabled ? 1 : 0}|s${resolvedSampleCount}`;
-    if (key === 'alpha' && this.edgePipelineCache.has(cacheKey)) {
-      return { line: this.edgePipelineCache.get(cacheKey), quad: this.edgeQuadPipelineCache.get(cacheKey) };
-    }
-    if (this.edgePipelineCache.has(cacheKey)) {
-      return { line: this.edgePipelineCache.get(cacheKey), quad: this.edgeQuadPipelineCache.get(cacheKey) };
-    }
-    const edgeModule = this.getEdgeModule(useIndices, edgeVariant);
-    this.createEdgePipelines(
-      key,
-      blend,
-      edgeModule,
-      this.baseDepthStencil,
-      fragment ?? 'edgeFragment',
-      useIndices,
-      edgeVariant,
-      depthWriteEnabled,
-      resolvedSampleCount,
-    );
+    const depthWriteEnabled = depthWriteOverride == null ? this.edgeDepthWrite === true : depthWriteOverride === true;
+    const samples = Number.isFinite(sampleCount) && sampleCount > 1 ? 4 : 1;
+    const cacheKey = `${key}|${variantKey}|d${depthWriteEnabled ? 1 : 0}|s${samples}`;
+    const cache = geometry === 'quad' ? this.edgeQuadPipelineCache : this.edgePipelineCache;
+    let pending;
+    if (!cache.has(cacheKey)) pending = this.createEdgePipelines(key, blend, this.getEdgeModule(useIndices, edgeVariant),
+      this.baseDepthStencil, fragment ?? 'edgeFragment', useIndices, edgeVariant, depthWriteEnabled, samples, geometry, asynchronous);
+    if (asynchronous) return Promise.resolve(pending);
     return { line: this.edgePipelineCache.get(cacheKey), quad: this.edgeQuadPipelineCache.get(cacheKey) };
   }
 
@@ -830,7 +827,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       return false;
     }
     this.ensureWeightedResolveBindGroup(device);
-    const ready = Boolean(this.edgeWeightedPipeline && this.edgeResolveBindGroup && this.edgeResolveLayout);
+    const ready = Boolean((this.getEffectiveEdgeRenderingMode() === 'quad' ? this.edgeWeightedQuadPipeline : this.edgeWeightedPipeline) && this.edgeResolveBindGroup && this.edgeResolveLayout);
     this.weightedSupported = ready;
     return ready;
   }
@@ -873,7 +870,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     }
   }
 
-  ensureWeightedPipelines(device, swapchainFormat, useEdgeIndices, edgeVariant) {
+  ensureWeightedPipelines(device, swapchainFormat, useEdgeIndices, edgeVariant, geometry = this.getEffectiveEdgeRenderingMode(), asynchronous = false) {
     const colorFormat = this.weightedTextures?.color?.format ?? 'rgba16float';
     if (!colorFormat) return false;
 
@@ -898,57 +895,25 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     }
 
     if (needsRebuild) {
-      const depthStencilAccumulate = {
-        format: this.device.depthFormat ?? 'depth24plus',
-        depthWriteEnabled,
-        depthCompare: 'less-equal',
-      };
-
-      this.edgeWeightedPipeline = device.createRenderPipeline({
-        layout: device.createPipelineLayout({ bindGroupLayouts: [this.edgeBindGroupLayout] }),
-        vertex: { module: weightedModule, entryPoint: 'edgeVertex' },
-        fragment: {
-          module: weightedModule,
-          entryPoint: 'edgeWeightedFragment',
-          targets: [
-            { format: colorFormat, blend: additiveBlend },
-          ],
-        },
-        depthStencil: depthStencilAccumulate,
-        primitive: { topology: 'line-list' },
-      });
-
-      this.edgeWeightedQuadPipeline = device.createRenderPipeline({
-        layout: device.createPipelineLayout({ bindGroupLayouts: [this.edgeBindGroupLayout] }),
-        vertex: {
-          module: weightedModule,
-          entryPoint: 'edgeQuadVertex',
-          buffers: [
-            {
-              arrayStride: 8,
-              attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
-              stepMode: 'vertex',
-            },
-          ],
-        },
-        fragment: {
-          module: weightedModule,
-          entryPoint: 'edgeWeightedFragment',
-          targets: [
-            { format: colorFormat, blend: additiveBlend },
-          ],
-        },
-        depthStencil: depthStencilAccumulate,
-        primitive: { topology: 'triangle-strip' },
-      });
-
-      this.weightedPipelineFormats = {
-        color: colorFormat,
-        swapchain: swapchainFormat,
-        depthWriteEnabled,
-        edgeVariantKey: this.getEdgeVariantKey(useEdgeIndices, edgeVariant),
-      };
+      this.edgeWeightedPipeline = null;
+      this.edgeWeightedQuadPipeline = null;
+      this.weightedPipelineFormats = { color: colorFormat, swapchain: swapchainFormat, depthWriteEnabled,
+        edgeVariantKey: this.getEdgeVariantKey(useEdgeIndices, edgeVariant) };
       this.edgeWeightedUseIndices = useEdgeIndices;
+    }
+    const formats = this.weightedPipelineFormats;
+    const field = geometry === 'quad' ? 'edgeWeightedQuadPipeline' : 'edgeWeightedPipeline';
+    let pending;
+    if (!this[field]) {
+      const layout = this.resolveEdgeBindings ? this.resolveEdgeBindings(useEdgeIndices, edgeVariant)?.layout : this.edgeBindGroupLayout;
+      if (!layout) return false;
+      const descriptor = this.edgePipelineDescriptor(weightedModule, layout, 'edgeWeightedFragment',
+        [{ format: colorFormat, blend: additiveBlend }],
+        { format: this.device.depthFormat ?? 'depth24plus', depthWriteEnabled, depthCompare: 'less-equal' }, 1, geometry);
+      pending = this.compileEdgePipeline(descriptor, (pipeline) => {
+        if (this.weightedPipelineFormats !== formats) throw new Error('Shader prewarm invalidated by weighted configuration change.');
+        if (!this[field]) this[field] = pipeline;
+      }, asynchronous);
     }
 
     if (!this.edgeResolveLayout) {
@@ -960,7 +925,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       });
     }
 
-    return Boolean(this.edgeWeightedPipeline);
+    return asynchronous ? Promise.resolve(pending) : Boolean(this[field]);
   }
 
   ensureWeightedResolveBindGroup(device) {

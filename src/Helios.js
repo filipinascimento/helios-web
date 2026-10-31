@@ -1,3 +1,4 @@
+import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
 import { AttributeType } from 'helios-network';
 import { LayerManager } from './layers/LayerManager.js';
@@ -12672,13 +12673,24 @@ export class Helios extends EventTarget {
    * where the first geometry pass is expensive.
    * Can be awaited before `helios.ready` to shorten time to first render.
    *
+   * For shader prewarming, first render the desired configuration, then request
+   * its likely next edge geometries. WebGPU compiles asynchronously; WebGL does
+   * synchronous compilation during this explicit call. Settings are unchanged.
+   *
    * @public
    * @apiSection Lifecycle
-   * @param {object} [options] - Reserved for future prewarm controls.
-   * @returns {Promise<void>} Resolves when mapper prewarm work has completed.
+   * @param {object} [options] - Optional selective shader preparation.
+   * @param {Array<'line'|'quad'>} [options.edgeGeometries] - At most two geometries for the current rendered configuration.
+   * @returns {Promise<void>} Resolves when mapper and requested shader preparation have completed.
    */
   async prewarm(options = {}) {
-    if (this.prewarmPromise) return this.prewarmPromise;
+    const geometries = options?.edgeGeometries === undefined ? null : normalizeEdgeGeometries(options.edgeGeometries);
+    if (geometries && !this.renderer?.graphLayer?.prewarmEdgeGeometries) throw new Error('Render a graph frame before prewarming edge geometries.');
+    if (this.prewarmPromise) {
+      await this.prewarmPromise;
+      if (geometries) await this.renderer.graphLayer.prewarmEdgeGeometries(geometries);
+      return;
+    }
     this.debug.log('helios', 'Prewarming visuals before ready', {
       updateLegacyBuffers: false,
     });
@@ -12698,7 +12710,7 @@ export class Helios extends EventTarget {
       this.debug.log('helios', 'Prewarm failed', { error });
       throw error;
     }
-    return this.prewarmPromise;
+    if (geometries) await this.renderer.graphLayer.prewarmEdgeGeometries(geometries);
   }
 
   /**

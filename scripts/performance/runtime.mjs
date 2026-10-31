@@ -203,6 +203,25 @@ window.runBenchmark = async (config) => {
     ['_helios_visuals_edge_opacity', 2], ['_helios_visuals_edge_width', 2]]) {
     network.defineEdgeAttribute(name, AttributeType.Float, dimensions);
   }
+  const shaderPreparation = scenario.shaderExperiment ? { calls: [], firstConfiguredRenderCpuMs: null } : null;
+  const restoreShaderInstrumentation = [];
+  let shaderPhase = 'initialization';
+  if (shaderPreparation) {
+    for (const [object, name] of [[globalThis.GPUDevice?.prototype, 'createRenderPipeline'],
+      [globalThis.GPUDevice?.prototype, 'createRenderPipelineAsync'], [globalThis.WebGL2RenderingContext?.prototype, 'linkProgram']]) {
+      if (!object?.[name]) continue;
+      const original = object[name];
+      object[name] = function (...args) {
+        const start = now(), phase = shaderPhase;
+        const result = original.apply(this, args);
+        if (name.endsWith('Async')) return result.then((pipeline) => {
+          shaderPreparation.calls.push({ name, phase, ms: now() - start }); return pipeline;
+        });
+        shaderPreparation.calls.push({ name, phase, ms: now() - start }); return result;
+      };
+      restoreShaderInstrumentation.push(() => { object[name] = original; });
+    }
+  }
   const helios = new Helios(network, {
     container: document.querySelector('#graph'), renderer: config.renderer, mode: scenario.mode,
     clearColor: [0.063, 0.075, 0.102, 1], layout: { type: 'static' }, mappers: null,
@@ -333,6 +352,7 @@ window.runBenchmark = async (config) => {
     const start = now();
     const result = originalRender.apply(this, args);
     const end = now();
+    if (shaderPreparation && shaderPreparation.firstConfiguredRenderCpuMs == null) shaderPreparation.firstConfiguredRenderCpuMs = end - start;
     if (recording) { submittedAt.push(start); cpu.push(end - start); }
     if (completion) { const resolve = completion; completion = null; resolve(); }
     return result;
@@ -370,7 +390,24 @@ window.runBenchmark = async (config) => {
       }
     }
   };
+  if (shaderPreparation) {
+    const start = now(); await step(0, config.warmup); await drain(device);
+    shaderPreparation.firstConfiguredRequestAndDrainMs = now() - start;
+  }
   for (let i = 0; i < config.warmup; i += 1) await step(i, config.warmup);
+  if (shaderPreparation) {
+    shaderPhase = 'prewarm'; const before = now();
+    if (scenario.shaderPrewarm) await helios.prewarm({ edgeGeometries: ['line'] });
+    shaderPreparation.prewarmMs = now() - before;
+    shaderPhase = 'first-line-toggle';
+    const beforeToggle = now(); helios.renderer.setEdgeRenderingMode('line');
+    await step(0, 1, false); await drain(device);
+    shaderPreparation.firstLineRequestAndDrainMs = now() - beforeToggle;
+    shaderPhase = 'restore-quad'; helios.renderer.setEdgeRenderingMode('quad');
+    await step(0, 1, false); await drain(device);
+    for (const restore of restoreShaderInstrumentation) restore();
+  }
+
   const settle = async () => {
     // Keep camera revisions stable while asynchronous label candidates settle.
     // Reapplying the same pose on every frame would continuously invalidate them.
@@ -500,7 +537,7 @@ window.runBenchmark = async (config) => {
   assert(intervals.length > 0, 'Need at least two render submissions');
   return {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
-    counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments,
+    counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments, shaderPreparation,
     aoAttachments: device.device && scenario.ao ? Object.fromEntries(
       ['prepassColor', 'prepassDepth', 'aoRaw', 'aoPing', 'aoPong'].map((name) => {
         const texture = helios.renderer.graphLayer.ambientOcclusion?.[name];

@@ -544,3 +544,26 @@ allocation. These diagnostic objects are created only when explicitly queried.
 The existing GPU state buffers and uint texture formats are unchanged. Bounds index original logical rows, including filtered views, never the packed active-index order. Existing index dirty ranges remain separate. Sparse state APIs require no new caller work; bulk colors continue using existing full updates.
 
 WebGL node-derived edge color/width/opacity/endpoint-size sources may alias an existing texture only when physical storage contents, backing buffer/offset/length, version, logical count, components, scalar type and row orientation match. Physical metadata is authoritative when an owner changes a shared source. Each source keeps its own original handle for independent data; active and owned handles are deleted once. This avoids duplicate uploads/storage for identical sources but does not promise immediate reclamation of previously allocated independent storage. WebGPU already shares these sources through its existing resource cache.
+
+## Demand-only shader variants and explicit prewarm (October 31)
+
+Node/edge storage bindings, logical IDs and attribute layouts are unchanged.
+Graph compilation now requests only drawn node roles, the selected edge geometry,
+and enabled AO contributors. Weighted rendering does not also compile an unused
+normal edge pipeline. WebGL selects programs inside the actual draw branch.
+
+`Helios.prewarm({ edgeGeometries })` may explicitly prepare one or both geometries
+for the last rendered configuration. No graph data or WASM views are retained:
+only existing variant descriptors and small scalar settings are stored. One
+coalesced job per layer compiles sequentially, at most two geometries and their
+enabled normal/weighted and AO roles. GPU completion checks device generation;
+weighted completion also checks its exact format/variant configuration. A
+synchronous required pipeline wins a race without being overwritten. Device loss,
+recreation or disposal prevents stale installation, and GPU shader caches are
+cleared on disposal. There is no automatic speculative work.
+
+Existing demanded-variant caches keep their feature-key retention policy; this
+change does not introduce a global LRU or claim a universal cache-size cap.
+Explicit preparation can add only the opposite geometries that the previous
+renderer compiled eagerly. Pending work is bounded and does not accumulate a
+queue across arbitrary configuration requests.

@@ -1,3 +1,4 @@
+import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange } from '../resources/AttributeUploadRanges.js';
 import { GraphLayerWebGPUBase } from './GraphLayerWebGPUBase.js';
 import {
@@ -604,75 +605,6 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     const module = device.createShaderModule({ code: sources.EDGE_WEIGHTED_WGSL });
     this.edgeWeightedModules.set(key, module);
     return module;
-  }
-
-  createEdgePipelines(
-    key,
-    blend,
-    edgeModule,
-    depthStencil,
-    fragmentEntryPoint,
-    useIndices,
-    edgeVariant,
-    depthWriteEnabled,
-    sampleCount = 1,
-  ) {
-    const device = this.device?.device;
-    if (!device || !edgeModule || !depthStencil) return;
-    const bindingInfo = this.resolveEdgeBindings(useIndices, edgeVariant);
-    const edgeLayout = bindingInfo?.layout;
-    if (!edgeLayout) return;
-    const resolvedSampleCount = Number.isFinite(sampleCount) && sampleCount > 1 ? 4 : 1;
-    const linePipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [edgeLayout] }),
-      vertex: { module: edgeModule, entryPoint: 'edgeVertex' },
-      fragment: {
-        module: edgeModule,
-        entryPoint: fragmentEntryPoint,
-        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
-      },
-      depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
-      multisample: { count: resolvedSampleCount },
-      primitive: { topology: 'line-list' },
-    });
-
-    const quadPipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [edgeLayout] }),
-      vertex: {
-        module: edgeModule,
-        entryPoint: 'edgeQuadVertex',
-        buffers: [
-          {
-            arrayStride: 8,
-            attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
-            stepMode: 'vertex',
-          },
-        ],
-      },
-      fragment: {
-        module: edgeModule,
-        entryPoint: fragmentEntryPoint,
-        targets: fragmentEntryPoint === 'edgeDepthFragment' ? [] : [{ format: this.device.format, blend }],
-      },
-      depthStencil: { ...depthStencil, depthWriteEnabled: Boolean(depthWriteEnabled) },
-      multisample: { count: resolvedSampleCount },
-      primitive: { topology: 'triangle-strip' },
-    });
-
-    const variantKey = this.getEdgeVariantKey(useIndices, edgeVariant);
-    const cacheKey = `${key}|${variantKey}|d${depthWriteEnabled ? 1 : 0}|s${resolvedSampleCount}`;
-    this.edgePipelineCache.set(cacheKey, linePipeline);
-    this.edgeQuadPipelineCache.set(cacheKey, quadPipeline);
-  }
-
-  ensureWeightedPipelines(device, swapchainFormat, useEdgeIndices, edgeVariant) {
-    const bindingInfo = this.resolveEdgeBindings(useEdgeIndices, edgeVariant);
-    if (!bindingInfo?.layout) return false;
-    const prevLayout = this.edgeBindGroupLayout;
-    this.edgeBindGroupLayout = bindingInfo.layout;
-    const result = super.ensureWeightedPipelines(device, swapchainFormat, useEdgeIndices, edgeVariant);
-    this.edgeBindGroupLayout = prevLayout;
-    return result;
   }
 
   updateNodeBuffersGpuIndirect(nodes, device, maxBindingSize, nodeVariant, uploads = {}, edgeSources = null) {
@@ -1566,6 +1498,32 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     });
   }
 
+  prewarmEdgeGeometries(requested) {
+    const geometries = normalizeEdgeGeometries(requested);
+    if (!this._prewarmEdgeVariant) return Promise.reject(new Error('Render a graph frame before prewarming edge geometries.'));
+    if (!geometries.length || !this._prewarmHasEdges) return Promise.resolve();
+    const variant = this._prewarmEdgeVariant, indices = this._prewarmUseIndices;
+    const mode = this._prewarmMode, weighted = this._prewarmWeighted, ao = this._prewarmAO;
+    const samples = this._prewarmSamples, format = this._prewarmFormat, generation = this._pipelineGeneration;
+    const key = () => [this.getEdgeVariantKey(this._prewarmUseIndices, this._prewarmEdgeVariant),
+      this._prewarmMode, this._prewarmWeighted, this._prewarmAO, this._prewarmSamples, this._prewarmFormat,
+      this.edgeDepthWrite, this._pipelineGeneration].join('|');
+    const expected = key();
+    const check = () => {
+      if (!this._prewarmEdgeVariant || generation !== this._pipelineGeneration || key() !== expected) {
+        throw new Error('Shader prewarm invalidated by rendered configuration change.');
+      }
+    };
+    return prewarmShaderJob(this, geometries, expected, async (geometry) => {
+      check();
+      if (weighted) await this.ensureWeightedPipelines(this.device.device, format, indices, variant, geometry, true);
+      else await this.getEdgePipelinesForMode(mode, this.device.device, indices, variant, samples, null, geometry, true);
+      check();
+      if (ao) await this.getEdgePipelinesForMode('ao-depth', this.device.device, indices, variant, 1, true, geometry, true);
+      check();
+    });
+  }
+
   resolveNodeDepthMode(is2D, nodeBlendWithEdges) {
     return (is2D === true || nodeBlendWithEdges === true) ? 'none' : 'depth';
   }
@@ -1715,22 +1673,22 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
     const useNodeOutlineAttributes = Boolean(nodeVariant?.outlineWidthBuffer || nodeVariant?.outlineColorBuffer);
     const nodeBlend = nodeBlendWithEdges ? this.getBlendForMode(transparencyMode) : this.getBlendForMode('alpha');
-    const nodePipeline = this.getNodePipeline(useNodeIndices, nodeVariant, {
+    const nodePipeline = nodeCount ? this.getNodePipeline(useNodeIndices, nodeVariant, {
       blendKey: nodeBlend.key,
       blend: nodeBlend.blend,
       depthMode: this.resolveNodeDepthMode(is2D, nodeBlendWithEdges),
       sampleCount: context.sampleCount ?? 1,
-    });
-    if (!nodePipeline) return;
-    const edgePipelines = this.getEdgePipelinesForMode(
+    }) : null;
+    if (nodeCount && !nodePipeline) return;
+    const edgePipelines = effectiveEdgeCount && !weightedReady ? this.getEdgePipelinesForMode(
       transparencyMode,
       gpuDevice,
       useEdgeIndices,
       edgeVariant,
       context.sampleCount ?? 1,
-    );
+    ) : null;
     const ambientOcclusionActive = !is2D && this.hasAmbientOcclusionSelection();
-    const ambientOcclusionNodePipeline = ambientOcclusionActive
+    const ambientOcclusionNodePipeline = ambientOcclusionActive && nodeCount && this.ambientOcclusionNodes !== false
       ? this.getNodePipeline(useNodeIndices, nodeVariant, {
         blendKey: 'alpha',
         blend: this.getBlendForMode('alpha').blend,
@@ -1739,7 +1697,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         sampleCount: 1,
       })
       : null;
-    const ambientOcclusionEdgePipelines = ambientOcclusionActive
+    const ambientOcclusionEdgePipelines = ambientOcclusionActive && effectiveEdgeCount && this.ambientOcclusionEdges === true
       ? this.getEdgePipelinesForMode('ao-depth', gpuDevice, useEdgeIndices, edgeVariant, 1, true)
       : null;
 
@@ -1847,6 +1805,15 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         drawEdges: drawEdgesAmbientOcclusion,
       });
     }
+    this._prewarmEdgeVariant = edgeVariant;
+    this._prewarmUseIndices = useEdgeIndices;
+    this._prewarmMode = transparencyMode;
+    this._prewarmWeighted = weightedReady;
+    this._prewarmAO = ambientOcclusionActive && effectiveEdgeCount > 0 && this.ambientOcclusionEdges === true;
+    this._prewarmSamples = context.sampleCount ?? 1;
+    this._prewarmFormat = context.format;
+    this._prewarmHasEdges = effectiveEdgeCount > 0;
+
   }
 }
 

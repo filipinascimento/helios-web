@@ -34,7 +34,7 @@ test('webgpu renderer uses indirect graph layer @webgpu', async ({ page }) => {
   });
 });
 
-test('webgpu renderer creates edge pipelines for the active edge variant @webgpu', async ({ page }) => {
+test('webgpu renderer creates only the requested edge geometry and retains both after demand @webgpu', async ({ page }) => {
   await page.goto('/tests/fixtures/blank.html');
 
   const info = await page.evaluate(async () => {
@@ -46,21 +46,31 @@ test('webgpu renderer creates edge pipelines for the active edge variant @webgpu
     const device = helios?.renderer?.device?.device ?? null;
     const visualConfig = graphLayer?.getVisualConfig?.(helios.network) ?? null;
     const edgeVariant = graphLayer?.resolveEdgeVariant?.(visualConfig) ?? null;
-    const pipelines = graphLayer?.getEdgePipelinesForMode?.(
-      graphLayer?.edgeTransparencyMode ?? 'alpha',
-      device,
-      true,
-      edgeVariant,
-      helios?.renderer?.device?.sampleCount ?? 1,
-    ) ?? null;
+    graphLayer.edgePipelineCache.clear();
+    graphLayer.edgeQuadPipelineCache.clear();
+    const active = graphLayer.getEffectiveEdgeRenderingMode();
+    const other = active === 'quad' ? 'line' : 'quad';
+    const request = (geometry) => graphLayer.getEdgePipelinesForMode(
+      graphLayer.edgeTransparencyMode ?? 'alpha', device, true, edgeVariant,
+      helios.renderer.device.sampleCount ?? 1, null, geometry,
+    );
+    const first = request(active);
+    const second = request(other);
+    const again = request(active);
     return {
-      graphLayer: graphLayer?.constructor?.name ?? null,
-      hasLine: Boolean(pipelines?.line),
-      hasQuad: Boolean(pipelines?.quad),
+      graphLayer: graphLayer.constructor.name,
+      activeCreated: Boolean(first[active]),
+      unusedAbsent: !first[other],
+      otherCreated: Boolean(second[other]),
+      activeRetained: second[active] === first[active] && again[active] === first[active],
+      otherRetained: again[other] === second[other],
     };
   });
 
   expect(info.graphLayer).toBe('GraphLayerWebGPU');
-  expect(info.hasLine).toBe(true);
-  expect(info.hasQuad).toBe(true);
+  expect(info.activeCreated).toBe(true);
+  expect(info.unusedAbsent).toBe(true);
+  expect(info.otherCreated).toBe(true);
+  expect(info.activeRetained).toBe(true);
+  expect(info.otherRetained).toBe(true);
 });

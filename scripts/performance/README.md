@@ -203,3 +203,14 @@ for the measured savings and limitations.
 
 
 Step 10 adds `stateSingle2d`, `statePercent2d`, `stateAll2d`, `advancedState3d`, and `sourceColors2d`. State cases change one, 1%, or all logical rows through public state APIs; caller-owned input IDs are prepared before timing. `mutationMs` includes CPU mutation/range bookkeeping and is separate from renderer submission. State traces must match. Source colors use four node-derived edge channels and alternate node palettes. Run timing with diagnostics disabled, then a separate byte-count experiment with `--diagnostics true`; compare each stage with the immediately preceding accepted commit and identical-source controls.
+
+Step 11 adds `variantsCold2d`, `variantsWarm2d`, `variantsCold3d`, and
+`variantsWarm3d`. These record pipeline/link calls from Helios construction,
+first fully configured renderer-call CPU duration, first configured request plus
+queue drain, explicit preparation cost, and first line-switch request plus drain.
+The warm cases await `prewarm({ edgeGeometries: ['line'] })` after a rendered quad
+frame; the old source already compiles both geometries eagerly. Restore quad
+before steady-state measurement and screenshots. These are fresh browser-page
+experiments; OS/driver shader caches are not cleared. Link-call CPU time is not
+complete driver compilation time, and request-plus-drain includes RAF scheduling
+and rendering. Keep these separate from the warm FPS comparisons and run controls.

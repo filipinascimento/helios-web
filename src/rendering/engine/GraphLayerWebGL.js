@@ -1,3 +1,4 @@
+import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange, attributeUploadRanges } from '../resources/AttributeUploadRanges.js';
 import {
   GraphLayer,
@@ -878,6 +879,8 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
+    this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
+    this._prewarmEdgeVariant = null;
     this._textureStorage = new WeakMap();
     this._textureContents = new WeakMap();
     this._textureLimits = null;
@@ -921,6 +924,8 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   initializePrograms() {
+    this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
+    this._prewarmEdgeVariant = null;
     const { gl } = this;
     const extColorBufferFloat = gl.getExtension('EXT_color_buffer_float');
     const extColorBufferHalfFloat = gl.getExtension('EXT_color_buffer_half_float');
@@ -947,6 +952,20 @@ export class GraphLayerWebGL extends GraphLayer {
       out[name] = this.gl.getUniformLocation(program, name);
     }
     return out;
+  }
+
+  prewarmEdgeGeometries(requested) {
+    const geometries = normalizeEdgeGeometries(requested);
+    if (!this._prewarmEdgeVariant) return Promise.reject(new Error('Render a graph frame before prewarming edge geometries.'));
+    if (!geometries.length || !this.edgeCount || !this.shouldRenderEdges()) return Promise.resolve();
+    const node = this._prewarmNodeVariant, edge = this._prewarmEdgeVariant;
+    const weighted = this._prewarmWeighted, ao = this._prewarmAO, gl = this.gl, generation = this._pipelineGeneration;
+    const key = [this.getNodeVariantKey(node), this.getEdgeVariantKey(edge), weighted, ao, generation].join('|');
+    return prewarmShaderJob(this, geometries, key, (geometry) => {
+      if (!this._prewarmEdgeVariant || this.gl !== gl || generation !== this._pipelineGeneration) throw new Error('Shader prewarm invalidated by renderer disposal.');
+      this.getEdgeProgram(geometry, node, edge, weighted);
+      if (ao) this.getEdgeDepthProgram(geometry, node, edge);
+    });
   }
 
   resolveNodeVariant(visualConfig, is2D = false) {
@@ -2173,14 +2192,6 @@ export class GraphLayerWebGL extends GraphLayer {
     const fastEdges = this.isFastEdgeRenderingActive?.() === true;
     const edgeRenderingMode = this.getEffectiveEdgeRenderingMode?.() ?? this.edgeRenderingMode;
     const edgeVariant = this.resolveEdgeVariant(visualConfig, { fastPath: fastEdges, is2D });
-    const nodeProgramEntry = this.getNodeProgram(nodeVariant);
-    const nodeDepthProgramEntry = this.getNodeDepthProgram(nodeVariant);
-    const edgeLineProgramEntry = this.getEdgeProgram('line', nodeVariant, edgeVariant);
-    const edgeLineDepthProgramEntry = this.getEdgeDepthProgram('line', nodeVariant, edgeVariant);
-    const edgeQuadProgramEntry = this.getEdgeProgram('quad', nodeVariant, edgeVariant);
-    const edgeQuadDepthProgramEntry = this.getEdgeDepthProgram('quad', nodeVariant, edgeVariant);
-    const edgeLineWeightedProgramEntry = this.getEdgeProgram('line', nodeVariant, edgeVariant, true);
-    const edgeQuadWeightedProgramEntry = this.getEdgeProgram('quad', nodeVariant, edgeVariant, true);
     const nodeColorBufferEnabled = nodeVariant ? nodeVariant.colorBuffer !== false : true;
     const nodeSizeBufferEnabled = nodeVariant ? nodeVariant.sizeBuffer !== false : true;
     const nodeOutlineBufferEnabled = nodeVariant ? nodeVariant.outlineWidthBuffer === true : false;
@@ -2735,8 +2746,8 @@ export class GraphLayerWebGL extends GraphLayer {
 
           if (edgeRenderingMode === 'quad') {
             const edgeEntry = depthOnly
-              ? edgeQuadDepthProgramEntry
-              : (weighted ? edgeQuadWeightedProgramEntry : edgeQuadProgramEntry);
+              ? this.getEdgeDepthProgram('quad', nodeVariant, edgeVariant)
+              : this.getEdgeProgram('quad', nodeVariant, edgeVariant, weighted);
             if (!edgeEntry?.program) return;
             const uniforms = edgeEntry.uniforms;
             gl.useProgram(edgeEntry.program);
@@ -2919,8 +2930,8 @@ export class GraphLayerWebGL extends GraphLayer {
           }
 
           const edgeEntry = depthOnly
-            ? edgeLineDepthProgramEntry
-            : (weighted ? edgeLineWeightedProgramEntry : edgeLineProgramEntry);
+            ? this.getEdgeDepthProgram('line', nodeVariant, edgeVariant)
+            : this.getEdgeProgram('line', nodeVariant, edgeVariant, weighted);
           if (!edgeEntry?.program) return;
           const uniforms = edgeEntry.uniforms;
           gl.useProgram(edgeEntry.program);
@@ -3029,7 +3040,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
         const drawNodes = ({ depthOnly = false } = {}) => {
           if (!this.nodeCount || !activeNodePositionTexture) return;
-          const nodeEntry = depthOnly ? nodeDepthProgramEntry : nodeProgramEntry;
+          const nodeEntry = depthOnly ? this.getNodeDepthProgram(nodeVariant) : this.getNodeProgram(nodeVariant);
           if (!nodeEntry?.program) return;
           const uniforms = nodeEntry.uniforms;
           gl.useProgram(nodeEntry.program);
@@ -3365,6 +3376,10 @@ export class GraphLayerWebGL extends GraphLayer {
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
         this.applyStandardAlphaBlend(gl);
+        this._prewarmNodeVariant = nodeVariant;
+        this._prewarmEdgeVariant = edgeVariant;
+        this._prewarmWeighted = weightedReady;
+        this._prewarmAO = ambientOcclusionActive && this.ambientOcclusionEdges === true;
         return true;
       },
     );

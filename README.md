@@ -147,6 +147,32 @@ used. A formal archived citation will be added for the 0.10 release train.
 }
 ```
 
+## Selective shader preparation
+
+Rendering compiles the shader variants it needs. After a graph frame has rendered
+with the desired camera, mappers and rendering settings, an application can prepare
+its likely next edge geometry explicitly:
+
+```js
+await helios.prewarm({ edgeGeometries: ['line'] });
+helios.renderer.setEdgeRenderingMode('line');
+helios.requestRender();
+```
+
+`edgeGeometries` accepts at most two entries, `line` and `quad`. Preparation uses
+the current rendered configuration and enabled color/weighted/AO edge roles;
+it does not change settings or prepare different camera/shading/mapper settings.
+WebGPU uses asynchronous pipeline creation. WebGL compiles during this explicit
+call. Identical pending requests coalesce; await a request before starting a
+different one. Compilation errors and invalidated configurations reject the
+promise. Without explicit preparation, required variants compile synchronously
+before their draws, preserving complete requested settings.
+
+Calling `prewarm()` without options retains its mapper-preparation behavior,
+including use before the first render. Shader preparation requires an already
+rendered frame. See [the shader variant report](docs/shader-variant-optimization-results-2026-10-31.md)
+for validation, timing scope and cache lifetime.
+
 ## License
 
 MIT
