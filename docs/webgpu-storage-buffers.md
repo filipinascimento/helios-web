@@ -133,6 +133,23 @@ Total storages: min `2`, max `7`.
 
 Total storages: min `3`, max `8`.
 
+### Tracking uniforms and pixel readback lifetime
+
+Each WebGPU attribute renderer retains its camera (192 bytes), globals (96
+bytes), and tracking (1104 bytes) uniform buffers and matching small CPU staging
+arrays. Existing uniform writes still run when tracking renders; this does not
+introduce graph-sized CPU work. Bind groups follow storage/layout identities and
+are bounded to two entries per draw role. Device replacement clears both caches.
+
+The WebGPU device batches requested node/edge ID and depth copies into one
+submission and one map. Each row/region respects 256-byte alignment. Up to four
+1024-byte staging buffers remain idle for reuse. A buffer stays owned until its
+mapping/readout completes. Excess concurrent requests use transient buffers,
+preserving immediate snapshots and every click; the retained bound is not a cap
+on in-flight requests. Large readbacks are transient. Failure, device loss, and
+disposal release owned buffers. Returned pixel arrays are independent copies,
+as before; no graph buffer or WASM view is retained by this pool.
+
 ## Label Candidate Reduction Spike
 
 The `WebGpuLabelCandidateReducer` used by the live WebGPU label backend reuses

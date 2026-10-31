@@ -1,5 +1,6 @@
 import { bumpCounter } from '../../utilities/counters.js';
 import { ResourceCache } from '../resources/ResourceCache.js';
+import { WebGPUReadbackPool } from '../resources/WebGPUReadbackPool.js';
 import { resolveWebGPUAdapterOptions, resolveWebGPUCanvasSampleCount, resolveWebGPURequestAdapterArgument } from '../qualityOptions.js';
 
 const PRESENT_WGSL = /* wgsl */ `
@@ -57,6 +58,7 @@ export class WebGPUDevice {
     this.adapterOptions = null;
     this.deviceDescriptor = null;
     this.canvasConfiguration = null;
+    this.readbackPool = null;
   }
 
   static async isSupported() {
@@ -262,6 +264,7 @@ export class WebGPUDevice {
   }
 
   destroy() {
+    this.readbackPool?.destroy();
     this.resourceCache?.destroy(this);
     this.quadVertexBuffer?.destroy?.();
     this.colorTexture?.destroy?.();
@@ -324,34 +327,22 @@ export class WebGPUDevice {
   }
 
   async readPixels(framebuffer, rect) {
-    const targetTexture = framebuffer?.texture ?? this.context.getCurrentTexture();
-    const width = rect?.width ?? framebuffer?.width ?? this.canvas.width;
-    const height = rect?.height ?? framebuffer?.height ?? this.canvas.height;
-    const x = rect?.x ?? 0;
-    const y = rect?.y ?? 0;
-    const encoder = this.device.createCommandEncoder();
-    const bytesPerPixel = 4;
-    const alignedBytesPerRow = Math.ceil((width * bytesPerPixel) / 256) * 256;
-    const readBuffer = this.device.createBuffer({
-      size: alignedBytesPerRow * height,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-    });
-    encoder.copyTextureToBuffer(
-      { texture: targetTexture, origin: { x, y, z: 0 } },
-      { buffer: readBuffer, bytesPerRow: alignedBytesPerRow },
-      { width, height, depthOrArrayLayers: 1 },
-    );
-    this.device.queue.submit([encoder.finish()]);
-    await readBuffer.mapAsync(GPUMapMode.READ);
-    const mapped = new Uint8Array(readBuffer.getMappedRange());
-    const result = new Uint8Array(width * height * bytesPerPixel);
-    for (let row = 0; row < height; row += 1) {
-      const srcStart = row * alignedBytesPerRow;
-      const dstStart = row * width * bytesPerPixel;
-      result.set(mapped.subarray(srcStart, srcStart + width * bytesPerPixel), dstStart);
+    const [pixels] = await this.readPixelsBatch([{ framebuffer, rect }]);
+    return pixels;
+  }
+
+  readPixelsBatch(requests) {
+    if (!this.readbackPool || this.readbackPool.device !== this.device) {
+      this.readbackPool?.destroy();
+      this.readbackPool = new WebGPUReadbackPool(this.device);
     }
-    readBuffer.destroy();
-    return result;
+    return this.readbackPool.read(requests.map(({ framebuffer, rect }) => ({
+      texture: framebuffer?.texture ?? this.context.getCurrentTexture(),
+      width: rect?.width ?? framebuffer?.width ?? this.canvas.width,
+      height: rect?.height ?? framebuffer?.height ?? this.canvas.height,
+      x: rect?.x ?? 0,
+      y: rect?.y ?? 0,
+    })));
   }
 
   ensureDepthTexture(width, height, sampleCount = 1) {

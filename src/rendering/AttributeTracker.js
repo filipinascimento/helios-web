@@ -14,6 +14,7 @@ import {
 } from './engine/shaders/attributeWebGPU.js';
 import { VISUAL_ATTRIBUTE_NAMES } from '../pipeline/constants.js';
 import { GraphVisualSchema } from './schema/GraphVisualSchema.js';
+import { WebGPUBindGroupCache } from './resources/WebGPUBindGroupCache.js';
 
 const {
   NODE_SIZE_ATTRIBUTE,
@@ -2696,6 +2697,37 @@ export class WebGPUAttributeRenderer {
     this.depthTargets = { node: null, edge: null };
     this.size = null;
     this.sparseEncodedReadyCache = { node: null, edge: null };
+    this.uniforms = new Map();
+    this.uniformDevice = null;
+    this.bindingCache = new WebGPUBindGroupCache();
+  }
+
+  ensureUniform(name, size) {
+    const gpu = this.device.device;
+    if (this.uniformDevice !== gpu) {
+      for (const uniform of this.uniforms.values()) uniform.buffer.destroy();
+      this.uniforms.clear();
+      this.bindingCache.clear();
+      this.uniformDevice = gpu;
+    }
+    let uniform = this.uniforms.get(name);
+    if (!uniform) {
+      const data = new ArrayBuffer(size);
+      uniform = {
+        buffer: gpu.createBuffer({ label: `AttributeTracker ${name}`, size,
+          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        floats: new Float32Array(data), view: new DataView(data),
+      };
+      this.uniforms.set(name, uniform);
+    }
+    return uniform;
+  }
+
+  getBufferBindGroup(role, layout, bindings, sources) {
+    const slots = Object.entries(bindings ?? {}).filter(([name, binding]) => binding != null && sources[name]);
+    return this.bindingCache.get(this.device.device, role, layout,
+      slots.map(([name]) => sources[name]),
+      () => slots.map(([name, binding]) => ({ binding, resource: { buffer: sources[name] } })));
   }
 
   canUseR32UintTarget(gpu) {
@@ -3482,6 +3514,12 @@ export class WebGPUAttributeRenderer {
   }
 
   destroy() {
+    for (const uniform of this.uniforms.values()) uniform.buffer.destroy();
+    this.uniforms.clear();
+    this.uniformDevice = null;
+    this.bindingCache.clear();
+    this.nodeBindGroup = null;
+    this.edgeBindGroup = null;
     const shared = this.device?.resourceCache?.webgpu;
     // Shared buffers are owned by the device cache.
     if (!shared) {
@@ -3920,12 +3958,9 @@ export class WebGPUAttributeRenderer {
     const edgeWidthBase = this.graphLayer.edgeWidthBase * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
     const edgeWidthScale = this.graphLayer.edgeWidthScale * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
 
-    const cameraBuffer = gpu.createBuffer({
-      size: 48 * 4,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      mappedAtCreation: true,
-    });
-    const cameraArray = new Float32Array(cameraBuffer.getMappedRange());
+    const cameraUniform = this.ensureUniform('camera', 48 * 4);
+    const cameraBuffer = cameraUniform.buffer;
+    const cameraArray = cameraUniform.floats;
     cameraArray.set(cameraUniforms.viewProjection, 0);
     cameraArray.set(cameraUniforms.view, 16);
     cameraArray.set(cameraUniforms.position ?? [0, 0, 0], 32);
@@ -3941,14 +3976,11 @@ export class WebGPUAttributeRenderer {
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
     cameraArray[47] = drawHeight > 0 ? 1 / drawHeight : 0;
-    cameraBuffer.unmap();
+    gpu.queue.writeBuffer(cameraBuffer, 0, cameraArray);
 
-    const globalsBuffer = gpu.createBuffer({
-      size: 24 * 4,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      mappedAtCreation: true,
-    });
-    const globalsArray = new Float32Array(globalsBuffer.getMappedRange());
+    const globalsUniform = this.ensureUniform('globals', 24 * 4);
+    const globalsBuffer = globalsUniform.buffer;
+    const globalsArray = globalsUniform.floats;
     globalsArray[0] = this.graphLayer.nodeOpacityBase;
     globalsArray[1] = this.graphLayer.nodeOpacityScale;
     globalsArray[2] = this.graphLayer.nodeSizeBase;
@@ -3975,23 +4007,14 @@ export class WebGPUAttributeRenderer {
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
     globalsArray[22] = 0;
     globalsArray[23] = 0;
-    globalsBuffer.unmap();
+    gpu.queue.writeBuffer(globalsBuffer, 0, globalsArray);
 
-    this.nodeBindGroup = gpu.createBindGroup({
-      layout: this.nodeBindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer: cameraBuffer } },
-        { binding: 1, resource: { buffer: globalsBuffer } },
-      ],
-    });
+    const uniformBindings = { camera: 0, globals: 1 };
+    const uniformSources = { camera: cameraBuffer, globals: globalsBuffer };
+    this.nodeBindGroup = this.getBufferBindGroup('tracking-direct-node',
+      this.nodeBindGroupLayout, uniformBindings, uniformSources);
     this.edgeBindGroup = geometry.edges.count
-      ? gpu.createBindGroup({
-        layout: this.edgeBindGroupLayout,
-        entries: [
-          { binding: 0, resource: { buffer: cameraBuffer } },
-          { binding: 1, resource: { buffer: globalsBuffer } },
-        ],
-      })
+      ? this.getBufferBindGroup('tracking-direct-edge', this.edgeBindGroupLayout, uniformBindings, uniformSources)
       : null;
 
     const encoder = gpu.createCommandEncoder();
@@ -4359,8 +4382,6 @@ export class WebGPUAttributeRenderer {
 
     passes.push(() => {
       gpu.queue.submit([encoder.finish()]);
-      cameraBuffer.destroy();
-      globalsBuffer.destroy();
     });
 
     this.runner?.run?.(passes, { device: this.device });
@@ -4449,12 +4470,9 @@ export class WebGPUAttributeRenderer {
     const edgeWidthBase = this.graphLayer.edgeWidthBase * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
     const edgeWidthScale = this.graphLayer.edgeWidthScale * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
 
-    const cameraBuffer = gpu.createBuffer({
-      size: 48 * 4,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      mappedAtCreation: true,
-    });
-    const cameraArray = new Float32Array(cameraBuffer.getMappedRange());
+    const cameraUniform = this.ensureUniform('camera', 48 * 4);
+    const cameraBuffer = cameraUniform.buffer;
+    const cameraArray = cameraUniform.floats;
     cameraArray.set(cameraUniforms.viewProjection, 0);
     cameraArray.set(cameraUniforms.view, 16);
     cameraArray.set(cameraUniforms.position ?? [0, 0, 0], 32);
@@ -4470,14 +4488,11 @@ export class WebGPUAttributeRenderer {
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
     cameraArray[47] = drawHeight > 0 ? 1 / drawHeight : 0;
-    cameraBuffer.unmap();
+    gpu.queue.writeBuffer(cameraBuffer, 0, cameraArray);
 
-    const globalsBuffer = gpu.createBuffer({
-      size: 24 * 4,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      mappedAtCreation: true,
-    });
-    const globalsArray = new Float32Array(globalsBuffer.getMappedRange());
+    const globalsUniform = this.ensureUniform('globals', 24 * 4);
+    const globalsBuffer = globalsUniform.buffer;
+    const globalsArray = globalsUniform.floats;
     globalsArray[0] = this.graphLayer.nodeOpacityBase;
     globalsArray[1] = this.graphLayer.nodeOpacityScale;
     globalsArray[2] = this.graphLayer.nodeSizeBase;
@@ -4504,7 +4519,7 @@ export class WebGPUAttributeRenderer {
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
     globalsArray[22] = 0;
     globalsArray[23] = 0;
-    globalsBuffer.unmap();
+    gpu.queue.writeBuffer(globalsBuffer, 0, globalsArray);
 
     const resourceCache = this.device?.resourceCache?.webgpu;
     const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.VERTEX;
@@ -4768,13 +4783,9 @@ export class WebGPUAttributeRenderer {
       })
       : zeroStorage;
 
-    const trackConfigBuffer = gpu.createBuffer({
-      size: 1104,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      mappedAtCreation: true,
-    });
-    const trackConfigBytes = trackConfigBuffer.getMappedRange();
-    const trackConfigView = new DataView(trackConfigBytes);
+    const trackUniform = this.ensureUniform('track', 1104);
+    const trackConfigBuffer = trackUniform.buffer;
+    const trackConfigView = trackUniform.view;
     const writeU32 = (index, value) => trackConfigView.setUint32(index * 4, value >>> 0, true);
     const writeF32 = (index, value) => trackConfigView.setFloat32(index * 4, Number(value) || 0, true);
     writeU32(0, this.graphLayer.hoveredNodeIndex >>> 0);
@@ -4806,21 +4817,10 @@ export class WebGPUAttributeRenderer {
       const defaultValue = (i % 4) === 3 ? 0 : 1;
       writeF32(20 + (TRACK_STATE_SLOTS * 4) + i, edgeStateScale?.[i] ?? defaultValue);
     }
-    trackConfigBuffer.unmap();
+    gpu.queue.writeBuffer(trackConfigBuffer, 0, trackUniform.floats);
 
-    const pushBindGroupEntries = (bindings, sourceMap) => {
-      const entries = [];
-      for (const [name, binding] of Object.entries(bindings ?? {})) {
-        const buffer = sourceMap[name] ?? null;
-        if (binding == null || !buffer) continue;
-        entries.push({ binding, resource: { buffer } });
-      }
-      return entries;
-    };
-
-    const nodeBindGroup = gpu.createBindGroup({
-      layout: pipelines.nodeBindGroupLayout ?? this.nodeIndirectBindGroupLayout,
-      entries: pushBindGroupEntries(pipelines.nodeBindings, {
+    const nodeBindGroup = this.getBufferBindGroup('tracking-indirect-node',
+      pipelines.nodeBindGroupLayout ?? this.nodeIndirectBindGroupLayout, pipelines.nodeBindings, {
         camera: cameraBuffer,
         globals: globalsBuffer,
         nodeIndices: nodeIndicesBuffer ?? zeroStorage,
@@ -4831,12 +4831,10 @@ export class WebGPUAttributeRenderer {
         nodeTrackedUint: nodeTrackedUintBuffer ?? zeroStorage,
         nodeStates: nodeStatesBuffer ?? zeroStorage,
         track: trackConfigBuffer,
-      }),
-    });
+      });
 
-    const edgeBindGroup = gpu.createBindGroup({
-      layout: pipelines.edgeBindGroupLayout ?? this.edgeIndirectBindGroupLayout,
-      entries: pushBindGroupEntries(pipelines.edgeBindings, {
+    const edgeBindGroup = this.getBufferBindGroup('tracking-indirect-edge',
+      pipelines.edgeBindGroupLayout ?? this.edgeIndirectBindGroupLayout, pipelines.edgeBindings, {
         camera: cameraBuffer,
         globals: globalsBuffer,
         edgeIndices: edgeIndicesBuffer ?? zeroStorage,
@@ -4851,8 +4849,7 @@ export class WebGPUAttributeRenderer {
         nodeStates: nodeStatesBuffer ?? zeroStorage,
         edgeStates: edgeStatesBuffer ?? zeroStorage,
         track: trackConfigBuffer,
-      }),
-    });
+      });
 
     const encoder = gpu.createCommandEncoder();
     const passes = [];
@@ -4996,9 +4993,6 @@ export class WebGPUAttributeRenderer {
 
     passes.push(() => {
       gpu.queue.submit([encoder.finish()]);
-      cameraBuffer.destroy();
-      globalsBuffer.destroy();
-      trackConfigBuffer.destroy();
     });
 
     this.runner?.run?.(passes, { device: this.device });
@@ -5417,6 +5411,35 @@ export class AttributeTracker {
     const targets = this.lastTargets;
     const results = { node: -1, edge: -1, nodeDepth: null, edgeDepth: null };
     const device = this.renderer.device;
+    if (device.type === 'webgpu') {
+      // Capture all targets, coordinates, and decoding formats before awaiting.
+      // One submission snapshots node/edge IDs and depths from the same scene.
+      const requests = [];
+      const outputs = [];
+      for (const key of ['node', 'edge']) {
+        const target = targets[key];
+        if (!this[`${key}Attribute`] || !target?.width || !target?.height) continue;
+        const rect = { x: Math.max(0, Math.min(x, target.width - 1)),
+          y: Math.max(0, Math.min(yRaw, target.height - 1)), width: 1, height: 1 };
+        requests.push({ framebuffer: target, rect });
+        outputs.push({ key, format: this.webgpu?.targetFormat || device.format, depth: false });
+        const depthTarget = this.webgpu?.depthTargets?.[key];
+        if (this.options.trackDepth && depthTarget?.texture) {
+          requests.push({ framebuffer: depthTarget, rect });
+          outputs.push({ key: `${key}Depth`, format: this.webgpu?.depthColorFormat || device.format, depth: true });
+        }
+      }
+      const pixels = await device.readPixelsBatch(requests);
+      for (let i = 0; i < pixels.length; i += 1) {
+        const output = outputs[i];
+        let bytes = pixels[i];
+        if (!(bytes instanceof Uint8Array) || bytes.length < 4) continue;
+        if (output.format?.startsWith('bgra')) bytes = new Uint8Array([bytes[2], bytes[1], bytes[0], bytes[3]]);
+        results[output.key] = output.depth ? unpackDepthRGBA(bytes, 0)
+          : output.format === 'r32uint' ? decodePackedUint32(bytes, 0) : decodePacked(bytes, 0);
+      }
+      return results;
+    }
     debugWebGLPick('tracker:pick:start', {
       clientX,
       clientY,
@@ -5444,44 +5467,16 @@ export class AttributeTracker {
       });
       const pixels = await device.readPixels(target, { x: clampedX, y: clampedY, width: 1, height: 1 });
       if (!(pixels instanceof Uint8Array) || pixels.length < 4) return;
-      const format = device.type === 'webgpu'
-        ? (this.webgpu?.targetFormat || device.format)
-        : device.format;
-      const useUintTarget = device.type === 'webgpu' && format === 'r32uint';
-      const useBgra = device.type === 'webgpu' && typeof format === 'string' && format.startsWith('bgra');
-      const decoded = useUintTarget
-        ? decodePackedUint32(pixels, 0)
-        : (useBgra
-          ? decodePacked(new Uint8Array([pixels[2], pixels[1], pixels[0], pixels[3]]), 0)
-          : decodePacked(pixels, 0));
-      results[key] = decoded;
+      results[key] = decodePacked(pixels, 0);
       if (this.options.trackDepth) {
-        if (device.type === 'webgl2') {
-          const webglTracker = this._activeWebglRenderer ?? this.webgl;
-          const depthTarget = key === 'node' ? webglTracker?.depthTargets?.node : webglTracker?.depthTargets?.edge;
-          if (depthTarget) {
-            const depthPixels = await device.readPixels(depthTarget, { x: clampedX, y: clampedY, width: 1, height: 1 });
-            if (!(depthPixels instanceof Uint8Array) || depthPixels.length < 4) return;
-            const depthBytes = depthPixels instanceof Uint8Array ? depthPixels : new Uint8Array(depthPixels);
-            const reordered = useBgra
-              ? new Uint8Array([depthBytes[2], depthBytes[1], depthBytes[0], depthBytes[3]])
-              : depthBytes;
-            results[`${key}Depth`] = unpackDepthRGBA(reordered, 0);
-          } else {
-            const depth = webglTracker?.readDepth?.(target, clampedX, clampedY);
-            results[`${key}Depth`] = depth;
-          }
-        } else if (device.type === 'webgpu') {
-          const depthTarget = key === 'node' ? this.webgpu?.depthTargets?.node : this.webgpu?.depthTargets?.edge;
-          if (depthTarget?.texture) {
-            const depthPixels = await device.readPixels(depthTarget, { x: clampedX, y: clampedY, width: 1, height: 1 });
-            if (!(depthPixels instanceof Uint8Array) || depthPixels.length < 4) return;
-            const depthBytes = depthPixels instanceof Uint8Array ? depthPixels : new Uint8Array(depthPixels);
-            const reordered = useBgra
-              ? new Uint8Array([depthBytes[2], depthBytes[1], depthBytes[0], depthBytes[3]])
-              : depthBytes;
-            results[`${key}Depth`] = unpackDepthRGBA(reordered, 0);
-          }
+        const webglTracker = this._activeWebglRenderer ?? this.webgl;
+        const depthTarget = webglTracker?.depthTargets?.[key];
+        if (depthTarget) {
+          const depthPixels = await device.readPixels(depthTarget, { x: clampedX, y: clampedY, width: 1, height: 1 });
+          if (!(depthPixels instanceof Uint8Array) || depthPixels.length < 4) return;
+          results[`${key}Depth`] = unpackDepthRGBA(depthPixels, 0);
+        } else {
+          results[`${key}Depth`] = webglTracker?.readDepth?.(target, clampedX, clampedY);
         }
       }
     };

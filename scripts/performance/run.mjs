@@ -193,7 +193,7 @@ async function runOne(side, server, caseName, nodes, repetition) {
   report.results.push(record);
   await writeReport();
   console.log(`${id}: ${record.status}${record.status === 'ok'
-    ? `, p95 ${record.metrics.renderIntervalMs.p95.toFixed(2)} ms, completed window ${record.metrics.completedWindowFps.toFixed(1)} frames/s`
+    ? `, p95 ${record.metrics.renderIntervalMs.p95.toFixed(2)} ms, completed window ${record.metrics.completedWindowFps.toFixed(1)} ${CASES[caseName].picking ? 'requests/s' : 'frames/s'}`
     : `, ${(record.reason ?? '').slice(0, 240)}`}`);
   return record;
 }
@@ -256,7 +256,8 @@ try {
     `Candidate: \`${report.revisions.candidate.commit}\`${report.revisions.candidate.dirty ? ' + local source changes' : ''}`,
     '', 'Negative timing change means less time. Frame submission cadence may be display-limited.',
     'CPU submission excludes work outside renderer.render. End-of-window queue drain is not a GPU pass timer.',
-    '', '| Case | Nodes | Valid pairs | Median completed-window time/frame change | Median p95 interval change | Median CPU p50 change |',
+    'For picking cases a step is one request; label-driven extra main renders are counted separately.',
+    '', '| Case | Nodes | Valid pairs | Median completed-window time/requested step change | Median p95 interval change | Median CPU p50 change |',
     '| --- | ---: | ---: | ---: | ---: | ---: |'];
   for (const nodes of options.nodes) for (const caseName of options.cases) {
     const rows = report.comparisons.filter((row) => row.case === caseName && row.nodes === nodes && row.comparable);
@@ -264,6 +265,21 @@ try {
       ? rows.map((row) => row[field]).sort((a, b) => a - b)[Math.ceil(rows.length / 2) - 1] : null;
     const format = (value) => value == null ? 'n/a' : `${Number(value).toFixed(2)}%`;
     lines.push(`| ${caseName} | ${nodes.toLocaleString('en-US')} | ${rows.length}/${options.repetitions} | ${format(median('completedWindowChangePercent'))} | ${format(median('p95IntervalChangePercent'))} | ${format(median('cpuSubmissionChangePercent'))} |`);
+  }
+  if (options.cases.some((name) => CASES[name].picking)) {
+    lines.push('', 'Scripted picking request latency (includes tracking submission; not OS pointer-event latency):', '',
+      '| Case | Nodes | Valid pairs | Request p50 change | Request p95 change | Readback p50 change | Tracking submission p50 change |',
+      '| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+    for (const nodes of options.nodes) for (const caseName of options.cases.filter((name) => CASES[name].picking)) {
+      const rows = report.comparisons.filter((row) => row.case === caseName && row.nodes === nodes && row.comparable);
+      const values = ['pickingRequestP50ChangePercent', 'pickingRequestP95ChangePercent',
+        'pickingReadbackP50ChangePercent', 'trackingSubmitP50ChangePercent'].map((field) => {
+        if (!rows.length || rows.some((row) => row[field] == null)) return 'n/a';
+        const value = rows.map((row) => row[field]).sort((a, b) => a - b)[Math.ceil(rows.length / 2) - 1];
+        return `${value.toFixed(2)}%`;
+      });
+      lines.push(`| ${caseName} | ${nodes.toLocaleString('en-US')} | ${rows.length}/${options.repetitions} | ${values.join(' | ')} |`);
+    }
   }
   const unsuccessful = report.results.filter((row) => row.status !== 'ok');
   lines.push('', `Runs: ${report.results.length}; unsuccessful: ${unsuccessful.length}.`,

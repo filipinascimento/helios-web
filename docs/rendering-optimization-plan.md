@@ -240,12 +240,14 @@ limits of the measured CPU and frame-time results. The [splat reuse report](./de
 
 **Review candidate 4. Files:** `src/rendering/AttributeTracker.js`, `src/rendering/engine/WebGPUDevice.js`.
 
+Implemented with bounded retained staging storage, atomic batched snapshots, retained uniforms/bindings, and exact-ID/depth tests. See [results and validation limits](picking-optimization-results-2026-10-31.md). Timings measure scripted request latency; physical pointer-event latency remains unmeasured.
+
 1. Allocate tracker camera/global/tracking uniforms once per compatible tracker/device lifetime. Update contents as revisions change.
 2. Cache node/edge bindings using the resource identity rules from step 2. Rebuild on target/buffer/layout changes.
 3. Design one aligned staging layout for requested node ID/depth and edge ID/depth. Respect row alignment and requested formats.
 4. Encode the requested copies together, submit once, and map once where their dependencies permit it.
-5. Use a bounded pool for overlapping requests. Keep a slot owned until mapping/readout/unmap finishes; never overwrite an in-flight result.
-6. Attach request, camera, scene, target-generation, and pointer revisions. Prevent stale completion from replacing a newer hover result. Define click completion independently of hover coalescing.
+5. Bound retained staging storage for overlapping requests. Keep a slot owned until mapping/readout/unmap finishes; never overwrite an in-flight result. Excess concurrent clicks use transient buffers and still complete.
+6. Capture target/format/coordinate metadata with each atomic snapshot. Keep pointer/camera request freshness checks and reject replaced trackers. Do not reject every changing layout signature: that can starve hover indefinitely during continuous GPU layout. Define click completion independently of hover coalescing.
 7. Handle resize, disposal, device loss, failed mapping, and request cancellation without leaks or unresolved promises.
 8. Test exact IDs, no-hit sentinels, category/integer values, node/edge priority, depth, DPR, coordinate orientation, hover transitions, rapid motion, and overlapping clicks.
 9. Benchmark pointer-to-result p50/p95 and staging/uniform allocations at small/large graph sizes. Report tracking render frequency and outstanding requests.

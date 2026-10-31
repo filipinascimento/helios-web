@@ -346,6 +346,44 @@ test('an in-flight hover pick cannot resurrect a label after pointer leave', asy
   );
 });
 
+test('replacing the tracker invalidates an in-flight hover result and schedules a fresh pick', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.options.maxFps = 0;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 40, clientY: 30, inside: true };
+  let finish, reruns = 0;
+  helios._scheduleHoverPick = () => { reruns++; };
+  helios.indexPickingTracker = { _lastSignature: 'old',
+    pick: () => new Promise((resolve) => { finish = resolve; }) };
+  const pending = Helios.prototype._runHoverPick.call(helios);
+  await new Promise(setImmediate);
+  helios.indexPickingTracker = { _lastSignature: 'new' };
+  finish({ node: 7, edge: -1, nodeDepth: 0.2 });
+  await pending;
+  assert.equal(reruns, 1);
+  assert.deepEqual(helios._picking.hover, { kind: null, index: -1, depth: null });
+  assert.equal((calls.emit ?? []).length, 0);
+});
+
+test('continuous layout tracking does not starve an unchanged hover request', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.options.maxFps = 0;
+  helios._picking.pointer = { x: 40, y: 30, clientX: 40, clientY: 30, inside: true };
+  let finish, reruns = 0;
+  helios._scheduleHoverPick = () => { reruns++; };
+  helios.indexPickingTracker = { _lastSignature: 'layout-frame-1',
+    pick: () => new Promise((resolve) => { finish = resolve; }) };
+  const pending = Helios.prototype._runHoverPick.call(helios);
+  await new Promise(setImmediate);
+  helios.indexPickingTracker._lastSignature = 'layout-frame-2';
+  finish({ node: 7, edge: -1, nodeDepth: 0.2 });
+  await pending;
+  assert.equal(reruns, 0);
+  assert.equal(helios._picking.hover.index, 7);
+  assert.equal(calls.emit.filter(([type]) => type === EVENTS.NODE_HOVER_IN).length, 1);
+});
+
 test('touch tap emits synthetic click and suppresses ghost native clicks', async () => {
   const { helios, calls } = createPickingHarness();
   helios._picking.node.enabled = true;

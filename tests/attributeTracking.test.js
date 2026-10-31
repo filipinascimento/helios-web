@@ -28,7 +28,7 @@ test('AttributeTracker pick returns decoded index from mock device', async () =>
   const mockPixels = new Uint8Array([6, 0, 0, 0]); // decodes to index 5
   const device = {
     type: 'webgpu',
-    readPixels: async () => mockPixels,
+    readPixelsBatch: async () => [mockPixels],
   };
   const tracker = new AttributeTracker({ device, size: { width: 2, height: 2, devicePixelRatio: 1 } });
   tracker.enable('index', null, { resolutionScale: 1 });
@@ -42,7 +42,7 @@ test('AttributeTracker pick decodes r32uint targets in indirect mode', async () 
   const device = {
     type: 'webgpu',
     format: 'r32uint',
-    readPixels: async () => mockPixels,
+    readPixelsBatch: async () => [mockPixels],
   };
   const tracker = new AttributeTracker({ device, size: { width: 2, height: 2, devicePixelRatio: 1 } });
   tracker.webgpu = { targetFormat: 'r32uint' };
@@ -586,6 +586,7 @@ test('WebGPUAttributeRenderer accepts delegate node position buffers without CPU
     },
     queue: {
       submit() {},
+      writeBuffer() {},
     },
   };
   const sharedNodePositionBuffer = createFakeBuffer(12);

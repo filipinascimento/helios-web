@@ -20,6 +20,7 @@ test('benchmark options enforce explicit valid backends and do not lower request
   assert.deepEqual(parseOptions(['--suite', 'capacity']).nodes, [5000000]);
   assert.equal(parseOptions(['--gpuTiming', 'true']).gpuTiming, true);
   assert.deepEqual(parseOptions(['--cases', 'weightedColors3d,weightedFilters3d']).cases, ['weightedColors3d', 'weightedFilters3d']);
+  assert.deepEqual(parseOptions(['--cases', 'picking2d,picking3d,advancedPicking3d']).cases, ['picking2d', 'picking3d', 'advancedPicking3d']);
   for (const args of [['--nodes', 'NaN'], ['--renderer', 'auto'], ['--headed', 'maybe'],
     ['--cases', 'missing'], ['--cases', 'toString'], ['--frames', '0'], ['--nodes', '100,100'], ['--unknown', '1']]) {
     assert.throws(() => parseOptions(args));
@@ -44,4 +45,16 @@ test('failed, unsupported, or mismatched workloads cannot become speedups', () =
   assert.equal(comparePair(before, { ...after, status: 'failed' }).comparable, false);
   assert.equal(comparePair(before, { ...after, contract: { nodes: 10000, backend: 'webgpu' } }).comparable, false);
   assert.equal(comparePair(before, { ...after, contract: { nodes: 1000000, backend: 'webgl2' } }).comparable, false);
+});
+
+test('picking comparisons require the same complete result trace', () => {
+  const before = { status: 'ok', contract: { picking: true, frames: 2 },
+    metrics: { renderIntervalMs: { p95: 20 }, cpuSubmissionMs: { p50: 4 },
+      pickRequestMs: { p50: 10, p95: 20 }, completedWindowMsPerFrame: 25 },
+    raw: { pickResults: [{ node: 1, edge: -1 }, { node: -1, edge: 3 }] } };
+  const after = structuredClone(before); after.metrics.pickRequestMs.p50 = 5;
+  assert.equal(comparePair(before, after).pickingRequestP50ChangePercent, -50);
+  after.raw.pickResults[1].edge = 4;
+  assert.equal(comparePair(before, after).comparable, false);
+  after.raw.pickResults.pop(); assert.equal(comparePair(before, after).comparable, false);
 });

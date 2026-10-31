@@ -23,8 +23,13 @@ function diagnostics(device, density, graph) {
   };
   if (device.device) {
     const gpu = device.device;
-    for (const name of ['createBuffer', 'createTexture', 'createBindGroup', 'createRenderPipeline', 'createComputePipeline']) wrap(gpu, name);
+    wrap(gpu, 'createBuffer', (args) => {
+      counts.mappedAtCreationBytes = (counts.mappedAtCreationBytes ?? 0) + (args[0].mappedAtCreation ? args[0].size : 0);
+      return args[0].size;
+    });
+    for (const name of ['createTexture', 'createBindGroup', 'createRenderPipeline', 'createComputePipeline']) wrap(gpu, name);
     wrap(globalThis.GPUTexture?.prototype, 'createView');
+    wrap(globalThis.GPUBuffer?.prototype, 'mapAsync');
     wrap(gpu.queue, 'submit');
     wrap(gpu.queue, 'writeBuffer', (args) => {
       const elementBytes = args[2]?.BYTES_PER_ELEMENT ?? 1;
@@ -120,6 +125,13 @@ function effectiveContract(helios, config, scenario) {
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
     layout: 'static', labelBudget: helios.labels().maxVisible,
     cameraTrace: scenario.camera ?? 'moving',
+    picking: scenario.picking ? { requestsPerFrame: 1,
+      node: Boolean(helios.attributeTracker.nodeAttribute), edge: Boolean(helios.attributeTracker.edgeAttribute),
+      trackDepth: helios.attributeTracker.options.trackDepth,
+      resolutionScale: helios.attributeTracker.options.resolutionScale,
+      automaticUpdates: helios.scheduler.attributeUpdateConfig.autoUpdate,
+      labelDrivenExtraRenders: scenario.labels ? 'allowed-and-counted' : 'none',
+      path: 'renderAttributeTracking then tracker.pick' } : null,
     mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions', 'colors'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
@@ -136,6 +148,8 @@ function effectiveContract(helios, config, scenario) {
   assert(contract.density === scenario.density && contract.shaded === scenario.shaded && contract.ao === scenario.ao, 'Feature mismatch');
   assert(contract.labels === (scenario.labels ? 'auto' : 'off'), 'Label mode mismatch');
   assert(!scenario.labels || contract.labelBudget === 120, 'Label budget mismatch');
+  assert(!scenario.picking || (contract.picking.node && contract.picking.edge && contract.picking.trackDepth
+    && contract.picking.resolutionScale === 1 && !contract.picking.automaticUpdates), 'Picking settings mismatch');
   assert(!scenario.labels || config.renderer !== 'webgpu' || labelBackend === 'webgpu', 'WebGPU label reduction fell back to CPU');
   assert(contract.edgeRendering === 'quad' && contract.dpr === config.dpr, 'Geometry or DPR mismatch');
   return contract;
@@ -242,6 +256,12 @@ window.runBenchmark = async (config) => {
   helios.density({ enabled: scenario.density, property: 'benchmark_weight', qualityScale: 1 });
   if (scenario.logRatio) helios.density({ compareProperty: 'Uniform', comparisonMode: 'logRatio' });
   helios.labels(scenario.labels ? { mode: 'auto', source: '$index', maxVisible: 120, minScreenRadiusPx: 0 } : null);
+  if (scenario.picking) {
+    // Isolate one explicit node/edge/depth request per measured frame. The normal
+    // renderer and enabled density/label passes still run through the scheduler.
+    helios.disableNodePicking(); helios.disableEdgePicking();
+    helios.enableAttributeTracking('$index', '$index', { resolutionScale: 1, trackDepth: true, autoUpdate: false });
+  }
 
   const changeColors = (alternate) => {
     for (const mode of ['node', 'edge']) {
@@ -274,6 +294,7 @@ window.runBenchmark = async (config) => {
   let recording = false;
   const submittedAt = [];
   const cpu = [];
+  const pickRequestMs = [], pickReadbackMs = [], trackingSubmitMs = [], pickResults = [];
   const originalRender = helios.renderer.render;
   helios.renderer.render = function (...args) {
     const start = now();
@@ -298,6 +319,23 @@ window.runBenchmark = async (config) => {
     if (updatePose) pose(index, total);
     helios.requestRender();
     await rendered;
+    if (scenario.picking) {
+      const x = innerWidth * (0.25 + 0.5 * ((index % 7) / 6));
+      const y = innerHeight * (0.25 + 0.5 * ((index % 5) / 4));
+      const beforeRenders = helios.attributeTracker.counters.renders;
+      const began = now();
+      await helios.renderAttributeTracking();
+      const submitted = now();
+      const picked = await helios.attributeTracker.pick(x, y);
+      const ended = now();
+      assert(helios.attributeTracker.counters.renders === beforeRenders + 1, 'Picking must render exactly once per request');
+      assert(picked.node >= -1 && picked.node < config.nodes && picked.edge >= -1 && picked.edge < edgeCount, 'Invalid picking ID');
+      assert(['nodeDepth', 'edgeDepth'].every((key) => Number.isFinite(picked[key]) && picked[key] >= 0 && picked[key] <= 1), 'Invalid picking depth');
+      if (recording) {
+        pickRequestMs.push(ended - began); pickReadbackMs.push(ended - submitted); trackingSubmitMs.push(submitted - began);
+        pickResults.push({ x, y, ...picked });
+      }
+    }
   };
   for (let i = 0; i < config.warmup; i += 1) await step(i, config.warmup);
   const settle = async () => {
@@ -379,7 +417,10 @@ window.runBenchmark = async (config) => {
   }
   instrumentation?.restore();
   const gpuTiming = await gpuTimer?.finish() ?? null;
-  assert(submittedAt.length === config.frames, 'Measured render count differs from requested camera steps');
+  const allowExtraRenders = scenario.picking && scenario.labels;
+  assert(allowExtraRenders ? submittedAt.length >= config.frames : submittedAt.length === config.frames,
+    'Measured render count differs from requested camera steps');
+  assert(!scenario.picking || pickResults.length === config.frames, 'Picking request count mismatch');
   if (scenario.mutation === 'colors') {
     changeColors(false);
   } else if (scenario.mutation === 'filters') {
@@ -416,13 +457,21 @@ window.runBenchmark = async (config) => {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
     counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments,
     metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
+      renderSubmissions: submittedAt.length,
+      extraRenderSubmissions: submittedAt.length - config.frames,
+      completedWindowMsPerSubmission: (elapsedMs + queueDrainMs) / submittedAt.length,
+      completedWindowMsPerPick: scenario.picking ? (elapsedMs + queueDrainMs) / pickResults.length : null,
       densityComputeMs: instrumentation?.densityComputeMs.length ? summarize(instrumentation.densityComputeMs) : null,
       mutationMs: mutationMs.length ? summarize(mutationMs) : null,
+      pickRequestMs: pickRequestMs.length ? summarize(pickRequestMs) : null,
+      pickReadbackMs: pickReadbackMs.length ? summarize(pickReadbackMs) : null,
+      trackingSubmitMs: trackingSubmitMs.length ? summarize(trackingSubmitMs) : null,
       submittedFps: (submittedAt.length - 1) * 1000 / (submittedAt.at(-1) - submittedAt[0]),
       completedWindowMsPerFrame: (elapsedMs + queueDrainMs) / config.frames,
       completedWindowFps: config.frames * 1000 / (elapsedMs + queueDrainMs) },
     raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu,
-      densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs, mutationStates }, gpuErrors,
+      densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs, mutationStates,
+      pickRequestMs, pickReadbackMs, trackingSubmitMs, pickResults }, gpuErrors,
     timingScope: 'CPU renderer.render duration and actual submission intervals; GPU pass execution is reported separately when gpuTiming is enabled; not presentation time',
   };
 };

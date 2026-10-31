@@ -13,7 +13,7 @@ The [density weight reuse report](../../docs/density-optimization-results-2026-1
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
 
 ```sh
-# All sixteen workload cases, 10,000 nodes, three paired repetitions.
+# All nineteen workload cases, 10,000 nodes, three paired repetitions.
 npm run perf:compare
 
 # Explicit before/after revisions; WORKTREE snapshots the current src directory.
@@ -74,6 +74,9 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | `labels2d` | N / 0 | Automatic labels, budget 120, `$index` text |
 | `advanced3d` | N / 2N | Density, labels, weighted edges, shading, and AO together |
 | `advancedStyle3d` | N / 2N | Same advanced features, fixed camera, topography toggles each measured frame |
+| `picking2d` | N / 2N | One explicit node/edge ID and depth tracking render and pick per frame, alpha edges |
+| `picking3d` | N / 2N | Same pick trace in 3D with shading and weighted edges |
+| `advancedPicking3d` | N / 2N | Same 3D pick trace with AO, density, and labels |
 
 `smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
 
@@ -95,7 +98,33 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Optional warm-window API counts: WebGPU buffer/texture/texture-view/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
 - A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled. Final label IDs/text/transforms are recorded to distinguish temporal label differences from graph-rendering differences.
 
-Optional GPU queries cover weighted accumulation and resolve, as described below. Timers for other GPU subsystems, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, and dynamic GPU-layout performance replay are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+Optional GPU queries cover weighted accumulation and resolve, as described below. Timers for other GPU subsystems, full-frame CPU traces, OS pointer-event latency, precise live/peak GPU memory, and dynamic GPU-layout performance replay are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+
+### Picking measurements
+
+The three picking cases disable automatic picking and issue exactly one explicit
+tracking render and pick for each scripted pointer coordinate. Main rendering,
+density, and labels retain their ordinary scheduler. Raw results include IDs,
+depth, tracking submission time, readback time, and request-to-result time. This
+measures a scripted request, not OS/DOM pointer-event latency. The tracking count
+is asserted so skipped tracking cannot masquerade as a gain. Hit/miss results
+must be inspected separately from latency.
+
+With automatic labels enabled, additional main renders can occur while a pick
+awaits GPU readback. These remain enabled and are counted in `renderSubmissions`
+and `extraRenderSubmissions`. Exactly one explicit tracking render and pick is
+still required per scripted step. For these cases the completed-window metric
+divided by requested steps is a **per-request** cost; use the separately recorded
+per-submission cost and actual counts when inspecting graphics throughput. The
+automatic label schedule can differ with elapsed time, so it is not an identical
+draw-count microbenchmark. Paired picking coordinates, IDs, depths, and request
+counts must match exactly for a comparison to be valid.
+
+Diagnostic runs count buffer creation bytes, mapped-at-creation bytes, maps,
+bind groups, and queue writes. Retained uniforms replace mapped-at-creation
+initialization with `writeBuffer`; additional queue-write bytes alone do not
+indicate additional logical uniform data. Compare both upload mechanisms and
+use uninstrumented runs for timing.
 
 ## Evidence and validity
 

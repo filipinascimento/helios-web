@@ -15313,8 +15313,11 @@ export class Helios extends EventTarget {
         return;
       }
       const { x, y, clientX, clientY } = pointer;
-      const picked = await this.indexPickingTracker.pick(x, y);
-      if (!requestIsCurrent()) {
+      const tracker = this.indexPickingTracker;
+      const picked = await tracker.pick(x, y);
+      // Continuous layout can redraw tracking while readback is pending. Keep
+      // the existing pointer/camera freshness guard without starving those picks.
+      if (!requestIsCurrent() || this.indexPickingTracker !== tracker) {
         requestNewestRerun();
         return;
       }

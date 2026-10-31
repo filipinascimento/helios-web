@@ -1,5 +1,13 @@
 # Changes
 
+### Retain WebGPU picking resources and batch pixel readbacks (2026-10-31)
+
+- Retain tracker uniform buffers/staging arrays and cache bindings by actual device, layout, and storage identity. Preserve the existing uniform contents and GPU tracking geometry.
+- Copy requested node/edge IDs and depths together before awaiting, then map once. Reuse up to four small idle staging buffers; concurrent overflow and larger image reads use transient storage without dropping requests.
+- Capture decoding metadata at request time and reject results from replaced trackers. Preserve pointer/camera freshness checks and continuous-layout hover behavior. Keep click completion independent of hover coalescing.
+- Add exact native-GPU picking comparisons for integer attributes, filters, resize/DPR, 2D/3D and overlapping requests, plus lifecycle and stale-hover tests. Extend the paired performance environment with scripted picking latency and allocation/upload counters.
+- Record paired measurements through 2M nodes/4M edges, source-identical controls, and inherited full-suite failures in the [picking results](docs/picking-optimization-results-2026-10-31.md).
+
 ### Reuse accumulated color alpha for weighted transparency (2026-10-31)
 
 - Remove the duplicate weighted-edge attachment on WebGPU and WebGL; keep the unclamped weight in RGBA16F alpha and sample it with accumulated RGB during resolve. Preserve blend, shading, tonemap, depth, and final-alpha formulas.

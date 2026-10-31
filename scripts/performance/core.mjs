@@ -9,6 +9,9 @@ export const CASES = Object.freeze({
   weightedFilters3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: false, mutation: 'filters', camera: 'fixed' },
   weighted2d: { mode: '2d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: false, ao: false },
   weighted3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: false },
+  picking2d: { mode: '2d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, picking: true },
+  picking3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: false, picking: true },
+  advancedPicking3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true, picking: true },
   density2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false },
   densityProperty2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'property' },
   densityFocus2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: true, labels: false, shaded: false, ao: false, mutation: 'focus' },
@@ -99,11 +102,21 @@ export function comparePair(baseline, candidate) {
   if (JSON.stringify(baseline.contract) !== JSON.stringify(candidate.contract)) {
     return { comparable: false, reason: 'Effective workload/backend/quality contracts differ.' };
   }
+  if (baseline.contract.picking && (baseline.raw?.pickResults?.length !== baseline.contract.frames
+    || JSON.stringify(baseline.raw?.pickResults) !== JSON.stringify(candidate.raw?.pickResults))) {
+    return { comparable: false, reason: 'Scripted picking IDs, depths, coordinates, or request counts differ.' };
+  }
+  const change = (name, percentile) => baseline.metrics[name]?.[percentile] > 0
+    ? (candidate.metrics[name][percentile] / baseline.metrics[name][percentile] - 1) * 100 : null;
   const before = baseline.metrics.renderIntervalMs.p95;
   const after = candidate.metrics.renderIntervalMs.p95;
   return { comparable: true, p95IntervalChangePercent: before > 0 ? (after / before - 1) * 100 : null,
     completedWindowChangePercent: baseline.metrics.completedWindowMsPerFrame > 0
       ? (candidate.metrics.completedWindowMsPerFrame / baseline.metrics.completedWindowMsPerFrame - 1) * 100 : null,
     cpuSubmissionChangePercent: baseline.metrics.cpuSubmissionMs.p50 > 0
-      ? (candidate.metrics.cpuSubmissionMs.p50 / baseline.metrics.cpuSubmissionMs.p50 - 1) * 100 : null };
+      ? (candidate.metrics.cpuSubmissionMs.p50 / baseline.metrics.cpuSubmissionMs.p50 - 1) * 100 : null,
+    pickingRequestP50ChangePercent: change('pickRequestMs', 'p50'),
+    pickingRequestP95ChangePercent: change('pickRequestMs', 'p95'),
+    pickingReadbackP50ChangePercent: change('pickReadbackMs', 'p50'),
+    trackingSubmitP50ChangePercent: change('trackingSubmitMs', 'p50') };
 }
