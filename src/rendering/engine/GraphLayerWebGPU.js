@@ -101,6 +101,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
   composeNodeVariantKey(useIndices, variant) {
     return [
       useIndices ? 'idx' : 'id',
+      `cm:${variant?.cameraMode ?? 'dynamic'}`,
       `c:${variant?.colorBuffer ? 'B' : 'U'}`,
       `s:${variant?.sizeBuffer ? 'B' : 'U'}`,
       `st:${variant?.stateBuffer ? 'B' : '0'}`,
@@ -111,10 +112,11 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     ].join('|');
   }
 
-  resolveNodeVariant(visualConfig) {
+  resolveNodeVariant(visualConfig, is2D = false) {
     const base = super.resolveNodeVariant(visualConfig);
     return {
       ...base,
+      cameraMode: is2D ? '2d' : '3d',
       stateBuffer: this.hasActiveNodeStateStyling(),
       positionInterpolation: this.getPositionInterpolationState?.()?.enabled === true,
       shading: this.isNodeShadingEnabled(),
@@ -176,6 +178,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       useEdgeIndices: true,
       bindings: bindingInfo?.bindings ?? null,
       node: {
+        cameraMode: variant?.cameraMode ?? 'dynamic',
         color: variant?.colorBuffer ? 'buffer' : 'uniform',
         size: variant?.sizeBuffer ? 'buffer' : 'uniform',
         state: variant?.stateBuffer ? 'buffer' : 'none',
@@ -1590,7 +1593,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema.visualConfig;
-    const nodeVariant = this.resolveNodeVariant(visualConfig);
+    const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const edgeVariant = this.resolveEdgeVariant(visualConfig, { fastPath: fastEdges, is2D });
 
     let topologyVersions = { node: 0, edge: 0 };

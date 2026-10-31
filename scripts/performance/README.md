@@ -59,6 +59,8 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | Case | Nodes/edges | Enabled features |
 | --- | --- | --- |
 | `nodes2d` | N / 0 | 2D circles, camera pan/zoom |
+| `nodesShaded2d` | N / 0 | Same 2D geometry with visual node shading |
+| `advanced2d` | N / 2N | Shaded 2D nodes, weighted edges, density, and automatic labels |
 | `positionUpdates2d` | N / 0 | Fixed camera, one CPU-backed position edit each measured frame |
 | `advancedPositionUpdates3d` | N / 2N | Same position trace with density, labels, weighted edges, shading, and AO |
 | `edges2d` | N / 2N | 2D quad edges, alpha compositing |
@@ -86,6 +88,10 @@ per-pass durations, not total frame latency; the main pass has different content
 in alpha and weighted rendering. The fixed 4096-query capacity fails explicitly
 if exceeded. Queries are resolved/read after measurement. `aoAttachments` records
 actual owned texture formats and dimensions, independently of the timed window.
+WebGL timers additionally report node draw calls outside weighted accumulation
+as `nodes`. In the node-only 2D cases this is the visible node draw. Other cases
+can include depth-only node draws, so do not compare that aggregate with a
+different pass definition. Queries never nest inside an active weighted timer.
 
 `smoke` selects 10k nodes; `scale` selects 100k, 1M, and 2M; `capacity` selects 5M. `--nodes` overrides these sizes. No size reduction occurs when a device cannot handle a workload.
 

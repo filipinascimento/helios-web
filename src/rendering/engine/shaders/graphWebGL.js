@@ -7,6 +7,7 @@ function resolveNodeOptions(options = {}) {
     outline: mode(node.outline),
     outlineColor: mode(node.outlineColor),
     shading: node.shading === true,
+    cameraMode: node.cameraMode ?? 'dynamic',
   };
 }
 
@@ -54,6 +55,7 @@ export function createGraphWebGLSources(options = {}) {
   const stateSlots = Math.max(1, Math.min(32, Number(options?.stateSlots) || 4));
   const forceVisibilityBoost = 1000.0;
 
+  const nodeIs2D = node.cameraMode === '2d';
   const nodeColorBuffer = node.color !== 'uniform';
   const nodeSizeBuffer = node.size !== 'uniform';
   const nodeOutlineBuffer = node.outline !== 'uniform';
@@ -622,11 +624,11 @@ out vec4 v_color;
 out vec2 v_local;
 out vec4 v_outlineColor;
 out float v_outlineThreshold;
-out vec3 v_centerWorld;
+${nodeIs2D ? '' : `out vec3 v_centerWorld;
 out vec3 v_rightWorld;
 out vec3 v_upWorld;
 out vec3 v_viewDir;
-out float v_radius;
+out float v_radius;`}
 flat out uint v_discardFlag;
 ${TEXTURE_INDEX_HELPERS}
 
@@ -700,7 +702,8 @@ void main() {
   float semanticOutlineWidth = outlineWidth * semanticScale;
   float radius = fullSize * 0.5;
 
-  vec3 right = u_cameraRight;
+  ${nodeIs2D ? `vec3 right = normalize(u_cameraRight);
+  vec3 up = normalize(u_cameraUp);` : `vec3 right = u_cameraRight;
   vec3 up = u_cameraUp;
   vec3 viewDir = vec3(0.0, 0.0, 1.0);
   if (u_is2D == 1) {
@@ -714,8 +717,7 @@ void main() {
     float rightLen = length(right);
     right = rightLen > 1e-5 ? right / rightLen : normalize(cross(u_cameraUp, viewDir));
     up = normalize(cross(viewDir, right));
-  }
-
+  }`}
   vec3 world = position + (right * a_corner.x + up * a_corner.y) * radius;
   gl_Position = u_viewProjection * vec4(world, 1.0);
 
@@ -729,11 +731,11 @@ void main() {
   v_outlineColor = vec4(outlineColorIn.rgb, forceMaxAlpha ? 1.0 : clamp(outlineAlpha, 0.0, 1.0));
   v_outlineThreshold = semanticOutlineWidth / max(fullSize, 1e-5);
   v_local = a_corner;
-  v_centerWorld = position;
+  ${nodeIs2D ? '' : `v_centerWorld = position;
   v_rightWorld = right;
   v_upWorld = up;
   v_viewDir = viewDir;
-  v_radius = radius;
+  v_radius = radius;`}
 }
 `;
 
@@ -745,11 +747,11 @@ in vec4 v_color;
 in vec2 v_local;
 in vec4 v_outlineColor;
 in float v_outlineThreshold;
-in vec3 v_centerWorld;
+${nodeIs2D ? '' : `in vec3 v_centerWorld;
 in vec3 v_rightWorld;
 in vec3 v_upWorld;
 in vec3 v_viewDir;
-in float v_radius;
+in float v_radius;`}
 flat in uint v_discardFlag;
 
 uniform mat4 u_viewProjection;
@@ -767,13 +769,12 @@ void main() {
   if (dist > 1.0) {
     discard;
   }
-  vec4 fillColor = v_color;
-  ${nodeShadingEnabled ? 'fillColor = vec4(applyNodeShading(v_color.rgb, v_local), v_color.a);' : ''}
-  fragColor = fillColor;
   if (v_outlineThreshold > 0.0 && dist > (1.0 - v_outlineThreshold)) {
     fragColor = v_outlineColor;
+  } else {
+    fragColor = ${nodeShadingEnabled ? 'vec4(applyNodeShading(v_color.rgb, v_local), v_color.a)' : 'v_color'};
   }
-  if (u_is2D == 0) {
+  ${nodeIs2D ? '' : `if (u_is2D == 0) {
     float radius = v_radius;
     float xyLenSq = dot(v_local * radius, v_local * radius);
     float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
@@ -783,7 +784,7 @@ void main() {
     vec4 clip = u_viewProjection * vec4(worldPos, 1.0);
     float depth = clip.z / clip.w;
     gl_FragDepth = depth * 0.5 + 0.5;
-  }
+  }`}
 }
 `;
 
@@ -793,11 +794,11 @@ precision highp int;
 ${PACK_DEPTH_GLSL}
 
 in vec2 v_local;
-in vec3 v_centerWorld;
+${nodeIs2D ? '' : `in vec3 v_centerWorld;
 in vec3 v_rightWorld;
 in vec3 v_upWorld;
 in vec3 v_viewDir;
-in float v_radius;
+in float v_radius;`}
 flat in uint v_discardFlag;
 
 uniform mat4 u_viewProjection;
@@ -813,7 +814,7 @@ void main() {
   if (dist > 1.0) {
     discard;
   }
-  if (u_is2D == 0) {
+  ${nodeIs2D ? 'fragColor = packDepthToRGBA(gl_FragCoord.z);' : `if (u_is2D == 0) {
     float radius = v_radius;
     float xyLenSq = dot(v_local * radius, v_local * radius);
     float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
@@ -824,7 +825,7 @@ void main() {
     float depth = clip.z / clip.w;
     gl_FragDepth = depth * 0.5 + 0.5;
   }
-  fragColor = packDepthToRGBA(gl_FragCoord.z);
+  fragColor = packDepthToRGBA(gl_FragCoord.z);`}
 }
 `;
 

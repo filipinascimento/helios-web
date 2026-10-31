@@ -85,12 +85,15 @@ export function weightedGpuTiming(device, layer, frameCapacity) {
   const bind = gl.bindFramebuffer;
   const use = gl.useProgram;
   const draw = gl.drawArrays;
+  const drawInstanced = gl.drawArraysInstanced, bindVertexArray = gl.bindVertexArray;
+  raw.nodes = [];
+  let boundVertexArray = null;
   const queries = [];
   let active = false;
   let current = null;
   const end = () => { if (current) { gl.endQuery(ext.TIME_ELAPSED_EXT); current = null; } };
   const start = (role) => {
-    if (queries.length >= frameCapacity * 2) throw new Error('GPU timing capacity exceeded');
+    if (queries.length >= frameCapacity * 4) throw new Error('GPU timing capacity exceeded');
     const query = gl.createQuery(); queries.push({ query, role }); current = role; gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
   };
   layer.render = function (...args) { active = true; try { return render.apply(this, args); } finally { end(); active = false; } };
@@ -107,9 +110,16 @@ export function weightedGpuTiming(device, layer, frameCapacity) {
     }
     return result;
   };
+  gl.bindVertexArray = function (vao) { boundVertexArray = vao; return bindVertexArray.call(this, vao); };
+  gl.drawArraysInstanced = function (...args) {
+    const measureNode = active && !current && boundVertexArray === layer.nodeVao;
+    if (measureNode) start('nodes');
+    try { return drawInstanced.apply(this, args); } finally { if (measureNode) end(); }
+  };
   gl.drawArrays = function (...args) { const result = draw.apply(this, args); if (current === 'resolve') end(); return result; };
   return { async finish() {
     layer.render = render; gl.bindFramebuffer = bind; gl.useProgram = use; gl.drawArrays = draw;
+    gl.drawArraysInstanced = drawInstanced; gl.bindVertexArray = bindVertexArray;
     try {
       const deadline = performance.now() + 10000;
       while (queries.some(({ query }) => !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) {

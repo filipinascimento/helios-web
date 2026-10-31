@@ -941,10 +941,11 @@ export class GraphLayerWebGL extends GraphLayer {
     return out;
   }
 
-  resolveNodeVariant(visualConfig) {
+  resolveNodeVariant(visualConfig, is2D = false) {
     const nodeCfg = visualConfig?.node ?? null;
     if (!nodeCfg) {
       return {
+        cameraMode: is2D ? '2d' : '3d',
         colorBuffer: true,
         sizeBuffer: true,
         outlineWidthBuffer: this.nodeOutlineUseAttributes === true,
@@ -953,6 +954,7 @@ export class GraphLayerWebGL extends GraphLayer {
       };
     }
     return {
+      cameraMode: is2D ? '2d' : '3d',
       colorBuffer: nodeCfg?.color?.mode !== 'uniform',
       sizeBuffer: nodeCfg?.size?.mode !== 'uniform',
       outlineWidthBuffer: nodeCfg?.outline?.mode !== 'uniform',
@@ -962,7 +964,7 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   getNodeVariantKey(variant) {
-    return `c:${variant?.colorBuffer ? 'B' : 'U'}|s:${variant?.sizeBuffer ? 'B' : 'U'}|o:${variant?.outlineWidthBuffer ? 'B' : 'U'}|oc:${variant?.outlineColorBuffer ? 'B' : 'U'}|sh:${variant?.shading ? 1 : 0}`;
+    return `cm:${variant?.cameraMode ?? 'dynamic'}|c:${variant?.colorBuffer ? 'B' : 'U'}|s:${variant?.sizeBuffer ? 'B' : 'U'}|o:${variant?.outlineWidthBuffer ? 'B' : 'U'}|oc:${variant?.outlineColorBuffer ? 'B' : 'U'}|sh:${variant?.shading ? 1 : 0}`;
   }
 
   getEdgeVariantKey(variant) {
@@ -1011,6 +1013,7 @@ export class GraphLayerWebGL extends GraphLayer {
     return {
       stateSlots: this.stateSlotCount,
       node: {
+        cameraMode: nodeVariant?.cameraMode ?? 'dynamic',
         color: nodeVariant?.colorBuffer ? 'buffer' : 'uniform',
         size: nodeVariant?.sizeBuffer ? 'buffer' : 'uniform',
         outline: nodeVariant?.outlineWidthBuffer ? 'buffer' : 'uniform',
@@ -2088,7 +2091,7 @@ export class GraphLayerWebGL extends GraphLayer {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema?.visualConfig ?? null;
-    const nodeVariant = this.resolveNodeVariant(visualConfig);
+    const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const nodeConfig = visualConfig?.node ?? null;
     const edgeConfig = visualConfig?.edge ?? null;
     const fastEdges = this.isFastEdgeRenderingActive?.() === true;

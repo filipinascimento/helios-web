@@ -14,6 +14,7 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
     if (nodeOptions.outlineColor == null) nodeOptions.outlineColor = 'buffer';
   }
 
+  const nodeIs2D = nodeOptions.cameraMode === '2d';
   const useNodeColorBuffer = nodeOptions.color !== 'uniform';
   const useNodeSizeBuffer = nodeOptions.size !== 'uniform';
   const useNodeStateBuffer = nodeOptions.state !== 'none';
@@ -256,11 +257,11 @@ struct VertexOutput {
   @location(1) local : vec2<f32>,
   @location(2) outlineColor : vec4<f32>,
   @location(3) outlineThreshold : f32,
-  @location(4) centerWorld : vec3<f32>,
+  ${nodeIs2D ? '' : `@location(4) centerWorld : vec3<f32>,
   @location(5) rightWorld : vec3<f32>,
   @location(6) upWorld : vec3<f32>,
   @location(7) viewDir : vec3<f32>,
-  @location(8) radius : f32,
+  @location(8) radius : f32,`}
   @location(9) @interpolate(flat) discardFlag : u32,
 };
 
@@ -348,7 +349,8 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let fullDiameter = (diameter + outlineWidth) * semanticScale;
   let semanticOutlineWidth = outlineWidth * semanticScale;
   let radius = fullDiameter * 0.5;
-  let is2D = camera.position.w > 0.5;
+  ${nodeIs2D ? `let right = normalize(camera.right.xyz);
+  let up = normalize(camera.up.xyz);` : `let is2D = camera.position.w > 0.5;
   var right = camera.right.xyz;
   var up = camera.up.xyz;
   var viewDir = vec3<f32>(0.0, 0.0, 1.0);
@@ -371,7 +373,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
       right = normalize(cross(camera.up.xyz, viewDir));
     }
     up = normalize(cross(viewDir, right));
-  }
+  }`}
   let offset = right * input.corner.x + up * input.corner.y;
   var output : VertexOutput;
   output.position = camera.viewProjection * vec4<f32>(basePosition + offset * radius, 1.0);
@@ -384,18 +386,18 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let outlineAlpha = clamp(globals.nodeOpacity.x + globals.nodeOpacity.y * outlineBaseColor.a, 0.0, 1.0) * opacityMul;
   output.outlineColor = vec4<f32>(outlineBaseColor.rgb, select(clamp(outlineAlpha, 0.0, 1.0), 1.0, forceMaxAlpha));
   output.outlineThreshold = select(0.0, semanticOutlineWidth / max(fullDiameter, 1e-5), outlineWidth > 0.0);
-  output.centerWorld = basePosition;
+  ${nodeIs2D ? '' : `output.centerWorld = basePosition;
   output.rightWorld = right;
   output.upWorld = up;
   output.viewDir = viewDir;
-  output.radius = radius;
+  output.radius = radius;`}
   output.discardFlag = discardFlag;
   return output;
 }
 
 struct NodeFragmentOutput {
   @location(0) color : vec4<f32>,
-  @builtin(frag_depth) depth : f32,
+  ${nodeIs2D ? '' : '@builtin(frag_depth) depth : f32,'}
 };
 ${NODE_SHADING_HELPER}
 
@@ -414,7 +416,7 @@ fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
   } else {
     output.color = ${NODE_FILL_COLOR_EXPR};
   }
-  // Depth as a sphere in 3D; retain default depth in 2D (where depth test is disabled).
+  ${nodeIs2D ? '' : `// Depth as a sphere in 3D; retain default depth in 2D (where depth test is disabled).
   if (camera.position.w < 0.5) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -426,11 +428,11 @@ fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
     output.depth = clip.z / clip.w;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }`}
   return output;
 }
 
-@fragment
+${nodeIs2D ? '' : `@fragment
 fn nodeDepthFragment(input : VertexOutput) -> @builtin(frag_depth) f32 {
   if (input.discardFlag == 1u) {
     discard;
@@ -447,7 +449,7 @@ fn nodeDepthFragment(input : VertexOutput) -> @builtin(frag_depth) f32 {
     + normalize(input.viewDir) * zOffset;
   let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
   return clip.z / clip.w;
-}`;
+}`}`;
 
   const EDGE_WGSL = /* wgsl */ `
 const USE_EDGE_INDICES : bool = ${useEdgeIndices ? 'true' : 'false'};

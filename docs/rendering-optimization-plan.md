@@ -272,6 +272,8 @@ Implemented with exact depth/final-color parity across 48 configurations and sep
 
 ## Step 9 — Specialize 2D nodes and reuse exact arithmetic
 
+**Implemented October 31:** Exact 2D specialization accepted against `0efe1ec`. CPU normalization and additional arithmetic rewrites were omitted. See [152 runs, controls and capacity rechecks](node-2d-optimization-results-2026-10-31.md).
+
 **Review candidates 7 and 8. Files:** node pipeline keys and `shaders/graphWebGPUBase.js`, `shaders/graphWebGL.js`, shared geometry helpers.
 
 1. Add camera mode to node shader/pipeline specialization keys.

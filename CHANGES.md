@@ -1,5 +1,13 @@
 # Changes
 
+### Specialize visible 2D node shaders (2026-10-31)
+
+- Key node programs/pipelines by camera mode and remove unused sphere-depth calculations and world-space varyings from the 2D path. Retain 3D depth, circular coverage, outlines, shading, semantic scaling, and GPU state handling.
+- Evaluate WebGL outline membership before fill lighting. Keep exact formulas and precision; add no CPU geometry, frame-wide light calculation, or approximate arithmetic.
+- Compare retained pixels against the original dynamic shaders across sizes, outlines, shading, selection, zoom, and repeated 2D/3D transitions; add node-only GPU timers and shaded/integrated 2D workloads.
+
+- Record 152 benchmark runs and the inconclusive large WebGL capacity recheck in the [2D shader results](docs/node-2d-optimization-results-2026-10-31.md).
+
 ### Make the WebGPU AO prepass depth-only (2026-10-31)
 
 - Remove its unused full-resolution color target and color writes. Dedicated fragments retain exact circular coverage, spherical node depth, edge discard behavior, and existing GPU geometry/state inputs.

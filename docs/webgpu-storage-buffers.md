@@ -486,6 +486,14 @@ The three AO compute/filter textures remain `rgba8unorm` at the selected quality
 resolution. Removing the unused full-resolution RGBA/BGRA8 target avoids a nominal
 4 bytes per pixel (3.52 MiB at 1280 × 720); driver allocation/compression may differ.
 
+Visible 2D node pipelines now specialize by camera mode. Their vertex/fragment
+interface omits four world-space `vec3` varyings plus radius, and their fragment
+stage does not write explicit depth. Storage-buffer slots, sparse-ID addressing,
+state inputs, label resources, and tracking depth remain unchanged. The 3D sphere
+depth and AO depth-only entry points retain their existing arithmetic. WebGL's
+2D color/depth programs use the corresponding specialization; tracking shaders
+remain independent.
+
 - Each fixed pass role retains at most two bind groups, allowing alternating GPU layout position buffers. Cache lookup compares actual device, layout, sampler, texture, and buffer identities. Buffer contents may change without rebuilding a group.
 - Texture views follow their texture's identity. Resize, AO quality changes, colormap replacement, or export-induced attachment replacement create new views and bindings. Presentation surface textures are excluded.
 - The small cache is independent of node and edge count. It does not copy graph data, add GPU readbacks, or retain WASM views. Layer teardown clears cached references; each existing resource owner remains responsible for destroying its GPU resources.
