@@ -1,3 +1,4 @@
+import { observeAttributeRange } from '../resources/AttributeUploadRanges.js';
 import { GraphLayerWebGPUBase } from './GraphLayerWebGPUBase.js';
 import {
   AMBIENT_OCCLUSION_BIAS_DEFAULT,
@@ -843,6 +844,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         resourceCache.uploadBuffer(device, device.queue, 'indirect:node:states', states, {
           label: 'Node state buffer',
           version: versions.states ?? 0,
+          attributeChange: nodes.stateChange,
           topologyVersion: versions.topology ?? 0,
           count: nodeCount,
           trackViewIdentity: true,
@@ -1147,6 +1149,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         resourceCache.uploadBuffer(device, device.queue, 'indirect:edge:states', states, {
           label: 'Edge state buffer',
           version: versions.states ?? 0,
+          attributeChange: edges.stateChange,
           topologyVersion: versions.topology ?? 0,
           count: edgeCount,
           trackViewIdentity: true,
@@ -1514,6 +1517,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         sizes: nodeSizes?.view ?? null,
         colors: nodeColors?.view ?? null,
         states: nodeStates?.view ?? null,
+        stateChange: observeAttributeRange(network, 'node', NODE_STATE_ATTRIBUTE, nodeStates?.version),
         outlineWidths: nodeOutlineWidths?.view ?? null,
         outlineColors: nodeOutlineColors?.view ?? null,
         indices: nodeIndices,
@@ -1542,6 +1546,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         opacities: edgeOpacities?.view ?? null,
         endpointSizes: edgeEndpointSizes?.view ?? null,
         states: edgeStates?.view ?? null,
+        stateChange: observeAttributeRange(network, 'edge', EDGE_STATE_ATTRIBUTE, edgeStates?.version),
         indices: edgeIndices,
         indexDirtyRange: edgeIndexDirtyRange,
         count: edgeIndices?.length ?? 0,

@@ -1,3 +1,4 @@
+import { observeAttributeRange, attributeUploadRanges } from '../resources/AttributeUploadRanges.js';
 import {
   GraphLayer,
   AMBIENT_OCCLUSION_BIAS_DEFAULT,
@@ -822,6 +823,7 @@ export class GraphLayerWebGL extends GraphLayer {
     };
     this._uploadScratch = new Map();
     this._textureStorage = new WeakMap();
+    this._textureContents = new WeakMap();
     this._textureLimits = null;
 
     this.nodeCount = 0;
@@ -862,6 +864,7 @@ export class GraphLayerWebGL extends GraphLayer {
     this.device = device;
     this.gl = device.gl;
     this._textureStorage = new WeakMap();
+    this._textureContents = new WeakMap();
     this._textureLimits = null;
     this.initializePrograms();
     this.initializeGeometry();
@@ -876,6 +879,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
   destroy() {
     this._textureStorage = new WeakMap();
+    this._textureContents = new WeakMap();
     this._textureLimits = null;
     this._uploadScratch.clear();
     this._invalidateLabelRenderResources();
@@ -908,8 +912,12 @@ export class GraphLayerWebGL extends GraphLayer {
     if (this.edgeIdBuffer) gl.deleteBuffer(this.edgeIdBuffer);
     this.ambientOcclusion?.destroy?.();
     this.ambientOcclusion = null;
-    Object.values(this.nodeTextures).forEach((tex) => tex && gl.deleteTexture(tex));
-    Object.values(this.edgeTextures).forEach((tex) => tex && gl.deleteTexture(tex));
+    const textures = new Set([...Object.values(this.nodeTextures), ...Object.values(this.edgeTextures),
+      ...Object.values(this._ownedEdgeSourceTextures ?? {})]);
+    for (const texture of textures) if (texture) gl.deleteTexture(texture);
+    this._ownedEdgeSourceTextures = null;
+    for (const key in this.nodeTextures) this.nodeTextures[key] = null;
+    for (const key in this.edgeTextures) this.edgeTextures[key] = null;
   }
 
   initializePrograms() {
@@ -1355,6 +1363,12 @@ export class GraphLayerWebGL extends GraphLayer {
     this.nodeTextures.edgeWidthSource = this.createTexture();
     this.nodeTextures.edgeOpacitySource = this.createTexture();
     this.nodeTextures.edgeEndpointSizeSource = this.createTexture();
+    this._ownedEdgeSourceTextures = {
+      edgeColorSource: this.nodeTextures.edgeColorSource,
+      edgeWidthSource: this.nodeTextures.edgeWidthSource,
+      edgeOpacitySource: this.nodeTextures.edgeOpacitySource,
+      edgeEndpointSizeSource: this.nodeTextures.edgeEndpointSizeSource,
+    };
     this.edgeTextures.endpoints = this.createTexture();
     this.edgeTextures.colors = this.createTexture();
     this.edgeTextures.widths = this.createTexture();
@@ -1539,6 +1553,7 @@ export class GraphLayerWebGL extends GraphLayer {
         colors: nodeColors?.view ?? null,
         sizes: nodeSizes?.view ?? null,
         states: nodeStates?.view ?? null,
+        stateChange: observeAttributeRange(network, 'node', NODE_STATE_ATTRIBUTE, nodeStates?.version),
         outlineWidths: nodeOutlineWidths?.view ?? null,
         outlineColors: nodeOutlineColors?.view ?? null,
         positionTexture: resolvedNodePositionTexture,
@@ -1572,6 +1587,7 @@ export class GraphLayerWebGL extends GraphLayer {
         opacities: edgeOpacities?.view ?? null,
         endpointSizes: edgeEndpointSizes?.view ?? null,
         states: edgeStates?.view ?? null,
+        stateChange: observeAttributeRange(network, 'edge', EDGE_STATE_ATTRIBUTE, edgeStates?.version),
         indices: edgeIndices,
         indexDirtyRange: edgeIndexDirtyRange,
         count: edgeIndices?.length ?? 0,
@@ -1639,7 +1655,7 @@ export class GraphLayerWebGL extends GraphLayer {
     return { width, height };
   }
 
-  uploadTexture2D(texture, view, components, count, formatInfo, type) {
+  uploadTexture2D(texture, view, components, count, formatInfo, type, ranges = null) {
     const { gl } = this;
     const { width, height } = this.getTextureLayout(count);
     const rowValues = width * components;
@@ -1662,6 +1678,23 @@ export class GraphLayerWebGL extends GraphLayer {
       if (!sameStorage) {
         gl.texImage2D(gl.TEXTURE_2D, 0, formatInfo.internalFormat, width, height, 0, formatInfo.format, type, null);
         this._textureStorage.set(texture, { gl, width, height, ...formatInfo, type });
+      }
+      if (ranges && sameStorage && storage.flipY === flipY) {
+        // At most three rectangles per bounded span: head, full rows, tail.
+        // Sources remain views over the original WASM memory, never repacks.
+        for (const { start, count: changed } of ranges) {
+          let texel = start / components, remaining = changed / components;
+          while (remaining > 0) {
+            const x = texel % width, row = Math.floor(texel / width);
+            const rows = x === 0 && remaining >= width ? Math.floor(remaining / width) : 1;
+            const columns = rows > 1 || (x === 0 && remaining >= width) ? width : Math.min(width - x, remaining);
+            const texels = rows * columns;
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, x, flipY ? height - row - rows : row, columns, rows,
+              formatInfo.format, type, view.subarray(texel * components, (texel + texels) * components));
+            texel += texels; remaining -= texels;
+          }
+        }
+        return;
       }
       // Upload complete rows directly from the source view. Only the final row
       // needs padding; never repack the entire graph to fill unused texels.
@@ -1687,6 +1720,7 @@ export class GraphLayerWebGL extends GraphLayer {
           row += rows;
         }
       }
+      this._textureStorage.set(texture, { gl, width, height, ...formatInfo, type, flipY });
     } finally {
       for (let i = 0; i < unpack.length; i++) {
         if (previous[i] !== (i === 0 ? 1 : 0)) gl.pixelStorei(unpack[i], previous[i]);
@@ -1731,14 +1765,18 @@ export class GraphLayerWebGL extends GraphLayer {
       byteOffset: view?.byteOffset ?? 0,
       byteLength: view?.byteLength ?? 0,
     };
+    this._textureContents.set(texture, this.textureMeta[slot]);
   }
 
-  uploadFloatTexture(slot, texture, view, components, count, version) {
+  uploadFloatTexture(slot, texture, view, components, count, version, attributeChange = null) {
     if (!view || !texture || !count) return false;
     const { gl } = this;
-    const meta = this.textureMeta[slot];
+    const meta = this._textureContents.get(texture);
     if (meta?.texture === texture && meta.components === components && meta.type === gl.FLOAT
-      && this.isSameView(meta, view, version, count)) return true;
+      && this.isSameView(meta, view, version, count)) {
+      this.textureMeta[slot] = meta;
+      return true;
+    }
     const formatInfo = components === 1
       ? { internalFormat: gl.R32F, format: gl.RED }
       : (components === 2
@@ -1746,23 +1784,61 @@ export class GraphLayerWebGL extends GraphLayer {
         : (components === 3
           ? { internalFormat: gl.RGB32F, format: gl.RGB }
           : { internalFormat: gl.RGBA32F, format: gl.RGBA }));
-    this.uploadTexture2D(texture, view, components, count, formatInfo, gl.FLOAT);
+    const compatible = meta?.texture === texture && meta.components === components && meta.type === gl.FLOAT
+      && meta.count === count && meta.buffer === view.buffer && meta.byteOffset === view.byteOffset && meta.byteLength === view.byteLength;
+    const ranges = compatible ? attributeUploadRanges(attributeChange, meta.version, version, components, Math.min(view.length, count * components)) : null;
+    this.uploadTexture2D(texture, view, components, count, formatInfo, gl.FLOAT, ranges);
     this.rememberView(slot, view, version, count, texture, components, gl.FLOAT);
     return true;
   }
 
-  uploadUintTexture(slot, texture, view, components, count, version) {
+  uploadUintTexture(slot, texture, view, components, count, version, attributeChange = null) {
     if (!view || !texture || !count) return false;
     const { gl } = this;
-    const meta = this.textureMeta[slot];
+    const meta = this._textureContents.get(texture);
     if (meta?.texture === texture && meta.components === components && meta.type === gl.UNSIGNED_INT
-      && this.isSameView(meta, view, version, count)) return true;
+      && this.isSameView(meta, view, version, count)) {
+      this.textureMeta[slot] = meta;
+      return true;
+    }
     const formatInfo = components === 2
       ? { internalFormat: gl.RG32UI, format: gl.RG_INTEGER }
       : { internalFormat: gl.R32UI, format: gl.RED_INTEGER };
-    this.uploadTexture2D(texture, view, components, count, formatInfo, gl.UNSIGNED_INT);
+    const compatible = meta?.texture === texture && meta.components === components && meta.type === gl.UNSIGNED_INT
+      && meta.count === count && meta.buffer === view.buffer && meta.byteOffset === view.byteOffset && meta.byteLength === view.byteLength;
+    const ranges = compatible ? attributeUploadRanges(attributeChange, meta.version, version, components, Math.min(view.length, count * components)) : null;
+    this.uploadTexture2D(texture, view, components, count, formatInfo, gl.UNSIGNED_INT, ranges);
     this.rememberView(slot, view, version, count, texture, components, gl.UNSIGNED_INT);
     return true;
+  }
+
+  uploadSharedNodeSource(slot, property, view, components, count, version) {
+    if (!view || !count) return false;
+    const knownVersion = typeof version === 'number' && Number.isFinite(version);
+    if (knownVersion) {
+      const current = this._textureContents.get(this.nodeTextures[property]);
+      if (current?.components === components && current.type === this.gl.FLOAT
+        && this.isSameView(current, view, version, count)) {
+        this.textureMeta[slot] = current;
+        return true;
+      }
+      const flipY = this.gl.getParameter(this.gl.UNPACK_FLIP_Y_WEBGL);
+      // A fixed number of channel slots, never graph rows. Check the actual
+      // physical contents, including layout/precision and sparse-ID mapping.
+      for (const key in this.textureMeta) {
+        const texture = this.textureMeta[key]?.texture, actual = texture && this._textureContents.get(texture);
+        if (actual?.components === components && actual.type === this.gl.FLOAT
+          && this._textureStorage.get(texture)?.flipY === flipY
+          && this.isSameView(actual, view, version, count)) {
+          this.nodeTextures[property] = texture;
+          this.textureMeta[slot] = actual;
+          return true;
+        }
+      }
+    }
+    const texture = this._ownedEdgeSourceTextures[property];
+    this.nodeTextures[property] = texture;
+    return this.uploadFloatTexture(slot, texture, view, components, count, version);
   }
 
   uploadIdBuffer(slot, buffer, view, version, count, dirtyRange = null) {
@@ -2351,6 +2427,7 @@ export class GraphLayerWebGL extends GraphLayer {
               1,
               stateCount,
               nodes.versions?.states ?? 0,
+              nodes.stateChange,
             );
           }
           if (hasNodeColorsForNodes) {
@@ -2388,9 +2465,9 @@ export class GraphLayerWebGL extends GraphLayer {
           }
           if (nodeColorSource) {
             const sourceCount = Math.floor((nodeColorSource.length ?? 0) / 4);
-            this.uploadFloatTexture(
+            this.uploadSharedNodeSource(
               'nodeEdgeColors',
-              this.nodeTextures.edgeColorSource,
+              'edgeColorSource',
               nodeColorSource,
               4,
               sourceCount,
@@ -2398,9 +2475,9 @@ export class GraphLayerWebGL extends GraphLayer {
             );
           }
           if (nodeWidthSource) {
-            this.uploadFloatTexture(
+            this.uploadSharedNodeSource(
               'nodeEdgeWidths',
-              this.nodeTextures.edgeWidthSource,
+              'edgeWidthSource',
               nodeWidthSource,
               1,
               nodeWidthSource.length ?? 0,
@@ -2408,9 +2485,9 @@ export class GraphLayerWebGL extends GraphLayer {
             );
           }
           if (nodeOpacitySource) {
-            this.uploadFloatTexture(
+            this.uploadSharedNodeSource(
               'nodeEdgeOpacities',
-              this.nodeTextures.edgeOpacitySource,
+              'edgeOpacitySource',
               nodeOpacitySource,
               1,
               nodeOpacitySource.length ?? 0,
@@ -2418,9 +2495,9 @@ export class GraphLayerWebGL extends GraphLayer {
             );
           }
           if (nodeEndpointSizeSource) {
-            this.uploadFloatTexture(
+            this.uploadSharedNodeSource(
               'nodeEdgeEndpointSizes',
-              this.nodeTextures.edgeEndpointSizeSource,
+              'edgeEndpointSizeSource',
               nodeEndpointSizeSource,
               1,
               nodeEndpointSizeSource.length ?? 0,
@@ -2491,6 +2568,7 @@ export class GraphLayerWebGL extends GraphLayer {
               1,
               edgeStateCount,
               edges.versions?.states ?? 0,
+              edges.stateChange,
             );
           }
         }

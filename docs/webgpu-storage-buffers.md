@@ -535,3 +535,12 @@ reference-keyed resource map. For compatibility, the logical diagnostic
 `getFramebufferVersions()`; its information includes `channel: 'a'` and
 `aliasOf: 'render.weighted.webgpu.color'`. Do not count that alias as a second
 allocation. These diagnostic objects are created only when explicitly queried.
+
+
+## Automatic state ranges and shared WebGL sources (October 31)
+
+`Helios.nodeState`/`edgeState` record logical row bounds during their existing sparse write loop. The private range journal retains only versions and at most 16 spans per attribute (at most 32 attributes per network); it holds no attribute values or WASM views. Exact predecessor versions, storage identity, offset/length, component/count layout, and unchanged topology are required for WebGPU partial writes. WebGL additionally requires retained format/dimensions and matching flipped-row state. Missing revisions, fragmented/dense edits, bulk mapper/direct updates, changed views or memory growth receive a complete refresh. Separate consumers may reuse the same published metadata; a lagging consumer refreshes completely.
+
+The existing GPU state buffers and uint texture formats are unchanged. Bounds index original logical rows, including filtered views, never the packed active-index order. Existing index dirty ranges remain separate. Sparse state APIs require no new caller work; bulk colors continue using existing full updates.
+
+WebGL node-derived edge color/width/opacity/endpoint-size sources may alias an existing texture only when physical storage contents, backing buffer/offset/length, version, logical count, components, scalar type and row orientation match. Physical metadata is authoritative when an owner changes a shared source. Each source keeps its own original handle for independent data; active and owned handles are deleted once. This avoids duplicate uploads/storage for identical sources but does not promise immediate reclamation of previously allocated independent storage. WebGPU already shares these sources through its existing resource cache.

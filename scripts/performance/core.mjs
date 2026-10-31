@@ -1,6 +1,11 @@
 export const SCHEMA_VERSION = 1;
 export const CHECKPOINT = '4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc';
 export const CASES = Object.freeze({
+  stateSingle2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 0, camera: 'fixed' },
+  statePercent2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 0.01, camera: 'fixed' },
+  stateAll2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 1, camera: 'fixed' },
+  advancedState3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true, mutation: 'states', stateFraction: 0, camera: 'fixed' },
+  sourceColors2d: { mode: '2d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'sourceColors', camera: 'fixed' },
   nodes2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false },
   nodesShaded2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false },
   advanced2d: { mode: '2d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: false },
@@ -109,6 +114,10 @@ export function comparePair(baseline, candidate) {
   if (baseline.contract.picking && (baseline.raw?.pickResults?.length !== baseline.contract.frames
     || JSON.stringify(baseline.raw?.pickResults) !== JSON.stringify(candidate.raw?.pickResults))) {
     return { comparable: false, reason: 'Scripted picking IDs, depths, coordinates, or request counts differ.' };
+  }
+  if (baseline.contract.mutation === 'states' && (baseline.raw?.mutationStates?.length !== baseline.contract.frames
+    || JSON.stringify(baseline.raw?.mutationStates) !== JSON.stringify(candidate.raw?.mutationStates))) {
+    return { comparable: false, reason: 'State mutation counts, rows, or values differ.' };
   }
   const change = (name, percentile) => baseline.metrics[name]?.[percentile] > 0
     ? (candidate.metrics[name][percentile] / baseline.metrics[name][percentile] - 1) * 100 : null;

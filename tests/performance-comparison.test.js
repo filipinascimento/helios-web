@@ -58,3 +58,11 @@ test('picking comparisons require the same complete result trace', () => {
   assert.equal(comparePair(before, after).comparable, false);
   after.raw.pickResults.pop(); assert.equal(comparePair(before, after).comparable, false);
 });
+
+
+test('state comparisons require the complete matching mutation trace', () => {
+  const before = { status: 'ok', contract: { mutation: 'states', frames: 2 }, raw: { mutationStates: [{ index: 0, stateCount: 1, value: 8 }, { index: 1, stateCount: 1, value: 0 }] },
+    metrics: { renderIntervalMs: { p95: 20 }, cpuSubmissionMs: { p50: 4 }, completedWindowMsPerFrame: 25 } };
+  const after = structuredClone(before); assert.equal(comparePair(before, after).comparable, true);
+  after.raw.mutationStates[1].stateCount = 2; assert.equal(comparePair(before, after).comparable, false);
+});

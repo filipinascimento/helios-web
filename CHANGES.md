@@ -1,5 +1,12 @@
 # Changes
 
+### Upload sparse state ranges and share identical WebGL sources (2026-10-31)
+
+- Record bounded logical-row metadata during existing sparse state mutations and transfer compatible ranges directly from WASM views. Keep dense mutation loops free of per-row range bookkeeping and refresh completely when version, storage, count or topology evidence is insufficient.
+- Share identical node-derived edge textures by physical source/layout/version; detach independent sources safely and delete shared/owned handles once. Preserve integer formats, padding, flipped rows and pixel-store isolation.
+- Require no caller dirty-range updates, graph-sized shadow arrays or additional value scans. Preserve bulk color/filter updates, selection promotion, GPU layout, picking, density, labels and advanced rendering.
+- Add forced-full-refresh pixel oracles, memory-growth/range/ownership tests, sparse/dense million-node comparisons and upload counters. Preserve the rejected dense CPU regression and all timing exclusions in the [attribute upload results](docs/attribute-upload-optimization-results-2026-10-31.md).
+
 ### Specialize visible 2D node shaders (2026-10-31)
 
 - Key node programs/pipelines by camera mode and remove unused sphere-depth calculations and world-space varyings from the 2D path. Retain 3D depth, circular coverage, outlines, shading, semantic scaling, and GPU state handling.

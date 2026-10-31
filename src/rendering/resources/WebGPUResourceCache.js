@@ -1,3 +1,4 @@
+import { attributeUploadRanges } from './AttributeUploadRanges.js';
 import { BufferIdentity } from './BufferIdentity.js';
 
 export class WebGPUResourceCache {
@@ -57,6 +58,18 @@ export class WebGPUResourceCache {
 
     if (sameBytes && sameVersion && sameTopo && sameCount && sameView) {
       return entry.buffer;
+    }
+
+    const ranges = sameBytes && sameTopo && sameCount && sameView && entry.byteLength > 0
+      ? attributeUploadRanges(meta.attributeChange, entry.version, version, meta.components ?? 1, typedArray.length)
+      : null;
+    if (ranges) {
+      const bytes = typedArray.BYTES_PER_ELEMENT;
+      if (ranges.every(({ start, count }) => (start * bytes) % 4 === 0 && (count * bytes) % 4 === 0)) {
+        for (const { start, count } of ranges) queue.writeBuffer(entry.buffer, start * bytes, typedArray.subarray(start, start + count));
+        Object.assign(entry, { byteLength, version, topologyVersion, count, viewBufferId, viewByteOffset });
+        return entry.buffer;
+      }
     }
 
     const dirtyRange = meta.dirtyRange ?? null;

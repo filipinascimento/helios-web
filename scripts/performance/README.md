@@ -200,3 +200,6 @@ of total frame time: in the M4 audit their sums can exceed the completed window.
 Keep raw query results, matched source-identical controls, and uninstrumented
 application timings separate. See the [weighted-alpha report](../../docs/weighted-transparency-alpha-results-2026-10-31.md)
 for the measured savings and limitations.
+
+
+Step 10 adds `stateSingle2d`, `statePercent2d`, `stateAll2d`, `advancedState3d`, and `sourceColors2d`. State cases change one, 1%, or all logical rows through public state APIs; caller-owned input IDs are prepared before timing. `mutationMs` includes CPU mutation/range bookkeeping and is separate from renderer submission. State traces must match. Source colors use four node-derived edge channels and alternate node palettes. Run timing with diagnostics disabled, then a separate byte-count experiment with `--diagnostics true`; compare each stage with the immediately preceding accepted commit and identical-source controls.

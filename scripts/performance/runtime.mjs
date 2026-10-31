@@ -132,7 +132,16 @@ function effectiveContract(helios, config, scenario) {
       automaticUpdates: helios.scheduler.attributeUpdateConfig.autoUpdate,
       labelDrivenExtraRenders: scenario.labels ? 'allowed-and-counted' : 'none',
       path: 'renderAttributeTracking then tracker.pick' } : null,
-    mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions', 'colors'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
+    stateMutation: scenario.mutation === 'states' ? {
+      nodeCount: Math.max(1, Math.floor(config.nodes * scenario.stateFraction)),
+      edgeCount: scenario.edgesPerNode ? Math.max(1, Math.floor(config.nodes * scenario.edgesPerNode * scenario.stateFraction)) : 0,
+      bit: 8, nodeStyle: helios.nodeStateStyle(3), edgeStyle: helios.edgeStateStyle(3),
+    } : null,
+    sourceChannels: scenario.mutation === 'sourceColors' ? {
+      node: Object.fromEntries(['color', 'size'].map((name) => [name, helios.behavior.mappers.getSerializedChannelConfig('node', name)])),
+      edge: Object.fromEntries(['color', 'width', 'opacity', 'endpointSize'].map((name) => [name, helios.behavior.mappers.getSerializedChannelConfig('edge', name)])),
+    } : null,
+    mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions', 'colors', 'states', 'sourceColors'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
     nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
@@ -263,6 +272,30 @@ window.runBenchmark = async (config) => {
     helios.enableAttributeTracking('$index', '$index', { resolutionScale: 1, trackDepth: true, autoUpdate: false });
   }
 
+  // Caller-owned mutation inputs are prepared outside timing. Production never
+  // keeps a second graph-sized attribute array or scans for changed values.
+  const stateCount = scenario.mutation === 'states' ? Math.max(1, Math.floor(config.nodes * scenario.stateFraction)) : 0;
+  const stateEdgeCount = scenario.mutation === 'states' && edgeCount ? Math.max(1, Math.floor(edgeCount * scenario.stateFraction)) : 0;
+  const stateIds = stateCount > 1 ? Uint32Array.from({ length: stateCount }, (_, i) => i) : 0;
+  const stateEdgeIds = stateEdgeCount > 1 ? Uint32Array.from({ length: stateEdgeCount }, (_, i) => i) : 0;
+  if (scenario.mutation === 'states') {
+    helios.nodeStateStyle(3, { colorMul: [0, 0, 0, 1], colorAdd: [0.85, 0.25, 0.3, 0] });
+    helios.edgeStateStyle(3, { colorMul: [0, 0, 0, 1], colorAdd: [0.2, 0.8, 0.3, 0] });
+  }
+  const sourceColors = (alternate) => {
+    assert(helios.behavior.mappers.setChannelConfig('node', 'color', { type: 'colormap', attributes: '$index',
+      domain: [0, Math.max(1, config.nodes - 1)], colormap: alternate ? 'interpolateViridis' : 'interpolateInferno', clamp: true }), 'Node source color mapper unavailable');
+  };
+  if (scenario.mutation === 'sourceColors') {
+    helios.mappers({ nodeMapper: new Mapper({ mode: 'node', network }), edgeMapper: new Mapper({ mode: 'edge', network }) });
+    sourceColors(false);
+    assert(helios.behavior.mappers.setChannelConfig('node', 'size', { type: 'linear', attributes: '$index',
+      domain: [0, Math.max(1, config.nodes - 1)], range: [1, 2], clamp: true }), 'Node size source mapper unavailable');
+    for (const [channel, source] of [['color', 'color'], ['width', 'size'], ['opacity', 'size'], ['endpointSize', 'size']]) {
+      assert(helios.behavior.mappers.setChannelConfig('edge', channel, { type: 'nodeAttribute', nodeAttribute: source, endpoints: 'both' }), `Edge ${channel} source mapper unavailable`);
+    }
+  }
+
   const changeColors = (alternate) => {
     for (const mode of ['node', 'edge']) {
       assert(helios.behavior.mappers.setChannelConfig(mode, 'color', { type: 'constant',
@@ -372,7 +405,7 @@ window.runBenchmark = async (config) => {
   const mutationMs = [];
   const mutationStates = [];
   const mutate = (index) => {
-    if (!scenario.mutation || (!['style', 'positions', 'colors'].includes(scenario.mutation) && index % 8 !== 0)) return;
+    if (!scenario.mutation || (!['style', 'positions', 'colors', 'states', 'sourceColors'].includes(scenario.mutation) && index % 8 !== 0)) return;
     const began = now();
     if (scenario.mutation === 'colors') {
       changeColors(index % 2 === 0);
@@ -394,6 +427,13 @@ window.runBenchmark = async (config) => {
       helios.visuals.bumpNodeAttributes('_helios_visuals_position');
       helios.visuals.markPositionsDirty();
       helios.scheduler.requestGeometry();
+    } else if (scenario.mutation === 'states') {
+      const value = index % 2 === 0 ? 8 : 0;
+      helios.nodeState(stateIds, value);
+      if (stateEdgeCount) helios.edgeState(stateEdgeIds, value);
+      mutationStates.push({ index, stateCount, stateEdgeCount, value });
+    } else if (scenario.mutation === 'sourceColors') {
+      sourceColors(index % 2 === 0);
     } else if (scenario.mutation === 'style') {
       helios.density({ topographic: index % 2 === 0 });
     } else {
@@ -435,6 +475,11 @@ window.runBenchmark = async (config) => {
     helios.visuals.bumpNodeAttributes('_helios_visuals_position');
     helios.visuals.markPositionsDirty();
     helios.scheduler.requestGeometry();
+  } else if (scenario.mutation === 'states') {
+    helios.nodeState(stateIds, 0);
+    if (stateEdgeCount) helios.edgeState(stateEdgeIds, 0);
+  } else if (scenario.mutation === 'sourceColors') {
+    sourceColors(false);
   } else if (scenario.mutation === 'style') {
     helios.density({ topographic: false });
   }

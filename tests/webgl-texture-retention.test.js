@@ -134,3 +134,64 @@ test('WebGL avoids redundant pixel-store writes when upload state is already can
   layer.uploadFloatTexture('data', {}, new Float32Array([1, 2, 3, 4]), 1, 4, 1);
   assert.equal(calls.stateWrites, 0);
 });
+
+test('WebGL partial spans preserve row boundaries, padding, integer precision and pixel-store state', () => {
+  for (const flipped of [false, true]) for (const components of [1, 2]) {
+    const { layer, storage, parameters, gl, calls } = fixture(8), texture = {};
+    parameters.set(gl.UNPACK_FLIP_Y_WEBGL, flipped);
+    const values = new Uint32Array(31 * components).fill(4000000000);
+    layer.uploadUintTexture('state', texture, values, components, 31, 1);
+    const prior = [...parameters], before = calls.uploads;
+    values.fill(33554433, 7 * components, 18 * components);
+    const change = { baseVersion: 1, version: 2, ranges: [{ start: 7, count: 11 }] };
+    layer.uploadUintTexture('state', texture, values, components, 31, 2, change);
+    assert.equal(calls.uploads - before, 3, 'head/full row/tail only');
+    const actual = [...storage.get(texture).data];
+    const expected = new Uint32Array(32 * components); expected.set(values);
+    const rows = Array.from({ length: 4 }, (_, row) => [...expected.subarray(row * 8 * components, (row + 1) * 8 * components)]);
+    assert.deepEqual(actual, (flipped ? rows.reverse() : rows).flat());
+    assert.deepEqual([...parameters], prior);
+    // An unreported version is a full upload, even with identical capacity.
+    values[0] = 42; const previous = calls.uploads;
+    layer.uploadUintTexture('state', texture, values, components, 31, 4, change);
+    assert(calls.uploads > previous);
+    assert.equal(storage.get(texture).data[flipped ? 24 * components : 0], 42);
+  }
+});
+
+test('identical WebGL sources share contents while independent changes detach safely', () => {
+  const { layer, storage, calls } = fixture(8);
+  const node = {}, ownedA = {}, ownedB = {}, values = new Float32Array(32).fill(1);
+  layer._ownedEdgeSourceTextures = { edgeWidthSource: ownedA, edgeOpacitySource: ownedB };
+  layer.nodeTextures.sizes = node;
+  layer.uploadFloatTexture('nodeSizes', node, values, 1, 32, 1);
+  const uploads = calls.uploads;
+  layer.uploadSharedNodeSource('nodeEdgeWidths', 'edgeWidthSource', values, 1, 32, 1);
+  layer.uploadSharedNodeSource('nodeEdgeOpacities', 'edgeOpacitySource', values, 1, 32, 1);
+  assert.equal(layer.nodeTextures.edgeWidthSource, node); assert.equal(layer.nodeTextures.edgeOpacitySource, node);
+  assert.equal(calls.uploads, uploads);
+  const custom = new Float32Array(32).fill(2);
+  layer.uploadSharedNodeSource('nodeEdgeWidths', 'edgeWidthSource', custom, 1, 32, 1);
+  assert.equal(layer.nodeTextures.edgeWidthSource, ownedA);
+  assert.equal(layer.nodeTextures.edgeOpacitySource, node);
+  assert.equal(storage.get(node).data[0], 1); assert.equal(storage.get(ownedA).data[0], 2);
+  layer.uploadSharedNodeSource('nodeEdgeOpacities', 'edgeOpacitySource', custom, 1, 32, 1);
+  assert.equal(layer.nodeTextures.edgeOpacitySource, ownedA);
+  // Overwrite the old shared physical texture via its owner's channel.
+  const newer = new Float32Array(32).fill(3);
+  layer.uploadSharedNodeSource('nodeEdgeWidths', 'edgeWidthSource', newer, 1, 32, 1);
+  layer.uploadSharedNodeSource('nodeEdgeOpacities', 'edgeOpacitySource', custom, 1, 32, 1);
+  assert.equal(layer.nodeTextures.edgeOpacitySource, ownedB, 'stale slot metadata cannot validate overwritten storage');
+  assert.equal(storage.get(ownedB).data[0], 2); assert.equal(storage.get(ownedA).data[0], 3);
+});
+
+
+test('shared and detached WebGL textures are deleted exactly once, including repeated destruction', () => {
+  const { layer, gl } = fixture(); const a = {}, b = {}, c = {}, deleted = [];
+  gl.deleteTexture = (texture) => deleted.push(texture);
+  layer.nodeTextures.sizes = a; layer.nodeTextures.edgeWidthSource = a;
+  layer.nodeTextures.edgeOpacitySource = b; layer.edgeTextures.colors = c;
+  layer._ownedEdgeSourceTextures = { edgeWidthSource: b, edgeOpacitySource: c };
+  layer.destroy(); layer.destroy();
+  assert.deepEqual(new Set(deleted), new Set([a, b, c])); assert.equal(deleted.length, 3);
+});

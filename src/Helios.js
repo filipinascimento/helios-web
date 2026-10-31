@@ -12937,28 +12937,58 @@ export class Helios extends EventTarget {
     this.network.withBufferAccess(() => {
       const view = this.network.getNodeAttributeBuffer(NODE_STATE_ATTRIBUTE)?.view;
       if (!view) return;
+      let dirtyStart = Infinity, dirtyEnd = 0;
+      const inputCount = typeof indices === 'number' ? 1 : (indices?.length ?? indices?.size);
+      const rangeEligible = Number.isSafeInteger(inputCount) && inputCount < view.length / 2;
       const usesBigInt = typeof view[0] === 'bigint';
       const valueBig = usesBigInt ? BigInt(value) : null;
-      forEachIndex(indices, (index) => {
-        const id = Number(index);
-        if (!Number.isFinite(id) || id < 0) return;
-        const current = view[id] ?? (usesBigInt ? 0n : 0);
-        switch (mode) {
-          case 'add':
-            view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
-            break;
-          case 'remove':
-            view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
-            break;
-          case 'toggle':
-            view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
-            break;
-          default:
-            view[id] = usesBigInt ? valueBig : value;
-            break;
-        }
-      });
-      this.visuals.bumpNodeAttributes(NODE_STATE_ATTRIBUTE);
+      // Keep the original dense mutation loop free of per-row range checks.
+      // Sparse writes collect bounds in their existing loop only.
+      if (rangeEligible) {
+        forEachIndex(indices, (index) => {
+          const id = Number(index);
+          if (!Number.isFinite(id) || id < 0) return;
+          if (Number.isInteger(id) && id < view.length) {
+            dirtyStart = Math.min(dirtyStart, id); dirtyEnd = Math.max(dirtyEnd, id + 1);
+          }
+          const current = view[id] ?? (usesBigInt ? 0n : 0);
+          switch (mode) {
+            case 'add':
+              view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
+              break;
+            case 'remove':
+              view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
+              break;
+            case 'toggle':
+              view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
+              break;
+            default:
+              view[id] = usesBigInt ? valueBig : value;
+              break;
+          }
+        });
+      } else {
+        forEachIndex(indices, (index) => {
+          const id = Number(index);
+          if (!Number.isFinite(id) || id < 0) return;
+          const current = view[id] ?? (usesBigInt ? 0n : 0);
+          switch (mode) {
+            case 'add':
+              view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
+              break;
+            case 'remove':
+              view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
+              break;
+            case 'toggle':
+              view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
+              break;
+            default:
+              view[id] = usesBigInt ? valueBig : value;
+              break;
+          }
+        });
+      }
+      this.visuals._bumpAttributeRange('node', NODE_STATE_ATTRIBUTE, dirtyStart, dirtyEnd);
     });
     if (mode !== 'remove' && (value & this.constructor.STATES.HIGHLIGHTED) !== 0) {
       this._promoteInteractionNodes?.(indices, {
@@ -12993,28 +13023,58 @@ export class Helios extends EventTarget {
     this.network.withBufferAccess(() => {
       const view = this.network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE)?.view;
       if (!view) return;
+      let dirtyStart = Infinity, dirtyEnd = 0;
+      const inputCount = typeof indices === 'number' ? 1 : (indices?.length ?? indices?.size);
+      const rangeEligible = Number.isSafeInteger(inputCount) && inputCount < view.length / 2;
       const usesBigInt = typeof view[0] === 'bigint';
       const valueBig = usesBigInt ? BigInt(value) : null;
-      forEachIndex(indices, (index) => {
-        const id = Number(index);
-        if (!Number.isFinite(id) || id < 0) return;
-        const current = view[id] ?? (usesBigInt ? 0n : 0);
-        switch (mode) {
-          case 'add':
-            view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
-            break;
-          case 'remove':
-            view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
-            break;
-          case 'toggle':
-            view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
-            break;
-          default:
-            view[id] = usesBigInt ? valueBig : value;
-            break;
-        }
-      });
-      this.visuals.bumpEdgeAttributes(EDGE_STATE_ATTRIBUTE);
+      // Keep the original dense mutation loop free of per-row range checks.
+      // Sparse writes collect bounds in their existing loop only.
+      if (rangeEligible) {
+        forEachIndex(indices, (index) => {
+          const id = Number(index);
+          if (!Number.isFinite(id) || id < 0) return;
+          if (Number.isInteger(id) && id < view.length) {
+            dirtyStart = Math.min(dirtyStart, id); dirtyEnd = Math.max(dirtyEnd, id + 1);
+          }
+          const current = view[id] ?? (usesBigInt ? 0n : 0);
+          switch (mode) {
+            case 'add':
+              view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
+              break;
+            case 'remove':
+              view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
+              break;
+            case 'toggle':
+              view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
+              break;
+            default:
+              view[id] = usesBigInt ? valueBig : value;
+              break;
+          }
+        });
+      } else {
+        forEachIndex(indices, (index) => {
+          const id = Number(index);
+          if (!Number.isFinite(id) || id < 0) return;
+          const current = view[id] ?? (usesBigInt ? 0n : 0);
+          switch (mode) {
+            case 'add':
+              view[id] = usesBigInt ? (current | valueBig) : ((current | value) >>> 0);
+              break;
+            case 'remove':
+              view[id] = usesBigInt ? (current & (~valueBig)) : ((current & (~value)) >>> 0);
+              break;
+            case 'toggle':
+              view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
+              break;
+            default:
+              view[id] = usesBigInt ? valueBig : value;
+              break;
+          }
+        });
+      }
+      this.visuals._bumpAttributeRange('edge', EDGE_STATE_ATTRIBUTE, dirtyStart, dirtyEnd);
     });
     if (mode !== 'remove' && (value & (this.constructor.STATES.HIGHLIGHTED | this.constructor.STATES.SELECTED)) !== 0) {
       this._promoteInteractionEdges?.(indices);

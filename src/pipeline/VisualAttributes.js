@@ -1,3 +1,4 @@
+import { recordAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
 import { AttributeType } from 'helios-network';
 import { VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
 import { resolveEdgeMapperForNodeConstants } from './Mapper.js';
@@ -176,6 +177,7 @@ export class VisualAttributes {
     this._bufferAccessDepth = 0;
     this._pendingNodeAttributeBumps = new Set();
     this._pendingEdgeAttributeBumps = new Set();
+    this._pendingAttributeRanges = new Map();
     this.ensureAttributes();
     this.seedMissingEdgeOpacity();
   }
@@ -707,6 +709,7 @@ export class VisualAttributes {
         continue;
       }
       if (this._bufferAccessDepth > 0) {
+        this._pendingAttributeRanges.delete(`node:${name}`);
         this._pendingNodeAttributeBumps.add(name);
         continue;
       }
@@ -732,11 +735,36 @@ export class VisualAttributes {
         continue;
       }
       if (this._bufferAccessDepth > 0) {
+        this._pendingAttributeRanges.delete(`edge:${name}`);
         this._pendingEdgeAttributeBumps.add(name);
         continue;
       }
       this.network?.bumpEdgeAttributeVersion?.(name);
     }
+  }
+
+  // Internal producer hint: bounds come from the existing state-write loop.
+  // Unknown/bulk writes still use bumpNode/EdgeAttributes and a full upload.
+  _bumpAttributeRange(scope, name, start, end) {
+    const valid = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start;
+    if (!valid) {
+      if (scope === 'node') this.bumpNodeAttributes(name); else this.bumpEdgeAttributes(name);
+      return;
+    }
+    if (this._bufferAccessDepth > 0) {
+      const pending = scope === 'node' ? this._pendingNodeAttributeBumps : this._pendingEdgeAttributeBumps;
+      const key = `${scope}:${name}`, previous = this._pendingAttributeRanges.get(key);
+      if (pending.has(name) && !previous) return; // A full write dominates.
+      pending.add(name);
+      this._pendingAttributeRanges.set(key, {
+        start: Math.min(start, previous?.start ?? start), end: Math.max(end, previous?.end ?? end),
+      });
+      return;
+    }
+    const version = scope === 'node'
+      ? this.network?.bumpNodeAttributeVersion?.(name)
+      : this.network?.bumpEdgeAttributeVersion?.(name);
+    recordAttributeRange(this.network, scope, name, version, start, end - start);
   }
 
   markPositionsDirty() {
@@ -1505,11 +1533,17 @@ export class VisualAttributes {
     const nodeNames = Array.from(this._pendingNodeAttributeBumps);
     const edgeNames = Array.from(this._pendingEdgeAttributeBumps);
     for (const name of nodeNames) {
-      this.network.bumpNodeAttributeVersion?.(name);
+      const version = this.network.bumpNodeAttributeVersion?.(name);
+      const key = `node:${name}`, range = this._pendingAttributeRanges.get(key);
+      if (range) recordAttributeRange(this.network, 'node', name, version, range.start, range.end - range.start);
+      this._pendingAttributeRanges.delete(key);
       this._pendingNodeAttributeBumps.delete(name);
     }
     for (const name of edgeNames) {
-      this.network.bumpEdgeAttributeVersion?.(name);
+      const version = this.network.bumpEdgeAttributeVersion?.(name);
+      const key = `edge:${name}`, range = this._pendingAttributeRanges.get(key);
+      if (range) recordAttributeRange(this.network, 'edge', name, version, range.start, range.end - range.start);
+      this._pendingAttributeRanges.delete(key);
       this._pendingEdgeAttributeBumps.delete(name);
     }
   }
