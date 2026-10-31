@@ -1,3 +1,5 @@
+import { WebGpuLabelCandidateReducer } from '@helios-benchmark-internal/labels/WebGpuLabelCandidateReducer.js';
+import { experimentProfile } from './experiments/profile.mjs';
 import { weightedGpuTiming } from './gpu-timing.mjs';
 import HeliosNetwork, { AttributeType } from 'helios-network';
 import { Helios, Mapper } from '@helios-benchmark-source';
@@ -112,6 +114,9 @@ function effectiveContract(helios, config, scenario) {
     : null;
   const contract = {
     nodes: helios.network.nodeCount, edges: helios.network.edgeCount, seed: config.seed,
+    labelKernel: scenario.labelKernel === true, hiddenFraction: scenario.hiddenFraction ?? 0, labelStates: scenario.labelStates === true,
+    labelKernelTiming: scenario.labelKernel ? 'queue drained before request; includes bounded readback and decode' : null,
+    aoEdges: helios.ambientOcclusionEdges(), profile: config.profile,
     scenario: config.case, mode: helios.renderer.camera.mode, backend: device.type,
     width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
     canvasWidth: helios.layers.canvas.width, canvasHeight: helios.layers.canvas.height,
@@ -152,6 +157,10 @@ function effectiveContract(helios, config, scenario) {
   assert(contract.nodes === config.nodes && contract.edges === config.nodes * scenario.edgesPerNode,
     `Graph count mismatch: requested ${config.nodes}/${config.nodes * scenario.edgesPerNode}, got ${contract.nodes}/${contract.edges}`);
   assert(contract.mode === scenario.mode && contract.transparency === scenario.transparency, 'Rendering mode mismatch');
+  if (scenario.hiddenFraction) {
+    assert(helios.renderer.graphLayer.nodeStateScale[15] > 0.5 && helios.renderer.graphLayer.edgeStateScale[15] > 0.5, 'Discard state styling not enabled');
+  }
+  assert(contract.edgeRendering === config.edgeGeometry, 'Geometry mode changed');
   assert(!contract.edgeFast && !contract.adaptiveEdges, 'Adaptive or fast edges unexpectedly enabled');
   assert(scenario.transparency !== 'weighted' || contract.weightedSupported === true, 'Weighted transparency fallback is forbidden');
   assert(contract.density === scenario.density && contract.shaded === scenario.shaded && contract.ao === scenario.ao, 'Feature mismatch');
@@ -160,7 +169,7 @@ function effectiveContract(helios, config, scenario) {
   assert(!scenario.picking || (contract.picking.node && contract.picking.edge && contract.picking.trackDepth
     && contract.picking.resolutionScale === 1 && !contract.picking.automaticUpdates), 'Picking settings mismatch');
   assert(!scenario.labels || config.renderer !== 'webgpu' || labelBackend === 'webgpu', 'WebGPU label reduction fell back to CPU');
-  assert(contract.edgeRendering === 'quad' && contract.dpr === config.dpr, 'Geometry or DPR mismatch');
+  assert(contract.dpr === config.dpr, 'DPR mismatch');
   return contract;
 }
 
@@ -222,11 +231,12 @@ window.runBenchmark = async (config) => {
       restoreShaderInstrumentation.push(() => { object[name] = original; });
     }
   }
+  const profile = config.profile ? experimentProfile() : null;
   const helios = new Helios(network, {
     container: document.querySelector('#graph'), renderer: config.renderer, mode: scenario.mode,
     clearColor: [0.063, 0.075, 0.102, 1], layout: { type: 'static' }, mappers: null,
     ui: false, quickControls: false,
-    antialias: false, supersampling: 1, edgeRendering: 'quad', edgeFastRendering: false,
+    antialias: false, supersampling: 1, edgeRendering: config.edgeGeometry, edgeFastRendering: false,
     transparencyModeEdges: scenario.transparency, powerPreference: 'high-performance',
     ...(config.gpuTiming && adapter?.features.has('timestamp-query')
       ? { webgpuDeviceDescriptor: { requiredFeatures: ['timestamp-query'] } } : {}),
@@ -249,6 +259,7 @@ window.runBenchmark = async (config) => {
   helios.shadedNodes(scenario.shaded);
   helios.shadedEdges(scenario.shaded);
   helios.ambientOcclusionEnabled(scenario.ao);
+  if (scenario.aoEdges) helios.ambientOcclusionEdges(true);
   network.withBufferAccess(() => {
     const position = network.getNodeAttributeBuffer('_helios_visuals_position').view;
     const color = network.getNodeAttributeBuffer('_helios_visuals_color').view;
@@ -280,6 +291,19 @@ window.runBenchmark = async (config) => {
   helios.visuals.bumpNodeAttributes('_helios_visuals_position', '_helios_visuals_color', '_helios_visuals_size', 'benchmark_weight');
   helios.visuals.bumpEdgeAttributes('_helios_visuals_edge_color', '_helios_visuals_edge_opacity', '_helios_visuals_edge_width');
   helios.visuals.markPositionsDirty();
+  if (scenario.hiddenFraction || scenario.labelStates) {
+    helios.nodeStateStyle(3, { discard: true }); helios.edgeStateStyle(3, { discard: true });
+    network.withBufferAccess(() => {
+      const nodes = network.getNodeAttributeBuffer('_helios_visuals_state').view;
+      const edges = network.getEdgeAttributeBuffer('_helios_visuals_edge_state').view;
+      for (let id = 0; id < config.nodes; id++) nodes[id] = scenario.hiddenFraction
+        ? ((id % 10) < scenario.hiddenFraction * 10 ? 8 : 0)
+        : ((id % 17 === 0 ? 2 : 0) | (id % 23 === 0 ? 4 : 0) | (id % 29 === 0 ? 8 : 0));
+      for (let id = 0; id < edgeCount; id++) edges[id] = (id % 10) < scenario.hiddenFraction * 10 ? 8 : 0;
+    });
+    helios.visuals.bumpNodeAttributes('_helios_visuals_state');
+    helios.visuals.bumpEdgeAttributes('_helios_visuals_edge_state');
+  }
   helios.scheduler.requestGeometry();
   helios.density({ enabled: scenario.density, property: 'benchmark_weight', qualityScale: 1 });
   if (scenario.logRatio) helios.density({ compareProperty: 'Uniform', comparisonMode: 'logRatio' });
@@ -342,6 +366,9 @@ window.runBenchmark = async (config) => {
       vendor: gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR),
       maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
   })();
+  profile?.attach(helios);
+  const labelReducer = scenario.labelKernel ? new WebGpuLabelCandidateReducer(device.device) : null;
+  const labelKernelMs = [], labelKernelTrace = [];
   let completion = null;
   let recording = false;
   const submittedAt = [];
@@ -372,6 +399,24 @@ window.runBenchmark = async (config) => {
     if (updatePose) pose(index, total);
     helios.requestRender();
     await rendered;
+    if (labelReducer) {
+      // Separate reducer latency from graph work submitted by the render above.
+      // The complete application window still includes this queue drain.
+      await drain(device);
+      const begin = now();
+      const result = await labelReducer.reduce({ renderResources: helios.renderer.graphLayer.getLabelRenderResources(), identityEpoch: 1,
+        config: { tileSizePx: 48, statePriority: true, globalReservoirSize: 480, maxReducedCandidates: 2880 } });
+      const duration = now() - begin;
+      if (recording) {
+        labelKernelMs.push(duration);
+        const c = result.canonicalCandidates;
+        // Bounded correctness trace, outside the measured reduction call.
+        const text = JSON.stringify(['ids', 'identityEpochs', 'anchorX', 'anchorY', 'depth', 'areaBand', 'semanticBand', 'utilityBands'].map(k => Array.from(c[k])));
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        const hash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join('');
+        labelKernelTrace.push({ count: c.count, hash, readbackBytes: result.reductionMetrics.readbackBytes });
+      }
+    }
     if (scenario.picking) {
       const x = innerWidth * (0.25 + 0.5 * ((index % 7) / 6));
       const y = innerHeight * (0.25 + 0.5 * ((index % 5) / 4));
@@ -479,6 +524,7 @@ window.runBenchmark = async (config) => {
     mutationMs.push(now() - began);
   };
   const gpuTimer = config.gpuTiming ? weightedGpuTiming(device, helios.renderer.graphLayer, config.frames) : null;
+  profile?.start();
   recording = true;
   const start = now();
   for (let i = 0; i < config.frames; i += 1) {
@@ -486,6 +532,7 @@ window.runBenchmark = async (config) => {
     await step(i, config.frames, scenario.camera !== 'fixed');
   }
   recording = false;
+  profile?.stop();
   const elapsedMs = now() - start;
   const queueDrainMs = await drain(device);
   if (instrumentation && device.gl) {
@@ -535,8 +582,11 @@ window.runBenchmark = async (config) => {
   assert(JSON.stringify(contract) === JSON.stringify(effectiveContract(helios, config, scenario)), 'Settings changed during measurement');
   const intervals = submittedAt.slice(1).map((time, index) => time - submittedAt[index]);
   assert(intervals.length > 0, 'Need at least two render submissions');
+  labelReducer?.destroy();
   return {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
+    experimentProfile: profile?.finish() ?? null,
+    experimentGeometryBytes: graphLayer._geometryCache?.capacity ?? 0,
     counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments, shaderPreparation,
     aoAttachments: device.device && scenario.ao ? Object.fromEntries(
       ['prepassColor', 'prepassDepth', 'aoRaw', 'aoPing', 'aoPong'].map((name) => {
@@ -549,6 +599,7 @@ window.runBenchmark = async (config) => {
       completedWindowMsPerSubmission: (elapsedMs + queueDrainMs) / submittedAt.length,
       completedWindowMsPerPick: scenario.picking ? (elapsedMs + queueDrainMs) / pickResults.length : null,
       densityComputeMs: instrumentation?.densityComputeMs.length ? summarize(instrumentation.densityComputeMs) : null,
+      labelKernelMs: labelKernelMs.length ? summarize(labelKernelMs) : null,
       mutationMs: mutationMs.length ? summarize(mutationMs) : null,
       pickRequestMs: pickRequestMs.length ? summarize(pickRequestMs) : null,
       pickReadbackMs: pickReadbackMs.length ? summarize(pickReadbackMs) : null,
@@ -556,7 +607,7 @@ window.runBenchmark = async (config) => {
       submittedFps: (submittedAt.length - 1) * 1000 / (submittedAt.at(-1) - submittedAt[0]),
       completedWindowMsPerFrame: (elapsedMs + queueDrainMs) / config.frames,
       completedWindowFps: config.frames * 1000 / (elapsedMs + queueDrainMs) },
-    raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu,
+    raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu, labelKernelMs, labelKernelTrace,
       densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs, mutationStates,
       pickRequestMs, pickReadbackMs, trackingSubmitMs, pickResults }, gpuErrors,
     timingScope: 'CPU renderer.render duration and actual submission intervals; GPU pass execution is reported separately when gpuTiming is enabled; not presentation time',

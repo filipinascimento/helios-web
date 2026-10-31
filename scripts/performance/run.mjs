@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { applyExperiment } from './experiments.mjs';
 import { CASES, SCHEMA_VERSION, parseOptions, comparePair } from './core.mjs';
 
 const exec = promisify(execFile);
@@ -21,6 +22,8 @@ if (options.help) {
   --nodes 10000,1000000             overrides suite sizes
   --renderer webgpu|webgl           default webgpu; no fallback
   --repetitions 3 --frames 120 --warmup 30
+  --experiment none|discard-vertex|edge-frames|label-atomics
+  --edgeGeometry line|quad --profile true
   --gpuTiming true                   Benchmark-only weighted, node/main, and AO GPU pass timers
   --width 1280 --height 720 --dpr 1 --seed 1212501065
   --channel chrome --headed true --diagnostics false --timeout 240000
@@ -60,7 +63,7 @@ const report = { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOStrin
   machine: { platform: os.platform(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0]?.model,
     logicalCpus: os.cpus().length, totalMemory: os.totalmem(), node: process.version },
   revisions: {}, dependencies: {}, results: [], comparisons: [], failures: [], notes: [
-    'No shader or geometry optimization is implemented by this harness.',
+    'Experimental source transformations apply only to the candidate snapshot; see revisions and experiment settings.',
     'Render submission intervals are not GPU pass durations or display presentation times.',
     'Identical source hashes are a control/noise comparison, not an optimization result.',
     'Diagnostics wrap APIs and must be compared only with diagnostics enabled on both sides.',
@@ -85,8 +88,11 @@ async function snapshot(side, revision) {
     await git('archive', '--format=tar', `--output=${archive}`, commit, 'src', 'package.json');
     await exec('tar', ['-xf', archive, '-C', directory]);
   }
+  if (side === 'candidate' && options.experiment !== 'none') {
+    await applyExperiment(directory, options.experiment); dirty = true;
+  }
   const packageJson = JSON.parse(await fs.readFile(path.join(directory, 'package.json'), 'utf8'));
-  report.revisions[side] = { requested: revision, commit, dirty, sourceSha256: await hashTree(path.join(directory, 'src')),
+  report.revisions[side] = { requested: revision, commit, dirty, experiment: side === 'candidate' ? options.experiment : 'none', sourceSha256: await hashTree(path.join(directory, 'src')),
     packageSha256: digest(await fs.readFile(path.join(directory, 'package.json'))),
     dependencies: packageJson.dependencies };
   // Archive the exact inputs, including WORKTREE sources, for later reproduction.
@@ -219,7 +225,8 @@ try {
     const server = await createServer({
       configFile: false, root, cacheDir: path.join(temporary, `${side}-vite-cache`), logLevel: 'error',
       resolve: { preserveSymlinks: true, alias: [
-        { find: '@helios-benchmark-source', replacement: path.join(directory, 'src/index.js') }, ...aliases,
+        { find: '@helios-benchmark-source', replacement: path.join(directory, 'src/index.js') },
+        { find: '@helios-benchmark-internal', replacement: path.join(directory, 'src') }, ...aliases,
       ] },
       optimizeDeps: { noDiscovery: true, include: [], exclude: Object.keys(report.dependencies) },
       esbuild: { target: 'esnext' }, worker: { format: 'es' }, assetsInclude: ['**/*.wasm'],

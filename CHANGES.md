@@ -1,5 +1,12 @@
 # Changes
 
+### Evaluate optional GPU rendering experiments (2026-10-31)
+
+- Add isolated early-discard, GPU edge-geometry cache and label atomic-guard prototypes to the performance harness; production rendering and public API remain unchanged.
+- Compare seeded workloads from 1k to 5M nodes, WebGPU/WebGL, line/quad, transparency/AO, density/labels, color/filter/position mutations and picking. Retain alternating paired runs, identical-source controls, exact source archives, invalid runs and slower cases.
+- Add component label timings and exact candidate traces, optional synchronous CPU/allocation diagnostics, independent discard/color restoration and label-winner oracles, and focused browser comparisons.
+- Record conditional discard gains, unresolved parity/timing limits, cache memory/binding costs and noisy label results in the [experiment report](docs/gpu-experiment-results-2026-10-31.md). Keep all three candidates experimental until their acceptance gates are met.
+
 ### Compile demanded shader variants and allow explicit prewarming (2026-10-31)
 
 - Complete the requested steps 7–11 with sequential checkpoint comparisons; [the final report](docs/rendering-optimization-results-steps-7-11-2026-10-31.md) records the full browser audit, million-node results and remaining measurement limits.

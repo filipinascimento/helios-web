@@ -1,6 +1,19 @@
 export const SCHEMA_VERSION = 1;
 export const CHECKPOINT = '4ea4d49d811ef8ab78b5211b64fd5a223c9ec0bc';
 export const CASES = Object.freeze({
+  nodes3d: { mode: '3d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false },
+  edges3d: { mode: '3d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false },
+  additive2d: { mode: '2d', edgesPerNode: 2, transparency: 'additive', density: false, labels: false, shaded: false, ao: false },
+  discarded2d: { mode: '2d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, hiddenFraction: 0.9 },
+  discardedWeighted2d: { mode: '2d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: false, ao: false, hiddenFraction: 0.9 },
+  discardedAO3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: true, aoEdges: true, hiddenFraction: 0.9 },
+  discardedAdvanced3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: true, labels: true, shaded: true, ao: true, aoEdges: true, hiddenFraction: 0.9 },
+  moderateDiscard3d: { mode: '3d', edgesPerNode: 2, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false, hiddenFraction: 0.2 },
+  sharedAO3d: { mode: '3d', edgesPerNode: 2, transparency: 'weighted', density: false, labels: false, shaded: true, ao: true, aoEdges: true },
+  labelKernel2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, labelKernel: true },
+  labelKernel3d: { mode: '3d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false, labelKernel: true },
+  labelKernelStates3d: { mode: '3d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: true, ao: false, labelKernel: true, labelStates: true },
+  labels3d: { mode: '3d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: true, shaded: true, ao: false },
   stateSingle2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 0, camera: 'fixed' },
   statePercent2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 0.01, camera: 'fixed' },
   stateAll2d: { mode: '2d', edgesPerNode: 0, transparency: 'alpha', density: false, labels: false, shaded: false, ao: false, mutation: 'states', stateFraction: 1, camera: 'fixed' },
@@ -71,8 +84,8 @@ export function summarize(values) {
 export function parseOptions(args) {
   const options = { baseline: CHECKPOINT, candidate: 'WORKTREE', suite: 'smoke', renderer: 'webgpu',
     repetitions: 3, frames: 120, warmup: 30, width: 1280, height: 720, dpr: 1, seed: 1212501065,
-    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, output: null };
-  const boolean = new Set(['headed', 'diagnostics', 'gpuTiming']);
+    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, profile: false, experiment: 'none', edgeGeometry: 'quad', output: null };
+  const boolean = new Set(['headed', 'diagnostics', 'gpuTiming', 'profile']);
   const numeric = new Set(['repetitions', 'frames', 'warmup', 'width', 'height', 'dpr', 'seed', 'timeout']);
   const known = new Set([...Object.keys(options), 'nodes', 'cases', 'help']);
   for (let i = 0; i < args.length; i += 1) {
@@ -86,6 +99,9 @@ export function parseOptions(args) {
       options[key] = value === 'true';
     } else options[key] = numeric.has(key) ? Number(value) : value;
   }
+  if (!['none', 'discard-vertex', 'edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('Unknown experiment');
+  if (!['line', 'quad'].includes(options.edgeGeometry)) throw new Error('Invalid edgeGeometry');
+  if (options.renderer !== 'webgpu' && ['edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('This experiment requires WebGPU');
   if (!['smoke', 'scale', 'capacity'].includes(options.suite)) throw new Error('suite must be smoke, scale, or capacity');
   if (!['webgpu', 'webgl'].includes(options.renderer)) throw new Error('renderer must be webgpu or webgl');
   for (const key of numeric) {
@@ -97,8 +113,10 @@ export function parseOptions(args) {
   if (!options.nodes.length || options.nodes.some((n) => !Number.isSafeInteger(n) || n < 32 || n > 10000000)) {
     throw new Error('nodes must be a comma-separated list of integers between 32 and 10000000');
   }
-  options.cases = options.cases ? options.cases.split(',') : Object.keys(CASES);
+  options.cases = options.cases ? options.cases.split(',')
+    : Object.keys(CASES).filter(name => options.renderer === 'webgpu' || !CASES[name].labelKernel);
   if (!options.cases.length || options.cases.some((name) => !Object.hasOwn(CASES, name))) throw new Error('Unknown benchmark case');
+  if (options.renderer !== 'webgpu' && options.cases.some(name => CASES[name].labelKernel)) throw new Error('Label-kernel cases require WebGPU');
   if (new Set(options.cases).size !== options.cases.length || new Set(options.nodes).size !== options.nodes.length) {
     throw new Error('Duplicate cases or node counts');
   }
@@ -123,6 +141,10 @@ export function comparePair(baseline, candidate) {
     || JSON.stringify(baseline.raw?.mutationStates) !== JSON.stringify(candidate.raw?.mutationStates))) {
     return { comparable: false, reason: 'State mutation counts, rows, or values differ.' };
   }
+  if (baseline.contract.labelKernel && (baseline.raw?.labelKernelTrace?.length !== baseline.contract.frames
+    || JSON.stringify(baseline.raw?.labelKernelTrace) !== JSON.stringify(candidate.raw?.labelKernelTrace))) {
+    return { comparable: false, reason: 'GPU label candidates differ.' };
+  }
   const change = (name, percentile) => baseline.metrics[name]?.[percentile] > 0
     ? (candidate.metrics[name][percentile] / baseline.metrics[name][percentile] - 1) * 100 : null;
   const before = baseline.metrics.renderIntervalMs.p95;
@@ -135,5 +157,6 @@ export function comparePair(baseline, candidate) {
     pickingRequestP50ChangePercent: change('pickRequestMs', 'p50'),
     pickingRequestP95ChangePercent: change('pickRequestMs', 'p95'),
     pickingReadbackP50ChangePercent: change('pickReadbackMs', 'p50'),
+    labelKernelP50ChangePercent: change('labelKernelMs', 'p50'),
     trackingSubmitP50ChangePercent: change('trackingSubmitMs', 'p50') };
 }

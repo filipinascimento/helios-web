@@ -13,7 +13,7 @@ The [density weight reuse report](../../docs/density-optimization-results-2026-1
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
 
 ```sh
-# All nineteen workload cases, 10,000 nodes, three paired repetitions.
+# All workload cases, 10,000 nodes, three paired repetitions.
 npm run perf:compare
 
 # Explicit before/after revisions; WORKTREE snapshots the current src directory.
@@ -51,6 +51,68 @@ npm run perf:compare -- --cases nodes2d --nodes 1000000,2000000 --frames 12 --wa
 ```
 
 The default is 120 measured render steps (camera movement or the declared mutation) and 30 warm-up steps per run, at 1280 × 720 CSS pixels and DPR 1. A fixed pose settles for at least 1.5 seconds before measurement and again before screenshots. Warm-up drains submitted GPU work and waits up to 15 additional seconds for enabled labels to appear; these waits are outside measurement. The first repetition runs A then B; the second runs B then A. Only one benchmark browser runs at a time. Do not run unrelated rendering tests concurrently. Keep power mode, display refresh rate, thermal state, browser version, and other GPU applications stable.
+
+### Isolated optional GPU experiments
+
+`--experiment discard-vertex|edge-frames|label-atomics` applies a fail-on-source-drift
+transformation only to the candidate snapshot. The checkout and production defaults
+are unchanged. Always specify the immediately preceding accepted baseline, currently
+`d8cdf21`, and retain `--experiment none --candidate d8cdf21` noise controls.
+
+```sh
+npm run perf:compare -- --baseline d8cdf21 --candidate d8cdf21 --experiment discard-vertex --nodes 100000,1000000 --cases edges2d,discarded2d,moderateDiscard3d,discardedAO3d
+npm run perf:compare -- --baseline d8cdf21 --candidate d8cdf21 --experiment edge-frames --nodes 100000,1000000 --cases edges2d,weighted3d,sharedAO3d
+npm run perf:compare -- --baseline d8cdf21 --candidate d8cdf21 --experiment label-atomics --nodes 100000,1000000 --cases labelKernel2d,labelKernel3d,labelKernelStates3d
+```
+
+`--edgeGeometry line|quad` controls both snapshots. The last two experiments require
+WebGPU. Discard scenarios initialize 20% or 90% explicit discard states before timing;
+the camera then moves without graph-sized CPU updates. `sharedAO3d` enables edge AO
+as well as node AO. Standard filter/color/position/picking cases remain available.
+
+Label-kernel scenarios explicitly invoke the existing GPU reducer after each render.
+They drain preceding graph work before starting `labelKernelMs`, which includes GPU
+dispatch, bounded readback and existing CPU decode. Canonical candidate columns are
+hashed after this timer; hashes must match at every camera pose. The complete request
+loop also includes graph rendering, the queue drain and hashing; it is not ordinary
+application FPS. The earlier `step12-label-screen` artifact predates the drain and
+records queue-coupled request latency instead; do not pool those measurements.
+
+`--profile true` is a separate diagnostic run. It records inclusive synchronous CPU
+scopes and requested GPU resource bytes, including allocation high water. Scopes
+overlap, can include driver waits, and are not CPU utilization. Texture estimates
+cover base levels and nominal formats; they are not measured VRAM. Unknown formats
+are listed explicitly. `experimentGeometryBytes` records the edge cache allocation.
+Use uninstrumented runs for throughput conclusions. See the
+[experiment protocol](../../docs/gpu-experiment-protocol-2026-10-31.md).
+The [measured results](../../docs/gpu-experiment-results-2026-10-31.md) record
+conditional gains, neutral/slower cases, controls, image gaps and capacity limits.
+All three candidates remain experimental; production defaults are unchanged.
+
+GPU allocation tracking is available only on WebGPU; `requestedGpuBytes.supported`
+marks that distinction. Zero WebGL GPU-byte counters do not mean zero GPU memory.
+Default WebGL case lists exclude the GPU-only label kernels; explicitly requesting
+one fails before browser launch instead of substituting a CPU reducer.
+
+The focused browser suites can also load an isolated prototype without editing
+`src/`. The Vite configuration transforms a temporary copy and serves those module
+contents; use `HELIOS_EXPERIMENT=none` for the current-source control. Run browser
+tests separately from timing batches, and pass `--workers=1` for serial GPU checks.
+
+```sh
+HELIOS_EXPERIMENT=discard-vertex npx playwright test tests/weighted-alpha.spec.js tests/density-revisions.spec.js tests/states.spec.js --config scripts/performance/playwright-experiments.config.mjs --project chromium-webgpu-headed --workers 1
+HELIOS_EXPERIMENT=discard-vertex npx playwright test tests/performance-discard.spec.js --config scripts/performance/playwright-experiments.config.mjs --project chromium-webgpu-headed --workers 1
+npx playwright test tests/performance-label-atomics.spec.js --project chromium-webgpu-headed --workers 1
+```
+
+The label oracle loads the actual transformed shader, compares all candidate columns
+against the original on the same GPU, and independently checks expected tie/state
+winners. It includes repeated reductions and interpolation. Test-only CPU fixture
+construction and reference comparisons are not included in the production renderer.
+The discard oracle compares explicit state/no-state discard against an independently
+empty graph, changes colors, and verifies exact restoration across 2D/3D,
+line/quad and alpha/weighted modes. Repeat it with `HELIOS_EXPERIMENT=none` and
+with `--project chrome-ci` (headless, then `--headed`) for the WebGL controls.
 
 Use `--help` for every argument. All options require a value except `--help`. Output defaults to an ignored, timestamped `artifacts/performance-comparison/` directory. Choose a new directory for each invocation.
 

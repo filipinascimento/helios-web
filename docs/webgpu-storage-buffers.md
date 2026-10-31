@@ -40,6 +40,21 @@ Total storages: min `2`, max `8`.
 
 Total storages: min `3`, max `10`.
 
+### Isolated edge-frame experiment
+
+`scripts/performance/run.mjs --experiment edge-frames` transforms only its temporary
+candidate snapshot. It adds `experimentFrames` at group 1/binding 0: three `vec4<f32>`
+values (48 bytes) per active edge for trimmed endpoints/radii, direction and semantic
+scale. A compute pass writes the buffer; normal, weighted and AO edge draws read it.
+Picking retains the production path. Capacity is retained until growth or destroy;
+the binding range tracks the current active count. There is no CPU mirror or geometry
+upload. Four million edges require 192,000,000 additional requested bytes.
+
+The prototype adds one storage binding and compute visibility to the existing edge
+layout. It explicitly rejects device binding/size limits; it cannot be treated as
+feature-complete on devices where the production layout already uses every storage
+binding. This buffer is absent from production builds and normal renderer defaults.
+
 ## Graph Rendering: Weighted Multipass
 
 ### Accumulate Pass
