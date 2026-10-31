@@ -1,5 +1,6 @@
+import { weightedGpuTiming } from './gpu-timing.mjs';
 import HeliosNetwork, { AttributeType } from 'helios-network';
-import { Helios } from '@helios-benchmark-source';
+import { Helios, Mapper } from '@helios-benchmark-source';
 import { CASES, coordinate, fillEdgeChunk, summarize } from './core.mjs';
 
 const now = () => performance.now();
@@ -109,17 +110,17 @@ function effectiveContract(helios, config, scenario) {
     scenario: config.case, mode: helios.renderer.camera.mode, backend: device.type,
     width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
     canvasWidth: helios.layers.canvas.width, canvasHeight: helios.layers.canvas.height,
-    transparency: helios.edgeTransparencyMode(), edgeFast: helios.edgeFastRendering(),
+    transparency: helios.edgeTransparencyMode(), weightedSupported: scenario.transparency === 'weighted' ? helios.renderer.graphLayer.weightedSupported : null, edgeFast: helios.edgeFastRendering(),
     adaptiveEdges: helios.edgeAdaptiveQualityEnabled(), density: helios.densityEnabled(),
     labels: helios.labels().mode, shaded: helios.shadedEnabled(), ao: helios.ambientOcclusionEnabled(),
     labelBackend,
     edgeRendering: helios.renderer.graphLayer.edgeRenderingMode,
     sampleCount: device.sampleCount ?? null, supersampling: helios.options.supersampling,
-    frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics,
+    frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics, gpuTiming: config.gpuTiming,
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
     layout: 'static', labelBudget: helios.labels().maxVisible,
     cameraTrace: scenario.camera ?? 'moving',
-    mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
+    mutation: scenario.mutation ?? 'none', mutationEveryFrames: ['style', 'positions', 'colors'].includes(scenario.mutation) ? 1 : (scenario.mutation ? 8 : null),
     densitySettings: helios.density(), labelSettings: helios.labels(),
     aoMode: helios.ambientOcclusionMode(), aoQuality: helios.ambientOcclusionQuality(),
     nodeSizeBase: helios.nodeSizeBase(), nodeSizeScale: helios.nodeSizeScale(),
@@ -131,6 +132,7 @@ function effectiveContract(helios, config, scenario) {
     `Graph count mismatch: requested ${config.nodes}/${config.nodes * scenario.edgesPerNode}, got ${contract.nodes}/${contract.edges}`);
   assert(contract.mode === scenario.mode && contract.transparency === scenario.transparency, 'Rendering mode mismatch');
   assert(!contract.edgeFast && !contract.adaptiveEdges, 'Adaptive or fast edges unexpectedly enabled');
+  assert(scenario.transparency !== 'weighted' || contract.weightedSupported === true, 'Weighted transparency fallback is forbidden');
   assert(contract.density === scenario.density && contract.shaded === scenario.shaded && contract.ao === scenario.ao, 'Feature mismatch');
   assert(contract.labels === (scenario.labels ? 'auto' : 'off'), 'Label mode mismatch');
   assert(!scenario.labels || contract.labelBudget === 120, 'Label budget mismatch');
@@ -184,6 +186,8 @@ window.runBenchmark = async (config) => {
     ui: false, quickControls: false,
     antialias: false, supersampling: 1, edgeRendering: 'quad', edgeFastRendering: false,
     transparencyModeEdges: scenario.transparency, powerPreference: 'high-performance',
+    ...(config.gpuTiming && adapter?.features.has('timestamp-query')
+      ? { webgpuDeviceDescriptor: { requiredFeatures: ['timestamp-query'] } } : {}),
   });
   window.__helios = helios;
   await helios.ready;
@@ -239,6 +243,16 @@ window.runBenchmark = async (config) => {
   if (scenario.logRatio) helios.density({ compareProperty: 'Uniform', comparisonMode: 'logRatio' });
   helios.labels(scenario.labels ? { mode: 'auto', source: '$index', maxVisible: 120, minScreenRadiusPx: 0 } : null);
 
+  const changeColors = (alternate) => {
+    for (const mode of ['node', 'edge']) {
+      assert(helios.behavior.mappers.setChannelConfig(mode, 'color', { type: 'constant',
+        value: alternate ? [0.8, 0.25, 0.4, 1] : [0.55, 0.7, 1, 1] }), 'Color mapper unavailable');
+    }
+  };
+  if (scenario.mutation === 'colors') {
+    helios.mappers({ nodeMapper: new Mapper({ mode: 'node', network }), edgeMapper: new Mapper({ mode: 'edge', network }) });
+    changeColors(false);
+  }
   const device = helios.renderer.device;
   const gpuErrors = [];
   device.device?.addEventListener('uncapturederror', (event) => gpuErrors.push(event.error.message));
@@ -309,11 +323,27 @@ window.runBenchmark = async (config) => {
   const startupMs = now() - startup;
   const instrumentation = config.diagnostics ? diagnostics(device, helios._densityLayer, helios.renderer.graphLayer) : null;
   const contract = effectiveContract(helios, config, scenario);
+  const graphLayer = helios.renderer.graphLayer;
+  const weightedAttachments = device.device
+    ? [graphLayer.weightedTextures?.color, graphLayer.weightedTextures?.weight].filter(Boolean)
+      .map((texture) => ({ format: texture.format, width: texture.width, height: texture.height,
+        estimatedBytes: texture.width * texture.height * (texture.format === 'r16float' ? 2 : 8) }))
+    : [graphLayer.weightedColor, graphLayer.weightedWeight].filter(Boolean)
+      .map(() => ({ format: 'rgba16float', ...graphLayer.weightedSize,
+        estimatedBytes: graphLayer.weightedSize.width * graphLayer.weightedSize.height * 8 }));
   const mutationMs = [];
+  const mutationStates = [];
   const mutate = (index) => {
-    if (!scenario.mutation || (!['style', 'positions'].includes(scenario.mutation) && index % 8 !== 0)) return;
+    if (!scenario.mutation || (!['style', 'positions', 'colors'].includes(scenario.mutation) && index % 8 !== 0)) return;
     const began = now();
-    if (scenario.mutation === 'property') {
+    if (scenario.mutation === 'colors') {
+      changeColors(index % 2 === 0);
+    } else if (scenario.mutation === 'filters') {
+      helios.setGraphFilter({ nodeQuery: `benchmark_weight >= ${index % 16 === 0 ? 0.5 : 0.9}`, scope: 'render' });
+      const state = helios.getGraphFilter();
+      assert(state.nodeCount > 0 && state.nodeCount < state.baseNodeCount && state.edgeCount < state.baseEdgeCount, 'Filter did not reduce geometry');
+      mutationStates.push({ frame: index, nodes: state.nodeCount, edges: state.edgeCount });
+    } else if (scenario.mutation === 'property') {
       network.withBufferAccess(() => {
         network.getNodeAttributeBuffer('benchmark_weight').view[0] = index % 16 === 0 ? 8 : 0.2;
       });
@@ -333,6 +363,7 @@ window.runBenchmark = async (config) => {
     }
     mutationMs.push(now() - began);
   };
+  const gpuTimer = config.gpuTiming ? weightedGpuTiming(device, helios.renderer.graphLayer, config.frames) : null;
   recording = true;
   const start = now();
   for (let i = 0; i < config.frames; i += 1) {
@@ -347,8 +378,13 @@ window.runBenchmark = async (config) => {
       .reduce((sum, view) => sum + view.byteLength, 0);
   }
   instrumentation?.restore();
+  const gpuTiming = await gpuTimer?.finish() ?? null;
   assert(submittedAt.length === config.frames, 'Measured render count differs from requested camera steps');
-  if (scenario.mutation === 'property') {
+  if (scenario.mutation === 'colors') {
+    changeColors(false);
+  } else if (scenario.mutation === 'filters') {
+    helios.clearGraphFilter();
+  } else if (scenario.mutation === 'property') {
     network.withBufferAccess(() => { network.getNodeAttributeBuffer('benchmark_weight').view[0] = 0.2; });
     network.bumpNodeAttributeVersion('benchmark_weight');
   } else if (scenario.mutation === 'focus') {
@@ -378,7 +414,7 @@ window.runBenchmark = async (config) => {
   assert(intervals.length > 0, 'Need at least two render submissions');
   return {
     status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
-    counters: instrumentation?.counts ?? null,
+    counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments,
     metrics: { renderIntervalMs: summarize(intervals), cpuSubmissionMs: summarize(cpu),
       densityComputeMs: instrumentation?.densityComputeMs.length ? summarize(instrumentation.densityComputeMs) : null,
       mutationMs: mutationMs.length ? summarize(mutationMs) : null,
@@ -386,7 +422,7 @@ window.runBenchmark = async (config) => {
       completedWindowMsPerFrame: (elapsedMs + queueDrainMs) / config.frames,
       completedWindowFps: config.frames * 1000 / (elapsedMs + queueDrainMs) },
     raw: { renderIntervalMs: intervals, cpuSubmissionMs: cpu,
-      densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs }, gpuErrors,
-    timingScope: 'CPU renderer.render duration and actual submission intervals; not GPU execution or presentation time',
+      densityComputeMs: instrumentation?.densityComputeMs ?? null, mutationMs, mutationStates }, gpuErrors,
+    timingScope: 'CPU renderer.render duration and actual submission intervals; GPU pass execution is reported separately when gpuTiming is enabled; not presentation time',
   };
 };

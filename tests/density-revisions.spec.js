@@ -139,6 +139,7 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
   const result = await page.evaluate(async () => {
     const h = window.__helios;
+    h.edgeTransparencyMode('weighted'); h.shadedEnabled(true); h.ambientOcclusionEnabled(true);
     h.density({ enabled: true, property: 'Degree' });
     h.labels({ mode: 'auto', source: '$index', maxVisible: 24, minScreenRadiusPx: 0 });
     const layer = h._densityLayer;
@@ -176,10 +177,11 @@ test('GPU force layout moves positions without rebuilding density weights @webgp
     h.stopLayout();
     await h.renderer.device.device.queue.onSubmittedWorkDone();
     return { versions, buffers: buffers.size, positionVersions: positionVersions.size, splatVersions: splatVersions.size, layoutSteps, gpuErrors,
-      delegate: Boolean(h.renderer.graphLayer.positionDelegate),
+      delegate: Boolean(h.renderer.graphLayer.positionDelegate), weighted: h.renderer.graphLayer.weightedSupported,
       labelBackend: h.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend };
   });
   expect(result.delegate).toBe(true);
+  expect(result.weighted).toBe(true);
   expect(result.layoutSteps).toBeGreaterThan(0);
   expect(result.versions.length).toBeGreaterThanOrEqual(30);
   expect(new Set(result.versions).size).toBe(1);

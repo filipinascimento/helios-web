@@ -1,5 +1,13 @@
 # Changes
 
+### Reuse accumulated color alpha for weighted transparency (2026-10-31)
+
+- Remove the duplicate weighted-edge attachment on WebGPU and WebGL; keep the unclamped weight in RGBA16F alpha and sample it with accumulated RGB during resolve. Preserve blend, shading, tonemap, depth, and final-alpha formulas.
+- Delete the associated allocation, attachment write, clear, binding, sampler lookup, and cleanup. Add no CPU pixel buffers, graph loops, readbacks, or per-frame data updates. Preserve the logical weight diagnostic as an explicitly marked alias of color alpha.
+- Add real-GPU numeric comparisons with independent dual-target accumulation, public filter/color mutation and restoration checks, all weighted modes with line/quad geometry in 2D/3D, lifecycle tests, and resize/export integration.
+- Extend the benchmark harness with optional GPU pass timers and dynamic color/filter cases; instrumentation is outside the library.
+- Record exact retained-target image comparisons, paired measurements, and existing full-suite/MSAA limitations in the [weighted-alpha results](docs/weighted-transparency-alpha-results-2026-10-31.md).
+
 ### Retain WebGL graph attribute texture storage (2026-10-22)
 
 - Reuse compatible graph attribute texture storage across data revisions and upload complete rows directly from the current source view. Padding uses bounded row scratch rather than copying the whole graph.

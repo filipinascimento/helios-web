@@ -840,18 +840,14 @@ export class GraphLayerWebGL extends GraphLayer {
 
     this.edgeResolveProgram = null;
     this.edgeResolveUniformColor = null;
-    this.edgeResolveUniformWeight = null;
     this.edgeResolveTonemapProgram = null;
     this.edgeResolveTonemapUniformColor = null;
-    this.edgeResolveTonemapUniformWeight = null;
     this.edgeResolveBoostProgram = null;
     this.edgeResolveBoostUniformColor = null;
-    this.edgeResolveBoostUniformWeight = null;
     this.edgeResolveVAO = null;
     this.edgeResolveBuffer = null;
     this.weightedFramebuffer = null;
     this.weightedColor = null;
-    this.weightedWeight = null;
     this.weightedDepth = null;
     this.weightedSize = null;
     this.weightedSupported = null;
@@ -921,10 +917,8 @@ export class GraphLayerWebGL extends GraphLayer {
     const extColorBufferFloat = gl.getExtension('EXT_color_buffer_float');
     const extColorBufferHalfFloat = gl.getExtension('EXT_color_buffer_half_float');
     const extFloatBlend = gl.getExtension('EXT_float_blend');
-    const canDrawMultiple = (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) ?? 1) >= 2;
     this.weightedSupported = Boolean(
       gl.drawBuffers
-      && canDrawMultiple
       && (extColorBufferFloat || extColorBufferHalfFloat)
       && extFloatBlend,
     );
@@ -1159,11 +1153,9 @@ export class GraphLayerWebGL extends GraphLayer {
     if (!gl) return;
     if (this.weightedFramebuffer) gl.deleteFramebuffer(this.weightedFramebuffer);
     if (this.weightedColor) gl.deleteTexture(this.weightedColor);
-    if (this.weightedWeight) gl.deleteTexture(this.weightedWeight);
     if (this.weightedDepth) gl.deleteRenderbuffer(this.weightedDepth);
     this.weightedFramebuffer = null;
     this.weightedColor = null;
-    this.weightedWeight = null;
     this.weightedDepth = null;
     this.weightedSize = null;
     this._activeNodePositionTexture = null;
@@ -1184,17 +1176,9 @@ export class GraphLayerWebGL extends GraphLayer {
 
     const framebuffer = gl.createFramebuffer();
     const color = gl.createTexture();
-    const weight = gl.createTexture();
     const depth = gl.createRenderbuffer();
 
     gl.bindTexture(gl.TEXTURE_2D, color);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, targetWidth, targetHeight, 0, gl.RGBA, gl.HALF_FLOAT, null);
-
-    gl.bindTexture(gl.TEXTURE_2D, weight);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1206,14 +1190,15 @@ export class GraphLayerWebGL extends GraphLayer {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, weight, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
 
     const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     if (status !== gl.FRAMEBUFFER_COMPLETE) {
       console.warn('GraphLayerWebGL: weighted framebuffer incomplete, falling back to alpha.', status);
-      this.destroyWeightedTargets();
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteTexture(color);
+      gl.deleteRenderbuffer(depth);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return false;
     }
@@ -1223,7 +1208,6 @@ export class GraphLayerWebGL extends GraphLayer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.weightedFramebuffer = framebuffer;
     this.weightedColor = color;
-    this.weightedWeight = weight;
     this.weightedDepth = depth;
     this.weightedSize = { width: targetWidth, height: targetHeight };
     return true;
@@ -1258,11 +1242,8 @@ export class GraphLayerWebGL extends GraphLayer {
     );
     if (!this.edgeResolveProgram || !this.edgeResolveTonemapProgram || !this.edgeResolveBoostProgram) return false;
     this.edgeResolveUniformColor = gl.getUniformLocation(this.edgeResolveProgram, 'u_colorAccum');
-    this.edgeResolveUniformWeight = gl.getUniformLocation(this.edgeResolveProgram, 'u_weightAccum');
     this.edgeResolveTonemapUniformColor = gl.getUniformLocation(this.edgeResolveTonemapProgram, 'u_colorAccum');
-    this.edgeResolveTonemapUniformWeight = gl.getUniformLocation(this.edgeResolveTonemapProgram, 'u_weightAccum');
     this.edgeResolveBoostUniformColor = gl.getUniformLocation(this.edgeResolveBoostProgram, 'u_colorAccum');
-    this.edgeResolveBoostUniformWeight = gl.getUniformLocation(this.edgeResolveBoostProgram, 'u_weightAccum');
     return true;
   }
 
@@ -3136,10 +3117,9 @@ export class GraphLayerWebGL extends GraphLayer {
           }
 
           gl.bindFramebuffer(gl.FRAMEBUFFER, this.weightedFramebuffer);
-          gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+          gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
           applyViewport();
           gl.clearBufferfv(gl.COLOR, 0, new Float32Array([0, 0, 0, 0]));
-          gl.clearBufferfv(gl.COLOR, 1, new Float32Array([0, 0, 0, 0]));
           gl.clearBufferfv(gl.DEPTH, 0, new Float32Array([1]));
 
           if (!is2D && this.nodeCount && !nodeBlendWithEdges) {
@@ -3182,15 +3162,12 @@ export class GraphLayerWebGL extends GraphLayer {
 
           let resolveProgram = this.edgeResolveProgram;
           let resolveUniformColor = this.edgeResolveUniformColor;
-          let resolveUniformWeight = this.edgeResolveUniformWeight;
           if (transparencyMode === 'additive-tonemapped') {
             resolveProgram = this.edgeResolveTonemapProgram ?? resolveProgram;
             resolveUniformColor = this.edgeResolveTonemapUniformColor ?? resolveUniformColor;
-            resolveUniformWeight = this.edgeResolveTonemapUniformWeight ?? resolveUniformWeight;
           } else if (transparencyMode === 'additive-normalized-bright') {
             resolveProgram = this.edgeResolveBoostProgram ?? resolveProgram;
             resolveUniformColor = this.edgeResolveBoostUniformColor ?? resolveUniformColor;
-            resolveUniformWeight = this.edgeResolveBoostUniformWeight ?? resolveUniformWeight;
           }
 
           if (resolveProgram) {
@@ -3198,9 +3175,6 @@ export class GraphLayerWebGL extends GraphLayer {
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.weightedColor);
             if (resolveUniformColor) gl.uniform1i(resolveUniformColor, 0);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, this.weightedWeight);
-            if (resolveUniformWeight) gl.uniform1i(resolveUniformWeight, 1);
             gl.bindVertexArray(this.edgeResolveVAO);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
           }

@@ -14513,9 +14513,6 @@ export class Helios extends EventTarget {
     if (graphLayer?.weightedTextures?.color) {
       versions.set(graphLayer.weightedTextures.color, graphLayer.counters?.weightedAttachmentRenders ?? 0);
     }
-    if (graphLayer?.weightedTextures?.weight) {
-      versions.set(graphLayer.weightedTextures.weight, graphLayer.counters?.weightedAttachmentRenders ?? 0);
-    }
 
     return versions;
   }
@@ -14634,14 +14631,17 @@ export class Helios extends EventTarget {
         },
       );
     }
-    if (graphLayer?.weightedTextures?.weight) {
+    if (graphLayer?.weightedTextures?.color) {
       set(
         'render.weighted.webgpu.weight',
         {
           type: 'webgpu',
           width: graphLayer.weightedTextures?.width ?? null,
           height: graphLayer.weightedTextures?.height ?? null,
-          format: graphLayer.weightedTextures?.weight?.format ?? null,
+          format: graphLayer.weightedTextures?.color?.format ?? null,
+          // Preserve the logical weight diagnostic without allocating a duplicate texture.
+          aliasOf: 'render.weighted.webgpu.color',
+          channel: 'a',
           version: graphLayer.counters?.weightedAttachmentRenders ?? 0,
         },
       );
@@ -14711,7 +14711,7 @@ export class Helios extends EventTarget {
     if (graphLayer?.weightedTextures?.color) {
       addEntry('render.weighted.webgpu.color', graphLayer.counters?.weightedAttachmentRenders ?? 0);
     }
-    if (graphLayer?.weightedTextures?.weight) {
+    if (graphLayer?.weightedTextures?.color) {
       addEntry('render.weighted.webgpu.weight', graphLayer.counters?.weightedAttachmentRenders ?? 0);
     }
 

@@ -34,6 +34,11 @@ see [label configuration](docs/README.md).
 - npm package: <https://www.npmjs.com/package/helios-web>
 - Rendering optimization: [implementation plan](docs/rendering-optimization-plan.md) and [before/after benchmarks](scripts/performance/README.md)
 
+Weighted transparency keeps its unclamped accumulated weight in color alpha.
+The logical `render.weighted.webgpu.weight` diagnostic is an alias of
+`render.weighted.webgpu.color` (`channel: 'a'`), not a separate allocation;
+see the [GPU resource inventory](docs/webgpu-storage-buffers.md).
+
 ## Install
 
 Install the renderer from npm:

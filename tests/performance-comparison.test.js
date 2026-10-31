@@ -18,6 +18,8 @@ test('benchmark graph generation is deterministic and independent of edge chunk 
 test('benchmark options enforce explicit valid backends and do not lower requested scale', () => {
   assert.deepEqual(parseOptions(['--suite', 'scale']).nodes, [100000, 1000000, 2000000]);
   assert.deepEqual(parseOptions(['--suite', 'capacity']).nodes, [5000000]);
+  assert.equal(parseOptions(['--gpuTiming', 'true']).gpuTiming, true);
+  assert.deepEqual(parseOptions(['--cases', 'weightedColors3d,weightedFilters3d']).cases, ['weightedColors3d', 'weightedFilters3d']);
   for (const args of [['--nodes', 'NaN'], ['--renderer', 'auto'], ['--headed', 'maybe'],
     ['--cases', 'missing'], ['--cases', 'toString'], ['--frames', '0'], ['--nodes', '100,100'], ['--unknown', '1']]) {
     assert.throws(() => parseOptions(args));

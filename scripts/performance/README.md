@@ -13,7 +13,7 @@ The [density weight reuse report](../../docs/density-optimization-results-2026-1
 From the `helios-web` repository, use Node 18.19+ and the existing dependency installation (`npm install` if needed). Chrome must be installed for the default `--channel chrome`; `--channel chromium` uses Playwright's installed Chromium. WebGPU defaults to a headed window. macOS WebGPU runs use Metal. Other platforms must provide a working native WebGPU environment; inspect the recorded adapter information before treating a run as hardware performance evidence.
 
 ```sh
-# All eleven workload cases, 10,000 nodes, three paired repetitions.
+# All sixteen workload cases, 10,000 nodes, three paired repetitions.
 npm run perf:compare
 
 # Explicit before/after revisions; WORKTREE snapshots the current src directory.
@@ -63,6 +63,9 @@ Use `--help` for every argument. All options require a value except `--help`. Ou
 | `advancedPositionUpdates3d` | N / 2N | Same position trace with density, labels, weighted edges, shading, and AO |
 | `edges2d` | N / 2N | 2D quad edges, alpha compositing |
 | `weighted3d` | N / 2N | 3D, weighted transparency, node and edge shading |
+| `weighted2d` | N / 2N | 2D weighted edges without shading or AO |
+| `weightedColors3d` | N / 2N | Fixed camera, public node/edge color mapper edits every frame |
+| `weightedFilters3d` | N / 2N | Fixed camera, public node filter and resulting edge membership changes every 8 frames |
 | `density2d` | N / 0 | Weighted density field plus nodes |
 | `densityProperty2d` | N / 0 | Same density workload, one scalar property edit every 8 measured frames |
 | `densityFocus2d` | N / 0 | Same density workload, one selected node switches between IDs 0 and 1 every 8 measured frames |
@@ -92,7 +95,7 @@ Graph creation uses bounded 65,536-element batches and direct writes to WASM att
 - Optional warm-window API counts: WebGPU buffer/texture/texture-view/bind-group/pipeline creation, queue submissions and uploaded `writeBuffer` bytes; WebGL texture/buffer update and instanced-draw call counts.
 - A fixed-pose PNG after settling, paired pixel-difference diagnostics, and a nonzero label check when labels are enabled. Final label IDs/text/transforms are recorded to distinguish temporal label differences from graph-rendering differences.
 
-GPU timestamp queries, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, and dynamic GPU-layout performance replay are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
+Optional GPU queries cover weighted accumulation and resolve, as described below. Timers for other GPU subsystems, full-frame CPU traces, pick-latency sampling, precise live/peak GPU memory, and dynamic GPU-layout performance replay are **not implemented here yet**. A separate browser regression exercises live GPU layout without claiming layout performance measurements. The remaining implementation steps are explicit in the [optimization plan](../../docs/rendering-optimization-plan.md). Do not relabel CPU submission or queue-drain results as GPU execution time.
 
 ## Evidence and validity
 
@@ -123,3 +126,33 @@ its retained scratch capacity. API texture redefinitions are not physical driver
 allocation measurements. Use uninstrumented runs separately for timing.
 
 The [WebGL texture-retention report](../../docs/webgl-texture-retention-results-2026-10-22.md) compares `d9ab43b` with `b2e4e24`, adds CPU-backed position-update workloads, and records reduced storage redefinitions and padding copies. It includes long-window timing controls, 2M-node/4M-edge integration, temporal label-image differences, and the nonzero browser matrix. GPU layout still supplies its existing GPU position resources directly.
+
+### Weighted transparency measurements
+
+`weighted2d` isolates weighted edges without lighting or AO. `weighted3d` uses
+shaded edges. `weightedColors3d` changes constant node/edge colors through the
+public mapper API every frame; `weightedFilters3d` changes a numeric node filter
+(and consequently edge membership) every eight frames. The latter records active
+counts and asserts that filtering actually reduces geometry. Both restore their
+initial state before the final image. These are test workloads, not additional
+updates performed by the production renderer.
+
+Use `--gpuTiming true` for optional, benchmark-only GPU queries on both snapshots.
+WebGPU requests `timestamp-query` through the existing device descriptor option;
+WebGL uses `EXT_disjoint_timer_query_webgl2`. Unsupported/disjoint clocks are
+reported, never replaced with CPU time. Raw samples and per-pass summaries are
+in `gpuTiming`. Query readback happens after the completed measurement window.
+The WebGL accumulation scope includes the existing depth-only node pass; WebGPU
+resolve includes any nodes drawn in that pass. Compare a scope within one backend,
+not between APIs. GPU timer wrappers add harness overhead: use separate runs with
+`--gpuTiming false --diagnostics false` for CPU and end-to-end timing. Neither
+instrumentation mode is included in the library build. Attachment byte estimates
+are format/dimension calculations, not measured driver memory or bandwidth.
+
+WebGPU queries support up to 2048 measured frames per run. Timer-enabled API
+counters include the harness's query-buffer setup; use diagnostics without timers
+to inspect production upload counts. Query intervals are not an additive partition
+of total frame time: in the M4 audit their sums can exceed the completed window.
+Keep raw query results, matched source-identical controls, and uninstrumented
+application timings separate. See the [weighted-alpha report](../../docs/weighted-transparency-alpha-results-2026-10-31.md)
+for the measured savings and limitations.

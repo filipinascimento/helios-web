@@ -1123,7 +1123,6 @@ flat in uint v_discardFlag;
 ${edgeShadingEnabled ? 'in vec2 v_edgeLocal;\nin vec2 v_edgeShadeBasis;\nflat in uint v_edgeShadeEnabled;\n' : ''}${edgeShadingEnabled ? shadedUniformDecl : ''}
 ${edgeShadingHelper}
 layout (location = 0) out vec4 fragAccum;
-layout (location = 1) out vec4 fragWeight;
 
 void main() {
   if (v_discardFlag != 0u) {
@@ -1132,8 +1131,8 @@ void main() {
   vec3 rgb = v_color.rgb;
   ${edgeShadingEnabled ? 'if (v_edgeShadeEnabled != 0u) {\n    rgb = applyEdgeShading(rgb, v_edgeLocal.y, v_edgeShadeBasis);\n  }' : ''}
   float weight = v_weight;
+  // Alpha retains the unclamped additive weight, including weights above one.
   fragAccum = vec4(rgb * weight, weight);
-  fragWeight = vec4(weight, 0.0, 0.0, 0.0);
 }
 `;
 
@@ -1154,14 +1153,13 @@ void main() {
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_colorAccum;
-uniform sampler2D u_weightAccum;
 out vec4 fragColor;
 
 void main() {
-  vec3 accum = texture(u_colorAccum, v_uv).rgb;
-  float weight = texture(u_weightAccum, v_uv).r;
+  vec4 accum = texture(u_colorAccum, v_uv);
+  float weight = accum.a;
   float denom = max(weight, 1e-4);
-  vec3 resolved = accum / denom;
+  vec3 resolved = accum.rgb / denom;
   float alpha = clamp(weight, 0.0, 1.0);
   fragColor = vec4(resolved * alpha, alpha);
 }
@@ -1171,14 +1169,13 @@ void main() {
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_colorAccum;
-uniform sampler2D u_weightAccum;
 out vec4 fragColor;
 
 void main() {
-  vec3 accum = texture(u_colorAccum, v_uv).rgb;
-  float weight = texture(u_weightAccum, v_uv).r;
+  vec4 accum = texture(u_colorAccum, v_uv);
+  float weight = accum.a;
   float denom = max(weight, 1e-4);
-  vec3 resolved = accum / denom;
+  vec3 resolved = accum.rgb / denom;
   vec3 tonemapped = resolved / (resolved + vec3(1.0));
   float alpha = clamp(weight, 0.0, 1.0);
   fragColor = vec4(tonemapped, alpha);
@@ -1189,14 +1186,13 @@ void main() {
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_colorAccum;
-uniform sampler2D u_weightAccum;
 out vec4 fragColor;
 
 void main() {
-  vec3 accum = texture(u_colorAccum, v_uv).rgb;
-  float weight = texture(u_weightAccum, v_uv).r;
+  vec4 accum = texture(u_colorAccum, v_uv);
+  float weight = accum.a;
   float denom = max(weight, 1e-4);
-  vec3 resolved = accum / denom;
+  vec3 resolved = accum.rgb / denom;
   float boost = clamp(weight, 0.0, 4.0);
   vec3 boosted = resolved * boost;
   vec3 tonemapped = boosted / (boosted + vec3(1.0));

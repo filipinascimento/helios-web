@@ -169,7 +169,7 @@ test('weighted WebGPU resources size offscreen targets from the active frame ext
   layer.device = {
     depthFormat: 'depth24plus',
     device: {
-      limits: { maxColorAttachments: 2 },
+      limits: { maxColorAttachments: 1 },
     },
   };
   layer.size = { width: 2696, height: 1542, devicePixelRatio: 1 };

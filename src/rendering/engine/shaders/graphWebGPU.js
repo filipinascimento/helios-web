@@ -824,13 +824,8 @@ fn edgePremulFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
   const EDGE_WEIGHTED_WGSL = /* wgsl */ `
 ${EDGE_WGSL}
 
-struct EdgeWeightedOutput {
-  @location(0) colorAccum : vec4<f32>,
-  @location(1) weightAccum : vec4<f32>,
-};
-
 @fragment
-fn edgeWeightedFragment(input : EdgeVertexOutput) -> EdgeWeightedOutput {
+fn edgeWeightedFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
   if (input.discardFlag == 1u) {
     discard;
   }
@@ -838,10 +833,8 @@ fn edgeWeightedFragment(input : EdgeVertexOutput) -> EdgeWeightedOutput {
     ? 'select(input.color.rgb, applyEdgeShading(input.color.rgb, input.edgeLocal.y, input.edgeShadeBasis), input.edgeShadeEnabled == 1u)'
     : 'input.color.rgb'};
   let weight = input.weight;
-  var output : EdgeWeightedOutput;
-  output.colorAccum = vec4<f32>(rgb * weight, weight);
-  output.weightAccum = vec4<f32>(weight, 0.0, 0.0, 0.0);
-  return output;
+  // Alpha retains the unclamped additive weight, including weights above one.
+  return vec4<f32>(rgb * weight, weight);
 }`;
 
   return {

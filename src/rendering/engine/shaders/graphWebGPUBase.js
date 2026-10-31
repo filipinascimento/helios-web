@@ -864,21 +864,14 @@ fn edgePremulFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
   const EDGE_WEIGHTED_WGSL = /* wgsl */ `
 ${EDGE_WGSL}
 
-struct EdgeWeightedOutput {
-  @location(0) colorAccum : vec4<f32>,
-  @location(1) weightAccum : vec4<f32>,
-};
-
 @fragment
-fn edgeWeightedFragment(input : EdgeVertexOutput) -> EdgeWeightedOutput {
+fn edgeWeightedFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
   if (input.discardFlag == 1u) {
     discard;
   }
   let weight = input.weight;
-  var output : EdgeWeightedOutput;
-  output.colorAccum = vec4<f32>(input.color.rgb * weight, weight);
-  output.weightAccum = vec4<f32>(weight, 0.0, 0.0, 0.0);
-  return output;
+  // Alpha retains the unclamped additive weight, including weights above one.
+  return vec4<f32>(input.color.rgb * weight, weight);
 }`;
 
   return {
@@ -904,16 +897,15 @@ fn vs(@location(0) position : vec2<f32>, @location(1) uv : vec2<f32>) -> VertexO
 
 @group(0) @binding(0) var textureSampler : sampler;
 @group(0) @binding(1) var colorTexture : texture_2d<f32>;
-@group(0) @binding(2) var weightTexture : texture_2d<f32>;
 
 fn resolveWeighted(uv : vec2<f32>) -> vec4<f32> {
   // Render targets in WebGPU are addressed with a top-left origin, so the
   // fullscreen quad UVs must flip Y to match clip-space rasterization.
   let uvFlipped = vec2<f32>(uv.x, 1.0 - uv.y);
-  let accum = textureSample(colorTexture, textureSampler, uvFlipped).rgb;
-  let weight = textureSample(weightTexture, textureSampler, uvFlipped).r;
+  let accum = textureSample(colorTexture, textureSampler, uvFlipped);
+  let weight = accum.a;
   let denom = max(weight, 1e-4);
-  let resolved = accum / vec3<f32>(denom);
+  let resolved = accum.rgb / vec3<f32>(denom);
   let alpha = clamp(weight, 0.0, 1.0);
   return vec4<f32>(resolved * alpha, alpha);
 }

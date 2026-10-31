@@ -458,7 +458,7 @@ Total textures: min `4`, max `4`.
 
 ## Postprocess resource lifetimes
 
-Weighted-edge resolve, AO, and density use `WebGPUBindGroupCache` for bindings and default views of their owned textures. Resource slots, buffer sizes, formats, and shader declarations are unchanged.
+Weighted-edge resolve, AO, and density use `WebGPUBindGroupCache` for bindings and default views of their owned textures. The binding-cache change alone preserved resource slots and shader declarations; the step 6 weighted attachment change is documented below.
 
 - Each fixed pass role retains at most two bind groups, allowing alternating GPU layout position buffers. Cache lookup compares actual device, layout, sampler, texture, and buffer identities. Buffer contents may change without rebuilding a group.
 - Texture views follow their texture's identity. Resize, AO quality changes, colormap replacement, or export-induced attachment replacement create new views and bindings. Presentation surface textures are excluded.
@@ -474,3 +474,30 @@ These are alternate GPU-side providers that can supply existing WebGL texture sl
 | `positionTexture` | GPU-layout node positions for the active `nodePositions` slot. | Graph nodes, graph edges, picking nodes, picking edges. | Sparse nodes expose `positionTexture`. |
 | `sourceWebGLTexture` | GPU-layout interpolation-source positions for `nodePositionsFrom`. | Graph nodes, graph edges. | Position interpolation is enabled and interpolation state exposes `sourceWebGLTexture`. |
 | `shared.textures.nodePositions` | Shared active node positions consumed through graph sparse resources. | Density splat. | Graph shared sparse resources expose `nodePositions`. |
+
+## Weighted transparency attachment consolidation (step 6)
+
+Weighted edges now accumulate `vec4(rgb * weight, weight)` into **one RGBA16F
+attachment** on both backends. RGB and alpha both use additive ONE/ONE blending,
+with a zero clear. Alpha is the **unclamped sum of weights**, not final opacity;
+the resolve shader clamps only the final alpha. All existing tonemap/brightness
+formulas, depth behavior, node composition, and floating-point precision remain.
+
+| Resource/pass | Before | After |
+| --- | --- | --- |
+| WebGPU accumulation | RGBA16F color + R16F weight (RGBA16F allocation fallback) | RGBA16F color/weight |
+| WebGL accumulation | RGBA16F color + RGBA16F weight | RGBA16F color/weight |
+| WebGPU resolve bindings | sampler 0, color 1, weight 2 | sampler 0, color/weight 1 |
+| WebGL resolve samplers | color texture unit 0, weight unit 1 | color/weight texture unit 0 |
+| Resolve sampling | color RGB sample plus weight R sample | one RGBA sample, weight from A |
+
+No storage/attribute buffer, graph-data upload, CPU weight array, invalidation
+loop, or readback is added. Filters, color mappers, GPU layout, density, labels,
+AO, and picking continue to use their existing data paths. Allocation, clear,
+resize, and destruction now cover one weighted color texture. Depth resources
+are unchanged. The retired physical weight texture no longer appears in the
+reference-keyed resource map. For compatibility, the logical diagnostic
+`render.weighted.webgpu.weight` remains in `getFramebufferInformation()` and
+`getFramebufferVersions()`; its information includes `channel: 'a'` and
+`aliasOf: 'render.weighted.webgpu.color'`. Do not count that alias as a second
+allocation. These diagnostic objects are created only when explicitly queried.

@@ -95,21 +95,22 @@ test('weighted resolve reuses views until targets, sampler, or layout change', (
   const { gpu, groups, views } = fixture(t);
   const layer = new GraphLayerWebGPU();
   layer.edgeResolveLayout = {};
-  layer.weightedTextures = { color: gpu.createTexture(), weight: gpu.createTexture() };
+  layer.weightedTextures = { color: gpu.createTexture() };
   layer.ensureWeightedResolveBindGroup(gpu);
   for (let i = 0; i < 10; i++) layer.ensureWeightedResolveBindGroup(gpu);
   assert.equal(groups.length, 1);
-  assert.equal(views.length, 2);
+  assert.equal(views.length, 1);
+  assert.equal(layer.edgeResolveBindGroup.entries.length, 2);
   assert.equal(layer.weightedBindingCache.getDefaultView(layer.weightedTextures.color),
     layer.edgeResolveBindGroup.entries[1].resource);
-  layer.weightedTextures = { color: gpu.createTexture(), weight: gpu.createTexture() };
+  layer.weightedTextures = { color: gpu.createTexture() };
   layer.ensureWeightedResolveBindGroup(gpu);
   layer.weightedSampler = {};
   layer.ensureWeightedResolveBindGroup(gpu);
   layer.edgeResolveLayout = {};
   layer.ensureWeightedResolveBindGroup(gpu);
   assert.equal(groups.length, 4);
-  assert.equal(views.length, 4);
+  assert.equal(views.length, 2);
   layer.destroy();
   assert.equal(layer.weightedBindingCache.groups.size, 0);
   assert.equal(layer.edgeResolveBindGroup, null);

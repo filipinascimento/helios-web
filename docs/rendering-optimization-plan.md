@@ -13,8 +13,9 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 0: checkpoint and comparison environment committed in `4ea4d49` and `bf9d845`.
 - Step 2: backing-buffer identity, WASM growth, subview, empty-transition, unversioned-data, and partial-upload correctness implemented in `16387ea`; 932 unit tests passed at that commit.
 - Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
-- Step 1 remains partially complete. API allocation counts support this allocation-focused change; per-pass GPU timestamps, full scheduler traces, memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
-- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Step 5 retains WebGL graph attribute texture storage through `b2e4e24`, compared against `d9ab43b`; [its measured results and compatibility limits](./webgl-texture-retention-results-2026-10-22.md) include 1M updates and 2M-node/4M-edge integration. Step 6 is next; steps 6–12 remain planned.
+- Step 1 remains partially complete. The harness now measures weighted accumulation/resolve GPU time on both backends, records owned weighted attachment formats/extents, and exercises public color/filter mutations. Timings for other GPU subsystems, full scheduler traces, measured memory high-water tracking, dynamic layout benchmarks, and pick latency remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
+- Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Step 5 retains WebGL graph attribute texture storage through `b2e4e24`, compared against `d9ab43b`; [its measured results and compatibility limits](./webgl-texture-retention-results-2026-10-22.md) include 1M updates and 2M-node/4M-edge integration.
+- Step 6: weighted transparency reuses accumulated color alpha on WebGL and WebGPU, compared against the preceding accepted `045d443` source. The [results and compatibility audit](./weighted-transparency-alpha-results-2026-10-31.md) document the single attachment, GPU-only weight calculation, exact output checks, color/filter mutations, and measurements through 2M nodes/4M edges. Steps 7–12 remain planned; step 7 is next.
 - Step 13 gates are exercised for each stage; baseline failures and timing-sensitive tests remain documented. No stage reduces feature settings or moves graph calculations from the GPU to the CPU.
 
 Each accepted optimization becomes the baseline of the next comparison. Preserve
@@ -22,7 +23,7 @@ the original `4ea4d49` checkpoint for periodic cumulative comparisons. A candida
 with unresolved new regressions does not become the next baseline merely because
 it is faster.
 
-Measured outcome so far: the combined 10k scene creates 92.7% fewer bind groups and 88.7% fewer texture views, with identical warm upload bytes. CPU submission medians and small-scene throughput did not show an established improvement. Checks through 2M nodes/4M edges passed; the dense advanced case remains slow. Treat the report's validation limits as part of the baseline for subsequent work.
+Measured outcomes include 92.7% fewer bind groups and 88.7% fewer texture views in the combined 10k scene, with identical warm upload bytes. Step 6 removes one weighted color target: nominal weighted color-target storage falls 50% on WebGL and 20% on WebGPU, without a new CPU weight-update path. Its paired application timings do not establish a general frame-rate improvement or regression. Checks through 2M nodes/4M edges passed; the dense advanced case remains slow. Treat each report's validation limits as part of the baseline for subsequent work.
 
 ## Invariants for every change
 
@@ -75,7 +76,7 @@ The initial runnable environment is in [`scripts/performance`](../scripts/perfor
 
 ### Initial implemented workloads
 
-The initial harness provided six cases: 2D nodes, 2D alpha quad edges, 3D shaded weighted edges, density, labels, and combined 3D density/labels/shading/weighted edges/AO. It now also includes density property/focus edits, difference/log-ratio/advanced style edits, and node-only/advanced CPU-backed position updates (13 cases total). The default smoke size is 10k. The scale suite contains 100k, 1M, and 2M nodes. The explicit capacity tier contains 5M nodes. Edge cases use 2N edges, so the 2M-node edge case has 4M edges.
+The initial harness provided six cases: 2D nodes, 2D alpha quad edges, 3D shaded weighted edges, density, labels, and combined 3D density/labels/shading/weighted edges/AO. It now also includes density property/focus edits, difference/log-ratio/advanced style edits, node-only/advanced CPU-backed position updates, unshaded 2D weighted edges, and public weighted color/filter edits (16 cases total). The default smoke size is 10k. The scale suite contains 100k, 1M, and 2M nodes. The explicit capacity tier contains 5M nodes. Edge cases use 2N edges, so the 2M-node edge case has 4M edges.
 
 Camera cases use static positions and a fixed camera trace. Style and position-update cases hold the camera still and vary their declared inputs. They cover the integrated renderer and scheduler, including enabled density and label work. Performance coverage still excludes dynamic GPU layout, picking latency, exports, and a full cross-product of visual settings; browser correctness checks cover some of these separately.
 
@@ -221,6 +222,8 @@ limits of the measured CPU and frame-time results. The [splat reuse report](./de
 ## Step 6 — Remove the redundant weighted-transparency weight attachment
 
 **Review candidate 1. Files:** `GraphLayerWebGPUBase.js`, `GraphLayerWebGPU.js`, `GraphLayerWebGL.js`, graph and resolve shader modules.
+
+**Implemented:** see the [weighted-alpha report](./weighted-transparency-alpha-results-2026-10-31.md) for the algebraic equivalence, exact numeric/integration checks, measurements, and inherited test failures. Canvas 4× MSAA with weighted rendering already fails on the baseline; this optimization neither fixes nor adds a workaround for that separate sample-count mismatch. The 4× resolve variant and supersampled exports are tested separately.
 
 1. Enumerate all weighted modes and prove their color alpha already accumulates the same weight used by the separate weight target. Check clear values, blend equations, write masks, clamping, and resolve denominator.
 2. First add small reference tests for overlapping edges with controlled RGBA/weights, empty accumulation, extreme weights, and nodes composited with edges.

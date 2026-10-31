@@ -110,7 +110,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.nodeQuadBufferGpu?.destroy?.();
     this.edgeQuadBufferGpu?.destroy?.();
     this.weightedTextures?.color?.destroy?.();
-    this.weightedTextures?.weight?.destroy?.();
     this.weightedBindingCache.clear();
     this.edgeResolveBindGroup = null;
   }
@@ -810,11 +809,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
   prepareWeightedResources(context, cameraUniforms, useEdgeIndices, edgeVariant) {
     const device = this.device?.device;
     if (!device) return false;
-    const maxTargets = device.limits?.maxColorAttachments ?? 1;
-    if (maxTargets < 2) {
-      this.weightedSupported = false;
-      return false;
-    }
 
     const viewport = cameraUniforms?.viewport;
     const pixelRatio = viewport?.devicePixelRatio ?? this.size?.devicePixelRatio ?? 1;
@@ -851,7 +845,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
 
     const destroyOld = () => {
       this.weightedTextures?.color?.destroy?.();
-      this.weightedTextures?.weight?.destroy?.();
     };
 
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC;
@@ -862,31 +855,11 @@ export class GraphLayerWebGPUBase extends GraphLayer {
         usage,
       });
 
-      let weightFormat = 'r16float';
-      let weight = null;
-      try {
-        weight = device.createTexture({
-          size: { width: targetWidth, height: targetHeight, depthOrArrayLayers: 1 },
-          format: weightFormat,
-          usage,
-        });
-      } catch (error) {
-        console.warn('GraphLayerWebGPUBase: r16float weighted transparency target allocation failed; falling back to rgba16float.', error);
-        weightFormat = 'rgba16float';
-        weight = device.createTexture({
-          size: { width: targetWidth, height: targetHeight, depthOrArrayLayers: 1 },
-          format: weightFormat,
-          usage,
-        });
-      }
-
       destroyOld();
       this.weightedTextures = {
         color,
-        weight,
         width: targetWidth,
         height: targetHeight,
-        weightFormat,
       };
       return true;
     } catch (error) {
@@ -899,8 +872,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
 
   ensureWeightedPipelines(device, swapchainFormat, useEdgeIndices, edgeVariant) {
     const colorFormat = this.weightedTextures?.color?.format ?? 'rgba16float';
-    const weightFormat = this.weightedTextures?.weight?.format ?? 'r16float';
-    if (!colorFormat || !weightFormat) return false;
+    if (!colorFormat) return false;
 
     const additiveBlend = {
       color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
@@ -911,7 +883,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     const needsRebuild =
       !this.weightedPipelineFormats ||
       this.weightedPipelineFormats.color !== colorFormat ||
-      this.weightedPipelineFormats.weight !== weightFormat ||
       this.weightedPipelineFormats.swapchain !== swapchainFormat ||
       this.weightedPipelineFormats.depthWriteEnabled !== depthWriteEnabled ||
       this.edgeWeightedUseIndices !== useEdgeIndices ||
@@ -938,7 +909,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
           entryPoint: 'edgeWeightedFragment',
           targets: [
             { format: colorFormat, blend: additiveBlend },
-            { format: weightFormat, blend: additiveBlend },
           ],
         },
         depthStencil: depthStencilAccumulate,
@@ -963,7 +933,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
           entryPoint: 'edgeWeightedFragment',
           targets: [
             { format: colorFormat, blend: additiveBlend },
-            { format: weightFormat, blend: additiveBlend },
           ],
         },
         depthStencil: depthStencilAccumulate,
@@ -972,7 +941,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
 
       this.weightedPipelineFormats = {
         color: colorFormat,
-        weight: weightFormat,
         swapchain: swapchainFormat,
         depthWriteEnabled,
         edgeVariantKey: this.getEdgeVariantKey(useEdgeIndices, edgeVariant),
@@ -985,7 +953,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
         entries: [
           { binding: 0, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-          { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
       });
     }
@@ -1000,11 +967,10 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     }
     this.edgeResolveBindGroup = this.weightedBindingCache.get(
       device, 'weighted-resolve', this.edgeResolveLayout,
-      [this.weightedSampler, this.weightedTextures.color, this.weightedTextures.weight],
+      [this.weightedSampler, this.weightedTextures.color],
       () => [
         { binding: 0, resource: this.weightedSampler },
         { binding: 1, resource: this.weightedBindingCache.getDefaultView(this.weightedTextures.color) },
-        { binding: 2, resource: this.weightedBindingCache.getDefaultView(this.weightedTextures.weight) },
       ],
     );
   }
@@ -1107,12 +1073,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
         colorAttachments: [
           {
             view: this.weightedBindingCache.getDefaultView(this.weightedTextures.color),
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },
-            loadOp: 'clear',
-            storeOp: 'store',
-          },
-          {
-            view: this.weightedBindingCache.getDefaultView(this.weightedTextures.weight),
             clearValue: { r: 0, g: 0, b: 0, a: 0 },
             loadOp: 'clear',
             storeOp: 'store',
