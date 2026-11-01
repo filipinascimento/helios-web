@@ -1,7 +1,11 @@
 # Optional GPU experiments: performance and compatibility
 
 This report evaluates isolated prototypes against `d8cdf21`, the accepted steps
-7–11 checkpoint. Production renderer sources and defaults remain unchanged.
+7–11 checkpoint. Production renderer sources and defaults were unchanged at the
+time of these experiments. The later [early-discard follow-up](early-discard-validation-2026-10-31.md)
+records its production acceptance and resolves the outstanding label-image
+investigation. The original measurements and decision below are retained as history;
+the geometry cache and label guards remain disabled.
 The experiments are independent; no unaccepted prototype becomes another
 experiment's baseline. The protocol is in
 [gpu-experiment-protocol-2026-10-31.md](gpu-experiment-protocol-2026-10-31.md).

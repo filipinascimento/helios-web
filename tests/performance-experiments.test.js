@@ -22,8 +22,24 @@ test('all prototypes apply only to isolated source snapshots', async () => {
     for (const name of ['discard-vertex', 'edge-frames', 'label-atomics']) {
       const dir = path.join(tmp, name); await fs.cp('src', path.join(dir, 'src'), { recursive: true });
       await applyExperiment(dir, name);
-      assert.notEqual(await fs.readFile(path.join(dir, name === 'label-atomics' ? 'src/labels/webgpuLabelCandidateShader.js' : name === 'edge-frames' ? 'src/rendering/engine/GraphLayerWebGPU.js' : 'src/rendering/engine/shaders/graphWebGPU.js'), 'utf8'), await fs.readFile(name === 'label-atomics' ? 'src/labels/webgpuLabelCandidateShader.js' : name === 'edge-frames' ? 'src/rendering/engine/GraphLayerWebGPU.js' : 'src/rendering/engine/shaders/graphWebGPU.js', 'utf8'));
+      const file = name === 'label-atomics' ? 'src/labels/webgpuLabelCandidateShader.js' : name === 'edge-frames' ? 'src/rendering/engine/GraphLayerWebGPU.js' : 'src/rendering/engine/shaders/graphWebGPU.js';
+      const original = await fs.readFile(file, 'utf8'), actual = await fs.readFile(path.join(dir, file), 'utf8');
+      assert.equal(actual === original, name === 'discard-vertex' && original.includes('var rejected: EdgeVertexOutput;'));
     }
+  } finally { await fs.rm(tmp, { recursive: true, force: true }); }
+});
+
+test('discard transforms are idempotent on enabled sources and reject partial transforms', async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'helios-discard-transform-'));
+  try {
+    await fs.cp('src', path.join(tmp, 'src'), { recursive: true });
+    await applyExperiment(tmp, 'discard-vertex');
+    const file = path.join(tmp, 'src/rendering/engine/shaders/graphWebGL.js');
+    const first = await fs.readFile(file, 'utf8');
+    await applyExperiment(tmp, 'discard-vertex');
+    assert.equal(await fs.readFile(file, 'utf8'), first);
+    await fs.writeFile(file, first.replace('if (discardFlag != 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }', ''));
+    await assert.rejects(applyExperiment(tmp, 'discard-vertex'), /partial early-discard/);
   } finally { await fs.rm(tmp, { recursive: true, force: true }); }
 });
 

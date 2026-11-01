@@ -342,6 +342,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
     forceMaxAlpha = forceMaxAlpha || hover.nodeHoverColorMul.a > 1.5;
   }
 
+  if (discardFlag != 0u) { var rejected: VertexOutput; rejected.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return rejected; }
   let semanticScale = semanticZoomScale();
   let diameter = max(0.0, (globals.nodeSize.x + globals.nodeSize.y * rawSize) * sizeMul);
   ${NODE_OUTLINE_RAW_EXPR}

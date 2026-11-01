@@ -1,5 +1,7 @@
 import { WebGpuLabelCandidateReducer } from '@helios-benchmark-internal/labels/WebGpuLabelCandidateReducer.js';
 import { experimentProfile } from './experiments/profile.mjs';
+import { readLabelCaptureState, waitForStableLabels } from './label-settle.mjs';
+import { compareDiscardShaders } from './discard-oracle.mjs';
 import { weightedGpuTiming } from './gpu-timing.mjs';
 import HeliosNetwork, { AttributeType } from 'helios-network';
 import { Helios, Mapper } from '@helios-benchmark-source';
@@ -7,6 +9,7 @@ import { CASES, coordinate, fillEdgeChunk, summarize } from './core.mjs';
 
 const now = () => performance.now();
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+window.runDiscardOracle = () => compareDiscardShaders(window.__helios, WebGpuLabelCandidateReducer);
 
 function diagnostics(device, density, graph) {
   const counts = { densitySplatPasses: 0, densityWeightUploads: 0, densityWeightUploadBytes: 0,
@@ -128,6 +131,7 @@ function effectiveContract(helios, config, scenario) {
     sampleCount: device.sampleCount ?? null, supersampling: helios.options.supersampling,
     frames: config.frames, warmup: config.warmup, diagnostics: config.diagnostics, gpuTiming: config.gpuTiming,
     settleMs: 1500, labelReadinessTimeoutMs: 15000, ui: false,
+    finalLabelCapture: config.settleLabels ? 'idle and unchanged for 500ms; 70s timeout' : 'nonempty',
     layout: 'static', labelBudget: helios.labels().maxVisible,
     cameraTrace: scenario.camera ?? 'moving',
     picking: scenario.picking ? { requestsPerFrame: 1,
@@ -571,6 +575,8 @@ window.runBenchmark = async (config) => {
   await settle();
   await drain(device);
   await waitForLabels();
+  const labelCapture = config.settleLabels && scenario.labels
+    ? await waitForStableLabels(() => readLabelCaptureState(helios)) : null;
   const labelSnapshot = [...document.querySelectorAll('.helios-label-layer text[data-node-id]')]
     .map((node) => ({ id: node.dataset.nodeId, text: node.textContent, x: node.getAttribute('x'),
       y: node.getAttribute('y'), transform: node.getAttribute('transform'),
@@ -584,7 +590,7 @@ window.runBenchmark = async (config) => {
   assert(intervals.length > 0, 'Need at least two render submissions');
   labelReducer?.destroy();
   return {
-    status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot,
+    status: 'ok', contract, hardware, startupMs, queueDrainMs, elapsedMs, labelCount, initialLabelCount, labelSnapshot, labelCapture,
     experimentProfile: profile?.finish() ?? null,
     experimentGeometryBytes: graphLayer._geometryCache?.capacity ?? 0,
     counters: instrumentation?.counts ?? null, gpuTiming, weightedAttachments, shaderPreparation,

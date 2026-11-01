@@ -1,5 +1,12 @@
 # Changes
 
+### Reject discarded geometry in vertex shaders (2026-10-31)
+
+- Return a clipped vertex immediately after the existing explicit discard decision for nodes and line/quad edges on WebGPU and WebGL. Preserve fragment checks, formats, bindings and APIs; add no CPU scan, buffer upload, cached geometry or caller-managed update.
+- Enable only early discard. Keep the GPU geometry cache and label atomic guards disabled because their experiments did not demonstrate reliable benefits.
+- Add optional idle-label capture and a same-input original/candidate shader oracle, including exact GPU label candidates, weighted rendering, density and AO. These validation tools run outside timing and are absent from production rendering.
+- Record the visible-scene timing controls, two-million-node parity investigation and full browser audit in the [follow-up report](docs/early-discard-validation-2026-10-31.md). Performance gains depend on discarded geometry; the results do not establish universal speedups or behavior on other GPU families.
+
 ### Evaluate optional GPU rendering experiments (2026-10-31)
 
 - Add isolated early-discard, GPU edge-geometry cache and label atomic-guard prototypes to the performance harness; production rendering and public API remain unchanged.

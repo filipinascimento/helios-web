@@ -689,6 +689,7 @@ void main() {
     forceMaxAlpha = forceMaxAlpha || (u_nodeHoverColorMul.a > 1.5);
   }
   v_discardFlag = discardFlag;
+  if (discardFlag != 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
   vec3 position = fetchNodePos(a_nodeId);
   float semanticScale = (u_is2D == 1 && u_semanticZoomExponent > 0.0)
@@ -900,6 +901,7 @@ void main() {
   uint sourceId = endpoints.x;
   uint targetId = endpoints.y;
 ${edgeLineStateBlock}
+  if (discardFlag != 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   uint nodeId = (gl_VertexID & 1) == 0 ? sourceId : targetId;
   vec3 pos = fetchNodePos(nodeId);
   gl_Position = u_viewProjection * vec4(pos, 1.0);
@@ -1023,6 +1025,7 @@ void main() {
   uint sourceId = endpoints.x;
   uint targetId = endpoints.y;
 ${edgeQuadStateBlock}
+  if (discardFlag != 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
   vec3 sourcePos = fetchNodePos(sourceId);
   vec3 targetPos = fetchNodePos(targetId);

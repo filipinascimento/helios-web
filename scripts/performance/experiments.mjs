@@ -11,6 +11,17 @@ export async function applyExperiment(directory, name) {
   if (!EXPERIMENTS.includes(name)) throw new Error(`Unknown experiment ${name}`);
   const edit = async (file, fn) => { const p = path.join(directory, 'src', file); await fs.writeFile(p, fn(await fs.readFile(p, 'utf8'))); };
   if (name === 'discard-vertex') {
+    // Historical snapshots need the transform; a fully enabled source must not
+    // acquire duplicate early returns. Partial or changed transforms still fail.
+    const markers = [
+      ['rendering/engine/shaders/graphWebGPUBase.js', 'var rejected: VertexOutput;', 1],
+      ['rendering/engine/shaders/graphWebGPU.js', 'var rejected: EdgeVertexOutput;', 2],
+      ['rendering/engine/shaders/graphWebGL.js', 'if (discardFlag != 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }', 3],
+    ];
+    const counts = await Promise.all(markers.map(async ([file, marker]) =>
+      (await fs.readFile(path.join(directory, 'src', file), 'utf8')).split(marker).length - 1));
+    if (counts.every((count, index) => count === markers[index][2])) return;
+    if (counts.some(count => count !== 0)) throw new Error('Experiment source drift: partial early-discard transform');
     await edit('rendering/engine/shaders/graphWebGPUBase.js', s => replaceExactly(s,
       '  let semanticScale = semanticZoomScale();\n  let diameter =',
       '  if (discardFlag != 0u) { var rejected: VertexOutput; rejected.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return rejected; }\n  let semanticScale = semanticZoomScale();\n  let diameter ='));

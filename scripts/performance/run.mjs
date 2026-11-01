@@ -24,6 +24,8 @@ if (options.help) {
   --repetitions 3 --frames 120 --warmup 30
   --experiment none|discard-vertex|edge-frames|label-atomics
   --edgeGeometry line|quad --profile true
+  --settleLabels true               Require idle, stable labels before the final screenshot
+  --discardOracle true              Same-input WebGPU shader/candidate oracle after timing
   --gpuTiming true                   Benchmark-only weighted, node/main, and AO GPU pass timers
   --width 1280 --height 720 --dpr 1 --seed 1212501065
   --channel chrome --headed true --diagnostics false --timeout 240000
@@ -171,6 +173,9 @@ async function runOne(side, server, caseName, nodes, repetition) {
         record.screenshot = `${id}.png`;
         record.coverage = imageCoverage(screenshot);
         if (record.coverage.nonBackgroundPixels < 100) throw new Error('Rendered image is blank or nearly blank');
+        if (options.discardOracle && side === 'candidate') {
+          record.discardOracle = await page.evaluate(() => window.runDiscardOracle());
+        }
       }
     };
     await Promise.race([task(), new Promise((_, reject) => {

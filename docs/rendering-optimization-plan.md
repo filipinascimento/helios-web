@@ -15,7 +15,7 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 3: bounded binding/view reuse implemented in `6c872b1` for weighted resolve, AO, and both density modes. The harness now counts texture views as well as bind groups. Validation and measured results are recorded in [the first implementation report](./rendering-optimization-results-2026-10-19.md).
 - Step 1 remains partially complete. The harness now measures weighted accumulation/resolve GPU time on both backends, records owned weighted attachment formats/extents, and exercises public color/filter mutations. The harness also measures scripted pick request/readback latency, node/main pass time and AO passes. Full scheduler traces, measured memory high-water tracking and dynamic layout throughput benchmarks remain pending. No shader throughput claim is inferred from CPU or allocation measurements.
 - Step 4: weight/data revision caching implemented through `f2b1836`, with results committed in `51c09a6`. Splat reuse for style-only renders is implemented through `08e76fd` and accepted against `51c09a6`; [124 benchmark runs and the correctness audit](./density-splat-results-2026-10-22.md) include exact images on 62 pairs. Step 5 retains WebGL graph attribute texture storage through `b2e4e24`, compared against `d9ab43b`; [its measured results and compatibility limits](./webgl-texture-retention-results-2026-10-22.md) include 1M updates and 2M-node/4M-edge integration.
-- Step 6: weighted transparency reuses accumulated color alpha on WebGL and WebGPU, compared against the preceding accepted `045d443` source. The [results and compatibility audit](./weighted-transparency-alpha-results-2026-10-31.md) document the single attachment, GPU-only weight calculation, exact output checks, color/filter mutations, and measurements through 2M nodes/4M edges. Steps 7–11 are implemented and evaluated below. Step 12 now has isolated prototypes and experimental evidence; none is enabled in production.
+- Step 6: weighted transparency reuses accumulated color alpha on WebGL and WebGPU, compared against the preceding accepted `045d443` source. The [results and compatibility audit](./weighted-transparency-alpha-results-2026-10-31.md) document the single attachment, GPU-only weight calculation, exact output checks, color/filter mutations, and measurements through 2M nodes/4M edges. Steps 7–11 are implemented and evaluated below. Step 12A early discard is now enabled after the [follow-up validation](early-discard-validation-2026-10-31.md); the geometry cache and label atomic guards remain disabled.
 - Step 7: picking resource/readback reuse committed in `ed64831`; see [picking results](picking-optimization-results-2026-10-31.md) for exact concurrent picking, allocation reductions, latency measurements and inherited full-suite failures.
 - Step 8: depth-only WebGPU AO committed in `0efe1ec`; see [AO results](ao-depth-optimization-results-2026-10-31.md) for 48 exact configurations, storage savings and paired pass timings.
 - Step 9: exact 2D specialization committed in `681363b`; see [2D results](node-2d-optimization-results-2026-10-31.md) for 152 runs, million-node gains and inconclusive large WebGL capacity timing.
@@ -336,12 +336,18 @@ prototypes against the accepted `d8cdf21` checkpoint. The
 [results](gpu-experiment-results-2026-10-31.md) cover sizes from 1k to 5M nodes,
 both backends where applicable, line/quad geometry, transparency, AO, labels,
 density, mutations and picking. Explicit-discard rejection has large conditional
-gains but needs visible-workload and integrated-parity follow-up before promotion.
+gains and is now enabled following the
+[visible-workload and same-input parity follow-up](early-discard-validation-2026-10-31.md).
 The geometry cache adds memory, binding pressure and CPU submission without a
-reliable benefit; label guard timings overlap controls. Production defaults remain
-unchanged. Offscreen compaction and workgroup label reduction remain unimplemented.
+reliable benefit; label guard timings overlap controls. Both remain disabled.
+Offscreen compaction and workgroup label reduction remain unimplemented.
 
 ### 12A. Conservative visibility rejection
+
+The explicit-state early vertex return is implemented for nodes and line/quad edges
+on both backends. The original fragment discard remains. No CPU scan, resource,
+upload or invalidation mechanism is added. Gains are workload-dependent; visible
+scene repeats overlap noise, and only one GPU family has been measured.
 
 Start with vertex rejection for explicitly discarded states. If profiling justifies further work, build GPU visibility lists with stable compaction. Preserve draw order and state promotion. Expand bounds for size, outlines, interpolation, perspective, near-plane crossings, AO contribution, and export viewport. Two offscreen endpoints do not prove an edge is invisible.
 
@@ -393,9 +399,11 @@ Pair pixel comparisons with functional checks. Use small deterministic graphs to
 
 The environment introduced with this plan is a runnable comparison foundation, not the complete acceptance matrix. It intentionally exposes timing limitations and records failures. Per-pass GPU timers, peak-memory accounting, picking latency, dynamic layout replay, mutation workloads, and detailed image/ID oracles are scheduled before the corresponding production changes.
 
-Steps 2–11 are implemented with per-stage evidence; the accepted checkpoint is
-`d8cdf21`. Step 12 has experimental evidence as described above, with no production
-promotion. Step 1 measurement coverage remains partial: requested GPU allocations
+Steps 2–11 are implemented with per-stage evidence at checkpoint `d8cdf21`.
+Step 12A early discard is the next accepted production change, compared against
+renderer-equivalent `eb691fa`; its [report](early-discard-validation-2026-10-31.md)
+identifies the exact measured source hash. Other Step 12 prototypes remain disabled.
+Step 1 measurement coverage remains partial: requested GPU allocations
 and synchronous diagnostic scopes are now available, but driver VRAM, exclusive
 GPU timings for these prototypes and controlled moving-layout throughput remain
 unmeasured. Each accepted optimization must use the preceding accepted stage as

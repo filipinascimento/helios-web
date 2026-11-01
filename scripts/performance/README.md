@@ -55,9 +55,11 @@ The default is 120 measured render steps (camera movement or the declared mutati
 ### Isolated optional GPU experiments
 
 `--experiment discard-vertex|edge-frames|label-atomics` applies a fail-on-source-drift
-transformation only to the candidate snapshot. The checkout and production defaults
-are unchanged. Always specify the immediately preceding accepted baseline, currently
-`d8cdf21`, and retain `--experiment none --candidate d8cdf21` noise controls.
+transformation only to the candidate snapshot. The harness does not edit the checkout.
+The commands below reproduce the original experiments against `d8cdf21`. Early
+discard is now enabled in production; edge-frame caching and label atomic guards
+remain experimental. For new changes, specify the immediately preceding accepted
+revision and retain an identical-source control using that same revision.
 
 ```sh
 npm run perf:compare -- --baseline d8cdf21 --candidate d8cdf21 --experiment discard-vertex --nodes 100000,1000000 --cases edges2d,discarded2d,moderateDiscard3d,discardedAO3d
@@ -87,7 +89,8 @@ Use uninstrumented runs for throughput conclusions. See the
 [experiment protocol](../../docs/gpu-experiment-protocol-2026-10-31.md).
 The [measured results](../../docs/gpu-experiment-results-2026-10-31.md) record
 conditional gains, neutral/slower cases, controls, image gaps and capacity limits.
-All three candidates remain experimental; production defaults are unchanged.
+The [early-discard follow-up](../../docs/early-discard-validation-2026-10-31.md)
+records its production acceptance. The geometry cache and label guards remain disabled.
 
 GPU allocation tracking is available only on WebGPU; `requestedGpuBytes.supported`
 marks that distinction. Zero WebGL GPU-byte counters do not mean zero GPU memory.
@@ -113,6 +116,21 @@ The discard oracle compares explicit state/no-state discard against an independe
 empty graph, changes colors, and verifies exact restoration across 2D/3D,
 line/quad and alpha/weighted modes. Repeat it with `HELIOS_EXPERIMENT=none` and
 with `--project chrome-ci` (headless, then `--headed`) for the WebGL controls.
+
+`--settleLabels true` additionally requires nonempty, idle label output with no
+pending reductions, tracking, animations or wakeups, unchanged for 500 ms before
+the final screenshot (70-second timeout). It records the before/after state and
+wait duration outside the timed window. It does not reset label history: independent
+runs can converge to different valid placements even when both are idle.
+
+`--discardOracle true --experiment discard-vertex --renderer webgpu` compares
+original and early-discard shaders on the same prepared frame after timing and the
+normal screenshot. It checks nonblank framebuffer hashes and every bounded GPU
+label candidate column in original/candidate/candidate/original order. Reference
+compilation, readbacks and temporary scheduling isolation are test-only work.
+This oracle is also covered by `tests/early-discard.spec.js` in the native GPU suite.
+The historical discard transform is idempotent for fully enabled sources and rejects
+partial transforms. See the [follow-up validation](../../docs/early-discard-validation-2026-10-31.md).
 
 Use `--help` for every argument. All options require a value except `--help`. Output defaults to an ignored, timestamped `artifacts/performance-comparison/` directory. Choose a new directory for each invocation.
 

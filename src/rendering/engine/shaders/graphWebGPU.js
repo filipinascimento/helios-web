@@ -689,6 +689,7 @@ fn edgeVertex(@builtin(vertex_index) vertexIndex : u32) -> EdgeVertexOutput {
   endPos = select(endPosTo, mix(endPosFrom, endPosTo, interpolationT), interpolationEnabled);
   ` : ''}
   ${edgeStateSnippet}
+  if (discardFlag != 0u) { var rejected: EdgeVertexOutput; rejected.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return rejected; }
 
   ${edgeLineGeometrySnippet}
   ${edgeLineVisualSnippet}
@@ -747,6 +748,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   endPos = select(endPosTo, mix(endPosFrom, endPosTo, interpolationT), interpolationEnabled);
   ` : ''}
   ${edgeStateSnippet}
+  if (discardFlag != 0u) { var rejected: EdgeVertexOutput; rejected.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return rejected; }
 
   ${edgeGeometrySetupSnippet}
   ${edgeEndpointGeometrySnippet}

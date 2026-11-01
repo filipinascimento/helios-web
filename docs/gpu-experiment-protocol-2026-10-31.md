@@ -7,6 +7,11 @@ Every report archives the exact transformed source, harness, settings and hashes
 Experiments are independent. A retained candidate must subsequently be compared
 against the previous retained checkpoint before stacking another change.
 
+Subsequent status: early discard is enabled following the
+[follow-up validation](early-discard-validation-2026-10-31.md). Its transformation
+remains available for historical comparisons and is idempotent on enabled sources.
+The geometry cache and label atomic guards remain isolated experiments.
+
 ## Candidates
 
 1. **Discarded geometry:** return a clipped, degenerate vertex result immediately
