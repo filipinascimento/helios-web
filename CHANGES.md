@@ -1,5 +1,11 @@
 # Changes
 
+### Experiment with GPU index/depth label candidates (2026-11-03)
+
+- Freeze accepted implementation/evidence in `e2870f9`, tagged `label-index-depth-baseline-2026-11-03`; develop on `codex/label-index-depth-experiment`.
+- Add an explicitly instantiated GPU raster/reduction backend: low-resolution integer ID and spherical-depth images, GPU spatial reduction and priority scans, then the existing compact asynchronous candidate readback. Keep normal label selection enabled by default; add no graph-sized CPU image scan or manual buffer update.
+- Add real GPU fixtures for visibility, state discard, selected/highlighted admission, 2D order, interpolation and resize; add complete-module comparison tooling for the same naturally cooled graph. Add a shared-picking GPU experiment with no extra raster pass. In 54 clean native Safari 1M interaction trials, neither backend establishes smoother interaction; shared picking reduces isolated candidate-request time by 36% in its control but is not enabled. Preserve visibility/freshness limitations and the invalid counter-guard attempt in `docs/label-index-depth-experiment-results-2026-11-03.md`.
+
 ### Isolate SVG label interaction cost (2026-11-02)
 
 - Add an interactive standalone example using the real SVG label renderer with fixed 100/120-label workloads, individual movement, identity turnover/fades, crowding, expansion and zoom/rotation. No graph instance or GPU layout is created.

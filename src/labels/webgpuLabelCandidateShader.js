@@ -6,7 +6,7 @@ export const WEBGPU_LABEL_PARAMS_BYTES = 720;
 export const WEBGPU_LABEL_OUTPUT_HEADER_BYTES = 16;
 export const WEBGPU_LABEL_OUTPUT_STRIDE_BYTES = 60;
 
-function commonWgsl(maxStateSlots) {
+export function createWebGpuLabelCandidateCommonSource(maxStateSlots = WEBGPU_LABEL_MAX_STATE_SLOTS) {
   return /* wgsl */ `
 struct Params {
   viewProjection : mat4x4<f32>,
@@ -221,7 +221,7 @@ fn gridSlots(candidate : OutputCandidate) -> vec2<u32> {
 export function createWebGpuLabelCandidateShaderSources(options = {}) {
   const workgroupSize = Math.max(1, Math.floor(options.workgroupSize ?? WEBGPU_LABEL_WORKGROUP_SIZE));
   const maxStateSlots = Math.max(1, Math.floor(options.maxStateSlots ?? WEBGPU_LABEL_MAX_STATE_SLOTS));
-  const common = commonWgsl(maxStateSlots);
+  const common = createWebGpuLabelCandidateCommonSource(maxStateSlots);
   const functionOffset = common.indexOf('fn hashId');
   const declarations = common.slice(0, functionOffset);
   const functions = common.slice(functionOffset);

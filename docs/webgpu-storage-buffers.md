@@ -213,6 +213,39 @@ avoids a duplicate position gather. No graph-sized active-ID or position buffer
 is copied to the CPU. The extra 12 bytes per winner add no storage binding or
 node-count-dependent CPU pass.
 
+## Experimental index/depth label reducer
+
+`WebGpuIndexDepthLabelCandidateReducer` is explicitly instantiated by the
+development harness; `LabelSystem` still defaults to the existing reducer.
+The experiment borrows the same graph buffers and retains the same bounded
+slots, compact output and staging buffers. It adds no graph-sized CPU mirror
+or manually maintained application upload.
+
+| Pass/resource | Storage bindings or format | Ownership and lifetime |
+| --- | --- | --- |
+| Node ID/depth raster | Seven read-only storage bindings: IDs, target/source positions, sizes, outlines, semantic and state inputs. Unused optional inputs bind the existing dummy. | Borrowed renderer buffers; four vertices per active node. |
+| Raster camera | 32-byte uniform with camera up/position and 2D flag, plus existing 720-byte candidate params. | Reducer-owned, reused and updated per reduction. |
+| Index image | `r32uint`, render attachment and sampled texture. | Reducer-owned, reused until extent changes or disposal. ID+1 encoding; zero background, existing invalid `0xffffffff` ID excluded. |
+| Depth image | `depth32float`, render attachment and sampled texture. | Same lifetime/extent as index image. Spherical depth in 3D; disabled depth writes/comparison in 2D preserve render order. |
+| Image score/stable-ID | Eight storage buffers, matching the existing score pass, plus the two sampled textures. | Two compute passes over image pixels; no CPU image scan or full-image download. |
+| Priority score/stable-ID | Existing eight score bindings. | Two GPU scans when state/semantic priority is available; ordinary nodes exit before projection. Preserves priority nodes hidden by coarse depth. |
+| Emit/readback | Existing eight emit bindings and 60-byte records. | One bounded output copy/map; includes interpolated world centers. |
+
+At a 1280×720 CSS viewport the 256-wide target is 256×144 (nominal 288 KiB
+for both textures); 512-wide is 512×288 (1.125 MiB). Extents are independent
+of DPR. CPU metadata explicitly reports additional raster/priority passes.
+Textures never leave the GPU in the candidate path. Nearest-surface selection
+is an experimental eligibility policy and does not yet establish transparency
+or subpixel-node parity with projection-only candidates.
+
+The research-only `scripts/performance/safari-labels/experiments/shared-index-reducer.js`
+variant borrows the existing `r32uint` picking texture, already resolved through
+its depth attachment. It adds no raster target or pass. Its two image compute
+passes retain eight storage bindings and sample one uint texture; priority scans
+and compact output/readback are unchanged. The current sampling grid uses two
+reserved uniform integers. It refuses tracked structural/style edits pending a
+complete freshness contract and is not automatically selected by the renderer.
+
 ## Summary
 
 | Section | Min | Max |

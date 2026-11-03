@@ -25,6 +25,9 @@ async function sourceHash(root) {
   await visit(root); return hash.digest('hex');
 }
 const profile = {
+  baselineReducer: `/@fs${before}/labels/WebGpuLabelCandidateReducer.js`,
+  currentReducer: `/@fs${after}/labels/WebGpuLabelCandidateReducer.js`,
+  indexDepthReducer: `/@fs${after}/labels/WebGpuIndexDepthLabelCandidateReducer.js`,
   placementTracker: `/@fs${after}/labels/LabelPlacementTracker.js`,
   observer: `/@fs${after}/labels/TrackedLabelObserver.js`,
   labelSystem: `/@fs${after}/labels/LabelSystem.js`,

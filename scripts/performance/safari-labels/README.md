@@ -1,5 +1,78 @@
 # Native Safari label comparison
 
+## GPU index/depth experiment
+
+The recovery commit is `e2870f9`, tagged `label-index-depth-baseline-2026-11-03`.
+Extract its `src` directory into a new artifact directory, then pass that source
+to `serve.mjs` as below. Open `index-depth.html?tag=UNIQUE&nodes=1000000` on the
+server. It cools the graph naturally before enabling comparison controls.
+
+This driver imports complete frozen baseline/current/index-depth reducer modules
+and replaces the reducer instance between trials; it does not use the older
+four-prototype replacement mechanism. The graph, host, membership, placement
+and SVG implementation stay on the frozen baseline. Targets are 256 or 512
+pixels wide, independent of DPR. Labels retain their normal budget/settings.
+Controls include three balanced screening repetitions, baseline/refactored
+baseline comparison, and five alternating/reversed pairs per image resolution.
+No default application backend is changed. `&autorun` runs one initial
+baseline/256/512 smoke sequence after cooling; it is not sufficient for a
+performance claim.
+
+The collector rejects unfocused/hidden/resized trials, renderer replacement,
+layout advancement, runtime/readback errors, and pending instrumented work.
+Keep the window visible and do not run other GPU tests concurrently. Reports
+include coverage, recovery, candidate latency and GPU-owned image/pass metrics.
+There is no graph-position or image readback for a CPU checkpoint.
+
+Summarize completed valid batches without overwriting prior evidence:
+
+```sh
+node scripts/performance/safari-labels/summarize-index-depth.mjs artifacts/RUN UNIQUE /absolute/new-summary.json
+```
+
+The initial driver covers stopped layout; running-layout and replay controls
+require their own checkpoint/protocol extension. Preserve that distinction in
+reports. The [experiment plan](../../../docs/label-index-depth-experiment-plan-2026-11-02.md)
+defines the remaining quality, workload and acceptance gates.
+
+For checkpoint-restored comparisons on the **same still-open cooled scene**, install
+this additional driver through native Safari Inspector, then close Inspector:
+
+```js
+import('/scripts/performance/safari-labels/index-depth-running.js').then(m => m.install())
+```
+
+It stores five dynamic buffers entirely on the GPU (60 MB at 1M nodes), restores
+them and sampling/chunk/seed state before each trial, and warms labels while
+stopped. Running trials capture the epoch **after** `startLayout()` resets the
+annealing counter, then require advancement. The first implementation's
+pre-start guard is retained in the artifact archive as an invalid measurement.
+No CPU position download or upload is used for checkpointing.
+
+The controls compare standalone 256/512 raster selectors and a research-only
+shared-picking selector. The latter samples the existing depth-tested ID texture
+on a 256-wide GPU grid, without drawing the nodes again. It deliberately refuses
+tracked structural/filter/style changes pending a proper freshness contract;
+do not use this profiling class as a production replacement. Stopped and running
+shared comparisons each use five alternating/reversed pairs. The idle control
+measures sequential candidate-request completion with graph/layout/labels idle,
+including encode, queue, mapping and decode rather than GPU execution alone.
+
+```sh
+node scripts/performance/safari-labels/summarize-index-depth-checkpoint.mjs artifacts/RUN SCENE_TAG BATCH_PREFIX /absolute/new-summary.json
+```
+
+This validates completion, errors/focus guards, start/end epochs, final camera
+pose and source reports, and retains individual pairs and report hashes. Running
+geometry can diverge with different throughput; epoch counts are part of the
+result. Inspect controls restore the original cooled checkpoint before enabling
+a selector. To update a loaded driver without losing that checkpoint, use a new
+module query and `install({replaceControls:true,suffix:'NEW_UNIQUE_SUFFIX'})`.
+Archive every measured helper version, including the shared shader factory,
+before installing it; profile reports are never overwritten.
+
+## Original label-system comparisons
+
 Run from the `helios-web` root. Save a **source directory** before editing, then:
 
 ```sh

@@ -1,6 +1,6 @@
 # GPU index/depth candidates for labels: experiment plan
 
-Status: proposed experiment, November 2, 2026. No new renderer or label policy is enabled by this document. The first target is native Safari with a naturally cooled, stopped 1M-node/2M-edge network and the existing 120-label budget. Running layout is a separate follow-up workload, starting from a prepared layout rather than random initialization.
+Status: original proposal, November 2, 2026. Implementation and actual results are tracked in the [November 3 experiment report](label-index-depth-experiment-results-2026-11-03.md). No new renderer or label policy is enabled by this document. The first target is native Safari with a naturally cooled, stopped 1M-node/2M-edge network and the existing 120-label budget. Running layout is a separate follow-up workload, starting from a prepared layout rather than random initialization.
 
 ## Recommendation and what the evidence establishes
 

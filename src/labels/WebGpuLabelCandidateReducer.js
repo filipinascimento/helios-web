@@ -533,21 +533,10 @@ export class WebGpuLabelCandidateReducer {
     });
 
     const encoder = this.device.createCommandEncoder({ label: 'labels:candidates:reduce' });
-    const runPass = (label, pipeline, bindGroup, x, y = 1) => {
-      const pass = encoder.beginComputePass({ label });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bindGroup);
-      pass.dispatchWorkgroups(x, y, 1);
-      pass.end();
-    };
-    runPass('labels:candidates:score', this._pipelines.score, scoreBindGroup, dispatch.x, dispatch.y);
-    runPass('labels:candidates:id-tie', this._pipelines.id, scoreBindGroup, dispatch.x, dispatch.y);
-    runPass(
-      'labels:candidates:emit',
-      this._pipelines.emit,
-      emitBindGroup,
-      Math.ceil(plan.totalSlots / WEBGPU_LABEL_WORKGROUP_SIZE),
-    );
+    this._encodeReduction(encoder, {
+      resources, options, plan, dispatch, buffers, scoreBindGroup, emitBindGroup,
+      inputBuffers: [buffers.params, resources.activeIds.resource, target, source, sizes, outlines, semanticResource, states],
+    });
     encoder.copyBufferToBuffer(buffers.output, 0, buffers.readback, 0, plan.outputBytes);
     this.device.queue.submit([encoder.finish()]);
     await buffers.readback.mapAsync(gpuMapRead(), 0, plan.outputBytes);
@@ -588,8 +577,31 @@ export class WebGpuLabelCandidateReducer {
         semanticSource: semanticResource === buffers.dummy ? 'uniform' : 'buffer',
         densitySource: 'constant-zero-spike',
         visibilitySource: 'projection-only-spike',
+        ...this._getBackendMetrics(),
       },
     };
+  }
+
+  _getBackendMetrics() { return {}; }
+
+  _getShaderSources() { return WEBGPU_LABEL_CANDIDATE_SHADERS; }
+
+  _encodeReduction(encoder, { dispatch, plan, scoreBindGroup, emitBindGroup }) {
+    const runPass = (label, pipeline, bindGroup, x, y = 1) => {
+      const pass = encoder.beginComputePass({ label });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.dispatchWorkgroups(x, y, 1);
+      pass.end();
+    };
+    runPass('labels:candidates:score', this._pipelines.score, scoreBindGroup, dispatch.x, dispatch.y);
+    runPass('labels:candidates:id-tie', this._pipelines.id, scoreBindGroup, dispatch.x, dispatch.y);
+    runPass(
+      'labels:candidates:emit',
+      this._pipelines.emit,
+      emitBindGroup,
+      Math.ceil(plan.totalSlots / WEBGPU_LABEL_WORKGROUP_SIZE),
+    );
   }
 
   _resolveDispatch(activeCount) {
@@ -687,6 +699,7 @@ export class WebGpuLabelCandidateReducer {
     if (this._pipelines) return Promise.resolve(this._pipelines);
     if (this._pipelinePromise) return this._pipelinePromise;
     const stage = computeStage();
+    const shaders = this._getShaderSources();
     const scoreEntries = Array.from({ length: 9 }, (_, binding) => ({
       binding,
       visibility: stage,
@@ -707,11 +720,11 @@ export class WebGpuLabelCandidateReducer {
     });
     const scoreModule = this.device.createShaderModule({
       label: 'labels:candidates:score-shader',
-      code: WEBGPU_LABEL_CANDIDATE_SHADERS.score,
+      code: shaders.score,
     });
     const emitModule = this.device.createShaderModule({
       label: 'labels:candidates:emit-shader',
-      code: WEBGPU_LABEL_CANDIDATE_SHADERS.emit,
+      code: shaders.emit,
     });
     const scorePipelineLayout = this.device.createPipelineLayout({ bindGroupLayouts: [scoreLayout] });
     const emitPipelineLayout = this.device.createPipelineLayout({ bindGroupLayouts: [emitLayout] });
