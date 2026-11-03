@@ -152,6 +152,9 @@ export class HeliosLabelHost {
     this._cameraSignature = '';
     this._styleVersion = 0;
     this._styleSignature = '';
+    this._positionSourceRef = null;
+    this._positionSourceVersion = 0;
+    this._positionSourceRevision = null;
     this._sourceNameCache = { network: null, key: '', names: ['$id'] };
     this._categoryLabelCache = { network: null, entries: new Map() };
     this._prioritySample = null;
@@ -165,6 +168,7 @@ export class HeliosLabelHost {
   destroy() {
     this._destroyed = true;
     this._prioritySample = null;
+    this._positionSourceRef = null;
     this.helios = null;
     this.scheduler = null;
     this._sourceNameCache = { network: null, key: '', names: ['$id'] };
@@ -310,6 +314,16 @@ export class HeliosLabelHost {
       this._styleVersion = nextVersion(this._styleVersion);
     }
     const position = this._resolvePositionInfo({ allowView: false });
+    // Position revisions belong to their network/delegate. A new layout can
+    // start at the same or a lower revision without recreating the renderer.
+    const positionSourceRef = position.source === 'delegate'
+      ? this.helios?._positionsConfig?.delegate : renderNetwork;
+    if (positionSourceRef !== this._positionSourceRef
+      || position.version < this._positionSourceRevision) {
+      this._positionSourceVersion = nextVersion(this._positionSourceVersion);
+      this._positionSourceRef = positionSourceRef;
+    }
+    this._positionSourceRevision = position.version;
     const selectedIds = config.mode === 'selected-only'
       ? this.getSelectedNodeIds(Math.max(0, Math.floor(config.maxVisible ?? 0)) * 16 + 256)
       : new Uint32Array(0);
@@ -350,6 +364,7 @@ export class HeliosLabelHost {
       topologyVersion,
       filterVersion: finite(filterState?.version, topologyVersion),
       positionVersion: position.version,
+      positionSourceVersion: this._positionSourceVersion,
       cameraVersion: camera.version,
       viewportVersion: camera.version,
       cameraTransitionVersion,

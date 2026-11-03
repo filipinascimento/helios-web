@@ -4,7 +4,7 @@ export const WEBGPU_LABEL_WORKGROUP_SIZE = 64;
 export const WEBGPU_LABEL_MAX_STATE_SLOTS = 32;
 export const WEBGPU_LABEL_PARAMS_BYTES = 720;
 export const WEBGPU_LABEL_OUTPUT_HEADER_BYTES = 16;
-export const WEBGPU_LABEL_OUTPUT_STRIDE_BYTES = 48;
+export const WEBGPU_LABEL_OUTPUT_STRIDE_BYTES = 60;
 
 function commonWgsl(maxStateSlots) {
   return /* wgsl */ `
@@ -44,6 +44,9 @@ struct OutputCandidate {
   visibilityBand : u32,
   densityBand : u32,
   semanticBand : u32,
+  worldX : f32,
+  worldY : f32,
+  worldZ : f32,
 };
 
 struct EvaluatedCandidate {
@@ -188,6 +191,9 @@ fn evaluateCandidate(nodeId : u32) -> EvaluatedCandidate {
   result.candidate.visibilityBand = 255u;
   result.candidate.densityBand = 0u;
   result.candidate.semanticBand = semantic;
+  result.candidate.worldX = position.x;
+  result.candidate.worldY = position.y;
+  result.candidate.worldZ = position.z;
   result.valid = 1u;
   return result;
 }

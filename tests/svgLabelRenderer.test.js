@@ -224,3 +224,53 @@ test('multiline wrapping enforces row width for long tokens and preserves explic
   assert.deepEqual(wrap('  ', 2, 2), []);
   renderer.destroy();
 });
+
+
+test('SVG diagnostic updates keep every value current without rewriting unchanged fields', (t) => {
+  const originalDocument = globalThis.document;
+  globalThis.document = createFakeDocument();
+  t.after(() => { globalThis.document = originalDocument; });
+  const renderer = new SvgLabelRenderer(new FakeElement('svg'));
+  const writes = [];
+  renderer.group.dataset = new Proxy({}, { set(target, key, value) {
+    writes.push(key); target[key] = value; return true;
+  } });
+  renderer.setDiagnostics({ tickNow: 1, targetCount: 120, targetCoverage: 0.12345 });
+  assert.equal(Object.keys(renderer.group.dataset).length, 36);
+  writes.length = 0;
+  renderer.setDiagnostics({ tickNow: 2, targetCount: 120, targetCoverage: 0.12345 });
+  assert.deepEqual(writes, ['labelTickNow']);
+  assert.equal(renderer.group.dataset.labelTargetCount, '120');
+  assert.equal(renderer.group.dataset.labelTargetCoverage, '0.1235');
+  writes.length = 0;
+  renderer.setDiagnostics({ tickNow: 2, targetCount: 120, targetCoverage: 0.123451 });
+  assert.deepEqual(writes, [], 'rounded diagnostic output remains identical');
+  renderer.setDiagnostics({ tickNow: 3, targetCount: 80, quiescent: true, layoutActive: true });
+  assert.equal(renderer.group.dataset.labelTargetCount, '80');
+  assert.equal(renderer.group.dataset.labelTargetCoverage, '0.0000');
+  assert.equal(renderer.group.dataset.labelQuiescent, 'true');
+  assert.equal(renderer.group.dataset.labelLayoutActive, 'true');
+  renderer.destroy();
+});
+
+test('SVG anchor motion preserves exact offset metadata without rewriting it', (t) => {
+  const originalDocument = globalThis.document;
+  globalThis.document = createFakeDocument();
+  t.after(() => { globalThis.document = originalDocument; });
+  const renderer = new SvgLabelRenderer(new FakeElement('svg'));
+  renderer.render([entry({ anchorX: 100, anchorY: 50, offset: { x: 2, y: 3 } })]);
+  const node = renderer.group.children[0];
+  const before = new Map(node.attributeWrites);
+  renderer.render([entry({ x: 110.1234, anchorX: 108.1234, anchorY: 50, offset: { x: 2, y: 3 } })]);
+  assert.equal(node.getAttribute('data-anchor-x'), '108.123');
+  assert.equal(node.attributeWrites.get('data-anchor-x'), before.get('data-anchor-x') + 1);
+  for (const name of ['data-anchor-y', 'data-offset-x', 'data-offset-y']) {
+    assert.equal(node.attributeWrites.get(name), before.get(name), name);
+  }
+  renderer.render([entry({ anchorX: NaN, anchorY: Infinity, offset: { x: -1.23456, y: 0 } })]);
+  assert.equal(node.getAttribute('data-anchor-x'), 'nan');
+  assert.equal(node.getAttribute('data-anchor-y'), 'nan');
+  assert.equal(node.getAttribute('data-offset-x'), '-1.235');
+  assert.equal(node.getAttribute('data-offset-y'), '0.000');
+  renderer.destroy();
+});

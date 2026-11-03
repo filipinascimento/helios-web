@@ -1,0 +1,530 @@
+{
+  "tag": "fixed120-1793577620424",
+  "source": {
+    "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+    "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+  },
+  "protocol": "Same 120 texts/styles/identities in every visible-overlay trial. Original labels disabled. Four 2s zoom legs plus 4s rotation. Independent synthetic translation of fixed overlay, identical across paired movement conditions. Forward/reverse order. Frozen/blank controls suppress graph draws; no graph buffers are updated by the profiler.",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "devicePixelRatio": 2
+  },
+  "pose": {
+    "mode": "3d",
+    "projection": "perspective",
+    "zoom": 3,
+    "distance": 13133.570136089538,
+    "fov": 60,
+    "near": 0.1,
+    "far": 100000,
+    "near2D": -1,
+    "far2D": 1,
+    "viewport": {
+      "width": 1280,
+      "height": 720,
+      "devicePixelRatio": 2
+    },
+    "target": {
+      "0": -4.690026760101318,
+      "1": -5.218039035797119,
+      "2": 0.922955334186554
+    },
+    "pan2D": {
+      "0": 0,
+      "1": 0,
+      "2": 0
+    },
+    "pan3D": {
+      "0": 0,
+      "1": 0,
+      "2": 0
+    },
+    "rotation": {
+      "0": 0.20062707364559174,
+      "1": -0.26558127999305725,
+      "2": -0.05660665035247803,
+      "3": 0.9412816166877747
+    }
+  },
+  "count": 120,
+  "epoch": 2299,
+  "alpha": 0.001,
+  "validation": {
+    "complete": true,
+    "unchangedEpochAndAlpha": true,
+    "fixedCount": true,
+    "identicalFinalPose": true,
+    "capturedErrors": 0,
+    "forwardReverseOrder": true
+  },
+  "limitations": [
+    "RAF and render submissions are not presented frames.",
+    "Synthetic common translation holds text, style and identity fixed; it does not reproduce normal node attachment or membership work.",
+    "Frozen/blank conditions suppress graph draws; no-blur removes UI styling. These are diagnostic controls, not accepted optimizations.",
+    "Two repetitions per condition on one stopped scene; no GPU timestamps or browser paint/compositing trace."
+  ],
+  "conditions": [
+    {
+      "condition": "graph-none",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 60.58589751727887,
+      "medianRafP95Ms": 18,
+      "medianGraphSubmissionsPerSecond": 60.646466746074836,
+      "medianMeanDomUpdateMs": 0.0013736289652976907
+    },
+    {
+      "condition": "graph-static",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 60.95423557701425,
+      "medianRafP95Ms": 20.5,
+      "medianGraphSubmissionsPerSecond": 61.01463800635129,
+      "medianMeanDomUpdateMs": 0.0020482611646125788
+    },
+    {
+      "condition": "graph-moving",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 57.93428663907077,
+      "medianRafP95Ms": 30.5,
+      "medianGraphSubmissionsPerSecond": 57.964442806778266,
+      "medianMeanDomUpdateMs": 0.22612087979945406
+    },
+    {
+      "condition": "graph-group",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 58.512140475197995,
+      "medianRafP95Ms": 26.5,
+      "medianGraphSubmissionsPerSecond": 58.57355065172153,
+      "medianMeanDomUpdateMs": 0.021343585593872394
+    },
+    {
+      "condition": "graph-isolated",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 57.93595247365306,
+      "medianRafP95Ms": 27,
+      "medianGraphSubmissionsPerSecond": 57.963809833606796,
+      "medianMeanDomUpdateMs": 0.13793217343997444
+    },
+    {
+      "condition": "graph-no-blur",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 58.33336614585179,
+      "medianRafP95Ms": 28.5,
+      "medianGraphSubmissionsPerSecond": 58.36804647275287,
+      "medianMeanDomUpdateMs": 0.23466476461997576
+    },
+    {
+      "condition": "frozen-moving",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 64.27567708566977,
+      "medianRafP95Ms": 19,
+      "medianGraphSubmissionsPerSecond": 0,
+      "medianMeanDomUpdateMs": 0.22394580029208133
+    },
+    {
+      "condition": "blank-moving",
+      "repetitions": 2,
+      "medianRafCallbacksPerSecond": 64.36713395053582,
+      "medianRafP95Ms": 18.5,
+      "medianGraphSubmissionsPerSecond": 0,
+      "medianMeanDomUpdateMs": 0.19128575153511254
+    }
+  ],
+  "trials": [
+    {
+      "index": 0,
+      "condition": "graph-none",
+      "elapsedMs": 12002,
+      "rafCallbacks": 729,
+      "rafCallbacksPerSecond": 60.69195498124218,
+      "rafIntervalMs": {
+        "mean": 16.47664835164835,
+        "p95": 18,
+        "max": 78
+      },
+      "graphSubmissionsPerSecond": 60.739876687218796,
+      "domUpdateMs": {
+        "mean": 0.0013717421121634697,
+        "p95": 0,
+        "max": 0.9999999997671694
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 1,
+      "condition": "graph-static",
+      "elapsedMs": 12018,
+      "rafCallbacks": 735,
+      "rafCallbacksPerSecond": 61.10047448597353,
+      "rafIntervalMs": {
+        "mean": 16.36648501362398,
+        "p95": 21,
+        "max": 29
+      },
+      "graphSubmissionsPerSecond": 61.158262606090865,
+      "domUpdateMs": {
+        "mean": 0.0013605442176870747,
+        "p95": 0,
+        "max": 1
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 2,
+      "condition": "graph-moving",
+      "elapsedMs": 12011,
+      "rafCallbacks": 698,
+      "rafCallbacksPerSecond": 58.09301550258376,
+      "rafIntervalMs": {
+        "mean": 17.21377331420373,
+        "p95": 29,
+        "max": 74
+      },
+      "graphSubmissionsPerSecond": 58.113396053617514,
+      "domUpdateMs": {
+        "mean": 0.23065902578729847,
+        "p95": 1,
+        "max": 2
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 3,
+      "condition": "graph-group",
+      "elapsedMs": 12001,
+      "rafCallbacks": 700,
+      "rafCallbacksPerSecond": 58.274280950396,
+      "rafIntervalMs": {
+        "mean": 17.160228898426322,
+        "p95": 27,
+        "max": 42
+      },
+      "graphSubmissionsPerSecond": 58.32847262728106,
+      "domUpdateMs": {
+        "mean": 0.022857142858473317,
+        "p95": 0,
+        "max": 1.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 4,
+      "condition": "graph-isolated",
+      "elapsedMs": 12010.000000000233,
+      "rafCallbacks": 694,
+      "rafCallbacksPerSecond": 57.77888944472236,
+      "rafIntervalMs": {
+        "mean": 17.307359307359306,
+        "p95": 28,
+        "max": 71
+      },
+      "graphSubmissionsPerSecond": 57.78517901748431,
+      "domUpdateMs": {
+        "mean": 0.13832853026003697,
+        "p95": 1,
+        "max": 3.9999999997671694
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 5,
+      "condition": "graph-no-blur",
+      "elapsedMs": 12016.999999999767,
+      "rafCallbacks": 701,
+      "rafCallbacksPerSecond": 58.2896161212424,
+      "rafIntervalMs": {
+        "mean": 17.155714285714286,
+        "p95": 28,
+        "max": 41
+      },
+      "graphSubmissionsPerSecond": 58.33402679537435,
+      "domUpdateMs": {
+        "mean": 0.25534950071094176,
+        "p95": 1,
+        "max": 8
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 6,
+      "condition": "frozen-moving",
+      "elapsedMs": 12015,
+      "rafCallbacks": 772,
+      "rafCallbacksPerSecond": 64.18047115624739,
+      "rafIntervalMs": {
+        "mean": 15.5810635538262,
+        "p95": 18,
+        "max": 69
+      },
+      "graphSubmissionsPerSecond": 0,
+      "domUpdateMs": {
+        "mean": 0.22020725388601037,
+        "p95": 1,
+        "max": 1.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 7,
+      "condition": "blank-moving",
+      "elapsedMs": 12014,
+      "rafCallbacks": 771,
+      "rafCallbacksPerSecond": 64.11323896752707,
+      "rafIntervalMs": {
+        "mean": 15.597402597402597,
+        "p95": 19,
+        "max": 30
+      },
+      "graphSubmissionsPerSecond": 0,
+      "domUpdateMs": {
+        "mean": 0.17509727626610136,
+        "p95": 1,
+        "max": 2.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 8,
+      "condition": "blank-moving",
+      "elapsedMs": 12002,
+      "rafCallbacks": 776,
+      "rafCallbacksPerSecond": 64.62102893354457,
+      "rafIntervalMs": {
+        "mean": 15.47483870967742,
+        "p95": 18,
+        "max": 29
+      },
+      "graphSubmissionsPerSecond": 0,
+      "domUpdateMs": {
+        "mean": 0.20747422680412372,
+        "p95": 1,
+        "max": 5
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 9,
+      "condition": "frozen-moving",
+      "elapsedMs": 12005,
+      "rafCallbacks": 773,
+      "rafCallbacksPerSecond": 64.37088301509213,
+      "rafIntervalMs": {
+        "mean": 15.534974093264248,
+        "p95": 20,
+        "max": 79
+      },
+      "graphSubmissionsPerSecond": 0,
+      "domUpdateMs": {
+        "mean": 0.22768434669815227,
+        "p95": 1.0000000002328306,
+        "max": 7
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 10,
+      "condition": "graph-no-blur",
+      "elapsedMs": 12002.999999999534,
+      "rafCallbacks": 701,
+      "rafCallbacksPerSecond": 58.37711617046118,
+      "rafIntervalMs": {
+        "mean": 17.13,
+        "p95": 29,
+        "max": 50
+      },
+      "graphSubmissionsPerSecond": 58.4020661501314,
+      "domUpdateMs": {
+        "mean": 0.21398002852900977,
+        "p95": 1.0000000002328306,
+        "max": 1.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 11,
+      "condition": "graph-isolated",
+      "elapsedMs": 12005,
+      "rafCallbacks": 698,
+      "rafCallbacksPerSecond": 58.09301550258376,
+      "rafIntervalMs": {
+        "mean": 17.21377331420373,
+        "p95": 26,
+        "max": 75
+      },
+      "graphSubmissionsPerSecond": 58.14244064972928,
+      "domUpdateMs": {
+        "mean": 0.13753581661991188,
+        "p95": 1.0000000002328306,
+        "max": 1.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 12,
+      "condition": "graph-group",
+      "elapsedMs": 12003.000000000466,
+      "rafCallbacks": 706,
+      "rafCallbacksPerSecond": 58.75,
+      "rafIntervalMs": {
+        "mean": 17.02127659574468,
+        "p95": 26,
+        "max": 42
+      },
+      "graphSubmissionsPerSecond": 58.818628676162014,
+      "domUpdateMs": {
+        "mean": 0.019830028329271474,
+        "p95": 0,
+        "max": 1.0000000002328306
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 13,
+      "condition": "graph-moving",
+      "elapsedMs": 12020.999999999534,
+      "rafCallbacks": 695,
+      "rafCallbacksPerSecond": 57.77555777555778,
+      "rafIntervalMs": {
+        "mean": 17.30835734870317,
+        "p95": 32,
+        "max": 73
+      },
+      "graphSubmissionsPerSecond": 57.81548955993902,
+      "domUpdateMs": {
+        "mean": 0.22158273381160962,
+        "p95": 1,
+        "max": 1.0000000004656613
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 14,
+      "condition": "graph-static",
+      "elapsedMs": 12009,
+      "rafCallbacks": 731,
+      "rafCallbacksPerSecond": 60.807996668054976,
+      "rafIntervalMs": {
+        "mean": 16.445205479452056,
+        "p95": 20,
+        "max": 27
+      },
+      "graphSubmissionsPerSecond": 60.87101340661171,
+      "domUpdateMs": {
+        "mean": 0.002735978111538083,
+        "p95": 0,
+        "max": 1
+      },
+      "count": 120,
+      "epoch": 2299
+    },
+    {
+      "index": 15,
+      "condition": "graph-none",
+      "elapsedMs": 12006,
+      "rafCallbacks": 727,
+      "rafCallbacksPerSecond": 60.47984005331556,
+      "rafIntervalMs": {
+        "mean": 16.53443526170799,
+        "p95": 18,
+        "max": 80
+      },
+      "graphSubmissionsPerSecond": 60.55305680493087,
+      "domUpdateMs": {
+        "mean": 0.001375515818431912,
+        "p95": 0,
+        "max": 1
+      },
+      "count": 120,
+      "epoch": 2299
+    }
+  ],
+  "evidence": [
+    {
+      "file": "fixed120-1793577620424-meta.json",
+      "sha256": "9090370f2a27e0e8b0de3941500c2f21165155749017f2e1e3776132185c6776"
+    },
+    {
+      "file": "fixed120-1793577620424-done.json",
+      "sha256": "96c4fb086bf8e0384f0d6a53bbbf8317dfc2727d603b2608be8c140d7b384acd"
+    },
+    {
+      "file": "fixed120-1793577620424-00-graph-none.json",
+      "sha256": "44e9d5ff085e3d9c062384b1f953800100fe1b0060b46d6ec9d074715734a21a"
+    },
+    {
+      "file": "fixed120-1793577620424-01-graph-static.json",
+      "sha256": "c9619a85ad1db8189cfc1bca5bd538b0ac1288303312c4c0dd07280820bdeaad"
+    },
+    {
+      "file": "fixed120-1793577620424-02-graph-moving.json",
+      "sha256": "7c963c542df3069d1efbd40dd8d638c68c0a86eb98e86a4b4c034b5710bbd728"
+    },
+    {
+      "file": "fixed120-1793577620424-03-graph-group.json",
+      "sha256": "0cae628ef431fbf7cc76fcdea9eaa6ffd0a5a57ef0dc8269991d83b4029215e4"
+    },
+    {
+      "file": "fixed120-1793577620424-04-graph-isolated.json",
+      "sha256": "130ba7b44663678bc31e0e41c833ea7034e964bea92a3d07b4ae6f0a02868025"
+    },
+    {
+      "file": "fixed120-1793577620424-05-graph-no-blur.json",
+      "sha256": "c3be20a3df26130045efb2a70b1f4e638c74d0a0070474770442040e3453c66a"
+    },
+    {
+      "file": "fixed120-1793577620424-06-frozen-moving.json",
+      "sha256": "ee0d786c6446beda1b5b466fd5da9ebd34d0d9b231d2b6e5649590cd5659f269"
+    },
+    {
+      "file": "fixed120-1793577620424-07-blank-moving.json",
+      "sha256": "801e140f318c2eddcb814f4155806b3c93fc658d6f788e9de6681758fb9fdb59"
+    },
+    {
+      "file": "fixed120-1793577620424-08-blank-moving.json",
+      "sha256": "962e698bba57f1487656195f6fbf60152752b61fc0701802a5da179a5f3941bb"
+    },
+    {
+      "file": "fixed120-1793577620424-09-frozen-moving.json",
+      "sha256": "d12d2ab824de00cb61c5d4309745aef316bf7077880f1b5da4214d77d032ac26"
+    },
+    {
+      "file": "fixed120-1793577620424-10-graph-no-blur.json",
+      "sha256": "02169b873e0eca333d706f1e74285251baa7fd95e30fe56aafe972638d1bf252"
+    },
+    {
+      "file": "fixed120-1793577620424-11-graph-isolated.json",
+      "sha256": "344d15105046c2039624a982a485ee863eae545300bc943f9f8baf67d382efb4"
+    },
+    {
+      "file": "fixed120-1793577620424-12-graph-group.json",
+      "sha256": "85ca23fee98a6deb6456d5cbd567217d62cd26a6aa869a2dadfbbcbf9cce0943"
+    },
+    {
+      "file": "fixed120-1793577620424-13-graph-moving.json",
+      "sha256": "abd3ec6d5255bde984d73fe09fb02b0eeb05df55f575216c2456582e804672aa"
+    },
+    {
+      "file": "fixed120-1793577620424-14-graph-static.json",
+      "sha256": "1dfbca8085e3f95446edae415952955507491fccb82788bdd223525d738dbe39"
+    },
+    {
+      "file": "fixed120-1793577620424-15-graph-none.json",
+      "sha256": "28a7b1cd6e0741d43bef9ed15820b806f2b1b99109537c5a339e4054413672ab"
+    }
+  ]
+}

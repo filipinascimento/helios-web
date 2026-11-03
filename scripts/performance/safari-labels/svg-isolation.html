@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Helios SVG-only interaction test</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e4eaf5;font:14px system-ui}
+  header{height:104px;padding:12px 20px;min-width:1280px}h1{display:inline;font-size:17px;margin-right:16px}
+  p{margin:7px 0;color:#b9c5d8}button,select,input{font:inherit;background:#202938;color:inherit;border:1px solid #4a5970;border-radius:5px;padding:5px 9px}
+  button{cursor:pointer}button:disabled{opacity:.5}input{width:72px}label{margin-right:12px}
+  #stage{display:block;width:1280px;height:720px;background:#030407;overflow:hidden;touch-action:none}
+  #results{padding:16px 20px;max-width:1280px}table{border-collapse:collapse}th,td{text-align:right;padding:5px 15px;border-bottom:1px solid #344050}th:first-child,td:first-child{text-align:left}
+  #status{display:inline-block;min-width:180px;margin-left:12px;color:#9ed3ed}
+</style></head><body>
+<header><h1>SVG labels, on their own</h1><span>Helios text renderer · no graph or GPU layout</span>
+<p>Drag to rotate/pan. Scroll to zoom. The loop concentrates labels on one side, expands them, and replaces fading labels.</p>
+<label>Labels <input id="count" type="number" min="1" max="1000" value="100"></label>
+<label>Motion <select id="condition"><option>combined</option><option>moving</option><option>turnover</option><option>cluster</option><option>static</option><option>hidden</option><option>empty</option></select></label>
+<button id="play">Play interaction</button> <button id="reset">Reset</button>
+<button id="benchmark">Measure all cases</button> <button id="stop" disabled>Stop</button>
+<button id="download" disabled>Download results</button><span id="status">Ready · 100 labels</span>
+</header>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" aria-label="Isolated SVG label interaction"></svg>
+<div id="results">The benchmark compares the same renderer with static labels, individual movement, identity turnover with fades, concentration/expansion, combined motion, and hidden/empty controls. Frame callbacks are not presented FPS.</div>
+<script type="module" src="./svg-isolation.js"></script></body></html>

@@ -63,6 +63,9 @@ function writeOutputRecords(buffer, records) {
     view.setUint32(offset + 36, record.visibilityBand ?? 255, true);
     view.setUint32(offset + 40, record.densityBand ?? 0, true);
     view.setUint32(offset + 44, record.semanticBand ?? 0, true);
+    view.setFloat32(offset + 48, record.worldX ?? 0, true);
+    view.setFloat32(offset + 52, record.worldY ?? 0, true);
+    view.setFloat32(offset + 56, record.worldZ ?? 0, true);
   }
 }
 
@@ -365,13 +368,15 @@ test('compact decoder removes duplicate slot winners and sorts independently of 
     { id: 7, identityEpoch: 1, utilityBand: 100, anchorX: 70, anchorY: 10 },
     { id: 2, identityEpoch: 1, utilityBand: 200, anchorX: 20, anchorY: 10 },
     { id: 7, identityEpoch: 1, utilityBand: 100, anchorX: 70, anchorY: 10 },
-    { id: 1, identityEpoch: 1, utilityBand: 200, anchorX: 10, anchorY: 10 },
+    { id: 1, identityEpoch: 1, utilityBand: 200, anchorX: 10, anchorY: 10, worldX: -3, worldY: 2.5, worldZ: 4 },
   ];
-  const buffer = { data: new ArrayBuffer(16 + records.length * 48) };
+  const buffer = { data: new ArrayBuffer(WEBGPU_LABEL_OUTPUT_HEADER_BYTES + records.length * WEBGPU_LABEL_OUTPUT_STRIDE_BYTES) };
   writeOutputRecords(buffer, records);
   const decoded = decodeWebGpuLabelCandidateReadback(buffer.data, { outputCapacity: records.length });
   assert.deepEqual(decoded.columns.ids, [1, 2, 7]);
   assert.equal(decoded.duplicateCount, 1);
+  assert.deepEqual(['worldX', 'worldY', 'worldZ'].map(key => decoded.columns.payloads[0][key]), [-3, 2.5, 4],
+    'tracking receives the selected GPU position without a second readback');
 });
 
 test('shader uses score then full-ID atomics, dual grids, and bounded compact emission', () => {

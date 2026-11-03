@@ -1,0 +1,5424 @@
+{
+  "date": "2026-11-01",
+  "scope": "Fully cooled stopped-layout Safari tests; 120-label budget; fixed membership is diagnostic only",
+  "decision": {
+    "accepted": "SVG metadata write suppression",
+    "rejected": "Collision audit broad phase",
+    "productionCandidateDifference": "Whitespace only",
+    "overallSpeedup": "Small mixed cadence differences; 1M P95 unchanged. Not a stutter fix."
+  },
+  "sources": {
+    "source-before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+    "source-after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+    "candidate-audit-src": "2d79f95b1aa9c9fcee2023d422ce8a6c0fc0901e229a34836e2de3ec636e78c9",
+    "candidate-bitset-src": "fc65e49fd313234c617eb9dd0e7392b4d3b721f6495cd667a45e07c4a8a6fe9a",
+    "candidate-svg-src": "999454c80929741252a9ccba64312663167858b1ffbf5ec6f2c136b31fbb5ad5",
+    "harness-final": "1c6ae578ae7ab797bbf70d3d6e6b4f2db838c1482eaa025e1a3338756d003a70",
+    "production": "22b83e7d48d69216b8d9ad2a561f8a6e2cd2f15f859f709d9f1296c3af64c662"
+  },
+  "preparation": {
+    "1m": {
+      "nodes": 1000000,
+      "edges": 2000000,
+      "settledEpoch": 2299,
+      "alpha": 0.001,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "devicePixelRatio": 2
+      },
+      "canvasPixels": [
+        2560,
+        1440
+      ],
+      "settings": {
+        "mode": "3d",
+        "forceModel": "linear",
+        "layoutScheduling": "auto",
+        "layoutChunkCount": 2,
+        "updateIntervalMs": 0,
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 6957.010852370435,
+        "depth": 140,
+        "sampleCount": null,
+        "sampleCount2D": 10,
+        "sampleCount3D": 10,
+        "sampleChurn": 0.05,
+        "maxNeighborsPerNode": 20,
+        "outputScale": 6.5,
+        "linkDistance": 1,
+        "kRepulsion": 1,
+        "kAttraction": 0.62,
+        "kGravity": 0.001,
+        "edgeWeightAttribute": null,
+        "nodeMassAttribute": null,
+        "forceNormalizationType": "local-degree",
+        "umapA": 1.5769434601962196,
+        "umapB": 0.8950608779914887,
+        "umapGamma": 1,
+        "umapNeighborCount": 15,
+        "umapNegativeSampleRate": 5,
+        "umapEpochs": null,
+        "eta": 0.4,
+        "damping": 0.82,
+        "maxStep": 2.5,
+        "minDistance": 0.15,
+        "alpha": 1,
+        "alphaDecay": 0.003,
+        "alphaTarget": 0,
+        "alphaMin": 0.001,
+        "autoStopAtAlphaMin": true,
+        "recenter": true,
+        "rotationDamping": 0.6,
+        "componentForces": "auto",
+        "componentMode": "weak",
+        "componentSeeding": false,
+        "componentGravity": true,
+        "componentMainGravityScale": 1,
+        "componentSingletonGravityScale": 1,
+        "componentHaloStrength": 0.02,
+        "componentHaloRadiusScale": 1,
+        "componentHaloRecenter": true,
+        "componentMetadataDebounceMs": 120,
+        "componentMetadataMaxSyncMs": 16,
+        "layoutChunkNodeCount": null
+      },
+      "source": {
+        "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+        "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+      }
+    },
+    "100k": {
+      "nodes": 100000,
+      "edges": 200000,
+      "settledEpoch": 2300,
+      "alpha": 0.001,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "devicePixelRatio": 2
+      },
+      "canvasPixels": [
+        2560,
+        1440
+      ],
+      "settings": {
+        "mode": "3d",
+        "forceModel": "linear",
+        "layoutScheduling": "auto",
+        "layoutChunkCount": 2,
+        "updateIntervalMs": 0,
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 2200,
+        "depth": 140,
+        "sampleCount": null,
+        "sampleCount2D": 37,
+        "sampleCount3D": 53,
+        "sampleChurn": 0.037500000000000006,
+        "maxNeighborsPerNode": 42,
+        "outputScale": 6.5,
+        "linkDistance": 1,
+        "kRepulsion": 1,
+        "kAttraction": 0.62,
+        "kGravity": 0.001,
+        "edgeWeightAttribute": null,
+        "nodeMassAttribute": null,
+        "forceNormalizationType": "local-degree",
+        "umapA": 1.5769434601962196,
+        "umapB": 0.8950608779914887,
+        "umapGamma": 1,
+        "umapNeighborCount": 15,
+        "umapNegativeSampleRate": 5,
+        "umapEpochs": null,
+        "eta": 0.4,
+        "damping": 0.82,
+        "maxStep": 2.5,
+        "minDistance": 0.15,
+        "alpha": 1,
+        "alphaDecay": 0.003,
+        "alphaTarget": 0,
+        "alphaMin": 0.001,
+        "autoStopAtAlphaMin": true,
+        "recenter": true,
+        "rotationDamping": 0.6,
+        "componentForces": "auto",
+        "componentMode": "weak",
+        "componentSeeding": false,
+        "componentGravity": true,
+        "componentMainGravityScale": 1,
+        "componentSingletonGravityScale": 1,
+        "componentHaloStrength": 0.02,
+        "componentHaloRadiusScale": 1,
+        "componentHaloRecenter": true,
+        "componentMetadataDebounceMs": 120,
+        "componentMetadataMaxSyncMs": 16,
+        "layoutChunkNodeCount": null
+      },
+      "source": {
+        "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+        "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+      }
+    }
+  },
+  "summaries": {
+    "motion": {
+      "meta": {
+        "source": {
+          "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+          "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+        },
+        "epoch": 2299,
+        "alpha": 0.001,
+        "pose": {
+          "mode": "3d",
+          "projection": "perspective",
+          "zoom": 3,
+          "distance": 12529.32753483907,
+          "fov": 60,
+          "near": 0.1,
+          "far": 100000,
+          "near2D": -1,
+          "far2D": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "devicePixelRatio": 2
+          },
+          "target": {
+            "0": -0.32038575410842896,
+            "1": -7.439776420593262,
+            "2": -5.194726467132568
+          },
+          "pan2D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "pan3D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "rotation": {
+            "0": 0.20062707364559174,
+            "1": -0.26558127999305725,
+            "2": -0.05660665035247803,
+            "3": 0.9412816166877747
+          }
+        },
+        "count": 120,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+        "fixed": [
+          {
+            "id": 0,
+            "world": {
+              "x": 1742.9857177734375,
+              "y": -3727.186279296875,
+              "z": 2449.18408203125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 11.55859375,
+            "height": 15,
+            "text": "0"
+          },
+          {
+            "id": 100,
+            "world": {
+              "x": -1065.1090087890625,
+              "y": -2151.45166015625,
+              "z": 340.1645202636719,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.68359375,
+            "height": 15,
+            "text": "100"
+          },
+          {
+            "id": 105,
+            "world": {
+              "x": -1227.844482421875,
+              "y": -1546.83642578125,
+              "z": 482.16107177734375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.54296875,
+            "height": 15,
+            "text": "105"
+          },
+          {
+            "id": 108,
+            "world": {
+              "x": -1313.83984375,
+              "y": -1111.4327392578125,
+              "z": 557.8673706054688,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.7890625,
+            "height": 15,
+            "text": "108"
+          },
+          {
+            "id": 11,
+            "world": {
+              "x": 1816.6246337890625,
+              "y": -2541.295654296875,
+              "z": 2251.270751953125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 15.1328125,
+            "height": 15,
+            "text": "11"
+          },
+          {
+            "id": 111,
+            "world": {
+              "x": -1402.6668701171875,
+              "y": -641.0016479492188,
+              "z": 626.140869140625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 20.69921875,
+            "height": 15,
+            "text": "111"
+          },
+          {
+            "id": 114,
+            "world": {
+              "x": -1479.948486328125,
+              "y": -166.37525939941406,
+              "z": 721.5722045898438,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 22.85546875,
+            "height": 15,
+            "text": "114"
+          },
+          {
+            "id": 117,
+            "world": {
+              "x": -1542.4384765625,
+              "y": 309.1903076171875,
+              "z": 787.8173828125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 21.96484375,
+            "height": 15,
+            "text": "117"
+          },
+          {
+            "id": 1183,
+            "world": {
+              "x": -1082.0411376953125,
+              "y": -891.8479614257812,
+              "z": -1877.28515625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.16015625,
+            "dy": 11.5,
+            "width": 30.3203125,
+            "height": 15,
+            "text": "1183"
+          },
+          {
+            "id": 1188,
+            "world": {
+              "x": -1244.0054931640625,
+              "y": -1261.9964599609375,
+              "z": -2378.4365234375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.23046875,
+            "dy": 11.5,
+            "width": 30.4609375,
+            "height": 15,
+            "text": "1188"
+          },
+          {
+            "id": 1196,
+            "world": {
+              "x": -1326.704345703125,
+              "y": -1542.2774658203125,
+              "z": -3068.09423828125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 30.4140625,
+            "height": 15,
+            "text": "1196"
+          },
+          {
+            "id": 120,
+            "world": {
+              "x": -1595.2569580078125,
+              "y": 772.9794921875,
+              "z": 847.4512939453125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.3671875,
+            "height": 15,
+            "text": "120"
+          },
+          {
+            "id": 123,
+            "world": {
+              "x": -1652.80859375,
+              "y": 1199.1439208984375,
+              "z": 901.9327392578125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.33203125,
+            "height": 15,
+            "text": "123"
+          },
+          {
+            "id": 127,
+            "world": {
+              "x": -1707.932373046875,
+              "y": 1703.5205078125,
+              "z": 904.6148071289062,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 23.640625,
+            "height": 15,
+            "text": "127"
+          },
+          {
+            "id": 1301,
+            "world": {
+              "x": -1933.9039306640625,
+              "y": 2516.502197265625,
+              "z": 1097.970458984375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 30.21484375,
+            "height": 15,
+            "text": "1301"
+          },
+          {
+            "id": 1307,
+            "world": {
+              "x": -2449.72998046875,
+              "y": 2201.154052734375,
+              "z": 961.527587890625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.623046875,
+            "dy": -11.5,
+            "width": 31.24609375,
+            "height": 15,
+            "text": "1307"
+          },
+          {
+            "id": 1313,
+            "world": {
+              "x": -2871.5966796875,
+              "y": 1636.889404296875,
+              "z": 747.6948852539062,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.08984375,
+            "dy": -11.5,
+            "width": 30.1796875,
+            "height": 15,
+            "text": "1313"
+          },
+          {
+            "id": 1325,
+            "world": {
+              "x": -3357.6611328125,
+              "y": -110.66809844970703,
+              "z": 242.4849090576172,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.875,
+            "dy": -11.5,
+            "width": 31.75,
+            "height": 15,
+            "text": "1325"
+          },
+          {
+            "id": 1334,
+            "world": {
+              "x": -3415.943603515625,
+              "y": -1385.275390625,
+              "z": -36.124847412109375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 32.3359375,
+            "height": 15,
+            "text": "1334"
+          },
+          {
+            "id": 1337,
+            "world": {
+              "x": -3377.93310546875,
+              "y": -1730.6168212890625,
+              "z": -100.89802551269531,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 31.4453125,
+            "height": 15,
+            "text": "1337"
+          },
+          {
+            "id": 134,
+            "world": {
+              "x": -1815.6141357421875,
+              "y": 2286.33642578125,
+              "z": 746.9901733398438,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.8125,
+            "height": 15,
+            "text": "134"
+          },
+          {
+            "id": 1341,
+            "world": {
+              "x": -3293.617919921875,
+              "y": -2111.81103515625,
+              "z": -126.72386169433594,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 30.26171875,
+            "height": 15,
+            "text": "1341"
+          },
+          {
+            "id": 135,
+            "world": {
+              "x": -1826.6171875,
+              "y": 2332.841552734375,
+              "z": 710.7691650390625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.25390625,
+            "dy": 11.5,
+            "width": 24.5078125,
+            "height": 15,
+            "text": "135"
+          },
+          {
+            "id": 14,
+            "world": {
+              "x": 1803.9892578125,
+              "y": -2149.227783203125,
+              "z": 2158.872802734375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -12.64453125,
+            "dy": -11.5,
+            "width": 17.2890625,
+            "height": 15,
+            "text": "14"
+          },
+          {
+            "id": 146,
+            "world": {
+              "x": -1695.0794677734375,
+              "y": 2105.08251953125,
+              "z": 11.122753143310547,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.46484375,
+            "dy": 11.5,
+            "width": 24.9296875,
+            "height": 15,
+            "text": "146"
+          },
+          {
+            "id": 150,
+            "world": {
+              "x": -1594.456298828125,
+              "y": 1719.74072265625,
+              "z": -305.5663146972656,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.54296875,
+            "height": 15,
+            "text": "150"
+          },
+          {
+            "id": 153,
+            "world": {
+              "x": -1490.2061767578125,
+              "y": 1357.76123046875,
+              "z": -540.7791748046875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.5078125,
+            "height": 15,
+            "text": "153"
+          },
+          {
+            "id": 1555,
+            "world": {
+              "x": -1494.73193359375,
+              "y": -2673.73095703125,
+              "z": -2291.2119140625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 31.8203125,
+            "height": 15,
+            "text": "1555"
+          },
+          {
+            "id": 156,
+            "world": {
+              "x": -1368.4957275390625,
+              "y": 945.63037109375,
+              "z": -794.2431640625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.625,
+            "height": 15,
+            "text": "156"
+          },
+          {
+            "id": 159,
+            "world": {
+              "x": -1233.09423828125,
+              "y": 495.7747802734375,
+              "z": -1057.75146484375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.625,
+            "height": 15,
+            "text": "159"
+          },
+          {
+            "id": 162,
+            "world": {
+              "x": -1094.6365966796875,
+              "y": 16.877595901489258,
+              "z": -1317.8985595703125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.44921875,
+            "height": 15,
+            "text": "162"
+          },
+          {
+            "id": 1626,
+            "world": {
+              "x": 1729.529052734375,
+              "y": -2714.128173828125,
+              "z": -1838.1907958984375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -20.044921875,
+            "dy": 11.500000000000057,
+            "width": 32.08984375,
+            "height": 15,
+            "text": "1626"
+          },
+          {
+            "id": 165,
+            "world": {
+              "x": -951.4490966796875,
+              "y": -453.1376953125,
+              "z": -1550.1964111328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.625,
+            "height": 15,
+            "text": "165"
+          },
+          {
+            "id": 169,
+            "world": {
+              "x": -763.9791870117188,
+              "y": -1051.899169921875,
+              "z": -1836.6749267578125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.84765625,
+            "height": 15,
+            "text": "169"
+          },
+          {
+            "id": 17,
+            "world": {
+              "x": 1771.5126953125,
+              "y": -1665.239990234375,
+              "z": 2077.503173828125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 16.3984375,
+            "height": 15,
+            "text": "17"
+          },
+          {
+            "id": 1720,
+            "world": {
+              "x": 88.89556884765625,
+              "y": 633.4927978515625,
+              "z": 4746.96728515625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 31.19921875,
+            "height": 15,
+            "text": "1720"
+          },
+          {
+            "id": 1724,
+            "world": {
+              "x": -15.790095329284668,
+              "y": 994.701171875,
+              "z": 4812.03466796875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 31.1875,
+            "height": 15,
+            "text": "1724"
+          },
+          {
+            "id": 1728,
+            "world": {
+              "x": -151.88523864746094,
+              "y": 1359.4869384765625,
+              "z": 4806.2412109375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 31.3046875,
+            "height": 15,
+            "text": "1728"
+          },
+          {
+            "id": 1733,
+            "world": {
+              "x": -363.2043151855469,
+              "y": 1796.2337646484375,
+              "z": 4691.7138671875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -19.634765625,
+            "dy": -11.5,
+            "width": 31.26953125,
+            "height": 15,
+            "text": "1733"
+          },
+          {
+            "id": 176,
+            "world": {
+              "x": -472.548828125,
+              "y": -1908.5615234375,
+              "z": -2178.418701171875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 23.86328125,
+            "height": 15,
+            "text": "176"
+          },
+          {
+            "id": 182,
+            "world": {
+              "x": -258.9318542480469,
+              "y": -2403.022216796875,
+              "z": -2317.450439453125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.236328125,
+            "dy": 11.499999999999943,
+            "width": 24.47265625,
+            "height": 15,
+            "text": "182"
+          },
+          {
+            "id": 184,
+            "world": {
+              "x": -196.74765014648438,
+              "y": -2485.835693359375,
+              "z": -2340.208984375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 16.4765625,
+            "dy": 11.500000000000057,
+            "width": 24.953125,
+            "height": 15,
+            "text": "184"
+          },
+          {
+            "id": 20,
+            "world": {
+              "x": 1724.57177734375,
+              "y": -1133.4915771484375,
+              "z": 1971.37060546875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 18.80078125,
+            "height": 15,
+            "text": "20"
+          },
+          {
+            "id": 221,
+            "world": {
+              "x": -335.0504455566406,
+              "y": 1686.2919921875,
+              "z": -18.15615463256836,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 24.05078125,
+            "height": 15,
+            "text": "221"
+          },
+          {
+            "id": 224,
+            "world": {
+              "x": -433.5960998535156,
+              "y": 2121.162353515625,
+              "z": 289.2451171875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.03125,
+            "height": 15,
+            "text": "224"
+          },
+          {
+            "id": 227,
+            "world": {
+              "x": -515.81884765625,
+              "y": 2495.5126953125,
+              "z": 568.2578735351562,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 25.31640625,
+            "height": 15,
+            "text": "227"
+          },
+          {
+            "id": 23,
+            "world": {
+              "x": 1708.4012451171875,
+              "y": -566.7780151367188,
+              "z": 1785.187255859375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 18.765625,
+            "height": 15,
+            "text": "23"
+          },
+          {
+            "id": 232,
+            "world": {
+              "x": -622.4511108398438,
+              "y": 2976.00244140625,
+              "z": 1004.1190795898438,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.0078125,
+            "height": 15,
+            "text": "232"
+          },
+          {
+            "id": 237,
+            "world": {
+              "x": -713.4920654296875,
+              "y": 3239.08642578125,
+              "z": 1390.7213134765625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 25.59765625,
+            "height": 15,
+            "text": "237"
+          },
+          {
+            "id": 25,
+            "world": {
+              "x": 1472.51123046875,
+              "y": -294.78369140625,
+              "z": 1842.84130859375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.330078125,
+            "dy": -11.5,
+            "width": 18.66015625,
+            "height": 15,
+            "text": "25"
+          },
+          {
+            "id": 28,
+            "world": {
+              "x": 1148.0455322265625,
+              "y": 131.36431884765625,
+              "z": 1889.3604736328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 18.90625,
+            "height": 15,
+            "text": "28"
+          },
+          {
+            "id": 285,
+            "world": {
+              "x": -2154.896484375,
+              "y": -8.540205955505371,
+              "z": 169.22715759277344,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -17.162109375,
+            "dy": 11.5,
+            "width": 26.32421875,
+            "height": 15,
+            "text": "285"
+          },
+          {
+            "id": 291,
+            "world": {
+              "x": -2063.02734375,
+              "y": -322.2911376953125,
+              "z": -471.6435546875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.224609375,
+            "dy": 11.5,
+            "width": 24.44921875,
+            "height": 15,
+            "text": "291"
+          },
+          {
+            "id": 30,
+            "world": {
+              "x": 933.8729248046875,
+              "y": 399.7399597167969,
+              "z": 1909.760986328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.541015625,
+            "dy": -11.5,
+            "width": 19.08203125,
+            "height": 15,
+            "text": "30"
+          },
+          {
+            "id": 301,
+            "world": {
+              "x": -1594.8695068359375,
+              "y": -443.0487060546875,
+              "z": -1388.91650390625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.32421875,
+            "dy": 11.5,
+            "width": 24.6484375,
+            "height": 15,
+            "text": "301"
+          },
+          {
+            "id": 332,
+            "world": {
+              "x": -444.1329040527344,
+              "y": 38.35218811035156,
+              "z": -312.4520568847656,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.14453125,
+            "dy": 0,
+            "width": 26.2890625,
+            "height": 15,
+            "text": "332"
+          },
+          {
+            "id": 34,
+            "world": {
+              "x": 502.6958312988281,
+              "y": 872.839111328125,
+              "z": 1912.482421875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 19.24609375,
+            "height": 15,
+            "text": "34"
+          },
+          {
+            "id": 37,
+            "world": {
+              "x": 238.98410034179688,
+              "y": 1150.9183349609375,
+              "z": 1883.5181884765625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.177734375,
+            "dy": -11.5,
+            "width": 18.35546875,
+            "height": 15,
+            "text": "37"
+          },
+          {
+            "id": 386,
+            "world": {
+              "x": -858.0982666015625,
+              "y": 277.9637145996094,
+              "z": 2236.2783203125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.4140625,
+            "dy": 0,
+            "width": 26.828125,
+            "height": 15,
+            "text": "386"
+          },
+          {
+            "id": 421,
+            "world": {
+              "x": 1734.66845703125,
+              "y": -576.3399658203125,
+              "z": -807.2413330078125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 16.265625,
+            "dy": 11.5,
+            "width": 24.53125,
+            "height": 15,
+            "text": "421"
+          },
+          {
+            "id": 429,
+            "world": {
+              "x": 2183.420166015625,
+              "y": -1203.0330810546875,
+              "z": -1561.40283203125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 26.60546875,
+            "height": 15,
+            "text": "429"
+          },
+          {
+            "id": 43,
+            "world": {
+              "x": -146.86007690429688,
+              "y": 1490.69873046875,
+              "z": 1715.282470703125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.623046875,
+            "dy": -11.5,
+            "width": 19.24609375,
+            "height": 15,
+            "text": "43"
+          },
+          {
+            "id": 435,
+            "world": {
+              "x": 2231.595947265625,
+              "y": -1724.3656005859375,
+              "z": -1907.552001953125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 26.6640625,
+            "height": 15,
+            "text": "435"
+          },
+          {
+            "id": 44,
+            "world": {
+              "x": -179.4724578857422,
+              "y": 1510.7427978515625,
+              "z": 1653.0833740234375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.72265625,
+            "dy": 11.499999999999972,
+            "width": 19.4453125,
+            "height": 15,
+            "text": "44"
+          },
+          {
+            "id": 448,
+            "world": {
+              "x": 1645.4346923828125,
+              "y": -1420.146240234375,
+              "z": -282.204345703125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.5546875,
+            "dy": 11.5,
+            "width": 27.109375,
+            "height": 15,
+            "text": "448"
+          },
+          {
+            "id": 453,
+            "world": {
+              "x": 1554.2401123046875,
+              "y": -982.6196899414062,
+              "z": 433.7137756347656,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.6640625,
+            "height": 15,
+            "text": "453"
+          },
+          {
+            "id": 456,
+            "world": {
+              "x": 1786.1348876953125,
+              "y": -575.0742797851562,
+              "z": 716.817138671875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.78125,
+            "height": 15,
+            "text": "456"
+          },
+          {
+            "id": 464,
+            "world": {
+              "x": 2155.44873046875,
+              "y": 638.6229858398438,
+              "z": 1378.983642578125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.54296875,
+            "dy": -11.5,
+            "width": 27.0859375,
+            "height": 15,
+            "text": "464"
+          },
+          {
+            "id": 467,
+            "world": {
+              "x": 2216.746337890625,
+              "y": 1110.6376953125,
+              "z": 1583.2745361328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.1953125,
+            "height": 15,
+            "text": "467"
+          },
+          {
+            "id": 470,
+            "world": {
+              "x": 2244.6748046875,
+              "y": 1547.8714599609375,
+              "z": 1749.708251953125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 25.9375,
+            "height": 15,
+            "text": "470"
+          },
+          {
+            "id": 475,
+            "world": {
+              "x": 2268.5,
+              "y": 2219.925048828125,
+              "z": 1907.741455078125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 25.85546875,
+            "height": 15,
+            "text": "475"
+          },
+          {
+            "id": 480,
+            "world": {
+              "x": 2248.232421875,
+              "y": 2741.810302734375,
+              "z": 1975.923583984375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.9453125,
+            "height": 15,
+            "text": "480"
+          },
+          {
+            "id": 5,
+            "world": {
+              "x": 1782.802001953125,
+              "y": -3328.910400390625,
+              "z": 2359.69482421875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 11.41796875,
+            "height": 15,
+            "text": "5"
+          },
+          {
+            "id": 524,
+            "world": {
+              "x": 2082.587158203125,
+              "y": -1059.244873046875,
+              "z": 1353.88916015625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -17.103515625,
+            "dy": 11.5,
+            "width": 26.20703125,
+            "height": 15,
+            "text": "524"
+          },
+          {
+            "id": 528,
+            "world": {
+              "x": 1861.568359375,
+              "y": -1775.26904296875,
+              "z": 1446.2430419921875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -17.162109375,
+            "dy": 0,
+            "width": 26.32421875,
+            "height": 15,
+            "text": "528"
+          },
+          {
+            "id": 53,
+            "world": {
+              "x": -350.15869140625,
+              "y": 1316.3839111328125,
+              "z": 1064.7275390625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 18.94140625,
+            "height": 15,
+            "text": "53"
+          },
+          {
+            "id": 531,
+            "world": {
+              "x": 1667.3299560546875,
+              "y": -2256.84228515625,
+              "z": 1545.6898193359375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.5078125,
+            "height": 15,
+            "text": "531"
+          },
+          {
+            "id": 538,
+            "world": {
+              "x": 1174.529296875,
+              "y": -3106.57958984375,
+              "z": 1874.693359375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 26.60546875,
+            "height": 15,
+            "text": "538"
+          },
+          {
+            "id": 545,
+            "world": {
+              "x": 629.353759765625,
+              "y": -3524.505859375,
+              "z": 2324.2421875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.499999999999943,
+            "width": 26.55859375,
+            "height": 15,
+            "text": "545"
+          },
+          {
+            "id": 57,
+            "world": {
+              "x": -249.04917907714844,
+              "y": 993.4662475585938,
+              "z": 752.3903198242188,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 18.25,
+            "height": 15,
+            "text": "57"
+          },
+          {
+            "id": 576,
+            "world": {
+              "x": -940.5033569335938,
+              "y": -1736.431884765625,
+              "z": 4679.63720703125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 16.857421875,
+            "dy": -11.5,
+            "width": 25.71484375,
+            "height": 15,
+            "text": "576"
+          },
+          {
+            "id": 582,
+            "world": {
+              "x": -987.4341430664062,
+              "y": -1185.9483642578125,
+              "z": 4985.34375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.162109375,
+            "dy": -11.5,
+            "width": 26.32421875,
+            "height": 15,
+            "text": "582"
+          },
+          {
+            "id": 588,
+            "world": {
+              "x": -965.3236083984375,
+              "y": -713.3600463867188,
+              "z": 5215.833984375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.373046875,
+            "dy": -11.5,
+            "width": 26.74609375,
+            "height": 15,
+            "text": "588"
+          },
+          {
+            "id": 593,
+            "world": {
+              "x": -868.1094360351562,
+              "y": -441.2457275390625,
+              "z": 5333.4072265625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.58203125,
+            "height": 15,
+            "text": "593"
+          },
+          {
+            "id": 60,
+            "world": {
+              "x": -137.3191375732422,
+              "y": 629.5711059570312,
+              "z": 479.35986328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 19.19921875,
+            "height": 15,
+            "text": "60"
+          },
+          {
+            "id": 604,
+            "world": {
+              "x": -462.40667724609375,
+              "y": -231.16256713867188,
+              "z": 5441.818359375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.4609375,
+            "dy": -11.5,
+            "width": 26.921875,
+            "height": 15,
+            "text": "604"
+          },
+          {
+            "id": 606,
+            "world": {
+              "x": -369.2050476074219,
+              "y": -249.97491455078125,
+              "z": 5440.2744140625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.419921875,
+            "dy": 11.5,
+            "width": 26.83984375,
+            "height": 15,
+            "text": "606"
+          },
+          {
+            "id": 615,
+            "world": {
+              "x": 108.27007293701172,
+              "y": -476.1365051269531,
+              "z": 5358.650390625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.625,
+            "height": 15,
+            "text": "615"
+          },
+          {
+            "id": 62,
+            "world": {
+              "x": 84.62730407714844,
+              "y": 579.9453125,
+              "z": 506.1651306152344,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 13.44140625,
+            "dy": -11.5,
+            "width": 18.8828125,
+            "height": 15,
+            "text": "62"
+          },
+          {
+            "id": 620,
+            "world": {
+              "x": 445.7878723144531,
+              "y": -661.9796142578125,
+              "z": 5255.37158203125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 17.220703125,
+            "dy": -11.5,
+            "width": 26.44140625,
+            "height": 15,
+            "text": "620"
+          },
+          {
+            "id": 621,
+            "world": {
+              "x": 513.7619018554688,
+              "y": -696.34375,
+              "z": 5227.35546875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 24.44921875,
+            "height": 15,
+            "text": "621"
+          },
+          {
+            "id": 628,
+            "world": {
+              "x": 1004.182861328125,
+              "y": -922.083740234375,
+              "z": 5001.46826171875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 26.546875,
+            "height": 15,
+            "text": "628"
+          },
+          {
+            "id": 63,
+            "world": {
+              "x": 195.2193145751953,
+              "y": 537.6574096679688,
+              "z": 503.4908447265625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 13.58203125,
+            "dy": 11.5,
+            "width": 19.1640625,
+            "height": 15,
+            "text": "63"
+          },
+          {
+            "id": 637,
+            "world": {
+              "x": 1627.21728515625,
+              "y": -1021.14599609375,
+              "z": 4603.9375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.99609375,
+            "height": 15,
+            "text": "637"
+          },
+          {
+            "id": 69,
+            "world": {
+              "x": 812.0891723632812,
+              "y": 149.45904541015625,
+              "z": 437.8115234375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 13.640625,
+            "dy": -11.5,
+            "width": 19.28125,
+            "height": 15,
+            "text": "69"
+          },
+          {
+            "id": 70,
+            "world": {
+              "x": 878.245849609375,
+              "y": 51.05388641357422,
+              "z": 432.16265869140625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 18.21484375,
+            "height": 15,
+            "text": "70"
+          },
+          {
+            "id": 700,
+            "world": {
+              "x": 242.6800537109375,
+              "y": 1499.736083984375,
+              "z": 3270.321044921875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.88671875,
+            "dy": -11.5,
+            "width": 25.7734375,
+            "height": 15,
+            "text": "700"
+          },
+          {
+            "id": 701,
+            "world": {
+              "x": 91.0874252319336,
+              "y": 1491.191162109375,
+              "z": 3236.814453125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 23.78125,
+            "height": 15,
+            "text": "701"
+          },
+          {
+            "id": 704,
+            "world": {
+              "x": -378.12744140625,
+              "y": 1452.5323486328125,
+              "z": 3124.975830078125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.96875,
+            "dy": -11.5,
+            "width": 25.9375,
+            "height": 15,
+            "text": "704"
+          },
+          {
+            "id": 707,
+            "world": {
+              "x": -858.1370849609375,
+              "y": 1404.1409912109375,
+              "z": 2969.4736328125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 16.40625,
+            "dy": 11.5,
+            "width": 24.8125,
+            "height": 15,
+            "text": "707"
+          },
+          {
+            "id": 725,
+            "world": {
+              "x": -3121.547607421875,
+              "y": 591.8935546875,
+              "z": 1399.344482421875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.4921875,
+            "height": 15,
+            "text": "725"
+          },
+          {
+            "id": 728,
+            "world": {
+              "x": -3233.213623046875,
+              "y": 209.03677368164062,
+              "z": 1049.407470703125,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.73828125,
+            "height": 15,
+            "text": "728"
+          },
+          {
+            "id": 732,
+            "world": {
+              "x": -3271.68408203125,
+              "y": -285.7887268066406,
+              "z": 586.3159790039062,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.421875,
+            "height": 15,
+            "text": "732"
+          },
+          {
+            "id": 735,
+            "world": {
+              "x": -3232.55859375,
+              "y": -654.6619873046875,
+              "z": 241.7683868408203,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.59765625,
+            "height": 15,
+            "text": "735"
+          },
+          {
+            "id": 737,
+            "world": {
+              "x": -3178.314453125,
+              "y": -950.6121826171875,
+              "z": 6.178013801574707,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 25.01171875,
+            "height": 15,
+            "text": "737"
+          },
+          {
+            "id": 74,
+            "world": {
+              "x": 893.1682739257812,
+              "y": -429.554443359375,
+              "z": 398.6459655761719,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 17.8515625,
+            "height": 15,
+            "text": "74"
+          },
+          {
+            "id": 75,
+            "world": {
+              "x": 496.4560852050781,
+              "y": -582.7001953125,
+              "z": 279.4417724609375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.06640625,
+            "dy": -11.5,
+            "width": 18.1328125,
+            "height": 15,
+            "text": "75"
+          },
+          {
+            "id": 76,
+            "world": {
+              "x": 215.95822143554688,
+              "y": -1303.68017578125,
+              "z": 208.62881469726562,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 18.296875,
+            "height": 15,
+            "text": "76"
+          },
+          {
+            "id": 77,
+            "world": {
+              "x": 82.01744079589844,
+              "y": -1626.135498046875,
+              "z": 181.0113983154297,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 17.8984375,
+            "height": 15,
+            "text": "77"
+          },
+          {
+            "id": 782,
+            "world": {
+              "x": 2315.0146484375,
+              "y": -2031.8885498046875,
+              "z": -1145.73291015625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 16.78125,
+            "dy": 11.5,
+            "width": 25.5625,
+            "height": 15,
+            "text": "782"
+          },
+          {
+            "id": 8,
+            "world": {
+              "x": 1802.263671875,
+              "y": -2996.129638671875,
+              "z": 2304.8935546875,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -9.83203125,
+            "dy": -11.5,
+            "width": 11.6640625,
+            "height": 15,
+            "text": "8"
+          },
+          {
+            "id": 804,
+            "world": {
+              "x": 2669.5830078125,
+              "y": -3215.609619140625,
+              "z": -401.5083923339844,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -17.47265625,
+            "dy": 11.499999999999943,
+            "width": 26.9453125,
+            "height": 15,
+            "text": "804"
+          },
+          {
+            "id": 807,
+            "world": {
+              "x": 2604.069580078125,
+              "y": -3238.3037109375,
+              "z": -399.25006103515625,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.91015625,
+            "dy": -11.5,
+            "width": 25.8203125,
+            "height": 15,
+            "text": "807"
+          },
+          {
+            "id": 81,
+            "world": {
+              "x": -142.44851684570312,
+              "y": -2074.49365234375,
+              "z": 151.04835510253906,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 17.23046875,
+            "height": 15,
+            "text": "81"
+          },
+          {
+            "id": 827,
+            "world": {
+              "x": 1386.205078125,
+              "y": -3065.933349609375,
+              "z": 13.420886993408203,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -16.869140625,
+            "dy": 11.5,
+            "width": 25.73828125,
+            "height": 15,
+            "text": "827"
+          },
+          {
+            "id": 836,
+            "world": {
+              "x": 273.4759826660156,
+              "y": -2708.8662109375,
+              "z": 621.17724609375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -17.4140625,
+            "dy": 11.5,
+            "width": 26.828125,
+            "height": 15,
+            "text": "836"
+          },
+          {
+            "id": 86,
+            "world": {
+              "x": -464.2349853515625,
+              "y": -2477.811767578125,
+              "z": 133.36898803710938,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": 11.5,
+            "width": 19.3046875,
+            "height": 15,
+            "text": "86"
+          },
+          {
+            "id": 93,
+            "world": {
+              "x": -820.5015869140625,
+              "y": -2589.980712890625,
+              "z": 195.60116577148438,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.58203125,
+            "dy": -11.5,
+            "width": 19.1640625,
+            "height": 15,
+            "text": "93"
+          },
+          {
+            "id": 94,
+            "world": {
+              "x": -861.4164428710938,
+              "y": -2572.4833984375,
+              "z": 211.92979431152344,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": -13.681640625,
+            "dy": 11.5,
+            "width": 19.36328125,
+            "height": 15,
+            "text": "94"
+          },
+          {
+            "id": 942,
+            "world": {
+              "x": -773.966064453125,
+              "y": 3139.34814453125,
+              "z": 2342.683349609375,
+              "positionVersion": 4503,
+              "sampledAt": 202083
+            },
+            "dx": 0,
+            "dy": -11.5,
+            "width": 26.60546875,
+            "height": 15,
+            "text": "942"
+          }
+        ],
+        "protocol": "Same naturally cooled scene. Fixed cohort uses 120 existing cached label-world positions, projected after each actual graph render through the current camera. Same fonts/outlines and fixed screen offsets. Clipping retained. No selection/replacement/fades in fixed controls. Four 3s wheel zoom legs and 4s rotation, then 6s recovery. Three balanced repetitions. Diagnostic only; fixed membership can thin or overlap during motion."
+      },
+      "validation": {
+        "complete": true,
+        "unchangedEpochAndAlpha": true,
+        "identicalFinalPose": true,
+        "capturedErrors": 0
+      },
+      "limitations": [
+        "Render submissions and RAF callbacks are not displayed FPS.",
+        "Fixed-cohort controls preserve identity, but bypass replacement and collision repair; visibility/overlap differs.",
+        "No production GPU position uploads. Native Safari, one machine."
+      ],
+      "conditions": [
+        {
+          "condition": "off",
+          "repetitions": 3,
+          "submissionsPerSecond": 59.90380411018802,
+          "p95Ms": 20,
+          "rafP95Ms": 20,
+          "motionVisible": 0,
+          "recoveryVisible": 0,
+          "finalVisible": 0,
+          "finalCells": 0,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "fixed-visible",
+          "repetitions": 3,
+          "submissionsPerSecond": 58.27243769908209,
+          "p95Ms": 30,
+          "rafP95Ms": 29,
+          "motionVisible": 91.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.4115354637570468
+        },
+        {
+          "condition": "normal",
+          "repetitions": 3,
+          "submissionsPerSecond": 52.483598875351454,
+          "p95Ms": 34,
+          "rafP95Ms": 33,
+          "motionVisible": 75.65,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "fixed-hidden",
+          "repetitions": 3,
+          "submissionsPerSecond": 59.91619238226281,
+          "p95Ms": 26,
+          "rafP95Ms": 26,
+          "motionVisible": 91.3125,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.5075642965206878
+        }
+      ],
+      "trials": [
+        {
+          "index": 0,
+          "condition": "off",
+          "submissionsPerSecond": 60.058746328354474,
+          "p95Ms": 24,
+          "rafP95Ms": 24,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 60.96542508768999,
+              "p95Ms": 24
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 60.087277609935924,
+              "p95Ms": 24
+            },
+            "rotate": {
+              "submissionsPerSecond": 58.70546914199699,
+              "p95Ms": 21
+            }
+          },
+          "motionVisible": 0,
+          "recoveryVisible": 0,
+          "finalVisible": 0,
+          "finalCells": 0,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 1,
+          "condition": "fixed-visible",
+          "submissionsPerSecond": 58.503656478529905,
+          "p95Ms": 33,
+          "rafP95Ms": 33,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 58.83338920549753,
+              "p95Ms": 33
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 58.773997979117546,
+              "p95Ms": 31
+            },
+            "rotate": {
+              "submissionsPerSecond": 58.10167793638868,
+              "p95Ms": 33.000000000029104
+            }
+          },
+          "motionVisible": 91.71875,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.4511162432641837,
+          "epoch": 2299
+        },
+        {
+          "index": 2,
+          "condition": "normal",
+          "submissionsPerSecond": 52.483598875351454,
+          "p95Ms": 34,
+          "rafP95Ms": 33,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.121596793051616,
+              "p95Ms": 31.000000000058208
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 48.92400806993948,
+              "p95Ms": 36
+            },
+            "rotate": {
+              "submissionsPerSecond": 53.452685421994886,
+              "p95Ms": 32
+            }
+          },
+          "motionVisible": 75.8,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 3,
+          "condition": "fixed-hidden",
+          "submissionsPerSecond": 60.10997250687328,
+          "p95Ms": 27,
+          "rafP95Ms": 27,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 60.1165695253955,
+              "p95Ms": 28
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 59.952846076119904,
+              "p95Ms": 27.000000000058208
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.44645096563832,
+              "p95Ms": 23
+            }
+          },
+          "motionVisible": 91.34375,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.5208491281277222,
+          "epoch": 2299
+        },
+        {
+          "index": 4,
+          "condition": "fixed-hidden",
+          "submissionsPerSecond": 59.91619238226281,
+          "p95Ms": 26,
+          "rafP95Ms": 26,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 59.324866310161006,
+              "p95Ms": 30
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 60.32171581769436,
+              "p95Ms": 26
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.14091595369904,
+              "p95Ms": 23
+            }
+          },
+          "motionVisible": 91.3125,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.5075642965206878,
+          "epoch": 2299
+        },
+        {
+          "index": 5,
+          "condition": "normal",
+          "submissionsPerSecond": 53.112292774476266,
+          "p95Ms": 31.000000000058208,
+          "rafP95Ms": 31,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.40631296171981,
+              "p95Ms": 27
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 51.47919104128414,
+              "p95Ms": 34.00000000005821
+            },
+            "rotate": {
+              "submissionsPerSecond": 52.06237424547284,
+              "p95Ms": 30
+            }
+          },
+          "motionVisible": 72.4,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 6,
+          "condition": "fixed-visible",
+          "submissionsPerSecond": 57.76444111027757,
+          "p95Ms": 23.000000000058208,
+          "rafP95Ms": 24,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 57.55755755755756,
+              "p95Ms": 23.000000000058208
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.47899159663865,
+              "p95Ms": 27
+            },
+            "rotate": {
+              "submissionsPerSecond": 58.52800803818136,
+              "p95Ms": 20
+            }
+          },
+          "motionVisible": 91.125,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.3970358814350758,
+          "epoch": 2299
+        },
+        {
+          "index": 7,
+          "condition": "off",
+          "submissionsPerSecond": 59.90380411018802,
+          "p95Ms": 20,
+          "rafP95Ms": 20,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 60.40380443851159,
+              "p95Ms": 20.000000000058208
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 58.84325230511431,
+              "p95Ms": 21
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.71249372804816,
+              "p95Ms": 19.999999999941792
+            }
+          },
+          "motionVisible": 0,
+          "recoveryVisible": 0,
+          "finalVisible": 0,
+          "finalCells": 0,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 8,
+          "condition": "normal",
+          "submissionsPerSecond": 51.46140394703972,
+          "p95Ms": 35.00000000005821,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.17471994649778,
+              "p95Ms": 29.000000000058208
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.050217609641784,
+              "p95Ms": 36
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.7380654836284,
+              "p95Ms": 37.00000000005821
+            }
+          },
+          "motionVisible": 75.65,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 9,
+          "condition": "off",
+          "submissionsPerSecond": 59.62127367039538,
+          "p95Ms": 18.000000000058208,
+          "rafP95Ms": 18,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 59.599332220367856,
+              "p95Ms": 18.000000000058208
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 59.356136820925556,
+              "p95Ms": 18
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.080442433382736,
+              "p95Ms": 18
+            }
+          },
+          "motionVisible": 0,
+          "recoveryVisible": 0,
+          "finalVisible": 0,
+          "finalCells": 0,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 10,
+          "condition": "fixed-hidden",
+          "submissionsPerSecond": 58.99999999999999,
+          "p95Ms": 19,
+          "rafP95Ms": 19,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 59.18742685169705,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 59.129850495547885,
+              "p95Ms": 20
+            },
+            "rotate": {
+              "submissionsPerSecond": 58.61723446893787,
+              "p95Ms": 18.000000000058208
+            }
+          },
+          "motionVisible": 91.3125,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.49808722264755106,
+          "epoch": 2299
+        },
+        {
+          "index": 11,
+          "condition": "fixed-visible",
+          "submissionsPerSecond": 58.27243769908209,
+          "p95Ms": 30,
+          "rafP95Ms": 29,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 58.63787375415225,
+              "p95Ms": 32.00000000005821
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.176589644121556,
+              "p95Ms": 30
+            },
+            "rotate": {
+              "submissionsPerSecond": 59.29447085314072,
+              "p95Ms": 24.999999999941792
+            }
+          },
+          "motionVisible": 91.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": null,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": 0.4115354637570468,
+          "epoch": 2299
+        }
+      ],
+      "evidence": [
+        {
+          "file": "motion120-1793580884186-meta.json",
+          "sha256": "252c92adfc645a47c8598a7f1ce28ae38822922e8f68fe4b31fe20269a10f47c"
+        },
+        {
+          "file": "motion120-1793580884186-done.json",
+          "sha256": "a25ced0b352d5f6f50fa43e876a4581db0ac64ac5510f1599acb99c00689b5ec"
+        },
+        {
+          "file": "motion120-1793580884186-00-off.json",
+          "sha256": "fe97efede37d3d83e3bf8dbde47e23c6da5a2f88e54f556abad81d50abc546dd"
+        },
+        {
+          "file": "motion120-1793580884186-01-fixed-visible.json",
+          "sha256": "698fdcf8d7e9d42a6678177838165c710ec6db7ac773237247517c9739f7bbb0"
+        },
+        {
+          "file": "motion120-1793580884186-02-normal.json",
+          "sha256": "d6bc37806462921c1ca86732db717b934a05bfe5c2735733d728e4ccf64e9e22"
+        },
+        {
+          "file": "motion120-1793580884186-03-fixed-hidden.json",
+          "sha256": "c95f60802acec50587f1c8ae32d81b6665bdc39a11c10b83797682f7c9c22cd3"
+        },
+        {
+          "file": "motion120-1793580884186-04-fixed-hidden.json",
+          "sha256": "30f265673f2e21ec20efcf0d7d015399014313dd084dfaed81e842f92937354b"
+        },
+        {
+          "file": "motion120-1793580884186-05-normal.json",
+          "sha256": "d5e3f806242c16c01fa17a915af6222aec88cdfbcdb71e05ab52a9e792cddb8a"
+        },
+        {
+          "file": "motion120-1793580884186-06-fixed-visible.json",
+          "sha256": "65729978c39c09dd57f91109f73445213b19f04f76119ff41edf7788e2d1afce"
+        },
+        {
+          "file": "motion120-1793580884186-07-off.json",
+          "sha256": "c224838232e805ab545ad3fb25413d0a1c7a99f66d2e9b6acffac7fd9625deb3"
+        },
+        {
+          "file": "motion120-1793580884186-08-normal.json",
+          "sha256": "0dfbd93cbc63a5fd2780f43a520f9ac85b5c8fec6b4f9daf9e076a207440e12e"
+        },
+        {
+          "file": "motion120-1793580884186-09-off.json",
+          "sha256": "aa7ca5aa3f8822bab16b933ba07c5ccbf4f16bcaffff264a6368a7d6f7a5a012"
+        },
+        {
+          "file": "motion120-1793580884186-10-fixed-hidden.json",
+          "sha256": "2bbf6730e28b86a389edc187d4300b590967b7caa77e7be0c93a9725ea817cb2"
+        },
+        {
+          "file": "motion120-1793580884186-11-fixed-visible.json",
+          "sha256": "a7e2c95fd077e1e8c7d80c2095d1aa4140e2058901851419d692fffcb52bf4e5"
+        }
+      ]
+    },
+    "audit": {
+      "meta": {
+        "source": {
+          "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+          "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+        },
+        "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-bitset-src/labels/LabelSystem.js",
+        "control": false,
+        "pose": {
+          "mode": "3d",
+          "projection": "perspective",
+          "zoom": 3,
+          "distance": 12529.32753483907,
+          "fov": 60,
+          "near": 0.1,
+          "far": 100000,
+          "near2D": -1,
+          "far2D": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "devicePixelRatio": 2
+          },
+          "target": {
+            "0": -0.32038575410842896,
+            "1": -7.439776420593262,
+            "2": -5.194726467132568
+          },
+          "pan2D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "pan3D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "rotation": {
+            "0": 0.20062707364559174,
+            "1": -0.26558127999305725,
+            "2": -0.05660665035247803,
+            "3": 0.9412816166877747
+          }
+        },
+        "epoch": 2299,
+        "alpha": 0.001,
+        "nodes": 1000000,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+        "conditions": [
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after"
+        ],
+        "scope": "Only _resolveConflictForcedReplacementKeys switches; frozen graph/rendering and all other label code remain unchanged."
+      },
+      "validation": {
+        "complete": true,
+        "unchangedEpochAndAlpha": true,
+        "identicalFinalPose": true,
+        "capturedErrors": 0
+      },
+      "limitations": [
+        "Render submissions and RAF callbacks are not displayed FPS.",
+        "Fixed-cohort controls preserve identity, but bypass replacement and collision repair; visibility/overlap differs.",
+        "No production GPU position uploads. Native Safari, one machine."
+      ],
+      "conditions": [
+        {
+          "condition": "before",
+          "repetitions": 5,
+          "submissionsPerSecond": 52.23694076480879,
+          "p95Ms": 33.999999999883585,
+          "rafP95Ms": 34,
+          "motionVisible": 73.7,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.7953156822817704,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "after",
+          "repetitions": 5,
+          "submissionsPerSecond": 52.388385888229784,
+          "p95Ms": 34.999999999883585,
+          "rafP95Ms": 34,
+          "motionVisible": 75.05,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.6481854838714372,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null
+        }
+      ],
+      "trials": [
+        {
+          "index": 0,
+          "condition": "before",
+          "submissionsPerSecond": 53.34250515915242,
+          "p95Ms": 33.999999999883585,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.61641541038526,
+              "p95Ms": 31
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 51.39795747530654,
+              "p95Ms": 35.000000000116415
+            },
+            "rotate": {
+              "submissionsPerSecond": 51.346589478983134,
+              "p95Ms": 32.999999999883585
+            }
+          },
+          "motionVisible": 72.4,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.5725264169068204,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 1,
+          "condition": "after",
+          "submissionsPerSecond": 53.15427857589007,
+          "p95Ms": 35.000000000116415,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.63214166388239,
+              "p95Ms": 34
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.54575986565713,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 52.04928337943173,
+              "p95Ms": 34.000000000116415
+            }
+          },
+          "motionVisible": 73.9,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.562260536399025,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 2,
+          "condition": "after",
+          "submissionsPerSecond": 52.82900906533291,
+          "p95Ms": 34.999999999883585,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.48675829701643,
+              "p95Ms": 32
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.95222185098563,
+              "p95Ms": 36
+            },
+            "rotate": {
+              "submissionsPerSecond": 50.08809463881198,
+              "p95Ms": 36.999999999883585
+            }
+          },
+          "motionVisible": 72.7,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.505030181086402,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 3,
+          "condition": "before",
+          "submissionsPerSecond": 51.370291578025274,
+          "p95Ms": 37.000000000116415,
+          "rafP95Ms": 37,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.0763307666566,
+              "p95Ms": 37
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 48.78457669740246,
+              "p95Ms": 40
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.90569350388763,
+              "p95Ms": 36.000000000116415
+            }
+          },
+          "motionVisible": 77.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.8108419838538415,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 4,
+          "condition": "before",
+          "submissionsPerSecond": 53.82117882117882,
+          "p95Ms": 32.999999999883585,
+          "rafP95Ms": 33,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.1215967930527,
+              "p95Ms": 27
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 51.643192488263914,
+              "p95Ms": 35.000000000116415
+            },
+            "rotate": {
+              "submissionsPerSecond": 53.62064645452424,
+              "p95Ms": 31.999999999883585
+            }
+          },
+          "motionVisible": 73.7,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.6232813932170185,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 5,
+          "condition": "after",
+          "submissionsPerSecond": 50.98283931357254,
+          "p95Ms": 36,
+          "rafP95Ms": 36,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 54.33506624182459,
+              "p95Ms": 28.00000000023283
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.008390669575434,
+              "p95Ms": 39
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.465208747514914,
+              "p95Ms": 39
+            }
+          },
+          "motionVisible": 76.6,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.935034802785033,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 6,
+          "condition": "after",
+          "submissionsPerSecond": 52.25326582911432,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.48675829701423,
+              "p95Ms": 30
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.89015787705744,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 48,
+              "p95Ms": 35
+            }
+          },
+          "motionVisible": 75.05,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.6481854838714372,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 7,
+          "condition": "before",
+          "submissionsPerSecond": 51.18749999999999,
+          "p95Ms": 36,
+          "rafP95Ms": 36,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 54.94321977287909,
+              "p95Ms": 26
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 48.62508383635144,
+              "p95Ms": 39
+            },
+            "rotate": {
+              "submissionsPerSecond": 49.209138840070295,
+              "p95Ms": 35
+            }
+          },
+          "motionVisible": 75.65,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.8354564755838642,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 8,
+          "condition": "before",
+          "submissionsPerSecond": 52.23694076480879,
+          "p95Ms": 33.99999999976717,
+          "rafP95Ms": 33,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 57.20976915356529,
+              "p95Ms": 26
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.83221476510067,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 48.18976279650437,
+              "p95Ms": 36
+            }
+          },
+          "motionVisible": 72.35,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.7953156822817704,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 9,
+          "condition": "after",
+          "submissionsPerSecond": 52.388385888229784,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.752063331648976,
+              "p95Ms": 31
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.399201596806385,
+              "p95Ms": 34
+            },
+            "rotate": {
+              "submissionsPerSecond": 50.25000000000001,
+              "p95Ms": 33
+            }
+          },
+          "motionVisible": 77.15,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": 0.7426390403479484,
+          "svgRenderCpuMs": null,
+          "svgDiagnosticsCpuMs": null,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        }
+      ],
+      "evidence": [
+        {
+          "file": "audit-compare-1793581604264-meta.json",
+          "sha256": "5e6c09c624c113393529ad46fbeb77877be0210f52e9c8afc3d125d118d99f5b"
+        },
+        {
+          "file": "audit-compare-1793581604264-done.json",
+          "sha256": "76567bea565fb13af0b74072132661a6d949518d065848c4179b68aee9fc0043"
+        },
+        {
+          "file": "audit-compare-1793581604264-00-before.json",
+          "sha256": "11df6fe4d26d43aa13c8aa4724f1c5ce8e90c74e1cf8aa984d80b051d3657bd8"
+        },
+        {
+          "file": "audit-compare-1793581604264-01-after.json",
+          "sha256": "36c31b376da9217ef892a71ba44d2b10dec9086f6bff57423145554abef737fc"
+        },
+        {
+          "file": "audit-compare-1793581604264-02-after.json",
+          "sha256": "7d690cba30dc81e68b5a47d3f4a80efca891cf9659e17366bd5745266f961d5c"
+        },
+        {
+          "file": "audit-compare-1793581604264-03-before.json",
+          "sha256": "52ee0537a9192b0308b421563e8adf71c43a5e5d11a727096a512bcbf02319fe"
+        },
+        {
+          "file": "audit-compare-1793581604264-04-before.json",
+          "sha256": "b290e3e8e999a9f7d6b317f7aa4ddd18741089c72781fa7f8990daf369fa7617"
+        },
+        {
+          "file": "audit-compare-1793581604264-05-after.json",
+          "sha256": "9adf6e1402822f5ad1ac045673e81c22e79d670f33a30452ad97e89e38e27ed1"
+        },
+        {
+          "file": "audit-compare-1793581604264-06-after.json",
+          "sha256": "e308acd6b8a4fe7c0b36d1d6015873671fb17482edb40da1785697fbd2b9d352"
+        },
+        {
+          "file": "audit-compare-1793581604264-07-before.json",
+          "sha256": "758eb68a781d95ce1e48ab1d3bc8dc6f84f39dea007fc42c3f607adeb379a0e2"
+        },
+        {
+          "file": "audit-compare-1793581604264-08-before.json",
+          "sha256": "56d5e69890c122f7e021de294ad2f016bc40a06b7c57bd5e0357194bdc159d9e"
+        },
+        {
+          "file": "audit-compare-1793581604264-09-after.json",
+          "sha256": "cb70aa8e791d7bc5578522eee5e4506809c125983cb89843a176cb645ac75fdb"
+        }
+      ]
+    },
+    "svg1m": {
+      "meta": {
+        "source": {
+          "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+          "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+        },
+        "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-svg-src/labels/SvgLabelRenderer.js",
+        "control": false,
+        "pose": {
+          "mode": "3d",
+          "projection": "perspective",
+          "zoom": 3,
+          "distance": 12529.32753483907,
+          "fov": 60,
+          "near": 0.1,
+          "far": 100000,
+          "near2D": -1,
+          "far2D": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "devicePixelRatio": 2
+          },
+          "target": {
+            "0": -0.32038575410842896,
+            "1": -7.439776420593262,
+            "2": -5.194726467132568
+          },
+          "pan2D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "pan3D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "rotation": {
+            "0": 0.20062707364559174,
+            "1": -0.26558127999305725,
+            "2": -0.05660665035247803,
+            "3": 0.9412816166877747
+          }
+        },
+        "epoch": 2299,
+        "alpha": 0.001,
+        "nodes": 1000000,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+        "conditions": [
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after"
+        ],
+        "scope": "Only SVG _renderNode and setDiagnostics switch. All diagnostic attributes, positions, styles, and label policies remain unchanged."
+      },
+      "validation": {
+        "complete": true,
+        "unchangedEpochAndAlpha": true,
+        "identicalFinalPose": true,
+        "capturedErrors": 0
+      },
+      "limitations": [
+        "Render submissions and RAF callbacks are not displayed FPS.",
+        "Fixed-cohort controls preserve identity, but bypass replacement and collision repair; visibility/overlap differs.",
+        "No production GPU position uploads. Native Safari, one machine."
+      ],
+      "conditions": [
+        {
+          "condition": "before",
+          "repetitions": 5,
+          "submissionsPerSecond": 51.91718271095265,
+          "p95Ms": 34.00000000023283,
+          "rafP95Ms": 34,
+          "motionVisible": 73.95,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3778580024095407,
+          "svgDiagnosticsCpuMs": 0.04813477737637445,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "after",
+          "repetitions": 5,
+          "submissionsPerSecond": 52.75659457432179,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "motionVisible": 74.1,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3061968408239822,
+          "svgDiagnosticsCpuMs": 0.03541912632821724,
+          "fixedUpdateMs": null
+        }
+      ],
+      "trials": [
+        {
+          "index": 0,
+          "condition": "before",
+          "submissionsPerSecond": 51.91718271095265,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.825649622799666,
+              "p95Ms": 29
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.3063680427879,
+              "p95Ms": 38
+            },
+            "rotate": {
+              "submissionsPerSecond": 49.88662131519274,
+              "p95Ms": 36
+            }
+          },
+          "motionVisible": 75.8,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3778580024095407,
+          "svgDiagnosticsCpuMs": 0.05294825511291919,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 1,
+          "condition": "after",
+          "submissionsPerSecond": 52.848575712143926,
+          "p95Ms": 33,
+          "rafP95Ms": 33,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.12330373596918,
+              "p95Ms": 26
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.2176096417791,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 52.180489034534915,
+              "p95Ms": 34
+            }
+          },
+          "motionVisible": 76.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3187721369550547,
+          "svgDiagnosticsCpuMs": 0.03541912632821724,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 2,
+          "condition": "after",
+          "submissionsPerSecond": 52.85187730367964,
+          "p95Ms": 35.99999999976717,
+          "rafP95Ms": 36,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 57.31951871657754,
+              "p95Ms": 31.00000000023283
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.58954598760261,
+              "p95Ms": 38
+            },
+            "rotate": {
+              "submissionsPerSecond": 50.966608084358526,
+              "p95Ms": 36
+            }
+          },
+          "motionVisible": 73.75,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.2892561983479321,
+          "svgDiagnosticsCpuMs": 0.028335301061749123,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 3,
+          "condition": "before",
+          "submissionsPerSecond": 51.6185476815398,
+          "p95Ms": 35.00000000023283,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.648395721925134,
+              "p95Ms": 33
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.94971505196111,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.917711991971906,
+              "p95Ms": 35
+            }
+          },
+          "motionVisible": 76.05,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3917775090711761,
+          "svgDiagnosticsCpuMs": 0.049576783555018135,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 4,
+          "condition": "before",
+          "submissionsPerSecond": 52.08854427213607,
+          "p95Ms": 36.99999999976717,
+          "rafP95Ms": 36,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.62590048584131,
+              "p95Ms": 33
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.058597019922985,
+              "p95Ms": 38
+            },
+            "rotate": {
+              "submissionsPerSecond": 48.168590065228294,
+              "p95Ms": 37.99999999976717
+            }
+          },
+          "motionVisible": 73.1,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3824940047986756,
+          "svgDiagnosticsCpuMs": 0.04556354915983394,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 5,
+          "condition": "after",
+          "submissionsPerSecond": 52.02348238820884,
+          "p95Ms": 35.00000000023283,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.91720914705392,
+              "p95Ms": 31
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.98104980714405,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.75069112842423,
+              "p95Ms": 36
+            }
+          },
+          "motionVisible": 74.1,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3201438848923655,
+          "svgDiagnosticsCpuMs": 0.028776978416987013,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 6,
+          "condition": "after",
+          "submissionsPerSecond": 52.75659457432179,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.264696002687266,
+              "p95Ms": 29
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.42720723739123,
+              "p95Ms": 38
+            },
+            "rotate": {
+              "submissionsPerSecond": 51.320754716981135,
+              "p95Ms": 33
+            }
+          },
+          "motionVisible": 74.8,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.2934911242584263,
+          "svgDiagnosticsCpuMs": 0.0366863905319933,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 7,
+          "condition": "before",
+          "submissionsPerSecond": 52.91137657139283,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 57.77926645452798,
+              "p95Ms": 25
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.331103678927846,
+              "p95Ms": 38
+            },
+            "rotate": {
+              "submissionsPerSecond": 50.89443184681279,
+              "p95Ms": 34
+            }
+          },
+          "motionVisible": 71.6,
+          "recoveryVisible": 117.5,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3707201888992582,
+          "svgDiagnosticsCpuMs": 0.04604486422805685,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 8,
+          "condition": "before",
+          "submissionsPerSecond": 51.90095047523762,
+          "p95Ms": 34.00000000023283,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.26469600268507,
+              "p95Ms": 27
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.96657754010695,
+              "p95Ms": 39
+            },
+            "rotate": {
+              "submissionsPerSecond": 48.35054142533367,
+              "p95Ms": 35.00000000023283
+            }
+          },
+          "motionVisible": 73.95,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.35619735258444246,
+          "svgDiagnosticsCpuMs": 0.04813477737637445,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 9,
+          "condition": "after",
+          "submissionsPerSecond": 51.394272852319624,
+          "p95Ms": 34,
+          "rafP95Ms": 34,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.572100050358706,
+              "p95Ms": 26
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.99161214561119,
+              "p95Ms": 39
+            },
+            "rotate": {
+              "submissionsPerSecond": 45.968349660889224,
+              "p95Ms": 35
+            }
+          },
+          "motionVisible": 72.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3061968408239822,
+          "svgDiagnosticsCpuMs": 0.03766707168865999,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        }
+      ],
+      "evidence": [
+        {
+          "file": "svg-compare-1793581912887-meta.json",
+          "sha256": "b7405a7772941cddc1169191b2a2093bab3f3d6c47bb57d29a358b5e2671a75d"
+        },
+        {
+          "file": "svg-compare-1793581912887-done.json",
+          "sha256": "76567bea565fb13af0b74072132661a6d949518d065848c4179b68aee9fc0043"
+        },
+        {
+          "file": "svg-compare-1793581912887-00-before.json",
+          "sha256": "94e34dae51dbecc4e918a60930010c84c5ceac57cb6006934d31acaf6f0358b8"
+        },
+        {
+          "file": "svg-compare-1793581912887-01-after.json",
+          "sha256": "a16f07b48c8744c2c067d4abcb2960ee2f90ec4089f79e7a0c19eb91fd073c15"
+        },
+        {
+          "file": "svg-compare-1793581912887-02-after.json",
+          "sha256": "9b4557dd3fe11fc953d9045b304af9b92b8d4d604309bdb49779872b2900207f"
+        },
+        {
+          "file": "svg-compare-1793581912887-03-before.json",
+          "sha256": "eb4df5f4e48841cf357cf78c715eeca1f8b6b50165d204965acf3b6910d26b5b"
+        },
+        {
+          "file": "svg-compare-1793581912887-04-before.json",
+          "sha256": "d7622229be7d6cbf49ef3ff5e22abc929140091b651742f307f7ae811d73176a"
+        },
+        {
+          "file": "svg-compare-1793581912887-05-after.json",
+          "sha256": "e1ac9731b71419ec9fe0c6bc4be4de889cb0b7d65dfbc1257de0794bcc0a857f"
+        },
+        {
+          "file": "svg-compare-1793581912887-06-after.json",
+          "sha256": "62684a3221c029a9c59f462de485f9f0aece9e792a3596fe4d301c06e6467ba8"
+        },
+        {
+          "file": "svg-compare-1793581912887-07-before.json",
+          "sha256": "5cf9e2a30294fb1bfc2b8e83cac0276426611f8914db494d877175d3110785b6"
+        },
+        {
+          "file": "svg-compare-1793581912887-08-before.json",
+          "sha256": "2c39347d9a9a9e887d764482d33d0cadd70e7d0caddcf1c1c71b8b03ef4366fb"
+        },
+        {
+          "file": "svg-compare-1793581912887-09-after.json",
+          "sha256": "d488a49128dc522324b9bb0844ea548b89114a9c9be8dbad931c927ed6d8fed5"
+        }
+      ]
+    },
+    "identicalSvg": {
+      "meta": {
+        "source": {
+          "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+          "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+        },
+        "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-svg-src/labels/SvgLabelRenderer.js",
+        "control": true,
+        "pose": {
+          "mode": "3d",
+          "projection": "perspective",
+          "zoom": 3,
+          "distance": 12529.32753483907,
+          "fov": 60,
+          "near": 0.1,
+          "far": 100000,
+          "near2D": -1,
+          "far2D": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "devicePixelRatio": 2
+          },
+          "target": {
+            "0": -0.32038575410842896,
+            "1": -7.439776420593262,
+            "2": -5.194726467132568
+          },
+          "pan2D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "pan3D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "rotation": {
+            "0": 0.20062707364559174,
+            "1": -0.26558127999305725,
+            "2": -0.05660665035247803,
+            "3": 0.9412816166877747
+          }
+        },
+        "epoch": 2299,
+        "alpha": 0.001,
+        "nodes": 1000000,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+        "conditions": [
+          "before",
+          "after",
+          "after",
+          "before"
+        ],
+        "scope": "Only SVG _renderNode and setDiagnostics switch. All diagnostic attributes, positions, styles, and label policies remain unchanged."
+      },
+      "validation": {
+        "complete": true,
+        "unchangedEpochAndAlpha": true,
+        "identicalFinalPose": true,
+        "capturedErrors": 0
+      },
+      "limitations": [
+        "Render submissions and RAF callbacks are not displayed FPS.",
+        "Fixed-cohort controls preserve identity, but bypass replacement and collision repair; visibility/overlap differs.",
+        "No production GPU position uploads. Native Safari, one machine."
+      ],
+      "conditions": [
+        {
+          "condition": "before",
+          "repetitions": 2,
+          "submissionsPerSecond": 51.99002227009248,
+          "p95Ms": 35,
+          "rafP95Ms": 35,
+          "motionVisible": 76.5,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.35475181598176175,
+          "svgDiagnosticsCpuMs": 0.05461057304235127,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "after",
+          "repetitions": 2,
+          "submissionsPerSecond": 51.953930769358536,
+          "p95Ms": 36,
+          "rafP95Ms": 36,
+          "motionVisible": 75.8,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3793861041534458,
+          "svgDiagnosticsCpuMs": 0.046765870495726246,
+          "fixedUpdateMs": null
+        }
+      ],
+      "trials": [
+        {
+          "index": 0,
+          "condition": "before",
+          "submissionsPerSecond": 52.39820134898826,
+          "p95Ms": 35,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 55.750292104823906,
+              "p95Ms": 28
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.816115011701775,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 50.877192982456144,
+              "p95Ms": 36
+            }
+          },
+          "motionVisible": 76.8,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3535714285708742,
+          "svgDiagnosticsCpuMs": 0.05595238095265813,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 1,
+          "condition": "after",
+          "submissionsPerSecond": 52.463931047405666,
+          "p95Ms": 35,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 57.1476174608486,
+              "p95Ms": 32
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 50.77668281276098,
+              "p95Ms": 37
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.655068078668684,
+              "p95Ms": 37
+            }
+          },
+          "motionVisible": 74.35,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3983353151030081,
+          "svgDiagnosticsCpuMs": 0.0546967895359895,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 2,
+          "condition": "after",
+          "submissionsPerSecond": 51.44393049131141,
+          "p95Ms": 37,
+          "rafP95Ms": 37,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 54.33873934124517,
+              "p95Ms": 31.00000000023283
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.999999999998046,
+              "p95Ms": 40
+            },
+            "rotate": {
+              "submissionsPerSecond": 49.37027707808564,
+              "p95Ms": 38
+            }
+          },
+          "motionVisible": 77.25,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3604368932038835,
+          "svgDiagnosticsCpuMs": 0.03883495145546299,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        },
+        {
+          "index": 3,
+          "condition": "before",
+          "submissionsPerSecond": 51.5818431911967,
+          "p95Ms": 35,
+          "rafP95Ms": 35,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 56.30970336852689,
+              "p95Ms": 26
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 49.465240641711226,
+              "p95Ms": 39
+            },
+            "rotate": {
+              "submissionsPerSecond": 47.595064215562836,
+              "p95Ms": 37
+            }
+          },
+          "motionVisible": 76.2,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 6,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.3559322033926493,
+          "svgDiagnosticsCpuMs": 0.053268765132044406,
+          "fixedUpdateMs": null,
+          "epoch": 2299
+        }
+      ],
+      "evidence": [
+        {
+          "file": "svg-control-1793582236238-meta.json",
+          "sha256": "2d7084ac91e71f43b7304ef5b054cf91c472d6dcaa36cf06f65de6d28b1489c2"
+        },
+        {
+          "file": "svg-control-1793582236238-done.json",
+          "sha256": "ed5fe71000604359f50ef18e8179212826c8751187aa0a3032698b2e7edff47d"
+        },
+        {
+          "file": "svg-control-1793582236238-00-before.json",
+          "sha256": "d9732674f675a5ea87cd0fa313a76b11e19c2dd92d085136b33a7f2963a4a7f5"
+        },
+        {
+          "file": "svg-control-1793582236238-01-after.json",
+          "sha256": "b5639f9dbe20ebe31f1ea8241038254492bb134ddd3226daa8a8cc625ff53281"
+        },
+        {
+          "file": "svg-control-1793582236238-02-after.json",
+          "sha256": "d6f8721992fe362797b5d179eb96d883f961fddd74268b3300534ecc9ec278b1"
+        },
+        {
+          "file": "svg-control-1793582236238-03-before.json",
+          "sha256": "4aa95f991c62cd67fe80faf5cb52f5df5df4e9d1638c8902ba2d00e58608ed71"
+        }
+      ]
+    },
+    "svg100k": {
+      "meta": {
+        "source": {
+          "before": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2",
+          "after": "93b63e585b2e2de4885a77268880d782cb111c95a69494edc160b80dfc467bc2"
+        },
+        "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-svg-src/labels/SvgLabelRenderer.js",
+        "control": false,
+        "pose": {
+          "mode": "3d",
+          "projection": "perspective",
+          "zoom": 3,
+          "distance": 5267.620819246133,
+          "fov": 60,
+          "near": 0.1,
+          "far": 100000,
+          "near2D": -1,
+          "far2D": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "devicePixelRatio": 2
+          },
+          "target": {
+            "0": -14.467573165893555,
+            "1": 6.842951774597168,
+            "2": -12.391398429870605
+          },
+          "pan2D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "pan3D": {
+            "0": 0,
+            "1": 0,
+            "2": 0
+          },
+          "rotation": {
+            "0": 0.20062707364559174,
+            "1": -0.26558127999305725,
+            "2": -0.05660665035247803,
+            "3": 0.9412816166877747
+          }
+        },
+        "epoch": 2300,
+        "alpha": 0.001,
+        "nodes": 100000,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+        "conditions": [
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after",
+          "after",
+          "before",
+          "before",
+          "after"
+        ],
+        "scope": "Only SVG _renderNode and setDiagnostics switch. All diagnostic attributes, positions, styles, and label policies remain unchanged."
+      },
+      "validation": {
+        "complete": true,
+        "unchangedEpochAndAlpha": true,
+        "identicalFinalPose": true,
+        "capturedErrors": 0
+      },
+      "limitations": [
+        "Render submissions and RAF callbacks are not displayed FPS.",
+        "Fixed-cohort controls preserve identity, but bypass replacement and collision repair; visibility/overlap differs.",
+        "No production GPU position uploads. Native Safari, one machine."
+      ],
+      "conditions": [
+        {
+          "condition": "before",
+          "repetitions": 5,
+          "submissionsPerSecond": 60.56628539283683,
+          "p95Ms": 22,
+          "rafP95Ms": 22,
+          "motionVisible": 77.45,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.526420737786524,
+          "svgDiagnosticsCpuMs": 0.05483549351941266,
+          "fixedUpdateMs": null
+        },
+        {
+          "condition": "after",
+          "repetitions": 5,
+          "submissionsPerSecond": 61.46054770538952,
+          "p95Ms": 21.000000000058208,
+          "rafP95Ms": 21,
+          "motionVisible": 77.05,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.42957042957074937,
+          "svgDiagnosticsCpuMs": 0.0447609359103597,
+          "fixedUpdateMs": null
+        }
+      ],
+      "trials": [
+        {
+          "index": 0,
+          "condition": "before",
+          "submissionsPerSecond": 62.63282910363795,
+          "p95Ms": 22,
+          "rafP95Ms": 22,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 65.51608579088472,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.75025108804821,
+              "p95Ms": 25.999999999970896
+            },
+            "rotate": {
+              "submissionsPerSecond": 65.58197747183979,
+              "p95Ms": 18.999999999970896
+            }
+          },
+          "motionVisible": 77.75,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.526420737786524,
+          "svgDiagnosticsCpuMs": 0.05483549351941266,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 1,
+          "condition": "after",
+          "submissionsPerSecond": 62.53126563281641,
+          "p95Ms": 21.000000000029104,
+          "rafP95Ms": 21,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 65.23921043827399,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 58.252427184466306,
+              "p95Ms": 26
+            },
+            "rotate": {
+              "submissionsPerSecond": 64.64545226760211,
+              "p95Ms": 19
+            }
+          },
+          "motionVisible": 76.5,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.42957042957074937,
+          "svgDiagnosticsCpuMs": 0.04295704295692666,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 2,
+          "condition": "after",
+          "submissionsPerSecond": 61.375,
+          "p95Ms": 21,
+          "rafP95Ms": 21,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 63.85824139083856,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.58898589657488,
+              "p95Ms": 27
+            },
+            "rotate": {
+              "submissionsPerSecond": 63.36088154269972,
+              "p95Ms": 19
+            }
+          },
+          "motionVisible": 76.4,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.4292980671409894,
+          "svgDiagnosticsCpuMs": 0.04272634791466573,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 3,
+          "condition": "before",
+          "submissionsPerSecond": 61.43749999999999,
+          "p95Ms": 21,
+          "rafP95Ms": 21,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 64.26778242677824,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 58.092679650772325,
+              "p95Ms": 28
+            },
+            "rotate": {
+              "submissionsPerSecond": 62.25,
+              "p95Ms": 19
+            }
+          },
+          "motionVisible": 77.45,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.5508130081301404,
+          "svgDiagnosticsCpuMs": 0.04369918699186992,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 4,
+          "condition": "before",
+          "submissionsPerSecond": 60.56628539283683,
+          "p95Ms": 21.999999999941792,
+          "rafP95Ms": 22,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 63.12793034159411,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.33868271481111,
+              "p95Ms": 27
+            },
+            "rotate": {
+              "submissionsPerSecond": 61.511423550086974,
+              "p95Ms": 19
+            }
+          },
+          "motionVisible": 77.65,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.5391752577310587,
+          "svgDiagnosticsCpuMs": 0.04432989690739652,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 5,
+          "condition": "after",
+          "submissionsPerSecond": 61.36732908386451,
+          "p95Ms": 21.000000000058208,
+          "rafP95Ms": 21,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 63.36732987794684,
+              "p95Ms": 19.999999999941792
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 58.114218723831286,
+              "p95Ms": 25
+            },
+            "rotate": {
+              "submissionsPerSecond": 63.22127446061306,
+              "p95Ms": 18.999999999941792
+            }
+          },
+          "motionVisible": 77.05,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.4282807731432016,
+          "svgDiagnosticsCpuMs": 0.0447609359103597,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 6,
+          "condition": "after",
+          "submissionsPerSecond": 61.51537884471117,
+          "p95Ms": 21.000000000058208,
+          "rafP95Ms": 21,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 63.85824139083918,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 57.85678349823914,
+              "p95Ms": 26.000000000058208
+            },
+            "rotate": {
+              "submissionsPerSecond": 63.40852130325814,
+              "p95Ms": 19
+            }
+          },
+          "motionVisible": 77.7,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.4426395939082749,
+          "svgDiagnosticsCpuMs": 0.045685279187521785,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 7,
+          "condition": "before",
+          "submissionsPerSecond": 58.45576742732104,
+          "p95Ms": 22,
+          "rafP95Ms": 22,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 59.68147527242247,
+              "p95Ms": 20
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 56.10285523459676,
+              "p95Ms": 26
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.09554940910234,
+              "p95Ms": 20
+            }
+          },
+          "motionVisible": 75.35,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.5192307692287792,
+          "svgDiagnosticsCpuMs": 0.0576923076922455,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 8,
+          "condition": "before",
+          "submissionsPerSecond": 58.60302386605023,
+          "p95Ms": 22,
+          "rafP95Ms": 23,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 60.388089662094934,
+              "p95Ms": 20
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 55.7508789552983,
+              "p95Ms": 28
+            },
+            "rotate": {
+              "submissionsPerSecond": 60.045033775331504,
+              "p95Ms": 20
+            }
+          },
+          "motionVisible": 76.85,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.5079872204477183,
+          "svgDiagnosticsCpuMs": 0.06389776357759289,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        },
+        {
+          "index": 9,
+          "condition": "after",
+          "submissionsPerSecond": 61.46054770538952,
+          "p95Ms": 22,
+          "rafP95Ms": 22,
+          "phase": {
+            "zoom-in": {
+              "submissionsPerSecond": 64.22478675363773,
+              "p95Ms": 19
+            },
+            "zoom-out": {
+              "submissionsPerSecond": 56.92695214105793,
+              "p95Ms": 27
+            },
+            "rotate": {
+              "submissionsPerSecond": 64.16040100250626,
+              "p95Ms": 19.999999999941792
+            }
+          },
+          "motionVisible": 77.4,
+          "recoveryVisible": 120,
+          "finalVisible": 120,
+          "finalCells": 8,
+          "finalCanonicalAgreement": 1,
+          "finalConflicts": 0,
+          "auditCpuMs": null,
+          "svgRenderCpuMs": 0.44817073170672556,
+          "svgDiagnosticsCpuMs": 0.04674796747961564,
+          "fixedUpdateMs": null,
+          "epoch": 2300
+        }
+      ],
+      "evidence": [
+        {
+          "file": "svg-compare-1793582582853-meta.json",
+          "sha256": "8299a7ee8a513e5c557e27cddd404563e74710c63f0a4b6b476b40782b245e4f"
+        },
+        {
+          "file": "svg-compare-1793582582853-done.json",
+          "sha256": "5de6e8690e9c8c4471b9f4fb0d58e5f4140e042aa8f22a58054b1b8ec951c4c1"
+        },
+        {
+          "file": "svg-compare-1793582582853-00-before.json",
+          "sha256": "c1c1a44478aa3d32d81fdd245a4c02b48c77d44c1681f52305b4279e5c82392c"
+        },
+        {
+          "file": "svg-compare-1793582582853-01-after.json",
+          "sha256": "bb4daa04df9900dbb8473d6679d258744467e2e34646a694ea3814f5d625b63f"
+        },
+        {
+          "file": "svg-compare-1793582582853-02-after.json",
+          "sha256": "ae790257e9dc9d5c2e11efd97beb4cc1bcd39ef7af487ec1582cda7f1a564aba"
+        },
+        {
+          "file": "svg-compare-1793582582853-03-before.json",
+          "sha256": "62fc291d0591a4561a6eff1f6cabe54809a39762dd876576d6ef14965292c2bf"
+        },
+        {
+          "file": "svg-compare-1793582582853-04-before.json",
+          "sha256": "a24608845284fb1d2ea9d0fddb33e9c98344d24df6d50f420061f867f97ec6a6"
+        },
+        {
+          "file": "svg-compare-1793582582853-05-after.json",
+          "sha256": "5d7b973d3e38d504c54e7e99551a8e6152ac416077d1b55c99d4fb822452869e"
+        },
+        {
+          "file": "svg-compare-1793582582853-06-after.json",
+          "sha256": "b41514239042fced8af74dfebd472595b8ed60038864534a3bb8fb64fd602531"
+        },
+        {
+          "file": "svg-compare-1793582582853-07-before.json",
+          "sha256": "7233b501298d015522eeee281feb92fb8e5918f5e05327bcb772d63b9ce42841"
+        },
+        {
+          "file": "svg-compare-1793582582853-08-before.json",
+          "sha256": "4bdc454f140175aa83f68cbbefae264538c8936d5c253cb992a867f6cc3dda4d"
+        },
+        {
+          "file": "svg-compare-1793582582853-09-after.json",
+          "sha256": "e1cb0c78816f0467cff3c019be4cf0b4dd94f361aba406749d17bb0f21244cf3"
+        }
+      ]
+    }
+  },
+  "exactSvg": {
+    "parityFrames": 400,
+    "steadyMotionFrames": 120,
+    "counts": {
+      "before": {
+        "attributes": 600,
+        "diagnostics": 4320
+      },
+      "after": {
+        "attributes": 360,
+        "diagnostics": 120
+      }
+    }
+  },
+  "auditChecks": {
+    "array": {
+      "pairCases": 600,
+      "auditCases": 960,
+      "results": [
+        {
+          "count": 30,
+          "spread": 60,
+          "beforeMs": 0.08821743749999911,
+          "afterMs": 0.08944140624999619,
+          "times": {
+            "before": [
+              0.1024466249999989,
+              0.09243750000000261,
+              0.10430859375000523,
+              0.11202084375000254,
+              0.08821743749999911,
+              0.07567578124999841,
+              0.07048437499999949,
+              0.07320965625000042,
+              0.06934896874999907,
+              0.07051824999999923,
+              0.09085156249999926,
+              0.07177734375
+            ],
+            "after": [
+              0.08576562500000051,
+              0.10992187499999773,
+              0.09704950000000423,
+              0.0932825312500043,
+              0.10794531250000006,
+              0.08273437500000114,
+              0.08860546874999642,
+              0.08944140624999619,
+              0.10598696875000257,
+              0.08794400000000024,
+              0.08353125000000006,
+              0.08305731250000292
+            ]
+          }
+        },
+        {
+          "count": 30,
+          "spread": 1500,
+          "beforeMs": 0.026796875000002274,
+          "afterMs": 0.027455718750005076,
+          "times": {
+            "before": [
+              0.02683853125000013,
+              0.02747134374999405,
+              0.028041656250003655,
+              0.026131499999998198,
+              0.029446624999998505,
+              0.02639062499999767,
+              0.02551953124999784,
+              0.02539843750000159,
+              0.026796875000002274,
+              0.02589584374999987,
+              0.02825521874999737,
+              0.02654428124999697
+            ],
+            "after": [
+              0.025136718750005116,
+              0.024752593750001495,
+              0.030983093749995305,
+              0.024598968750005668,
+              0.027455718750005076,
+              0.02516274999999979,
+              0.03070575000000275,
+              0.02451953125000017,
+              0.027789062500005457,
+              0.026450499999995714,
+              0.028384125000002314,
+              0.030057281250002177
+            ]
+          }
+        },
+        {
+          "count": 120,
+          "spread": 60,
+          "beforeMs": 1.5846823125000071,
+          "afterMs": 1.8321784062499944,
+          "times": {
+            "before": [
+              1.688007812500004,
+              1.583885437500001,
+              1.548175781250002,
+              1.6280455937500022,
+              1.6321262812499953,
+              1.5605104062500033,
+              1.5973098750000077,
+              1.5410572812499908,
+              1.5846823125000071,
+              1.6046249999999986,
+              1.5632122499999923,
+              1.5828984375000061
+            ],
+            "after": [
+              1.8606432500000025,
+              1.793990906249995,
+              1.9333060000000017,
+              1.8916653749999952,
+              1.8379505312500015,
+              1.8151002499999862,
+              1.7966718750000013,
+              1.795688781250007,
+              1.8321784062499944,
+              1.8681536562500014,
+              1.8239505000000094,
+              1.8163698124999996
+            ]
+          }
+        },
+        {
+          "count": 120,
+          "spread": 1500,
+          "beforeMs": 0.15628384375000337,
+          "afterMs": 0.13921093750001035,
+          "times": {
+            "before": [
+              0.15491406249999784,
+              0.21109112500001004,
+              0.1859635312500103,
+              0.1983099062499889,
+              0.1682252499999919,
+              0.1432226562500034,
+              0.1525794374999947,
+              0.15004296875000023,
+              0.15628384375000337,
+              0.15286978125000417,
+              0.19267709375000663,
+              0.15389453124998909
+            ],
+            "after": [
+              0.12224609374999318,
+              0.2664739374999954,
+              0.13855599999999413,
+              0.13024868749999996,
+              0.15947137500000963,
+              0.1343346562500045,
+              0.13921093750001035,
+              0.15589453124999864,
+              0.15458984375000284,
+              0.13028775000000792,
+              0.1803437499999916,
+              0.11961978125000883
+            ]
+          }
+        },
+        {
+          "count": 480,
+          "spread": 1500,
+          "beforeMs": 1.4225898437500177,
+          "afterMs": 0.7009492187499973,
+          "times": {
+            "before": [
+              1.3399817812500032,
+              1.4243111874999954,
+              1.419657531249996,
+              1.4833281249999999,
+              1.5709817812499978,
+              1.3859531250000146,
+              1.544170593749982,
+              1.4248164062499882,
+              1.3768359375000045,
+              1.4147643125000116,
+              1.4225898437500177,
+              1.399214843750002
+            ],
+            "after": [
+              0.7246770937500031,
+              0.6924752500000011,
+              0.7028789062499925,
+              0.6644765624999991,
+              0.6825729062499875,
+              0.6648697812500188,
+              0.7231705625000018,
+              0.7009492187499973,
+              0.6892382812499989,
+              0.703733093750003,
+              0.674312499999985,
+              0.7059465937500136
+            ]
+          }
+        }
+      ]
+    },
+    "bitmap": {
+      "pairCases": 600,
+      "auditCases": 960,
+      "results": [
+        {
+          "count": 30,
+          "spread": 60,
+          "beforeMs": 0.08708593749999949,
+          "afterMs": 0.07614193750000453,
+          "times": {
+            "before": [
+              0.08708593749999949,
+              0.12691015625000546,
+              0.0994323124999994,
+              0.09191146874999845,
+              0.09073309374999639,
+              0.07541146874999782,
+              0.07682162500000089,
+              0.09485156249999704,
+              0.07646874999999653,
+              0.07274218749999761,
+              0.07578256249999527,
+              0.07176171874999682
+            ],
+            "after": [
+              0.09937631249999868,
+              0.08503125000000011,
+              0.08429687499999972,
+              0.0847187500000004,
+              0.07278643749999958,
+              0.07614193750000453,
+              0.07614062500000074,
+              0.07239843749999864,
+              0.071356781249996,
+              0.0738841249999993,
+              0.07611587499999928,
+              0.08185156249999892
+            ]
+          }
+        },
+        {
+          "count": 30,
+          "spread": 1500,
+          "beforeMs": 0.02704168749999525,
+          "afterMs": 0.02586846874999793,
+          "times": {
+            "before": [
+              0.025502625000001444,
+              0.03419662499999987,
+              0.02534765624999835,
+              0.029209656249996385,
+              0.02704168749999525,
+              0.02592059375000133,
+              0.02721615625000595,
+              0.028867187499997726,
+              0.024964843749998522,
+              0.027199218749998977,
+              0.024898437499999204,
+              0.025520843749994526
+            ],
+            "after": [
+              0.031669250000000204,
+              0.024589843750000284,
+              0.02622137499999866,
+              0.023639312500002063,
+              0.0283203125,
+              0.025128906250003524,
+              0.025220062499997198,
+              0.02586846874999793,
+              0.024415343750000318,
+              0.025954437499997596,
+              0.025282531250006457,
+              0.028644531250002103
+            ]
+          }
+        },
+        {
+          "count": 120,
+          "spread": 60,
+          "beforeMs": 1.5604948124999964,
+          "afterMs": 1.6031953125000058,
+          "times": {
+            "before": [
+              1.5851588750000047,
+              1.5212421874999933,
+              1.5530273437499957,
+              1.6633437500000028,
+              1.5306406249999966,
+              1.5904531249999962,
+              1.5604948124999964,
+              1.5281471562500002,
+              1.5616914062499916,
+              1.575070312500003,
+              1.5583372500000081,
+              1.5394127499999968
+            ],
+            "after": [
+              1.5922773437499984,
+              1.6079244687499994,
+              1.5965312499999982,
+              1.6138724062500032,
+              1.604023437500004,
+              1.6486119687500036,
+              1.5970312500000006,
+              1.5434036562500069,
+              1.5377890624999964,
+              1.5350051875000048,
+              1.6137799374999986,
+              1.6031953125000058
+            ]
+          }
+        },
+        {
+          "count": 120,
+          "spread": 1500,
+          "beforeMs": 0.15261718750001307,
+          "afterMs": 0.12195312499999034,
+          "times": {
+            "before": [
+              0.18723046875000193,
+              0.15279424999999947,
+              0.14474609375000114,
+              0.15003906249999943,
+              0.15093359375001114,
+              0.15261718750001307,
+              0.16053515625000614,
+              0.1455976562500041,
+              0.1577070312499984,
+              0.1480065312499903,
+              0.15499087500000996,
+              0.15255731250000792
+            ],
+            "after": [
+              0.1175937499999975,
+              0.1146887812500097,
+              0.12057812499999443,
+              0.129713562500001,
+              0.12219268750000367,
+              0.11808071875000792,
+              0.12261978124999473,
+              0.11385937500000409,
+              0.11766928124998799,
+              0.13108984375000432,
+              0.12195312499999034,
+              0.12470834375000095
+            ]
+          }
+        },
+        {
+          "count": 480,
+          "spread": 1500,
+          "beforeMs": 1.317524750000004,
+          "afterMs": 0.650753906250003,
+          "times": {
+            "before": [
+              1.2917187500000011,
+              1.365295593749991,
+              1.2859231875000035,
+              1.317524750000004,
+              1.34814453125,
+              1.294755218749998,
+              1.4371640624999884,
+              1.3041210937500125,
+              1.2786718750000148,
+              1.4284986875000243,
+              1.306036437500012,
+              1.3644387812500156
+            ],
+            "after": [
+              0.6461314999999956,
+              0.6668489375000064,
+              0.6216380000000044,
+              0.6536979062500023,
+              0.6127148437499983,
+              0.6278867187500055,
+              0.6634739375000152,
+              0.6659596249999993,
+              0.650753906250003,
+              0.6540390624999759,
+              0.6275117187499859,
+              0.6379036562499891
+            ]
+          }
+        }
+      ]
+    },
+    "safariArray": {
+      "epoch": 2299,
+      "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-audit-src/labels/LabelSystem.js",
+      "cases": 78,
+      "parity": true,
+      "timings": {
+        "before": [
+          {
+            "ms": 37,
+            "perCallMs": 0.47435897435897434
+          },
+          {
+            "ms": 38,
+            "perCallMs": 0.48717948717948717
+          },
+          {
+            "ms": 36,
+            "perCallMs": 0.46153846153846156
+          },
+          {
+            "ms": 34.999999999883585,
+            "perCallMs": 0.4487179487164562
+          },
+          {
+            "ms": 36.000000000116415,
+            "perCallMs": 0.46153846153995404
+          },
+          {
+            "ms": 31,
+            "perCallMs": 0.3974358974358974
+          },
+          {
+            "ms": 32,
+            "perCallMs": 0.41025641025641024
+          },
+          {
+            "ms": 32,
+            "perCallMs": 0.41025641025641024
+          },
+          {
+            "ms": 32.000000000116415,
+            "perCallMs": 0.41025641025790277
+          },
+          {
+            "ms": 34,
+            "perCallMs": 0.4358974358974359
+          },
+          {
+            "ms": 33,
+            "perCallMs": 0.4230769230769231
+          },
+          {
+            "ms": 33,
+            "perCallMs": 0.4230769230769231
+          },
+          {
+            "ms": 33,
+            "perCallMs": 0.4230769230769231
+          },
+          {
+            "ms": 32,
+            "perCallMs": 0.41025641025641024
+          },
+          {
+            "ms": 30.999999999883585,
+            "perCallMs": 0.39743589743440494
+          },
+          {
+            "ms": 30,
+            "perCallMs": 0.38461538461538464
+          }
+        ],
+        "after": [
+          {
+            "ms": 28,
+            "perCallMs": 0.358974358974359
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 27,
+            "perCallMs": 0.34615384615384615
+          },
+          {
+            "ms": 27,
+            "perCallMs": 0.34615384615384615
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 23,
+            "perCallMs": 0.2948717948717949
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 23,
+            "perCallMs": 0.2948717948717949
+          }
+        ]
+      },
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15"
+    },
+    "safariBitmap": {
+      "candidateUrl": "/artifacts/safari-label-motion-2026-11-01/candidate-bitset-src/labels/LabelSystem.js",
+      "captureUrl": "/artifacts/safari-label-motion-2026-11-01/audit-1793581369680-capture.json",
+      "cases": 78,
+      "parity": true,
+      "timings": {
+        "before": [
+          {
+            "ms": 31,
+            "perCallMs": 0.3974358974358974
+          },
+          {
+            "ms": 32.000000000116415,
+            "perCallMs": 0.41025641025790277
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 27,
+            "perCallMs": 0.34615384615384615
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 26.000000000116415,
+            "perCallMs": 0.33333333333482584
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 23,
+            "perCallMs": 0.2948717948717949
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 21.999999999883585,
+            "perCallMs": 0.2820512820497895
+          },
+          {
+            "ms": 22,
+            "perCallMs": 0.28205128205128205
+          },
+          {
+            "ms": 23.000000000116415,
+            "perCallMs": 0.29487179487328735
+          },
+          {
+            "ms": 22.999999999883585,
+            "perCallMs": 0.29487179487030235
+          },
+          {
+            "ms": 22,
+            "perCallMs": 0.28205128205128205
+          }
+        ],
+        "after": [
+          {
+            "ms": 28,
+            "perCallMs": 0.358974358974359
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 26.000000000116415,
+            "perCallMs": 0.33333333333482584
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 25.999999999883585,
+            "perCallMs": 0.33333333333184084
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 25.999999999883585,
+            "perCallMs": 0.33333333333184084
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 25,
+            "perCallMs": 0.32051282051282054
+          },
+          {
+            "ms": 26,
+            "perCallMs": 0.3333333333333333
+          },
+          {
+            "ms": 24,
+            "perCallMs": 0.3076923076923077
+          },
+          {
+            "ms": 22.000000000116415,
+            "perCallMs": 0.2820512820527746
+          },
+          {
+            "ms": 21,
+            "perCallMs": 0.2692307692307692
+          },
+          {
+            "ms": 20.999999999883585,
+            "perCallMs": 0.26923076922927675
+          },
+          {
+            "ms": 21,
+            "perCallMs": 0.2692307692307692
+          },
+          {
+            "ms": 21,
+            "perCallMs": 0.2692307692307692
+          },
+          {
+            "ms": 21.000000000116415,
+            "perCallMs": 0.26923076923226175
+          },
+          {
+            "ms": 21,
+            "perCallMs": 0.2692307692307692
+          },
+          {
+            "ms": 21,
+            "perCallMs": 0.2692307692307692
+          }
+        ]
+      },
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15"
+    }
+  },
+  "validation": {
+    "unit": {
+      "command": "npm test",
+      "passed": 1021,
+      "failed": 0,
+      "log": "unit-tests.log"
+    },
+    "build": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "log": "build.log"
+    },
+    "syntax": {
+      "files": 19,
+      "exitCode": 0,
+      "log": "syntax-checks.log"
+    },
+    "svgExactOutput": {
+      "frames": 400,
+      "steadyFrames": 120,
+      "file": "svg-production-parity.json"
+    },
+    "browser": [
+      {
+        "project": "chromium",
+        "headed": false,
+        "source": "production",
+        "passed": 8,
+        "failed": 2,
+        "log": "e2e-headless.log",
+        "failures": [
+          "2d selected-only clear after layout restart at line 56",
+          "3d selected-only clear after layout restart at line 56"
+        ]
+      },
+      {
+        "project": "chromium",
+        "headed": false,
+        "source": "source-before served on 5196",
+        "passed": 1,
+        "failed": 1,
+        "log": "e2e-baseline-selected.log",
+        "failures": [
+          "3d selected-only clear after layout restart at line 56"
+        ]
+      },
+      {
+        "project": "chromium",
+        "headed": false,
+        "source": "source-before served on 5196",
+        "passed": 3,
+        "failed": 0,
+        "scope": "Isolated 2D selected-only repeats",
+        "log": "e2e-baseline-2d-valid.log"
+      },
+      {
+        "project": "chromium",
+        "headed": false,
+        "source": "production",
+        "passed": 3,
+        "failed": 0,
+        "scope": "Isolated 2D selected-only repeats",
+        "log": "e2e-candidate-2d-repeat.log"
+      },
+      {
+        "project": "chromium",
+        "headed": true,
+        "source": "production",
+        "passed": 12,
+        "failed": 0,
+        "log": "e2e-headed.log"
+      },
+      {
+        "project": "chromium-webgpu-headed",
+        "headed": true,
+        "source": "production",
+        "passed": 19,
+        "failed": 0,
+        "skipped": 0,
+        "log": "e2e-webgpu.log",
+        "note": "Includes two explicitly WebGL filter fixtures; other tests require or explicitly exercise WebGPU."
+      }
+    ],
+    "scope": "Focused label, filter/color, export, density and AO regressions. Not the entire E2E matrix. Performance trials are native Safari, layout stopped; attachment regression tests also exercise running layouts.",
+    "failureConclusion": "The same 3D clearing failure exists on the frozen baseline. Initial candidate 2D failure did not recur in three isolated repeats per side. Preserve the original failures; do not claim an entirely green headless suite.",
+    "devServer": "http://127.0.0.1:5173/ returned HTTP 200",
+    "nativePreview": "Normal 120-label automatic field visually checked on fully cooled 1M graph with candidate active; layout remains stopped."
+  },
+  "evidence": [
+    {
+      "file": "audit-1793581369680-capture.json",
+      "sha256": "e789e0a5583a2eae0044f68e29a143312ed6feb910f507671231f0aafa629947"
+    },
+    {
+      "file": "audit-1793581369680-replay.json",
+      "sha256": "82671f030f2dfeefe319c91b876277071c196e09217bc7897cb76e9768d3ec49"
+    },
+    {
+      "file": "audit-bitset-node-parity.json",
+      "sha256": "a5e9ec11dbe9e5c0eec22c974ccb8ccdeb09c4c6a008592980d254e1b0da7641"
+    },
+    {
+      "file": "audit-compare-1793581604264-00-before.json",
+      "sha256": "11df6fe4d26d43aa13c8aa4724f1c5ce8e90c74e1cf8aa984d80b051d3657bd8"
+    },
+    {
+      "file": "audit-compare-1793581604264-01-after.json",
+      "sha256": "36c31b376da9217ef892a71ba44d2b10dec9086f6bff57423145554abef737fc"
+    },
+    {
+      "file": "audit-compare-1793581604264-02-after.json",
+      "sha256": "7d690cba30dc81e68b5a47d3f4a80efca891cf9659e17366bd5745266f961d5c"
+    },
+    {
+      "file": "audit-compare-1793581604264-03-before.json",
+      "sha256": "52ee0537a9192b0308b421563e8adf71c43a5e5d11a727096a512bcbf02319fe"
+    },
+    {
+      "file": "audit-compare-1793581604264-04-before.json",
+      "sha256": "b290e3e8e999a9f7d6b317f7aa4ddd18741089c72781fa7f8990daf369fa7617"
+    },
+    {
+      "file": "audit-compare-1793581604264-05-after.json",
+      "sha256": "9adf6e1402822f5ad1ac045673e81c22e79d670f33a30452ad97e89e38e27ed1"
+    },
+    {
+      "file": "audit-compare-1793581604264-06-after.json",
+      "sha256": "e308acd6b8a4fe7c0b36d1d6015873671fb17482edb40da1785697fbd2b9d352"
+    },
+    {
+      "file": "audit-compare-1793581604264-07-before.json",
+      "sha256": "758eb68a781d95ce1e48ab1d3bc8dc6f84f39dea007fc42c3f607adeb379a0e2"
+    },
+    {
+      "file": "audit-compare-1793581604264-08-before.json",
+      "sha256": "56d5e69890c122f7e021de294ad2f016bc40a06b7c57bd5e0357194bdc159d9e"
+    },
+    {
+      "file": "audit-compare-1793581604264-09-after.json",
+      "sha256": "cb70aa8e791d7bc5578522eee5e4506809c125983cb89843a176cb645ac75fdb"
+    },
+    {
+      "file": "audit-compare-1793581604264-done.json",
+      "sha256": "76567bea565fb13af0b74072132661a6d949518d065848c4179b68aee9fc0043"
+    },
+    {
+      "file": "audit-compare-1793581604264-meta.json",
+      "sha256": "5e6c09c624c113393529ad46fbeb77877be0210f52e9c8afc3d125d118d99f5b"
+    },
+    {
+      "file": "audit-node-parity-bounded.json",
+      "sha256": "14d3780039cabb97977d3b9d4145274bfe82ef222f933eaae1ff678bae5ec47e"
+    },
+    {
+      "file": "audit-node-parity.json",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "audit-replay-1793581535325.json",
+      "sha256": "e8cb5f13ac31723624be008f412cb3f9a611ab541c5187c02ce76229774a2154"
+    },
+    {
+      "file": "audit-summary.json",
+      "sha256": "462b10991edfe7bb68175eec74ef96e1f29aeac0436df2e7b2eb5cc8c4965a64"
+    },
+    {
+      "file": "audit-validated-summary.json",
+      "sha256": "69de322efa85bd07940289a1e726378d1f06ee5128925b1094a2ef2588cf9772"
+    },
+    {
+      "file": "benchmark-label-conflicts-stress-attempt.mjs",
+      "sha256": "7e815963c6e540e0b43f6530b457d9c86f3e94d26164e09fbd2317bdc08a0804"
+    },
+    {
+      "file": "benchmark-label-conflicts.mjs",
+      "sha256": "4f6378806ede14389095d910eff07f379b5ee0b1aed7f316e2807ed311ad73b4"
+    },
+    {
+      "file": "benchmark-svg-metadata.mjs",
+      "sha256": "8124f19cb023a34ee758bef9727d8274d09d2fc065a48dffe1c13ae2d53e1a6b"
+    },
+    {
+      "file": "build.log",
+      "sha256": "30a3149da633265e12686bd0147a8b2aa922b96df0925228efbe367daada9048"
+    },
+    {
+      "file": "collect-evidence.mjs",
+      "sha256": "f9a7f2a7697ec714fd86a331d1f52392d4eada4ff475f14404aa015b20a1598a"
+    },
+    {
+      "file": "e2e-baseline-2d-repeat.log",
+      "sha256": "8c39716ce0b889f21e80783058dff781e370010a098216365f2f92c569b7e391"
+    },
+    {
+      "file": "e2e-baseline-2d-valid.log",
+      "sha256": "ea698a268b02f8088bb2436c1e1e7173d0f81d098cf51f305945b1d8ff295d9f"
+    },
+    {
+      "file": "e2e-baseline-selected.log",
+      "sha256": "e28afeca2d40552cc5d6fcb23b9f140dc328d5a197716390a86e55766d8df081"
+    },
+    {
+      "file": "e2e-candidate-2d-repeat.log",
+      "sha256": "0cbd0b870da8900a66fe38dd254772a7b9554480be7601f6a3ea16a25b7221cd"
+    },
+    {
+      "file": "e2e-headed.log",
+      "sha256": "fc295b1b6a3c26d091525e4c691e9d8c8b01261ead3ecc73cd3e1f6114938a2a"
+    },
+    {
+      "file": "e2e-headless.log",
+      "sha256": "450294ceec0d72f806e54fb5e5f5432b99fd87563be1e121ed4d62e54a4994cd"
+    },
+    {
+      "file": "e2e-webgpu.log",
+      "sha256": "3e4f7566952d8c92280afb490dbe64b29b21475bec3468e1c91f85d436cd213e"
+    },
+    {
+      "file": "invalid-attempts.json",
+      "sha256": "67a8619468413cefa6018e1c23528c889edb168dbbb53b0d23ed7bf8784ed4b1"
+    },
+    {
+      "file": "motion-100k-prepared.json",
+      "sha256": "4bbc87e59784fd1e90deb0f4f81a5f1153d99793b3680ff467485cf9854a9d62"
+    },
+    {
+      "file": "motion-1m-prepared.json",
+      "sha256": "c4345dbe0b1a418a77eb991f13151ad6d61703e2104527b3ed957f33483b12bb"
+    },
+    {
+      "file": "motion-summary.json",
+      "sha256": "74147d8c6e5f85ca7c7611302768818662f39b16f3d36dc4398347d965cad0b9"
+    },
+    {
+      "file": "motion-validated-summary.json",
+      "sha256": "0db06d27d653a7452586b274b5022deaf8816ec51384181fdd94970f8014f5ed"
+    },
+    {
+      "file": "motion120-1793580884186-00-off.json",
+      "sha256": "fe97efede37d3d83e3bf8dbde47e23c6da5a2f88e54f556abad81d50abc546dd"
+    },
+    {
+      "file": "motion120-1793580884186-01-fixed-visible.json",
+      "sha256": "698fdcf8d7e9d42a6678177838165c710ec6db7ac773237247517c9739f7bbb0"
+    },
+    {
+      "file": "motion120-1793580884186-02-normal.json",
+      "sha256": "d6bc37806462921c1ca86732db717b934a05bfe5c2735733d728e4ccf64e9e22"
+    },
+    {
+      "file": "motion120-1793580884186-03-fixed-hidden.json",
+      "sha256": "c95f60802acec50587f1c8ae32d81b6665bdc39a11c10b83797682f7c9c22cd3"
+    },
+    {
+      "file": "motion120-1793580884186-04-fixed-hidden.json",
+      "sha256": "30f265673f2e21ec20efcf0d7d015399014313dd084dfaed81e842f92937354b"
+    },
+    {
+      "file": "motion120-1793580884186-05-normal.json",
+      "sha256": "d5e3f806242c16c01fa17a915af6222aec88cdfbcdb71e05ab52a9e792cddb8a"
+    },
+    {
+      "file": "motion120-1793580884186-06-fixed-visible.json",
+      "sha256": "65729978c39c09dd57f91109f73445213b19f04f76119ff41edf7788e2d1afce"
+    },
+    {
+      "file": "motion120-1793580884186-07-off.json",
+      "sha256": "c224838232e805ab545ad3fb25413d0a1c7a99f66d2e9b6acffac7fd9625deb3"
+    },
+    {
+      "file": "motion120-1793580884186-08-normal.json",
+      "sha256": "0dfbd93cbc63a5fd2780f43a520f9ac85b5c8fec6b4f9daf9e076a207440e12e"
+    },
+    {
+      "file": "motion120-1793580884186-09-off.json",
+      "sha256": "aa7ca5aa3f8822bab16b933ba07c5ccbf4f16bcaffff264a6368a7d6f7a5a012"
+    },
+    {
+      "file": "motion120-1793580884186-10-fixed-hidden.json",
+      "sha256": "2bbf6730e28b86a389edc187d4300b590967b7caa77e7be0c93a9725ea817cb2"
+    },
+    {
+      "file": "motion120-1793580884186-11-fixed-visible.json",
+      "sha256": "a7e2c95fd077e1e8c7d80c2095d1aa4140e2058901851419d692fffcb52bf4e5"
+    },
+    {
+      "file": "motion120-1793580884186-done.json",
+      "sha256": "a25ced0b352d5f6f50fa43e876a4581db0ac64ac5510f1599acb99c00689b5ec"
+    },
+    {
+      "file": "motion120-1793580884186-meta.json",
+      "sha256": "252c92adfc645a47c8598a7f1ce28ae38822922e8f68fe4b31fe20269a10f47c"
+    },
+    {
+      "file": "svg-100k-summary.json",
+      "sha256": "c7dff0fcc08874905cea4047bb373cc0c93e94b6b81280e1e05910589c17d694"
+    },
+    {
+      "file": "svg-candidate-regression.test.mjs",
+      "sha256": "675d41b82c5db3ac88b65b8fd5dcc14f8167ebdc8ae8a1baccfd9371374e06fd"
+    },
+    {
+      "file": "svg-candidate-tests.log",
+      "sha256": "55fd86be6e16c67d5ec2811fda92fddcb2e2af8b8f687b41e1ccc99d01bdc0ba"
+    },
+    {
+      "file": "svg-candidate.test.mjs",
+      "sha256": "48e0965e34b441b6268a0b02437e94dbad7ac7d765d067e1425c41c5ef5b5e2b"
+    },
+    {
+      "file": "svg-compare-1793581912887-00-before.json",
+      "sha256": "94e34dae51dbecc4e918a60930010c84c5ceac57cb6006934d31acaf6f0358b8"
+    },
+    {
+      "file": "svg-compare-1793581912887-01-after.json",
+      "sha256": "a16f07b48c8744c2c067d4abcb2960ee2f90ec4089f79e7a0c19eb91fd073c15"
+    },
+    {
+      "file": "svg-compare-1793581912887-02-after.json",
+      "sha256": "9b4557dd3fe11fc953d9045b304af9b92b8d4d604309bdb49779872b2900207f"
+    },
+    {
+      "file": "svg-compare-1793581912887-03-before.json",
+      "sha256": "eb4df5f4e48841cf357cf78c715eeca1f8b6b50165d204965acf3b6910d26b5b"
+    },
+    {
+      "file": "svg-compare-1793581912887-04-before.json",
+      "sha256": "d7622229be7d6cbf49ef3ff5e22abc929140091b651742f307f7ae811d73176a"
+    },
+    {
+      "file": "svg-compare-1793581912887-05-after.json",
+      "sha256": "e1ac9731b71419ec9fe0c6bc4be4de889cb0b7d65dfbc1257de0794bcc0a857f"
+    },
+    {
+      "file": "svg-compare-1793581912887-06-after.json",
+      "sha256": "62684a3221c029a9c59f462de485f9f0aece9e792a3596fe4d301c06e6467ba8"
+    },
+    {
+      "file": "svg-compare-1793581912887-07-before.json",
+      "sha256": "5cf9e2a30294fb1bfc2b8e83cac0276426611f8914db494d877175d3110785b6"
+    },
+    {
+      "file": "svg-compare-1793581912887-08-before.json",
+      "sha256": "2c39347d9a9a9e887d764482d33d0cadd70e7d0caddcf1c1c71b8b03ef4366fb"
+    },
+    {
+      "file": "svg-compare-1793581912887-09-after.json",
+      "sha256": "d488a49128dc522324b9bb0844ea548b89114a9c9be8dbad931c927ed6d8fed5"
+    },
+    {
+      "file": "svg-compare-1793581912887-done.json",
+      "sha256": "76567bea565fb13af0b74072132661a6d949518d065848c4179b68aee9fc0043"
+    },
+    {
+      "file": "svg-compare-1793581912887-meta.json",
+      "sha256": "b7405a7772941cddc1169191b2a2093bab3f3d6c47bb57d29a358b5e2671a75d"
+    },
+    {
+      "file": "svg-compare-1793582582853-00-before.json",
+      "sha256": "c1c1a44478aa3d32d81fdd245a4c02b48c77d44c1681f52305b4279e5c82392c"
+    },
+    {
+      "file": "svg-compare-1793582582853-01-after.json",
+      "sha256": "bb4daa04df9900dbb8473d6679d258744467e2e34646a694ea3814f5d625b63f"
+    },
+    {
+      "file": "svg-compare-1793582582853-02-after.json",
+      "sha256": "ae790257e9dc9d5c2e11efd97beb4cc1bcd39ef7af487ec1582cda7f1a564aba"
+    },
+    {
+      "file": "svg-compare-1793582582853-03-before.json",
+      "sha256": "62fc291d0591a4561a6eff1f6cabe54809a39762dd876576d6ef14965292c2bf"
+    },
+    {
+      "file": "svg-compare-1793582582853-04-before.json",
+      "sha256": "a24608845284fb1d2ea9d0fddb33e9c98344d24df6d50f420061f867f97ec6a6"
+    },
+    {
+      "file": "svg-compare-1793582582853-05-after.json",
+      "sha256": "5d7b973d3e38d504c54e7e99551a8e6152ac416077d1b55c99d4fb822452869e"
+    },
+    {
+      "file": "svg-compare-1793582582853-06-after.json",
+      "sha256": "b41514239042fced8af74dfebd472595b8ed60038864534a3bb8fb64fd602531"
+    },
+    {
+      "file": "svg-compare-1793582582853-07-before.json",
+      "sha256": "7233b501298d015522eeee281feb92fb8e5918f5e05327bcb772d63b9ce42841"
+    },
+    {
+      "file": "svg-compare-1793582582853-08-before.json",
+      "sha256": "4bdc454f140175aa83f68cbbefae264538c8936d5c253cb992a867f6cc3dda4d"
+    },
+    {
+      "file": "svg-compare-1793582582853-09-after.json",
+      "sha256": "e1cb0c78816f0467cff3c019be4cf0b4dd94f361aba406749d17bb0f21244cf3"
+    },
+    {
+      "file": "svg-compare-1793582582853-done.json",
+      "sha256": "5de6e8690e9c8c4471b9f4fb0d58e5f4140e042aa8f22a58054b1b8ec951c4c1"
+    },
+    {
+      "file": "svg-compare-1793582582853-meta.json",
+      "sha256": "8299a7ee8a513e5c557e27cddd404563e74710c63f0a4b6b476b40782b245e4f"
+    },
+    {
+      "file": "svg-control-1793582236238-00-before.json",
+      "sha256": "d9732674f675a5ea87cd0fa313a76b11e19c2dd92d085136b33a7f2963a4a7f5"
+    },
+    {
+      "file": "svg-control-1793582236238-01-after.json",
+      "sha256": "b5639f9dbe20ebe31f1ea8241038254492bb134ddd3226daa8a8cc625ff53281"
+    },
+    {
+      "file": "svg-control-1793582236238-02-after.json",
+      "sha256": "d6f8721992fe362797b5d179eb96d883f961fddd74268b3300534ecc9ec278b1"
+    },
+    {
+      "file": "svg-control-1793582236238-03-before.json",
+      "sha256": "4aa95f991c62cd67fe80faf5cb52f5df5df4e9d1638c8902ba2d00e58608ed71"
+    },
+    {
+      "file": "svg-control-1793582236238-done.json",
+      "sha256": "ed5fe71000604359f50ef18e8179212826c8751187aa0a3032698b2e7edff47d"
+    },
+    {
+      "file": "svg-control-1793582236238-meta.json",
+      "sha256": "2d7084ac91e71f43b7304ef5b054cf91c472d6dcaa36cf06f65de6d28b1489c2"
+    },
+    {
+      "file": "svg-control-summary.json",
+      "sha256": "38286435e7f2984a7a5924e56f08d2ce8c01f2ce650ae90c31c09f311d5c0989"
+    },
+    {
+      "file": "svg-parity.json",
+      "sha256": "798cfba44bd809ec0ff41811a9c1a4680ac1361ae717c4fed672e21d07888049"
+    },
+    {
+      "file": "svg-production-parity.json",
+      "sha256": "798cfba44bd809ec0ff41811a9c1a4680ac1361ae717c4fed672e21d07888049"
+    },
+    {
+      "file": "svg-regression-additions.txt",
+      "sha256": "5879a6cf6e9a726e4eab0fd5067136af74be93fc181ba658e9c1235b9b306c7f"
+    },
+    {
+      "file": "svg-summary.json",
+      "sha256": "f81e679984f7c6cc2c919cc420edf70334eae0cbaa7d24539aad2f08c43f45c1"
+    },
+    {
+      "file": "syntax-checks.log",
+      "sha256": "2233053a7c315308246bc6c248b9355377fe1325aaafda7a12840e4c666874c6"
+    },
+    {
+      "file": "unit-tests.log",
+      "sha256": "e6e6c3a40b3f9b28e6f754c5e52a483ac1ceccea940d2f955b60b9d792a72be1"
+    },
+    {
+      "file": "validation.json",
+      "sha256": "486a513a21aede6b82d66ea410743cb6ba3aee31505b7cefdc6be7258fc1605a"
+    }
+  ]
+}

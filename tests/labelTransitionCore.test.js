@@ -45,6 +45,53 @@ function resolveAndCommit(manager, tracker, input) {
   return { proposal, resolution, result: manager.commit(resolution, input.now) };
 }
 
+test('sorted membership deadlines match exhaustive pair eligibility across seeded band fields', () => {
+  let seed = 0x19e3779b;
+  const random = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % n; };
+  const bands = () => ({ semanticBand: random(4), areaBand: random(16),
+    visibilityBand: random(256), densityBand: random(256) });
+  for (let iteration = 0; iteration < 400; iteration += 1) {
+    const manager = new LabelTransitionManager({ maxVisible: 24, spatiallyDrivenService: true,
+      forceMaxStick: false, allowTargetShortfallExits: false, retentionMarginBands: random(5) });
+    const now = 3000;
+    const residents = new Map(Array.from({ length: 24 }, (_, i) => [`r${i}`, {
+      ...bands(), key: `r${i}`, state: 'visible', admittedAt: random(4000),
+      disagreementSince: random(4000), currentUtilityBand: random(1000),
+    }]));
+    const targets = new Map(Array.from({ length: 24 }, (_, i) => [`t${i}`, {
+      ...bands(), key: `t${i}`, utilityBand: random(1000),
+    }]));
+    const evidence = new Map([...targets.keys()].map(key => [key, { targetEnteredAt: random(4000) }]));
+    const forced = new Set([...residents.keys()].filter(() => random(24) === 0));
+    for (const key of targets.keys()) {
+      if (random(4) === 0) manager._recentExitAt.set(key, random(4000));
+      if (random(4) === 0) manager._placementRejectedAt.set(key, random(4000));
+      if (random(10) === 0) manager._placementRejectionCounts.set(key, 2);
+    }
+    const cfg = manager.config;
+    let expected = Infinity;
+    for (const [key, candidate] of targets) {
+      if (manager._placementRejectionCounts.get(key) >= 2) continue;
+      const candidateDue = Math.max(evidence.get(key).targetEnteredAt + cfg.enterDwellMs,
+        manager._recentExitAt.has(key) ? manager._recentExitAt.get(key) + cfg.reentryCooldownMs : -Infinity,
+        manager._placementRejectedAt.has(key) ? manager._placementRejectedAt.get(key) + cfg.placementRetryMs : -Infinity);
+      for (const [residentKey, resident] of residents) {
+        const improvement = (candidate.semanticBand - resident.semanticBand) * 1024
+          + candidate.areaBand - resident.areaBand
+          + (candidate.visibilityBand - resident.visibilityBand) / 256
+          - (candidate.densityBand - resident.densityBand) / 256;
+        if (improvement > cfg.retentionMarginBands) expected = Math.min(expected,
+          Math.max(now, candidateDue, resident.disagreementSince + cfg.exitDwellMs,
+            resident.admittedAt + cfg.minVisibleLifetimeMs));
+        if (forced.has(residentKey)) expected = Math.min(expected, Math.max(now, candidateDue));
+      }
+    }
+    const actual = manager._deriveNextUpdateAt(now, residents, targets, evidence, cfg,
+      { replacement: { tokens: 0 }, vacancy: { tokens: 0 } }, forced);
+    assert.equal(actual, Number.isFinite(expected) ? expected : null, `seeded field ${iteration}`);
+  }
+});
+
 test('enter dwell converges to a visible quiescent display without static churn', () => {
   const manager = new LabelTransitionManager({
     maxVisible: 2,
@@ -2975,4 +3022,98 @@ test('hard-invalid bursts respect the explicit exiting-resident cap', () => {
   assert.equal(cycle.result.hardInvalid, 2);
   assert.ok(manager.getDiagnostics().exitingCount <= 1);
   assert.ok(manager.size <= manager.getDiagnostics().caps.residents);
+});
+
+test('a late stale challenger cannot trigger a combinatorial placement scan', async () => {
+  const { lateStalePlacementFixture } = await import('./helpers/labelPlacementFixtures.js');
+  const input = lateStalePlacementFixture(8);
+  const tracker = new LabelPlacementTracker({ requireCurrentChallengerObservation: true });
+  const result = tracker.resolve(input);
+  assert.equal(result.metrics.replacementGroupSize, 7);
+  assert.equal(result.placementUpdates.has(input.proposal.actions[7].challenger.key), false,
+    'stale challenger geometry cannot be admitted');
+  assert.deepEqual(result.replacementExitOnlyActionIds, ['replace-7'],
+    'preserve the existing independently authorized incumbent-exit behavior');
+  assert.ok(result.metrics.checkedPlacements < 100,
+    'ineligible later geometry must be rejected before enumerating earlier slot combinations');
+});
+
+test('allocation-free rectangle comparisons preserve supported input forms and do not mutate them', () => {
+  const a = Object.freeze({ x: 0, y: 0, width: 10, height: 10 });
+  const b = Object.freeze({ x: 12, y: 0, width: 10, height: 10 });
+  const forms = rect => [rect, [rect.x, rect.y, rect.width, rect.height],
+    new Float32Array([rect.x, rect.y, rect.width, rect.height]),
+    { left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height }];
+  for (const left of forms(a)) for (const right of forms(b)) {
+    assert.equal(rectanglesConflict(left, right), false);
+    assert.equal(rectanglesConflict(left, right, 3), true);
+    assert.equal(rectanglesConflict(left, right, -3), false);
+  }
+  assert.equal(rectanglesConflict(a, { ...b, width: NaN }), false);
+  assert.equal(rectanglesConflict(a, null), false);
+  assert.deepEqual(a, { x: 0, y: 0, width: 10, height: 10 });
+});
+
+test('band-ranked membership preserves scalar-reference decisions before and after Scheduler authorization', () => {
+  let seed = 7281;
+  const random = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % n; };
+  for (let field = 0; field < 80; field += 1) {
+    const entry = id => {
+      const semanticBand = random(4), areaBand = random(64);
+      const visibilityBand = random(256), densityBand = random(256);
+      return { ...label(id, semanticBand * 1024 + areaBand + (visibilityBand - densityBand) / 256),
+        semanticBand, areaBand, visibilityBand, densityBand };
+    };
+    const initial = target(1, Array.from({ length: 12 }, (_, i) => entry(`old-${i}`)));
+    const next = target(2, Array.from({ length: 12 }, (_, i) => entry(`new-${i}`)));
+    const scalar = t => ({ ...t, entries: t.entries.map(({ semanticBand, areaBand,
+      visibilityBand, densityBand, ...rest }) => rest) });
+    const settings = { maxVisible: 12, spatiallyDrivenService: true, forceMaxStick: false,
+      enterDwellMs: 100, exitDwellMs: 200, minVisibleLifetimeMs: 300 };
+    const ranked = new LabelTransitionManager(settings), reference = new LabelTransitionManager(settings);
+    ranked.supersedeToCanonical({ target: initial, now: 0 });
+    reference.supersedeToCanonical({ target: scalar(initial), now: 0 });
+    for (const now of [100, 250, 500, 1000]) {
+      const config = { allowSoftMembershipActions: now === 1000 };
+      const forcedReplacementKeys = new Set(field % 3 === 0 ? [labelHandleKey(initial.entries[0].handle)] : []);
+      const a = ranked.plan({ target: next, now, config, forcedReplacementKeys });
+      const b = reference.plan({ target: scalar(next), now, config, forcedReplacementKeys });
+      const decisions = proposal => proposal.actions.map(action => ({ type: action.type,
+        incumbent: action.incumbentKey, challenger: action.challenger?.key,
+        reason: action.reason, dueAt: action.dueAt, eligibleIncumbents: action.eligibleIncumbents }));
+      assert.deepEqual(decisions(a), decisions(b));
+      assert.deepEqual(a._hysteresisHeldKeys, b._hysteresisHeldKeys);
+      if (!config.allowSoftMembershipActions) assert.equal(a.actions.length, 0);
+      const resolution = { acceptedActionIds: [], placementUpdates: new Map(), rejectedActions: [] };
+      const resultA = ranked.commit({ ...resolution, transactionId: a.transactionId }, now);
+      const resultB = reference.commit({ ...resolution, transactionId: b.transactionId }, now);
+      assert.equal(resultA.nextUpdateAt, resultB.nextUpdateAt);
+      assert.deepEqual(resultA.tokenState, resultB.tokenState);
+    }
+  }
+});
+
+
+test('placement collision reuse preserves blocked choices and refreshes after geometry changes', () => {
+  const residents = Array.from({ length: 10 }, (_, id) => ({
+    handle: { id, identityEpoch: 1 }, key: `1:${id}`, state: 'visible', opacity: 1,
+    offset: { x: 0, y: 0 }, rectangle: { x: id < 2 ? 0 : 100 + id * 30, y: 0, width: 10, height: 10 },
+  }));
+  const entries = residents.map((_, i) => ({
+    handle: { id: 100 + i, identityEpoch: 1 }, key: `1:${100 + i}`,
+    placementOptions: [{ slot: 'above', rect: { x: 0, y: 0, width: 10, height: 10 } }],
+  }));
+  const input = { now: 2000, target: { entries }, proposal: {
+    now: 2000, projectedDisplayedState: residents, replacementTokenAllowance: 10,
+    config: { spatiallyDrivenService: true, maxReplacementBlockersPerAction: 1 },
+    actions: entries.map((challenger, i) => ({ type: 'replace', actionId: `r${i}`, challenger,
+      incumbentKey: residents[i].key, eligibleIncumbents: residents.map(({ key }) => ({ key })) })),
+  } };
+  const tracker = new LabelPlacementTracker({ requireGeometry: true });
+  const blocked = tracker.resolve(input);
+  assert.equal(blocked.acceptedActionIds.length, 0, 'ignoring one incumbent cannot clear two blockers');
+  assert.equal(blocked.rejectedActions.length, 10);
+  residents[1].rectangle.x = 1000;
+  const clear = tracker.resolve(input);
+  assert.deepEqual(clear.acceptedActionIds, ['r0'], 'the newly clear first handoff is accepted; its challenger blocks the rest');
 });

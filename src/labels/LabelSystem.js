@@ -26,6 +26,7 @@ import { WebGpuLabelCandidateReducer } from './WebGpuLabelCandidateReducer.js';
 const STRUCTURAL_TOKEN_KEYS = Object.freeze([
   'rendererGeneration',
   'deviceGeneration',
+  'positionSourceVersion',
   'identityEpoch',
   'topologyVersion',
   'filterVersion',
@@ -788,6 +789,7 @@ export class LabelSystem {
     this._materialViewAnchorToken = null;
     this._materialViewAdoptionTargetVersion = null;
     this._materialViewDisplacementPx = 0;
+    this._materialViewPeakDisplacementPx = 0;
     this._materialCameraGesturePending = false;
     this._minorViewContinuityHold = false;
     this._layoutLivenessActive = false;
@@ -940,6 +942,7 @@ export class LabelSystem {
     this._materialViewAnchorToken = null;
     this._materialViewAdoptionTargetVersion = null;
     this._materialViewDisplacementPx = 0;
+    this._materialViewPeakDisplacementPx = 0;
     this._materialCameraGesturePending = false;
     this._minorViewContinuityHold = false;
     this._layoutLivenessActive = false;
@@ -985,6 +988,7 @@ export class LabelSystem {
     this._materialViewAnchorToken = null;
     this._materialViewAdoptionTargetVersion = null;
     this._materialViewDisplacementPx = 0;
+    this._materialViewPeakDisplacementPx = 0;
     this._materialCameraGesturePending = false;
     this._minorViewContinuityHold = false;
     this._layoutLivenessActive = false;
@@ -1070,6 +1074,15 @@ export class LabelSystem {
       // whether the change was minor or material.
       this._lastManualCameraActivityAt = now;
       this._materialCameraGesturePending = true;
+    }
+    if (this._materialCameraGesturePending) {
+      // Measure camera motion at render time: asynchronous candidate results
+      // can miss the entire zoom excursion. Returning to the starting pose
+      // does not restore labels already replaced in the narrow view.
+      this._materialViewPeakDisplacementPx = Math.max(
+        this._materialViewPeakDisplacementPx ?? 0,
+        viewDisplacementPx(this._materialViewAnchorToken, currentInputToken),
+      );
     }
     this._lastInputToken = currentInputToken;
     if (this._lastIdentityEpoch !== snapshot.identityEpoch) {
@@ -1239,8 +1252,10 @@ export class LabelSystem {
       {
         now,
         interactionQuiet: convergence?.diagnostics?.interactionQuiet !== false,
-        allowReplacement: snapshot?.interaction?.layoutActive === true
+        allowReplacement: convergence?.diagnostics?.canonicalAdoptionEligible === true
+          || snapshot?.interaction?.layoutActive === true
           || snapshot?.interaction?.pointerActive === true || snapshot?.interaction?.wheelActive === true,
+        allowQuietRepair: convergence?.diagnostics?.canonicalAdoptionEligible === true,
         gestureDisplacementPx: snapshot?.interaction?.gestureDisplacementPx,
       },
     );
@@ -1262,6 +1277,7 @@ export class LabelSystem {
     }
 
     let commit = null;
+    let placementBypassed = false;
     if (baseEnabled) {
       try {
         const transitionBefore = this.transitionManager.getDiagnostics();
@@ -1279,8 +1295,8 @@ export class LabelSystem {
           && conflictReflowKeys.size === 0
           && convergence?.diagnostics?.fastConvergence !== true
           && transitionBefore.placementMovingCount === 0;
+        placementBypassed = placementBypass;
         const placementStartedAt = this.stageTimings.start();
-        const placementTarget = this._placementTargetWithResidentEntries();
         const resolution = placementBypass
           ? {
                 transactionId: proposal.transactionId,
@@ -1297,7 +1313,7 @@ export class LabelSystem {
           : this.placementTracker.resolve({
                 proposal,
                 displayedState: proposal.projectedDisplayedState,
-                target: placementTarget,
+                target: this._placementTargetWithResidentEntries(),
                 observations,
                 now,
                 config: {
@@ -1339,6 +1355,7 @@ export class LabelSystem {
         this.stageTimings.finish('transition', transitionCommitStartedAt);
         if (
           transitionConfig?.forceCanonicalAdoption === true
+          && this._lastConvergence?.endpointQuiet === true
           && commit?.superseded !== true
           && (
             (commit?.targetOnlyCount === 0 && commit?.displayOnlyCount === 0)
@@ -1353,6 +1370,7 @@ export class LabelSystem {
           }
           this._materialViewAdoptionTargetVersion = null;
           this._materialViewDisplacementPx = 0;
+          this._materialViewPeakDisplacementPx = 0;
           this._materialCameraGesturePending = false;
           this._minorViewContinuityHold = false;
         }
@@ -1380,13 +1398,21 @@ export class LabelSystem {
     // the transition planner can either consume elapsed Scheduler service or
     // arm its exact next deadline. This request never grants membership credit
     // and therefore does not make throughput render-tick dependent.
-    const postCommitForcedReplacementKeys = this._resolveConflictForcedReplacementKeys(
+    // With no membership action or moving slot, the first audit already saw
+    // this exact anchor/offset field (including entering labels). A fade-only
+    // commit cannot change its pairs; avoid repeating the quadratic audit.
+    const reuseConflictAudit = placementBypassed && commit?.superseded !== true
+      && commit?.changes?.length === 0;
+    const postCommitForcedReplacementKeys = reuseConflictAudit
+      ? forcedReplacementKeys : this._resolveConflictForcedReplacementKeys(
       observations,
       {
         now,
         interactionQuiet: convergence?.diagnostics?.interactionQuiet !== false,
-        allowReplacement: snapshot?.interaction?.layoutActive === true
+        allowReplacement: convergence?.diagnostics?.canonicalAdoptionEligible === true
+          || snapshot?.interaction?.layoutActive === true
           || snapshot?.interaction?.pointerActive === true || snapshot?.interaction?.wheelActive === true,
+        allowQuietRepair: convergence?.diagnostics?.canonicalAdoptionEligible === true,
         gestureDisplacementPx: snapshot?.interaction?.gestureDisplacementPx,
       },
     );
@@ -1858,6 +1884,16 @@ export class LabelSystem {
         // cannot expose conflicts caused by the current camera/layout motion.
         rect: (() => {
           const observation = observationByKey.get(labelHandleKey(state.handle));
+          // A displayed rectangle is direct evidence of text overlap even
+          // when its world sample cannot authorize a new node placement.
+          if (observation?.renderProjectionUsable === true) {
+            return {
+              x: observation.renderAnchorX + finite(state.offset?.x, 0),
+              y: observation.renderAnchorY + finite(state.offset?.y, 0),
+              width: observation.widthPx,
+              height: observation.heightPx,
+            };
+          }
           if ((observation?.currentProjection === true
               || observation?.placementProjectionUsable === true)
             && Number.isFinite(observation?.anchorX)
@@ -1874,11 +1910,6 @@ export class LabelSystem {
           return state.rectangle ?? observation?.rect;
         })(),
       }))
-      .filter((entry) => {
-        const observation = observationByKey.get(entry.key);
-        return entry.rect && (observation?.currentProjection === true
-          || observation?.placementProjectionUsable === true);
-      })
       .sort((left, right) => left.key.localeCompare(right.key));
     const forced = new Set();
     const reflow = new Set();
@@ -1890,10 +1921,40 @@ export class LabelSystem {
     let conflictCount = 0;
     let nextConflictUpdateAt = Number.POSITIVE_INFINITY;
     const clearancePx = finite(this.placementTracker.config.retainedClearancePx, 0);
-    for (let left = 0; left < residents.length; left += 1) {
-      const a = residents[left];
-      for (let right = left + 1; right < residents.length; right += 1) {
-        const b = residents[right];
+    // An invisible retained label cannot contribute to the visible field.
+    // Persistent offscreen display is soft replacement evidence, not proof
+    // that its node disappeared. Keep the normal challenger dwell, placement
+    // checks, fades and Scheduler authorization; never remove it outright.
+    const quietRepair = options.interactionQuiet === true && options.allowQuietRepair === true;
+    if ((options.interactionQuiet !== true || quietRepair) && options.allowReplacement !== false) {
+      for (const resident of residents) {
+        const observation = observationByKey.get(resident.key);
+        if (targetKeys.has(resident.key)
+          || (quietRepair && observation?.currentProjection !== true && observation?.renderClipped !== true)
+          || (observation?.renderOutsideViewport !== true
+            && observation?.renderClipped !== true)) continue;
+        const evidenceKey = `outside:${resident.key}`;
+        seenConflictPairs.add(evidenceKey);
+        let evidence = this._retainedConflictSince.get(evidenceKey);
+        if (!evidence) {
+          evidence = { since: now };
+          this._retainedConflictSince.set(evidenceKey, evidence);
+        }
+        const dueAt = evidence.since + ACTIVE_CONFLICT_PERSISTENCE_MS + ACTIVE_CONFLICT_REPAIR_GRACE_MS;
+        if (now < dueAt) nextConflictUpdateAt = Math.min(nextConflictUpdateAt, dueAt);
+        else if (allowChanges) forced.add(resident.key);
+      }
+    }
+    const projectedResidents = residents.filter((entry) => {
+      const observation = observationByKey.get(entry.key);
+      return entry.rect && (observation?.renderProjectionUsable === true
+        || observation?.currentProjection === true
+        || observation?.placementProjectionUsable === true);
+    });
+    for (let left = 0; left < projectedResidents.length; left += 1) {
+      const a = projectedResidents[left];
+      for (let right = left + 1; right < projectedResidents.length; right += 1) {
+        const b = projectedResidents[right];
         if (!labelRectanglesConflict(a.rect, b.rect, clearancePx)) continue;
         conflictCount += 1;
         const pairKey = `${a.key}|${b.key}`;
@@ -1942,10 +2003,15 @@ export class LabelSystem {
               ? b.key : a.key);
           }
         }
-        // Collision-driven membership repair belongs to the moving scene.
-        // Once motion ends, retain completed handoffs and local placement;
-        // do not turn accumulated conflicts into a post-release cleanup wave.
-        if ((aTarget && bTarget) || !significantOverlap || options.interactionQuiet === true
+        // A current, stable endpoint may finish local repair after release.
+        // Otherwise a brief rotation can leave overlapping obsolete labels
+        // permanently protected. This is per-conflict eligibility after slot
+        // repair/dwell, never wholesale adoption of a rotated canonical field.
+        const currentQuietPair = quietRepair
+          && observationByKey.get(a.key)?.currentProjection === true
+          && observationByKey.get(b.key)?.currentProjection === true;
+        if ((aTarget && bTarget) || !significantOverlap
+          || (options.interactionQuiet === true && !currentQuietPair)
           || options.allowReplacement === false) continue;
         const replacementDueAt = Math.max(reflowAt ?? now, replacementSince) + ACTIVE_CONFLICT_REPAIR_GRACE_MS;
         if (now < replacementDueAt) {
@@ -2138,7 +2204,7 @@ export class LabelSystem {
       this._clearConvergenceWakeup();
     }
     const largeCameraGesture = this._materialCameraGesturePending
-      && this._materialViewDisplacementPx >= MATERIAL_VIEW_CHANGE_PX;
+      && this._materialViewPeakDisplacementPx >= MATERIAL_VIEW_CHANGE_PX;
     const materialViewAdoption = structuralCurrent && dynamicCurrent
       && this._materialViewAdoptionTargetVersion != null
       && this._materialViewAdoptionTargetVersion === this._target?.targetVersion;
@@ -2224,6 +2290,7 @@ export class LabelSystem {
             this._materialViewAnchorToken,
             tokenFromSnapshot(snapshot),
           ),
+      materialViewPeakDisplacementPx: this._materialViewPeakDisplacementPx ?? 0,
       materialViewChangeThresholdPx: MATERIAL_VIEW_CHANGE_PX,
       canonicalAdoptionEligible,
       canonicalAdoptionDwellMs,
@@ -2544,20 +2611,27 @@ export class LabelSystem {
       this._materialViewAnchorToken = { ...targetViewToken };
       this._materialViewAdoptionTargetVersion = null;
       this._materialViewDisplacementPx = 0;
+      this._materialViewPeakDisplacementPx = 0;
     }
     const materialViewDisplacementPx = viewDisplacementPx(
       this._materialViewAnchorToken,
       targetViewToken,
     );
+    if (this._materialCameraGesturePending) {
+      this._materialViewPeakDisplacementPx = Math.max(
+        this._materialViewPeakDisplacementPx ?? 0,
+        materialViewDisplacementPx,
+      );
+    }
     if (ungesturedLayoutCamera) {
       // The anchor was advanced above; layout geometry continues through
       // ordinary per-identity spatial hysteresis.
     } else if (
       this._materialCameraGesturePending
-      && materialViewDisplacementPx >= MATERIAL_VIEW_CHANGE_PX
+      && this._materialViewPeakDisplacementPx >= MATERIAL_VIEW_CHANGE_PX
     ) {
-      // Remember only the newest target reached beyond the stable-view dead
-      // band. Active interaction continues through ordinary spatial
+      // Keep the newest target after any material excursion, including a
+      // return to the starting pose. Active interaction retains spatial
       // hysteresis; once the camera is quiet, this newest generation may
       // adopt its complete independently placeable delta in one transaction.
       // The anchor advances only after that transaction, so a long gesture is
@@ -2566,7 +2640,7 @@ export class LabelSystem {
       this._materialViewDisplacementPx = materialViewDisplacementPx;
       this._minorViewContinuityHold = false;
     } else {
-      // A reversal back into the dead band cancels the unconsumed endpoint.
+      // Gestures entirely inside the dead band retain local hysteresis.
       this._materialViewAdoptionTargetVersion = null;
       this._materialViewDisplacementPx = materialViewDisplacementPx;
     }
@@ -2592,6 +2666,8 @@ export class LabelSystem {
     if (this._lastReducerBackend === 'webgpu' || this._lastReducerBackend === 'cpu-sparse') {
       this.observer.prefetch({
         handles: target.entries.map((entry) => entry.handle),
+        candidates: target.entries,
+        sampledAt: this._targetPlacementCompletedAt,
         snapshot: target.snapshotToken,
         now,
       });
@@ -2604,6 +2680,7 @@ export class LabelSystem {
       || commit?.superseded === true
       || this._materialCameraGesturePending !== true
       || this._lastConvergence?.endpointQuiet !== true
+      || this._materialViewPeakDisplacementPx >= MATERIAL_VIEW_CHANGE_PX
       || !(this._lastConvergence?.materialViewDisplacementPx < MATERIAL_VIEW_CHANGE_PX)
       || !this._target?.snapshotToken
     ) return;
@@ -2615,6 +2692,7 @@ export class LabelSystem {
     this._materialViewAnchorToken = { ...this._target.snapshotToken };
     this._materialViewAdoptionTargetVersion = null;
     this._materialViewDisplacementPx = 0;
+    this._materialViewPeakDisplacementPx = 0;
     this._materialCameraGesturePending = false;
     this._minorViewContinuityHold = true;
   }
@@ -2899,27 +2977,55 @@ export class LabelSystem {
       const widthPx = finite(entry?.widthPx, state?.rectangle?.width ?? 0);
       const heightPx = finite(entry?.heightPx, state?.rectangle?.height ?? 0);
       const offset = state?.offset ?? entry?.offset ?? { x: entry?.offsetX ?? 0, y: entry?.offsetY ?? 0 };
-      const rawAreaBands = rawProjectionCurrent && Number.isFinite(raw?.projectedAreaPx2)
+      // Keep ordinary short-lag retention stable. With a longer tracking delay,
+      // preserving the old zoomed-in score indefinitely can freeze the field.
+      // The display projection may refresh soft retention after the existing
+      // freshness window expires, but never gains placement/hard-exit authority.
+      const retentionProjectionUsable = rawProjectionCurrent || (
+        state != null && rawProjectionFinite && snapshot?.interaction?.layoutActive === true
+        && !rawProjectionBoundedLag
+      );
+      const rawAreaBands = retentionProjectionUsable && Number.isFinite(raw?.projectedAreaPx2)
         ? quantizeLabelFeatures({ projectedAreaPx2: raw.projectedAreaPx2 })
         : null;
       const semanticBand = finite(raw?.semanticBand, finite(entry?.semanticBand, state?.semanticBand ?? 0));
       const areaBand = rawAreaBands?.areaBand
         ?? finite(entry?.areaBand, state?.areaBand ?? 0);
-      const visibilityBand = rawProjectionCurrent
+      const visibilityBand = retentionProjectionUsable
         ? (raw.anchorInViewport === false ? 0 : 255)
         : finite(entry?.visibilityBand, state?.visibilityBand ?? 0);
       const densityBand = finite(entry?.densityBand, state?.densityBand ?? 0);
-      const observedUtilityBand = rawProjectionCurrent
+      const observedUtilityBand = retentionProjectionUsable
         ? computeLabelPackedPriority({ semanticBand, areaBand, visibilityBand, densityBand })
         : (canonicalEntryCurrent ? entry?.utilityBand : undefined);
       const rect = Number.isFinite(anchorX) && Number.isFinite(anchorY)
         ? { x: anchorX + finite(offset.x, 0), y: anchorY + finite(offset.y, 0), width: widthPx, height: heightPx }
         : state?.rectangle ?? entry?.rect ?? null;
+      // Mirror the resident's actual SVG projection for visual repair only.
+      // This never changes currentProjection or placementProjectionUsable.
+      const renderProjectionUsable = state != null && rawProjectionFinite
+        && (rawProjectionCurrent || snapshot?.interaction?.layoutActive === true)
+        && !unsafeLabelProjection(raw);
+      const renderX = raw?.anchorX + finite(offset.x, 0);
+      const renderY = raw?.anchorY + finite(offset.y, 0);
       observations.push({
         ...raw,
         handle,
         id: handle.id,
         identityEpoch: handle.identityEpoch,
+        renderProjectionUsable,
+        // A clipped label has no usable rectangle, but it still occupies a
+        // membership slot. Persistent clipping is soft replacement evidence
+        // just like persistent offscreen display. Unknown/missing geometry
+        // is not evidence, and lagged samples never authorize hard removal.
+        renderClipped: state != null
+          && (rawProjectionCurrent || snapshot?.interaction?.layoutActive === true)
+          && ((Number.isFinite(raw?.w) && raw.w <= 1e-6)
+            || (Number.isFinite(raw?.ndcZ) && (raw.ndcZ < -1 || raw.ndcZ > 1))),
+        renderOutsideViewport: renderProjectionUsable && (
+          renderX + widthPx < -64 || renderX > width + 64
+          || renderY + heightPx < -64 || renderY > height + 64
+        ),
         utilityBand: Number.isFinite(observedUtilityBand) ? observedUtilityBand : undefined,
         semanticBand,
         areaBand,
@@ -3475,7 +3581,8 @@ export class LabelSystem {
       const convergence = this._resolveConvergenceGovernor(snapshot, now);
       const forcedReplacementKeys = this._resolveConflictForcedReplacementKeys(
         context.observations,
-        { now, interactionQuiet: true },
+        { now, interactionQuiet: true,
+          allowQuietRepair: convergence?.diagnostics?.canonicalAdoptionEligible === true },
       );
       const conflictReflowKeys = new Set(this._lastConflictReflowKeys);
       const transitionConfig = convergence.transitionConfig;
@@ -3521,6 +3628,7 @@ export class LabelSystem {
       this._lastCommit = commit;
       if (
         transitionConfig?.forceCanonicalAdoption === true
+        && this._lastConvergence?.endpointQuiet === true
         && commit?.superseded !== true
         && (
           (commit?.targetOnlyCount === 0 && commit?.displayOnlyCount === 0)
@@ -3535,6 +3643,7 @@ export class LabelSystem {
         }
         this._materialViewAdoptionTargetVersion = null;
         this._materialViewDisplacementPx = 0;
+        this._materialViewPeakDisplacementPx = 0;
         this._materialCameraGesturePending = false;
         this._minorViewContinuityHold = false;
       }
@@ -3547,7 +3656,8 @@ export class LabelSystem {
       }
       const postCommitForcedReplacementKeys = this._resolveConflictForcedReplacementKeys(
         context.observations,
-        { now, interactionQuiet: true },
+        { now, interactionQuiet: true,
+          allowQuietRepair: convergence?.diagnostics?.canonicalAdoptionEligible === true },
       );
       const conflictNextUpdateAt = this._lastConflictNextUpdateAt;
       const postCommitConflictWorkPending = postCommitForcedReplacementKeys.size > 0

@@ -1,5 +1,54 @@
 # Changes
 
+### Isolate SVG label interaction cost (2026-11-02)
+
+- Add an interactive standalone example using the real SVG label renderer with fixed 100/120-label workloads, individual movement, identity turnover/fades, crowding, expansion and zoom/rotation. No graph instance or GPU layout is created.
+- Complete 30 clean native Safari controls at 100/120 labels: combined visible motion remains near the hidden/empty callback cadence, without reproducing the large-network stutter. Preserve timings, count/geometry checks and earlier focus-interrupted attempts in `docs/safari-svg-isolation-2026-11-02.md`; investigate integration before prioritizing an SVG renderer replacement. Production source remains unchanged.
+
+### Attribute remaining Safari label cost (2026-11-02)
+
+- Add hierarchical synchronous CPU attribution and exact native placement capture/replay tooling on a normally cooled, stopped million-node graph. Preserve the fixed label budget and GPU graph buffers.
+- Keep deferred spring/rectangle computation experimental: exact output checks pass, but the ten-trial full-scene comparison does not establish useful gains. Production source remains unchanged.
+- Record visible/hidden/off controls, slower trials, validation and reproducible evidence in `docs/safari-label-attribution-2026-11-02.md`.
+
+### Avoid redundant SVG label metadata writes (2026-11-01)
+
+- Update each diagnostic, anchor and offset attribute only when its formatted value changes; preserve all attributes, text, styles, transforms and label policies. Add no graph-buffer upload or caller-managed update.
+- Validate exact SVG output and native Safari comparisons on normally cooled 100k/1M graphs. SVG render-call CPU falls about 18–19%; whole-scene cadence differences are small and mixed across pairs, with unchanged 1M P95. This does not resolve the remaining Safari stutter.
+- Keep both exact collision-audit search experiments disabled after their whole-scene comparison showed no useful gain. Preserve controls, slower cases, raw evidence and reproduction in `docs/safari-label-motion-experiments-2026-11-01.md`.
+
+### Profile Safari labels on a fully cooled network (2026-11-01)
+
+- Add a stopped-network profiling page that waits for the normal GPU layout cooling cycle, records its history, and verifies unchanged positions through labels-on/off, hidden-text, and component controls.
+- Separate lightly instrumented zoom/rotation cadence from detailed CPU/readback diagnostics. Preserve source snapshots, individual trials, error checks, and identical final camera poses.
+- Record the visibility-dependent cost on the fully laid-out million-node scene in `docs/safari-settled-label-costs-2026-11-01.md`, then distinguish it from standalone text cost using 16 controls with exactly the same 120 labels in `docs/safari-fixed-label-count-2026-11-01.md`. Layer isolation and removal of backdrop blur do not restore baseline throughput. No production renderer or adaptive policy changes in this investigation.
+
+### Repair large-network label coverage and reduce placement stalls (2026-11-01)
+
+- Let persistently clipped residents release occupied label slots through the existing soft replacement rules. Missing geometry remains unknown; stale samples cannot force hard exits or become current placement evidence. Preserve dwell, priority, collision checks, fades, and hover behavior.
+- Consume bounded label-position readbacks directly at every automatic graph-size tier. Keep one request in flight and coalesce the next resident/canonical cohort; avoid the large-graph cache/retry round trip without CPU position uploads or graph-sized copies.
+- Allow an exact stable endpoint to finish persistent local collision repair after rotation; preserve dwell, Scheduler authorization, current-position requirements and small-motion hysteresis.
+- Preserve material zoom-excursion evidence until a quiet current-field adoption, so returning to the starting zoom cannot retain a narrow-view cohort indefinitely. Small zooms and rotations retain local hysteresis.
+- Cache invariant slot/blocker intersections within a placement transaction and rescan appended blockers, preserving exact incumbent/slot choices. Replay captured slow Safari cases and seeded parity fixtures before whole-scene comparisons.
+- Reuse the pre-commit conflict audit when membership and placement did not change, and avoid constructing unused placement targets.
+- Compare native Safari before/after at 1M and 100k nodes with running/stopped layouts, wheel-handler sweeps, recovery windows, and separate native-input checks. Preserve the rejected four-frame queue experiment and measurement limits in `docs/safari-label-freshness-and-coverage-2026-11-01.md`.
+
+### Reduce label membership work (2026-11-01)
+
+- Replace the fixed-band replacement deadline all-pairs scan with an equivalent sorted-prefix lookup; retain legacy scoring and max-stick behavior.
+- Avoid building and sorting replacement metadata before Scheduler authorization; preserve eligibility, hysteresis, and exact action/commit results.
+- Preserve the existing GPU selection/tracking pipeline, label count, text, selected/highlighted priority, and update rules. Add no graph scan, position copy, upload, or application-managed buffer update.
+- Add same-input CPU benchmarks, a reproducible native Safari comparison harness, and filter/color regression tests. Keep delayed-candidate reprojection, membership-state reuse, and GPU queue caps experimental: their tests exposed costs or insufficient benefit. See `docs/safari-label-optimizations-2026-11-01.md`.
+
+### Repair labels during large running layouts (2026-10-31)
+
+- Refresh soft retention from displayed geometry only after the existing tracking freshness window expires; preserve ordinary short-lag stability.
+- Track persistent overlap and offscreen display independently of placement freshness, preserving Scheduler dwell, collision checks, crossfades, and strict hard-invalid checks.
+- Reuse GPU candidate world positions to warm the bounded label tracking cache and prevent older asynchronous reads from rolling that cache backward.
+- Distinguish position-source generations so switching layouts or restarting their revision counters cannot preserve an obsolete tracking cache or selection.
+- Reject impossible placement groups before recursive search, reuse invariant slot/collision calculations, and avoid temporary rectangle allocations, preserving the exact feasible handoff order.
+- Add deterministic regression tests, a native WebGPU million-node interaction test, and a repeatable placement benchmark. See `docs/labels-million-node-repair-2026-10-31.md` for measurements and limits.
+
 ### Reject discarded geometry in vertex shaders (2026-10-31)
 
 - Return a clipped vertex immediately after the existing explicit discard decision for nodes and line/quad edges on WebGPU and WebGL. Preserve fragment checks, formats, bindings and APIs; add no CPU scan, buffer upload, cached geometry or caller-managed update.

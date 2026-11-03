@@ -1291,6 +1291,39 @@ test('wheel idle schedules the exact Scheduler wake that adopts a material endpo
   system.destroy();
 });
 
+test('a large round-trip zoom repairs its final field even when net displacement is zero', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const settledAt = settleInitial(system, host);
+  const motionAt = settledAt + 70;
+  host.wheelActive = true;
+  host.wheelQuietAt = motionAt + 300;
+  host.distance = 300;
+  host.cameraVersion += 1;
+  frame(system, host, motionAt);
+  assert.ok(system._materialViewPeakDisplacementPx >= 180);
+
+  // The endpoint is back at the original scale, but its independently
+  // placeable target differs from the retained cohort. A delayed GPU result
+  // cannot assume that returning the camera restored that cohort.
+  host.distance = 100;
+  host.viewProjection = challengerFieldView(host);
+  host.cameraVersion += 1;
+  frame(system, host, motionAt + 100);
+  assert.equal(system._materialViewDisplacementPx, 0);
+  assert.equal(system._materialViewAdoptionTargetVersion, system._target.targetVersion);
+  assert.deepEqual(activeResidentIds(system), [0, 1, 2, 3, 4, 5]);
+
+  host.scheduler.flushTimeouts(host.wheelQuietAt);
+  host.wheelActive = false;
+  host.wheelQuietAt = null;
+  frame(system, host, motionAt + 300);
+  assert.deepEqual(activeResidentIds(system), [6, 7, 8, 9, 10, 11]);
+  assert.ok(system._lastCommit.changes.every((change) => change.reason === 'material-view-change'));
+  assert.equal(system._materialViewPeakDisplacementPx, 0, 'successful adoption clears the excursion');
+  system.destroy();
+});
+
 test('a settled 72 px zoom remains hysteretic and rebases without material adoption', () => {
   const host = new FakeLabelHost();
   host.viewport = { width: 900, height: 720, pixelRatio: 1 };
@@ -1757,7 +1790,7 @@ test('active target disagreement bypasses collision planning when transition has
   const diagnostics = system.getDiagnostics();
 
   assert.equal(system._targetDirty, true);
-  assert.equal(planCalls, 1, 'evidence and fade clocks still advance');
+  assert.equal(planCalls, 1, 'the current snapshot still advances transition evidence');
   assert.equal(selectionCalls, 0, 'canonical selection remains target-rate limited');
   assert.equal(placementCalls, 0, 'no-action disagreement skips collision planning');
   assert.equal(diagnostics.pipeline.lastMode, 'transition-only');
@@ -2403,6 +2436,43 @@ test('a recently completed position-lagged target can make hysteretic progress o
     false,
     'completion-age expiry prevents an old target from driving later admissions',
   );
+  system.destroy();
+});
+
+test('long-lag retention uses displayed scale while short-lag scores stay stable', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const settledAt = settleInitial(system, host);
+  const resident = system.transitionManager.getResidentHandles()[0];
+  const retainedArea = system._entryByKey.get(labelHandleKey(resident)).areaBand;
+  host.layoutActive = true;
+  host.positionVersion += 1;
+  const snapshot = host.captureFrameSnapshot(system.config, {
+    configVersion: system._configVersion,
+    selectionModeVersion: system._selectionModeVersion,
+    fontMetricsVersion: system._fontMetricsVersion,
+  });
+  const raw = { id: resident.id, anchorX: 100, anchorY: 100, w: 1,
+    positionVersion: host.positionVersion - 1, sampledAt: settledAt - 1000,
+    projectedAreaPx2: 1, semanticBand: 2, anchorInViewport: true };
+  const observation = system._prepareObservations([raw], [resident], snapshot, settledAt + 69)[0];
+  assert.ok(observation.areaBand < retainedArea,
+    'a long-delayed tracking sample must not preserve old zoomed-in priority indefinitely');
+  assert.equal(observation.semanticBand, 2, 'selected/highlighted priority is preserved');
+  assert.equal(Number.isFinite(observation.utilityBand), true);
+  assert.equal(observation.renderProjectionUsable, true);
+  assert.equal(observation.currentProjection, false);
+  assert.equal(observation.placementProjectionUsable, false);
+  assert.equal(observation.behindCamera, false);
+  assert.equal(observation.wellOutsideViewport, false);
+  const shortLag = system._prepareObservations([{ ...raw, sampledAt: settledAt + 69 - 160 }],
+    [resident], snapshot, settledAt + 69)[0];
+  assert.equal(shortLag.areaBand, retainedArea,
+    'keep the established score during the ordinary 160 ms tracking window');
+  assert.equal(shortLag.utilityBand, undefined);
+  assert.equal(shortLag.renderProjectionUsable, true);
+  assert.equal(shortLag.currentProjection, false);
+  assert.equal(shortLag.placementProjectionUsable, true);
   system.destroy();
 });
 
@@ -3127,6 +3197,15 @@ test('persistent conflicts repair during motion without a post-release replaceme
   assert.deepEqual([...released.system._resolveConflictForcedReplacementKeys(released.observations, {
     now: 780, interactionQuiet: true,
   })], [], 'release cannot turn an unresolved slot repair into deferred membership changes');
+  assert.deepEqual([...released.system._resolveConflictForcedReplacementKeys(released.observations, {
+    now: 781, interactionQuiet: true, allowQuietRepair: true,
+  })], [labelHandleKey(released.retainedHandle)],
+  'an exact stable endpoint can finish persistent local repair without whole-field adoption');
+  const stale = released.observations.map(o => ({ ...o, currentProjection: false, renderProjectionUsable: true,
+    renderAnchorX: o.anchorX, renderAnchorY: o.anchorY }));
+  assert.equal(released.system._resolveConflictForcedReplacementKeys(stale, {
+    now: 782, interactionQuiet: true, allowQuietRepair: true,
+  }).size, 0, 'quiet repair cannot use lagged world positions as current endpoint geometry');
   released.system.destroy();
 });
 
@@ -3358,8 +3437,8 @@ test('an old hover hit cannot keep a label visible after a current camera clip r
 test('automatic tracking scales GPU read cadence by active graph size', async () => {
   for (const [activeCount, interval, fresh] of [
     [1000, 8, true], [4096, 8, true], [4097, 16, true],
-    [32768, 16, true], [32769, 33, false], [1000000, 33, false],
-    [undefined, 33, false],
+    [32768, 16, true], [32769, 33, true], [1000000, 33, true],
+    [undefined, 33, true],
   ]) {
     const host = new FakeLabelHost({ synchronousCpu: false });
     const observer = new TrackedLabelObserver(host, { maxTrackedObservations: 8 });
@@ -3539,5 +3618,240 @@ test('resident remeasurement restores the source text rather than rewrapping tru
   // Re-measure a retained label before a new canonical target is evaluated.
   system._prepareObservations([], [entry.handle], host.captureFrameSnapshot(system.config), now + 1);
   assert.deepEqual(system._entryByKey.get(key).lines, [`node-${entry.id}`]);
+  system.destroy();
+});
+
+test('displayed overlap retains repair evidence without granting stale samples placement authority', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const handles = [1, 2].map(id => ({ id, identityEpoch: 1 }));
+  system._target = { ...system._target, entries: [{ handle: handles[0], id: 1 }] };
+  const states = handles.map(handle => ({ handle, id: handle.id, state: 'visible',
+    currentUtilityBand: 20 - handle.id, offset: { x: 0, y: 0 } }));
+  Object.defineProperty(system.transitionManager, 'displayedState', { configurable: true, value: states });
+  const observations = handles.map((handle, i) => ({ handle,
+    currentProjection: false, placementProjectionUsable: false,
+    renderProjectionUsable: true, renderAnchorX: 10 + i * 10, renderAnchorY: 10,
+    widthPx: 40, heightPx: 16 }));
+  const audit = now => system._resolveConflictForcedReplacementKeys(observations,
+    { now, interactionQuiet: false, allowReplacement: true });
+  assert.equal(audit(0).size, 0);
+  assert.equal(audit(240).size, 0, 'try local repair before replacement');
+  assert.equal(audit(719).size, 0);
+  assert.deepEqual([...audit(720)], [labelHandleKey(handles[1])]);
+  assert.equal(observations.some(o => o.currentProjection || o.placementProjectionUsable), false);
+  states[1].offset.x = 100;
+  assert.equal(audit(721).size, 0, 'post-commit audit uses the new offset, not a pre-commit rectangle');
+  assert.equal(system._retainedConflictSince.size, 0);
+  observations[1].renderProjectionUsable = false;
+  states[1].offset.x = 0;
+  assert.equal(audit(2000).size, 0, 'unknown undisplayed geometry cannot establish overlap');
+  system.destroy();
+});
+
+test('offscreen displayed residents become softly replaceable after dwell while layout runs', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const settledAt = settleInitial(system, host);
+  const resident = system.transitionManager.getResidentHandles()[0];
+  host.layoutActive = true;
+  host.positionVersion += 1;
+  const snapshot = host.captureFrameSnapshot(system.config, {
+    configVersion: system._configVersion,
+    selectionModeVersion: system._selectionModeVersion,
+    fontMetricsVersion: system._fontMetricsVersion,
+  });
+  system._target = { ...system._target, entries: [] };
+  const raw = { id: resident.id, anchorX: -1000, anchorY: 100, w: 1,
+    positionVersion: host.positionVersion - 1, sampledAt: settledAt - 1000,
+    projectedAreaPx2: 1, anchorInViewport: false };
+  const observations = system._prepareObservations([raw], [resident], snapshot, settledAt);
+  assert.equal(observations[0].renderOutsideViewport, true);
+  assert.equal(observations[0].currentProjection, false);
+  assert.equal(observations[0].placementProjectionUsable, false);
+  assert.equal(observations[0].wellOutsideViewport, false, 'stale display is never hard disappearance');
+  const audit = (time, quiet = false) => system._resolveConflictForcedReplacementKeys(observations,
+    { now: settledAt + time, interactionQuiet: quiet, allowReplacement: !quiet });
+  assert.equal(audit(0).size, 0);
+  assert.equal(system._lastConflictNextUpdateAt, settledAt + 720);
+  assert.equal(audit(719).size, 0);
+  assert.deepEqual([...audit(720)], [labelHandleKey(resident)]);
+  assert.equal(audit(721, true).size, 0, 'no post-layout cleanup wave');
+  assert.equal(system._retainedConflictSince.size, 0);
+  observations[0].renderOutsideViewport = false;
+  assert.equal(audit(2000).size, 0, 'returning to the viewport clears offscreen evidence');
+  system.destroy();
+});
+
+test('GPU canonical world samples warm tracking without a duplicate read or stale overwrite', async () => {
+  const host = new FakeLabelHost({ synchronousCpu: false });
+  const observer = new TrackedLabelObserver(host, { maxTrackedObservations: 8 });
+  const snapshot = { ...host.captureFrameSnapshot({}), activeCount: 1000000, positionVersion: 10 };
+  const handles = [{ id: 0, identityEpoch: snapshot.identityEpoch }];
+  const candidates = [{ id: 0, worldX: 0.25, worldY: -0.5, worldZ: 0.75 }];
+  observer.observe({ handles: [], snapshot, config: config(), now: 0 });
+  assert.equal(observer.prefetch({ handles, candidates, snapshot, sampledAt: 25, now: 30 }), false);
+  assert.equal(host.positionReadRequests, 0);
+  assert.deepEqual(observer._worldById.get(0), {
+    x: 0.25, y: -0.5, z: 0.75, positionVersion: 10, sampledAt: 25,
+  });
+  observer._readyResult = {
+    token: { ...snapshot, positionVersion: 9 },
+    result: { ids: new Uint32Array([0]), positions: new Float32Array([9, 9, 9]),
+      positionVersion: 9, sampledAt: 35 },
+  };
+  observer._applyReady(snapshot, 35);
+  assert.equal(observer._worldById.get(0).x, 0.25, 'a late older read cannot roll tracking backward');
+  observer.prefetch({ handles, candidates: [{ id: 0, worldX: 8, worldY: 8, worldZ: 8 }],
+    snapshot: { ...snapshot, positionVersion: 9 }, sampledAt: 40, now: 40 });
+  assert.equal(observer._worldById.get(0).positionVersion, 10);
+  const observed = observer.observe({ handles, snapshot, config: config(), now: 41 });
+  assert.equal(observed.displayedObservations.length, 1);
+  assert.equal(host.positionReadRequests, 0, 'the selected cohort needs no independent GPU gather');
+  observer.invalidateRenderer();
+  const recreated = { ...snapshot, rendererGeneration: snapshot.rendererGeneration + 1, positionVersion: 1 };
+  observer.prefetch({ handles, candidates: [{ id: 0, worldX: 0.5, worldY: 0, worldZ: 0 }],
+    snapshot: recreated, sampledAt: 50, now: 50 });
+  assert.equal(observer._worldById.get(0).positionVersion, 1, 'position versions may restart on renderer recreation');
+  assert.equal(observer._worldById.get(0).x, 0.5);
+  observer.destroy();
+});
+
+test('position-source changes accept restarted revisions and reject old readbacks and selections', async () => {
+  let completeOldRead;
+  const observer = new TrackedLabelObserver({
+    readRenderedPositionsById: () => new Promise(resolve => { completeOldRead = resolve; }),
+  });
+  const snapshot = { rendererGeneration: 1, deviceGeneration: 1, identityEpoch: 1,
+    topologyVersion: 1, filterVersion: 1, positionSourceVersion: 1,
+    positionVersion: 10, activeCount: 1000000 };
+  const handles = [{ id: 1, identityEpoch: 1 }];
+  const candidates = [{ id: 1, worldX: 10, worldY: 0, worldZ: 0 }];
+  observer.observe({ handles: [], snapshot, now: 0 });
+  observer.prefetch({ handles, candidates, snapshot, sampledAt: 0, now: 0 });
+  observer._startRead(Uint32Array.of(1), snapshot);
+  const pending = observer._inFlight;
+  const restarted = { ...snapshot, positionSourceVersion: 2, positionVersion: 1 };
+  observer.observe({ handles: [], snapshot: restarted, now: 100 });
+  observer.prefetch({ handles, candidates: [{ id: 1, worldX: 1, worldY: 0, worldZ: 0 }],
+    snapshot: restarted, sampledAt: 100, now: 100 });
+  assert.equal(observer._worldById.get(1).x, 1);
+  completeOldRead({ ids: Uint32Array.of(1), positions: Float32Array.of(10, 0, 0),
+    positionVersion: 10, sampledAt: 101 });
+  await pending;
+  observer.prefetch({ handles, candidates, snapshot, sampledAt: 102, now: 102 });
+  assert.equal(observer._worldById.get(1).x, 1);
+  assert.equal(observer._worldById.get(1).positionVersion, 1);
+  assert.equal(observer._readyResult, null);
+  assert.equal(observer._latestSnapshot.positionSourceVersion, 2);
+  observer.destroy();
+});
+
+test('a completed target from a replaced position source cannot enter the current label field', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const settledAt = settleInitial(system, host);
+  const previousTarget = system._target;
+  const snapshot = host.captureFrameSnapshot(system.config, {
+    configVersion: system._configVersion,
+    selectionModeVersion: system._selectionModeVersion,
+    fontMetricsVersion: system._fontMetricsVersion,
+  });
+  snapshot.positionSourceVersion = 2;
+  snapshot.interaction.layoutActive = true;
+  system._readyTarget = { target: { ...previousTarget, snapshotToken: {
+    ...previousTarget.snapshotToken, requestId: system._lastAppliedRequestId + 1,
+    capturedAt: settledAt, positionSourceVersion: 1,
+  } }, completedAt: settledAt };
+  system._applyReadyTarget(snapshot, settledAt + 1);
+  assert.equal(system._staleDropReason, 'structural-version');
+  assert.equal(system._target, previousTarget);
+  system.destroy();
+});
+
+
+test('persistently clipped lagged residents become replaceable without a screen rectangle', () => {
+  for (const clipping of [{ w: -1, ndcZ: NaN, anchorX: NaN, anchorY: NaN },
+    { w: 1, ndcZ: -1.1, anchorX: 100, anchorY: 100 },
+    { w: 1, ndcZ: 1.1, anchorX: 100, anchorY: 100 }]) {
+    const host = new FakeLabelHost();
+    const system = new LabelSystem(host, config());
+    const at = settleInitial(system, host);
+    const resident = system.transitionManager.getResidentHandles()[0];
+    host.layoutActive = true;
+    host.positionVersion += 1;
+    const snapshot = host.captureFrameSnapshot(system.config);
+    system._target = { ...system._target, entries: [] };
+    const raw = { id: resident.id, ...clipping,
+      positionVersion: host.positionVersion - 1, sampledAt: at - 1000 };
+    const observations = system._prepareObservations([raw], [resident], snapshot, at);
+    const observation = observations[0];
+    assert.equal(observation.renderClipped, true);
+    assert.equal(observation.currentProjection, false);
+    assert.equal(observation.placementProjectionUsable, false);
+    assert.equal(observation.behindCamera, false, 'lagged clipping never becomes hard disappearance');
+    const audit = t => system._resolveConflictForcedReplacementKeys(observations,
+      { now: at + t, interactionQuiet: false, allowReplacement: true });
+    assert.equal(audit(0).size, 0);
+    assert.equal(audit(719).size, 0);
+    assert.deepEqual([...audit(720)], [labelHandleKey(resident)]);
+    observation.renderClipped = false;
+    assert.equal(audit(721).size, 0, 'a usable sample cancels clipping evidence');
+    const unknown = system._prepareObservations([], [resident], snapshot, at + 1000);
+    assert.equal(unknown[0].renderClipped, false, 'missing data never proves clipping');
+    system.destroy();
+  }
+});
+
+test('large-graph tracking consumes one bounded read directly and coalesces newer cohorts', async () => {
+  const host = new FakeLabelHost({ synchronousCpu: false });
+  const observer = new TrackedLabelObserver(host, { maxTrackedObservations: 8 });
+  const pending = [];
+  host.readRenderedPositionsById = (ids, options) => new Promise(resolve => {
+    pending.push({ ids: Array.from(ids), options, resolve });
+  });
+  const snapshot = { ...host.captureFrameSnapshot({}), activeCount: 1000000 };
+  const observe = (time, ids) => {
+    host.scheduler.time = time;
+    observer.observe({ residentHandles: ids.map(id => ({ id, identityEpoch: 1 })),
+      snapshot: { ...snapshot, positionVersion: time + 1 }, config: config(), now: time });
+  };
+  observe(0, [0, 1]);
+  for (let time = 33; time <= 330; time += 33) observe(time, [2, time / 33 + 2]);
+  assert.equal(pending.length, 1, 'slow GPU completion cannot queue a read per frame');
+  assert.equal(pending[0].options.deferReadback, false);
+  assert.equal(pending[0].options.preferCached, false);
+  pending[0].resolve({ ids: Uint32Array.of(0, 1), positions: new Float32Array(6), positionVersion: 1 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  assert.deepEqual(pending[1].ids, [2, 12], 'only the newest desired resident set follows');
+  pending[1].resolve({ ids: Uint32Array.of(2, 12), positions: new Float32Array(6), positionVersion: 331 });
+  await new Promise(resolve => setImmediate(resolve));
+  observer.destroy();
+});
+
+test('unchanged placement reuses its conflict audit but membership actions are audited after commit', () => {
+  const host = new FakeLabelHost();
+  const system = new LabelSystem(host, config());
+  const at = settleInitial(system, host);
+  let calls = 0;
+  const audit = system._resolveConflictForcedReplacementKeys;
+  system._resolveConflictForcedReplacementKeys = function (...args) {
+    calls += 1;
+    return audit.apply(this, args);
+  };
+  host.layoutActive = true;
+  host.positionVersion += 1;
+  host.scheduler.time = at + 20;
+  system.onAfterRender();
+  assert.equal(calls, 1, 'an unchanged live anchor/offset field is checked once');
+  calls = 0;
+  host.activeIds.clear();
+  host.filterVersion += 1;
+  host.scheduler.time += 20;
+  system.onAfterRender();
+  assert.equal(calls, 2, 'hard exclusions cannot reuse the pre-commit field');
+  assert.ok(system._lastCommit.hardInvalid > 0);
+  assert.ok(system.transitionManager.displayedState.every(state => state.state === 'exiting'));
   system.destroy();
 });

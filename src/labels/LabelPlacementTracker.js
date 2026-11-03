@@ -58,9 +58,17 @@ function shiftedRect(rect, dx, dy) {
   return { ...rect, x: rect.x + dx, y: rect.y + dy };
 }
 
+// Collision tests only read rectangles. Already normalized placement data
+// must not allocate two temporary objects (and arrays) for every pair check.
+function comparisonRect(rect) {
+  if (rect && Number.isFinite(rect.x) && Number.isFinite(rect.y)
+    && Number.isFinite(rect.width) && Number.isFinite(rect.height)) return rect;
+  return normalizeRect(rect);
+}
+
 function rectangleOverlapArea(left, right) {
-  const a = normalizeRect(left);
-  const b = normalizeRect(right);
+  const a = comparisonRect(left);
+  const b = comparisonRect(right);
   if (!a || !b) return 0;
   const overlapWidth = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
   const overlapHeight = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
@@ -69,8 +77,8 @@ function rectangleOverlapArea(left, right) {
 
 /** True when two rectangles have less than the requested edge clearance. */
 export function rectanglesConflict(left, right, clearance = 0) {
-  const a = normalizeRect(left);
-  const b = normalizeRect(right);
+  const a = comparisonRect(left);
+  const b = comparisonRect(right);
   if (!a || !b) return false;
   const margin = Math.max(0, Number(clearance) || 0);
   return a.x < b.x + b.width + margin
@@ -549,6 +557,56 @@ export class LabelPlacementTracker {
     let conditionalRelocationCount = 0;
     let checkedPlacements = 0;
     let replacementSubsetsChecked = 0;
+    // Every phase resolves the same immutable challenger geometry. Reuse its
+    // normalized slots across subset searches and multi-blocker handoffs.
+    const challengerOptions = new Map();
+    const optionsForAction = (action) => {
+      if (challengerOptions.has(action.actionId)) return challengerOptions.get(action.actionId);
+      const observation = forceCanonicalAdoption ? null : observationsByKey.get(action.challenger.key);
+      const options = requireCurrentChallengerObservation && !forceCanonicalAdoption
+        && !hasCurrentChallengerObservation(observation)
+        ? [] : placementOptions(action.challenger, observation, null);
+      challengerOptions.set(action.actionId, options);
+      return options;
+    };
+    // These blocker arrays are append-only during resolve. Reuse the exact
+    // collision list when trying another incumbent for the same slot; scan
+    // appended challenger rectangles before returning a cached list.
+    const optionConflictsByField = new WeakMap();
+    const conflictRecordForOption = (option, activeBlockers) => {
+      let field = optionConflictsByField.get(activeBlockers);
+      if (!field) { field = new Map(); optionConflictsByField.set(activeBlockers, field); }
+      let record = field.get(option);
+      if (!record) { record = { scanned: 0, conflicts: [] }; field.set(option, record); }
+      return record;
+    };
+    const conflictsForOption = (option, activeBlockers) => {
+      const record = conflictRecordForOption(option, activeBlockers);
+      if (option.rect) {
+        for (let i = record.scanned; i < activeBlockers.length; i += 1) {
+          const blocker = activeBlockers[i];
+          if (rectanglesConflict(option.rect, blocker.rectangle, entryClearancePx)) {
+            record.conflicts.push(blocker);
+          }
+        }
+      }
+      record.scanned = activeBlockers.length;
+      return record.conflicts;
+    };
+    const hasOptionConflict = (option, activeBlockers, ignoredKeys) => {
+      if (!option.rect) return false;
+      const record = conflictRecordForOption(option, activeBlockers);
+      if (record.conflicts.some(blocker => !ignoredKeys?.has(blocker.key))) return true;
+      // Preserve the cheap early exit on first use. Later incumbent attempts
+      // resume this scan only if every known blocker is now ignored.
+      while (record.scanned < activeBlockers.length) {
+        const blocker = activeBlockers[record.scanned++];
+        if (!rectanglesConflict(option.rect, blocker.rectangle, entryClearancePx)) continue;
+        record.conflicts.push(blocker);
+        if (!ignoredKeys?.has(blocker.key)) return true;
+      }
+      return false;
+    };
     const findAcceptedOption = (action, activeBlockers, ignoredBlockerKeys = null) => {
       const entry = action.challenger;
       const observed = observationsByKey.get(entry.key);
@@ -556,24 +614,19 @@ export class LabelPlacementTracker {
       if (requireCurrentChallengerObservation
         && !forceCanonicalAdoption
         && !hasCurrentChallengerObservation(observation)) return null;
-      const options = placementOptions(entry, observation, null);
+      const options = optionsForAction(action);
       for (const option of options) {
         checkedPlacements += 1;
         if (!option.rect && this.config.requireGeometry) continue;
-        const conflict = option.rect && activeBlockers.some((blocker) => {
-          if (ignoredBlockerKeys?.has(blocker.key)) return false;
-          return rectanglesConflict(option.rect, blocker.rectangle, entryClearancePx);
-        });
+        const conflict = hasOptionConflict(option, activeBlockers, ignoredBlockerKeys);
         if (!conflict) return option;
       }
       return null;
     };
     const solveRetainedRelocations = (action, challengerOption, activeBlockers, ignoredKeys) => {
       if (!challengerOption?.rect) return new Map();
-      const conflicts = activeBlockers.filter((blocker) => (
-        !ignoredKeys.has(blocker.key)
-        && rectanglesConflict(challengerOption.rect, blocker.rectangle, entryClearancePx)
-      ));
+      const conflicts = conflictsForOption(challengerOption, activeBlockers)
+        .filter((blocker) => !ignoredKeys.has(blocker.key));
       if (conflicts.length === 0) return new Map();
       if (conflicts.length > MAX_ATOMIC_RETAINED_RELOCATIONS - conditionalRelocationCount) {
         return null;
@@ -696,13 +749,19 @@ export class LabelPlacementTracker {
     const replacementTimeAllowance = Number.isFinite(proposal.replacementTokenAllowance)
       ? Math.max(0, Math.floor(proposal.replacementTokenAllowance))
       : replacementActions.length;
+    const eligibleIncumbentsByAction = new Map();
     const eligibleIncumbentKeys = (action) => {
+      if (eligibleIncumbentsByAction.has(action.actionId)) {
+        return eligibleIncumbentsByAction.get(action.actionId);
+      }
       const values = Array.isArray(action.eligibleIncumbents)
         ? action.eligibleIncumbents.map((entry) => entry?.key)
         : [action.incumbentKey];
-      return [...new Set(values.filter((key) => (
+      const keys = [...new Set(values.filter((key) => (
         typeof key === 'string' && key && !standaloneExitKeys.has(key)
       )))];
+      eligibleIncumbentsByAction.set(action.actionId, keys);
+      return keys;
     };
     const allEligibleIncumbentKeys = new Set(replacementActions.flatMap(eligibleIncumbentKeys));
     let minimumReplacementBlockers = Number.POSITIVE_INFINITY;
@@ -713,7 +772,7 @@ export class LabelPlacementTracker {
       if (requireCurrentChallengerObservation
         && !forceCanonicalAdoption
         && !hasCurrentChallengerObservation(observation)) continue;
-      for (const option of placementOptions(action.challenger, observation, null)) {
+      for (const option of optionsForAction(action)) {
         if (!option.rect && this.config.requireGeometry) continue;
         const conflicts = option.rect
           ? blockers.filter((blocker) => (
@@ -735,6 +794,10 @@ export class LabelPlacementTracker {
         action.actionId,
         eligibleIncumbentKeys(action),
       ]));
+      const eligibleUnion = new Set([...eligibleByAction.values()].flat());
+      if (eligibleUnion.size < actions.length
+        || [...eligibleByAction.values()].some(keys => keys.length === 0)
+        || [...requiredKeys].some(key => !eligibleUnion.has(key))) return null;
       const assignment = new Map();
       const usedKeys = new Set();
       const required = [...requiredKeys].sort();
@@ -810,54 +873,50 @@ export class LabelPlacementTracker {
       }
     }
     const solveReplacementGroup = (actions) => {
+      // Reject a stale or entirely blocked later action before exploring all
+      // combinations of earlier slots. This is the same exact search/order,
+      // with invariant resident collisions evaluated once per option.
+      if (actions.some(action => optionsForAction(action).length === 0)) return null;
       const eligibleUnion = new Set(actions.flatMap(eligibleIncumbentKeys));
+      const prepared = [];
+      for (const action of actions) {
+        const observation = observationsByKey.get(action.challenger.key);
+        const alternatives = [];
+        for (const option of optionsForAction(action)) {
+          if (!option.rect && this.config.requireGeometry) continue;
+          const conflicts = conflictsForOption(option, blockers).map(blocker => blocker.key);
+          const required = new Set(conflicts);
+          const feasible = conflicts.every(key => eligibleUnion.has(key))
+            && (forceCanonicalAdoption || !isBoundedLagObservation(observation)
+              || conflicts.length <= 1);
+          if (feasible && required.size <= actions.length) alternatives.push({ option, required });
+        }
+        if (alternatives.length === 0) return null;
+        prepared.push(alternatives);
+      }
       const placements = new Map();
       const challengerBlockers = [];
-
+      const incumbentMatches = new Map();
       const search = (index, requiredKeys) => {
         if (index >= actions.length) {
-          const incumbentKeys = matchIncumbents(actions, requiredKeys);
+          const signature = JSON.stringify([...requiredKeys].sort());
+          if (!incumbentMatches.has(signature)) {
+            incumbentMatches.set(signature, matchIncumbents(actions, requiredKeys));
+          }
+          const incumbentKeys = incumbentMatches.get(signature);
           return incumbentKeys ? { placements: new Map(placements), incumbentKeys } : null;
         }
         const action = actions[index];
-        const observed = observationsByKey.get(action.challenger.key);
-        const observation = forceCanonicalAdoption ? null : observed;
-        if (requireCurrentChallengerObservation
-          && !forceCanonicalAdoption
-          && !hasCurrentChallengerObservation(observation)) return null;
-        const options = placementOptions(action.challenger, observation, null);
-        for (const option of options) {
+        for (const { option, required } of prepared[index]) {
           checkedPlacements += 1;
-          if (!option.rect && this.config.requireGeometry) continue;
           if (option.rect && challengerBlockers.some((blocker) => (
             rectanglesConflict(option.rect, blocker.rectangle, entryClearancePx)
           ))) continue;
-
           const nextRequired = new Set(requiredKeys);
-          let feasible = true;
-          if (option.rect) {
-            let conflictCount = 0;
-            for (const blocker of blockers) {
-              if (!rectanglesConflict(option.rect, blocker.rectangle, entryClearancePx)) continue;
-              conflictCount += 1;
-              if (!eligibleUnion.has(blocker.key)) {
-                feasible = false;
-                break;
-              }
-              nextRequired.add(blocker.key);
-            }
-            if (isBoundedLagObservation(observation) && conflictCount > 1) feasible = false;
-          }
-          if (!feasible || nextRequired.size > actions.length) continue;
-
+          for (const key of required) nextRequired.add(key);
+          if (nextRequired.size > actions.length) continue;
           placements.set(action.actionId, option);
-          if (option.rect) {
-            challengerBlockers.push({
-              key: action.challenger.key,
-              rectangle: option.rect,
-              retained: false,
-            });
-          }
+          if (option.rect) challengerBlockers.push({ key: action.challenger.key, rectangle: option.rect, retained: false });
           const result = search(index + 1, nextRequired);
           if (result) return result;
           if (option.rect) challengerBlockers.pop();
@@ -977,7 +1036,7 @@ export class LabelPlacementTracker {
           && !forceCanonicalAdoption
           && !hasCurrentChallengerObservation(observation)) continue;
         if (!forceCanonicalAdoption && isBoundedLagObservation(observation)) continue;
-        for (const option of placementOptions(action.challenger, observation, null)) {
+        for (const option of optionsForAction(action)) {
           checkedPlacements += 1;
           if (!option.rect && this.config.requireGeometry) continue;
           const conflicts = option.rect
@@ -1031,7 +1090,7 @@ export class LabelPlacementTracker {
         if (!forceCanonicalAdoption && isBoundedLagObservation(observation)) continue;
         for (const incumbentKey of eligibleIncumbentKeys(action)) {
           const ignoredKeys = new Set([incumbentKey]);
-          for (const option of placementOptions(action.challenger, observation, null)) {
+          for (const option of optionsForAction(action)) {
             checkedPlacements += 1;
             if (!option.rect && this.config.requireGeometry) continue;
             const relocations = solveRetainedRelocations(
@@ -1066,7 +1125,7 @@ export class LabelPlacementTracker {
           && !forceCanonicalAdoption
           && !hasCurrentChallengerObservation(observation)) continue;
         if (!forceCanonicalAdoption && isBoundedLagObservation(observation)) continue;
-        for (const option of placementOptions(action.challenger, observation, null)) {
+        for (const option of optionsForAction(action)) {
           if (!option.rect && this.config.requireGeometry) continue;
           const allConflicts = option.rect
             ? blockers.filter((blocker) => (
@@ -1208,7 +1267,7 @@ export class LabelPlacementTracker {
             || forceCanonicalAdoption
             || hasCurrentChallengerObservation(observation))
           && (forceCanonicalAdoption || !isBoundedLagObservation(observation))) {
-          for (const option of placementOptions(action.challenger, observation, null)) {
+          for (const option of optionsForAction(action)) {
             checkedPlacements += 1;
             if (!option.rect && this.config.requireGeometry) continue;
             const candidateRelocations = solveRetainedRelocations(

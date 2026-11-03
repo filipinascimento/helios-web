@@ -256,6 +256,9 @@ export function decodeWebGpuLabelCandidateReadback(buffer, options = {}) {
       visibilityBand: view.getUint32(offset + 36, true),
       densityBand: view.getUint32(offset + 40, true),
       semanticBand: view.getUint32(offset + 44, true),
+      worldX: view.getFloat32(offset + 48, true),
+      worldY: view.getFloat32(offset + 52, true),
+      worldZ: view.getFloat32(offset + 56, true),
       widthPx: Number.NaN,
       heightPx: Number.NaN,
     };

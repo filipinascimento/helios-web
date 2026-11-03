@@ -203,11 +203,15 @@ is disabled. The CPU path uses the same tiers.
 | `nodeSemantic` | Semantic bands or dummy. | Yes | Always. |
 | `nodeStates` | State masks or dummy. | Yes | Always. |
 | `slots` | Winning full IDs from the reduction passes. | Yes | Always. Reducer-owned. |
-| `output` | Atomic count plus compact 48-byte candidate records. | Yes | Always. Reducer-owned and copied to MAP_READ staging. |
+| `output` | Atomic count plus compact 60-byte candidate records, including interpolated world xyz for bounded label tracking. | Yes | Always. Reducer-owned and copied to MAP_READ staging. |
 
 Total storages per pass: `8`. Reducer-owned slot, output, and readback capacity
-is capped by 4,096 slot winners. No active-ID or position buffer is copied to
-the CPU.
+is capped by 4,096 slot winners (at most 245,776 output bytes including the
+16-byte header). Selection returns each winner's already evaluated world xyz;
+the displayed canonical cohort seeds the existing bounded tracking cache and
+avoids a duplicate position gather. No graph-sized active-ID or position buffer
+is copied to the CPU. The extra 12 bytes per winner add no storage binding or
+node-count-dependent CPU pass.
 
 ## Summary
 

@@ -84,6 +84,33 @@ function createHelios(graphLayer, renderNetwork, overrides = {}) {
   };
 }
 
+test('label snapshots distinguish position sources even when their revisions repeat or restart', () => {
+  const network = createRenderNetwork();
+  network.getNodeAttributeVersion = () => 10;
+  const helios = createHelios({}, network);
+  const host = new HeliosLabelHost(helios);
+  const capture = () => host.captureFrameSnapshot({ source: '$id' });
+  const initial = capture();
+  assert.equal(capture().positionSourceVersion, initial.positionSourceVersion);
+  const delegate = { version: 1 };
+  helios._positionsConfig = { source: 'delegate', delegate };
+  const delegated = capture();
+  assert.equal(delegated.positionVersion, 1);
+  assert.ok(delegated.positionSourceVersion > initial.positionSourceVersion);
+  delegate.version = 2;
+  assert.equal(capture().positionSourceVersion, delegated.positionSourceVersion);
+  delegate.version = 1;
+  const restarted = capture();
+  assert.ok(restarted.positionSourceVersion > delegated.positionSourceVersion);
+  helios._positionsConfig.delegate = { version: 1 };
+  const replaced = capture();
+  assert.ok(replaced.positionSourceVersion > restarted.positionSourceVersion);
+  helios._positionsConfig = { source: 'network', delegate: null };
+  assert.ok(capture().positionSourceVersion > replaced.positionSourceVersion);
+  host.destroy();
+  assert.equal(host._positionSourceRef, null);
+});
+
 test('HeliosLabelHost caches category dictionaries by attribute version', () => {
   const category = createCategoryRenderNetwork({ 1: 'Alpha', 2: 'Beta' }, 4);
   const host = new HeliosLabelHost(createHelios({}, category.network));

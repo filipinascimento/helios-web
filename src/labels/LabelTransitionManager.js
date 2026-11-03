@@ -413,6 +413,52 @@ function retentionImprovement(challenger, incumbent) {
   return challenger.utilityBand - incumbent.currentUtilityBand;
 }
 
+function exactRetentionRank(entry) {
+  const bands = [entry.semanticBand, entry.areaBand, entry.visibilityBand ?? 0, entry.densityBand ?? 0];
+  if (!bands.every(value => Number.isInteger(value) && value >= 0 && value <= 255)) return null;
+  // Integer bands and powers of two make this exactly equivalent to the
+  // pairwise difference above, including visibility/density tie breakers.
+  return bands[0] * 1024 + bands[1] + (bands[2] - bands[3]) / 256;
+}
+
+function earliestMaterialPair(candidates, residents, config, forcedKeys, now) {
+  if (config.forceMaxStick || !Number.isInteger(config.retentionMarginBands)) return null;
+  const ranked = [];
+  let forced = false;
+  for (const state of residents) {
+    const rank = exactRetentionRank(state);
+    const dueAt = Math.max((state.disagreementSince ?? now) + config.exitDwellMs,
+      state.admittedAt + config.minVisibleLifetimeMs);
+    if (rank == null || !Number.isFinite(dueAt)) return null;
+    ranked.push({ rank, dueAt });
+    forced ||= forcedKeys.has(state.key);
+  }
+  const candidateRanks = candidates.map(candidate => exactRetentionRank(candidate.entry));
+  if (candidateRanks.some(rank => rank == null)) return null;
+  ranked.sort((a, b) => a.rank - b.rank);
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const state of ranked) {
+    earliest = Math.min(earliest, state.dueAt);
+    state.earliestDueAt = earliest;
+  }
+  let next = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (forced) next = Math.min(next, Math.max(now, candidate.dueAt));
+    // All weaker eligible incumbents form a sorted prefix. Only its earliest
+    // deadline matters; scanning every candidate/incumbent pair is redundant.
+    const threshold = candidateRanks[i] - config.retentionMarginBands;
+    let low = 0, high = ranked.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (ranked[mid].rank < threshold) low = mid + 1;
+      else high = mid;
+    }
+    if (low > 0) next = Math.min(next, Math.max(candidate.dueAt, ranked[low - 1].earliestDueAt));
+  }
+  return next;
+}
+
 function cloneResident(state) {
   return {
     ...state,
@@ -1281,11 +1327,29 @@ export class LabelTransitionManager {
     const usedCandidates = new Set();
     const usedIncumbents = new Set();
     const hysteresisHeldKeys = new Set();
-    const hasPotentialPair = (challenger) => disagreeingResidents.some((state) => (
-      forcedKeys.has(state.key)
-      || runtimeConfig.forceCanonicalAdoption === true
-      || retentionImprovement(challenger, state) > runtimeConfig.retentionMarginBands
-    ));
+    // With fixed hysteresis, only the weakest incumbent rank is needed to
+    // decide whether any material pair exists. Legacy numeric scores retain
+    // their existing comparison path.
+    let weakestRank = Number.POSITIVE_INFINITY;
+    for (const state of disagreeingResidents) {
+      const rank = exactRetentionRank(state);
+      if (rank == null) { weakestRank = null; break; }
+      weakestRank = Math.min(weakestRank, rank);
+    }
+    const anyForcedPair = runtimeConfig.forceCanonicalAdoption === true
+      || disagreeingResidents.some(state => forcedKeys.has(state.key));
+    const hasPotentialPair = (challenger) => {
+      const rank = exactRetentionRank(challenger);
+      if (rank != null && weakestRank != null) {
+        return disagreeingResidents.length > 0 && (anyForcedPair
+          || rank - weakestRank > runtimeConfig.retentionMarginBands);
+      }
+      return disagreeingResidents.some((state) => (
+        forcedKeys.has(state.key)
+        || runtimeConfig.forceCanonicalAdoption === true
+        || retentionImprovement(challenger, state) > runtimeConfig.retentionMarginBands
+      ));
+    };
     // A young candidate that cannot beat any incumbent has no future
     // admission deadline to wake us. Classify that stable mismatch now;
     // waiting for its dwell would leave quiescent diagnostics contradictory.
@@ -1316,6 +1380,9 @@ export class LabelTransitionManager {
         now - (nextEvidence.get(challenger.key)?.targetEnteredAt ?? now),
       );
       const eligibleIncumbents = [];
+      const canProposeReplacement = runtimeConfig.allowSoftMembershipActions
+        && replacementActionAllowance > 0;
+      let hasEligibleIncumbent = false;
       for (const candidate of incumbents) {
         if (hardExitKeys.has(candidate.state.key)) continue;
         // Pair max-stick belongs to this persistent challenger/incumbent
@@ -1345,6 +1412,10 @@ export class LabelTransitionManager {
               config: runtimeConfig,
             });
         if (eligibilityDueAt > now + 1e-6) continue;
+        hasEligibleIncumbent = true;
+        // Without Scheduler authorization, eligibility is only a yes/no fact.
+        // No placement proposal will consume the remaining pair metadata.
+        if (!canProposeReplacement) break;
         // Allocate metadata only for genuinely eligible pairs. In the common
         // hysteresis-protected case this keeps the existing bounded scan from
         // producing O(candidate * incumbent) temporary objects per evaluation.
@@ -1358,6 +1429,13 @@ export class LabelTransitionManager {
           retentionMargin,
           eligibilityDueAt,
         });
+      }
+      if (!canProposeReplacement) {
+        if (!runtimeConfig.forceMaxStick && disagreeingResidents.length > 0
+          && !hasEligibleIncumbent && !hasPotentialPair(challenger)) {
+          hysteresisHeldKeys.add(challenger.key);
+        }
+        continue;
       }
       eligibleIncumbents.sort(compareReplacementIncumbents);
       const incumbent = eligibleIncumbents.find((candidate) => (
@@ -1376,11 +1454,6 @@ export class LabelTransitionManager {
         }
         continue;
       }
-      // Eligibility/hysteresis evidence is independent of service credit. Scan
-      // the bounded candidates even with zero tokens so a stable mismatch can
-      // quiesce instead of scheduling an endless sequence of no-op wakes.
-      if (!runtimeConfig.allowSoftMembershipActions || replacementActionAllowance <= 0) continue;
-
       const action = addAction({
         type: 'replace',
         incumbentKey: incumbent.state.key,
@@ -1988,48 +2061,51 @@ export class LabelTransitionManager {
     }
 
     if (displayOnly.length > 0) {
-      let pairingDueAt = Number.POSITIVE_INFINITY;
-      for (const candidate of candidates) {
-        for (const state of displayOnly) {
-          const disagreementSince = state.disagreementSince ?? now;
-          const improvement = retentionImprovement(candidate.entry, state);
-          let materialDueAt = Number.POSITIVE_INFINITY;
-          const minimumMaterialImprovement = config.forceMaxStick
-            ? 0
-            : config.retentionMarginBands;
-          if (improvement > minimumMaterialImprovement) {
-            const marginAgeMs = config.forceMaxStick && config.retentionMarginBands > 0
-              ? config.maxStickMs * Math.max(
-                  0,
-                  1 - improvement / config.retentionMarginBands,
-                )
-              : 0;
-            materialDueAt = Math.max(
-              candidate.dueAt,
-              disagreementSince + config.exitDwellMs,
-              state.admittedAt + config.minVisibleLifetimeMs,
-              disagreementSince + marginAgeMs,
-              candidate.enteredAt + marginAgeMs,
-            );
-          }
-          const forcedPairDueAt = config.forceMaxStick
-            ? Math.max(
+      const materialPairDueAt = earliestMaterialPair(candidates, displayOnly, config, forcedKeys, now);
+      let pairingDueAt = materialPairDueAt ?? Number.POSITIVE_INFINITY;
+      if (materialPairDueAt == null) {
+        for (const candidate of candidates) {
+          for (const state of displayOnly) {
+            const disagreementSince = state.disagreementSince ?? now;
+            const improvement = retentionImprovement(candidate.entry, state);
+            let materialDueAt = Number.POSITIVE_INFINITY;
+            const minimumMaterialImprovement = config.forceMaxStick
+              ? 0
+              : config.retentionMarginBands;
+            if (improvement > minimumMaterialImprovement) {
+              const marginAgeMs = config.forceMaxStick && config.retentionMarginBands > 0
+                ? config.maxStickMs * Math.max(
+                    0,
+                    1 - improvement / config.retentionMarginBands,
+                  )
+                : 0;
+              materialDueAt = Math.max(
                 candidate.dueAt,
                 disagreementSince + config.exitDwellMs,
-                disagreementSince + config.maxStickMs,
-                candidate.enteredAt + config.maxStickMs,
                 state.admittedAt + config.minVisibleLifetimeMs,
-              )
-            : Number.POSITIVE_INFINITY;
-          const conflictDueAt = forcedKeys.has(state.key)
-            ? Math.max(now, candidate.dueAt)
-            : Number.POSITIVE_INFINITY;
-          pairingDueAt = Math.min(
-            pairingDueAt,
-            materialDueAt,
-            forcedPairDueAt,
-            conflictDueAt,
-          );
+                disagreementSince + marginAgeMs,
+                candidate.enteredAt + marginAgeMs,
+              );
+            }
+            const forcedPairDueAt = config.forceMaxStick
+              ? Math.max(
+                  candidate.dueAt,
+                  disagreementSince + config.exitDwellMs,
+                  disagreementSince + config.maxStickMs,
+                  candidate.enteredAt + config.maxStickMs,
+                  state.admittedAt + config.minVisibleLifetimeMs,
+                )
+              : Number.POSITIVE_INFINITY;
+            const conflictDueAt = forcedKeys.has(state.key)
+              ? Math.max(now, candidate.dueAt)
+              : Number.POSITIVE_INFINITY;
+            pairingDueAt = Math.min(
+              pairingDueAt,
+              materialDueAt,
+              forcedPairDueAt,
+              conflictDueAt,
+            );
+          }
         }
       }
 
@@ -2044,13 +2120,13 @@ export class LabelTransitionManager {
         ? Math.max(0, activeKeys.size - desiredCount)
         : 0;
       const materialOnlySurplusKeys = new Set(
-        [...displayOnly]
+        materialOnlySurplusCount > 0 ? [...displayOnly]
           .sort((left, right) => (
             left.currentUtilityBand - right.currentUtilityBand
             || left.key.localeCompare(right.key)
           ))
           .slice(0, materialOnlySurplusCount)
-          .map((state) => state.key),
+          .map((state) => state.key) : [],
       );
       if (
         materialOnlySurplusKeys.size > 0

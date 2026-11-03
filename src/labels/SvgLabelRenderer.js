@@ -252,46 +252,53 @@ export class SvgLabelRenderer {
     const signature = Object.values(normalized).join('|');
     if (signature === this._diagnosticSignature) return;
     this._diagnosticSignature = signature;
-    this.group.dataset.labelTargetCount = String(normalized.targetCount);
-    this.group.dataset.labelDisplayedCount = String(normalized.displayedCount);
-    this.group.dataset.labelInFlightCount = String(normalized.inFlightCount);
-    this.group.dataset.labelPendingCount = String(normalized.pendingCount);
-    this.group.dataset.labelQuiescent = String(normalized.quiescent);
-    this.group.dataset.labelStaleDropReason = normalized.staleDropReason;
-    this.group.dataset.labelRequestId = String(normalized.requestId);
-    this.group.dataset.labelFailureReason = normalized.failureReason;
-    this.group.dataset.labelReducerBackend = normalized.reducerBackend;
-    this.group.dataset.labelScannedCount = String(normalized.scannedCount);
-    this.group.dataset.labelCandidateCount = String(normalized.candidateCount);
-    this.group.dataset.labelEligibleCount = String(normalized.eligibleCount);
-    this.group.dataset.labelRawWinnerCount = String(normalized.rawWinnerCount);
-    this.group.dataset.labelTargetCoverage = normalized.targetCoverage.toFixed(4);
-    this.group.dataset.labelOccupancy = normalized.occupancy.toFixed(4);
-    this.group.dataset.labelTotalChanges = String(normalized.totalChanges);
-    this.group.dataset.labelTotalReplacements = String(normalized.totalReplacements);
-    this.group.dataset.labelPlacementProposed = String(normalized.placementProposed);
-    this.group.dataset.labelPlacementAccepted = String(normalized.placementAccepted);
-    this.group.dataset.labelPlacementRejected = String(normalized.placementRejected);
-    this.group.dataset.labelReplacementGroupSize = String(normalized.replacementGroupSize);
-    this.group.dataset.labelReplacementSubsetsChecked = String(normalized.replacementSubsetsChecked);
-    this.group.dataset.labelMinimumReplacementBlockers = String(normalized.minimumReplacementBlockers);
-    this.group.dataset.labelMinimumUnreplaceableBlockers = String(normalized.minimumUnreplaceableBlockers);
-    this.group.dataset.labelReplacementUnblockExitCount = String(normalized.replacementUnblockExitCount);
-    this.group.dataset.labelTickNow = String(normalized.tickNow);
-    this.group.dataset.labelEnteringCount = String(normalized.enteringCount);
-    this.group.dataset.labelExitingCount = String(normalized.exitingCount);
-    this.group.dataset.labelTargetOnlyCount = String(normalized.targetOnlyCount);
-    this.group.dataset.labelDisplayOnlyCount = String(normalized.displayOnlyCount);
-    this.group.dataset.labelPlacementMovingCount = String(normalized.placementMovingCount);
-    this.group.dataset.labelLayoutActive = String(normalized.layoutActive);
-    this.group.dataset.labelForceMaxStick = String(normalized.forceMaxStick);
-    this.group.dataset.labelAllowSoftMembershipActions = String(
-      normalized.allowSoftMembershipActions,
-    );
-    this.group.dataset.labelTransitionWakeAt = String(normalized.transitionWakeAt);
-    this.group.dataset.labelMaterialViewDisplacementPx = String(
-      normalized.materialViewDisplacementPx,
-    );
+    const next = {
+      labelTargetCount: String(normalized.targetCount),
+      labelDisplayedCount: String(normalized.displayedCount),
+      labelInFlightCount: String(normalized.inFlightCount),
+      labelPendingCount: String(normalized.pendingCount),
+      labelQuiescent: String(normalized.quiescent),
+      labelStaleDropReason: normalized.staleDropReason,
+      labelRequestId: String(normalized.requestId),
+      labelFailureReason: normalized.failureReason,
+      labelReducerBackend: normalized.reducerBackend,
+      labelScannedCount: String(normalized.scannedCount),
+      labelCandidateCount: String(normalized.candidateCount),
+      labelEligibleCount: String(normalized.eligibleCount),
+      labelRawWinnerCount: String(normalized.rawWinnerCount),
+      labelTargetCoverage: normalized.targetCoverage.toFixed(4),
+      labelOccupancy: normalized.occupancy.toFixed(4),
+      labelTotalChanges: String(normalized.totalChanges),
+      labelTotalReplacements: String(normalized.totalReplacements),
+      labelPlacementProposed: String(normalized.placementProposed),
+      labelPlacementAccepted: String(normalized.placementAccepted),
+      labelPlacementRejected: String(normalized.placementRejected),
+      labelReplacementGroupSize: String(normalized.replacementGroupSize),
+      labelReplacementSubsetsChecked: String(normalized.replacementSubsetsChecked),
+      labelMinimumReplacementBlockers: String(normalized.minimumReplacementBlockers),
+      labelMinimumUnreplaceableBlockers: String(normalized.minimumUnreplaceableBlockers),
+      labelReplacementUnblockExitCount: String(normalized.replacementUnblockExitCount),
+      labelTickNow: String(normalized.tickNow),
+      labelEnteringCount: String(normalized.enteringCount),
+      labelExitingCount: String(normalized.exitingCount),
+      labelTargetOnlyCount: String(normalized.targetOnlyCount),
+      labelDisplayOnlyCount: String(normalized.displayOnlyCount),
+      labelPlacementMovingCount: String(normalized.placementMovingCount),
+      labelLayoutActive: String(normalized.layoutActive),
+      labelForceMaxStick: String(normalized.forceMaxStick),
+      labelAllowSoftMembershipActions: String(
+        normalized.allowSoftMembershipActions,
+      ),
+      labelTransitionWakeAt: String(normalized.transitionWakeAt),
+      labelMaterialViewDisplacementPx: String(
+        normalized.materialViewDisplacementPx,
+      ),
+    };
+    const previous = this._diagnosticValues;
+    for (const key of Object.keys(next)) {
+      if (!previous || previous[key] !== next[key]) this.group.dataset[key] = next[key];
+    }
+    this._diagnosticValues = next;
   }
 
   createSnapshot(options = {}) {
@@ -404,15 +411,25 @@ export class SvgLabelRenderer {
       signatures.transform = transformValue;
       node.setAttribute('transform', transformValue);
     }
-    const geometryValue = [anchorX, anchorY, offsetX, offsetY]
-      .map((value) => Number.isFinite(value) ? Number(value).toFixed(3) : 'nan')
-      .join('|');
-    if (signatures.geometry !== geometryValue) {
-      signatures.geometry = geometryValue;
-      node.setAttribute('data-anchor-x', Number.isFinite(anchorX) ? anchorX.toFixed(3) : 'nan');
-      node.setAttribute('data-anchor-y', Number.isFinite(anchorY) ? anchorY.toFixed(3) : 'nan');
-      node.setAttribute('data-offset-x', Number.isFinite(offsetX) ? offsetX.toFixed(3) : 'nan');
-      node.setAttribute('data-offset-y', Number.isFinite(offsetY) ? offsetY.toFixed(3) : 'nan');
+    const anchorXValue = Number.isFinite(anchorX) ? anchorX.toFixed(3) : 'nan';
+    if (signatures.anchorX !== anchorXValue) {
+      signatures.anchorX = anchorXValue;
+      node.setAttribute('data-anchor-x', anchorXValue);
+    }
+    const anchorYValue = Number.isFinite(anchorY) ? anchorY.toFixed(3) : 'nan';
+    if (signatures.anchorY !== anchorYValue) {
+      signatures.anchorY = anchorYValue;
+      node.setAttribute('data-anchor-y', anchorYValue);
+    }
+    const offsetXValue = Number.isFinite(offsetX) ? offsetX.toFixed(3) : 'nan';
+    if (signatures.offsetX !== offsetXValue) {
+      signatures.offsetX = offsetXValue;
+      node.setAttribute('data-offset-x', offsetXValue);
+    }
+    const offsetYValue = Number.isFinite(offsetY) ? offsetY.toFixed(3) : 'nan';
+    if (signatures.offsetY !== offsetYValue) {
+      signatures.offsetY = offsetYValue;
+      node.setAttribute('data-offset-y', offsetYValue);
     }
     const fontSizeValue = String(fontSizePx);
     const labelStyle = entry.labelStyle;

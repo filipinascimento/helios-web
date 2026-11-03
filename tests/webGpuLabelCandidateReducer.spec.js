@@ -131,7 +131,7 @@ test.describe('WebGPU label candidate reducer @webgpu', () => {
   });
 });
 
-test('GPU candidate selection rejects both depth clip planes @webgpu', async ({ page }) => {
+test('GPU candidate selection rejects depth clip planes and returns interpolated world samples @webgpu', async ({ page }) => {
   await page.goto('/tests/fixtures/blank.html');
   const result = await page.evaluate(async () => {
     const adapter = await navigator.gpu?.requestAdapter();
@@ -143,7 +143,8 @@ test('GPU candidate selection rejects both depth clip planes @webgpu', async ({ 
       new Uint8Array(b.getMappedRange()).set(new Uint8Array(values.buffer)); b.unmap(); return b;
     };
     const ids = buffer(Uint32Array.of(0, 1, 2));
-    const positions = buffer(Float32Array.of(-0.5, 0, -2, 0, 0, 0, 0.5, 0, 2));
+    const positions = buffer(Float32Array.of(-0.5, 0, -2, -0.125, 0.25, 0.5, 0.5, 0, 2));
+    const source = buffer(Float32Array.of(-0.5, 0, -2, -0.375, -0.25, -0.5, 0.5, 0, 2));
     const identity = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
     const reducer = new WebGpuLabelCandidateReducer(device);
     try {
@@ -155,7 +156,7 @@ test('GPU candidate selection rejects both depth clip planes @webgpu', async ({ 
           meta: { count: 3, components: 1, byteLength: 12, topologyVersion: 1 } },
         positions: { targetResource: positions, targetResourceType: 'storage-buffer', targetVersion: 1,
           targetMeta: { count: 3, components: 3, byteLength: 36, topologyVersion: 1 },
-          sourceResource: null, sourceVersion: null, sourceMeta: null, interpolationEnabled: false, interpolationFactor: 1 },
+          sourceResource: source, sourceVersion: 1, sourceMeta: { count: 3, components: 3, byteLength: 36 }, interpolationEnabled: true, interpolationFactor: 0.5 },
         sizes: { mode: 'uniform', resource: null, uniformValue: 0.02, version: 1 },
         outlines: { mode: 'uniform', resource: null, uniformValue: 0, version: 1 },
         states: { mode: 'none', resource: null, version: null },
@@ -164,9 +165,10 @@ test('GPU candidate selection rejects both depth clip planes @webgpu', async ({ 
         styleRevision: 1, viewport: { width: 800, height: 600, devicePixelRatio: 1 },
         camera: { mode: '3d', projectionType: 'orthographic', viewProjection: identity, view: identity, right: new Float32Array([1,0,0]) },
       }});
-      return Array.from(reduction.canonicalCandidates.ids);
-    } finally { reducer.destroy(); ids.destroy(); positions.destroy(); device.destroy(); }
+      return { ids: Array.from(reduction.canonicalCandidates.ids),
+        world: reduction.canonicalCandidates.payloads.map(p => [p.worldX, p.worldY, p.worldZ]) };
+    } finally { reducer.destroy(); ids.destroy(); positions.destroy(); source.destroy(); device.destroy(); }
   });
   test.skip(result == null, 'WebGPU unavailable');
-  expect(result).toEqual([1]);
+  expect(result).toEqual({ ids: [1], world: [[-0.25, 0, 0]] });
 });

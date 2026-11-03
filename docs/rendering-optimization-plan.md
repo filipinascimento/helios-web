@@ -23,6 +23,10 @@ This plan elaborates the [source-backed review](./rendering-optimization-review-
 - Step 11: needed-only compilation and explicit geometry preparation are implemented; 994 unit tests, build and focused native/WebGL checks pass. [292 benchmark runs](shader-variant-optimization-results-2026-10-31.md) establish startup compilation savings and document first-switch tradeoffs, uncertain warm weighted timings and label-placement variation. [Final full matrices and baseline audits](rendering-optimization-results-steps-7-11-2026-10-31.md) retain the inherited failures; the suite is not entirely green.
 - Step 13 gates are exercised for each stage; baseline failures and timing-sensitive tests remain documented. No stage reduces feature settings or moves graph calculations from the GPU to the CPU.
 
+The [November 2 Safari attribution experiment](safari-label-attribution-2026-11-02.md) leaves deferred placement geometry disabled after a failed stopped-1M interaction comparison. Follow-up [SVG-only controls](safari-svg-isolation-2026-11-02.md) complete 30 native Safari trials at 100/120 labels without reproducing the large-network slowdown. Investigate graph/label integration and scheduling before prioritizing a GPU text rewrite; no new application optimization was accepted.
+
+The proposed [GPU index/depth label experiment](label-index-depth-experiment-plan-2026-11-02.md) starts with graph-plus-SVG replay attribution, then tests an opt-in GPU visibility/reduction backend against the existing compute selector. It preserves the 120-label budget, separates current-camera attachment from asynchronous discovery, and requires matched cooled-1M Safari comparisons before acceptance. This is a plan, not an enabled optimization or a demonstrated speedup.
+
 Each accepted optimization becomes the baseline of the next comparison. Preserve
 the original `4ea4d49` checkpoint for periodic cumulative comparisons. A candidate
 with unresolved new regressions does not become the next baseline merely because

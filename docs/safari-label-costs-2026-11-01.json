@@ -1,0 +1,4722 @@
+{
+  "schemaVersion": 1,
+  "measuredDate": "2026-11-01",
+  "investigation": "Native Safari, one million nodes, zooming with labels on/off and GPU layout running/stopped",
+  "source": {
+    "head": "25057feccef191cc45d125684f9582255ee1c85c",
+    "dirty": true,
+    "sourceTreeSha256": "0ec9c063e645a55c0b6a05356d3b32ca0ab0c474b187528abf51bc2869bc49b8",
+    "currentSourceMatchesFrozenProfileSource": true,
+    "demoTreeSha256": "e12037267f0581d3b693778443278f2b3bd7d7db3f561f697f84baab13d8f144"
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "ramGiB": 32,
+    "os": "macOS 26.7 (25G229)",
+    "safari": "26.6.2"
+  },
+  "validation": {
+    "nativeSafariSmokeTrials": 8,
+    "mainTrials": 16,
+    "plainPairs": 6,
+    "detailedTrials": 4,
+    "idleRequests": 40,
+    "runtimeErrors": 0,
+    "pendingAsyncAtCollectionEnd": 0,
+    "runningLayoutProgressVerified": true,
+    "stoppedLayoutNoProgressVerified": true,
+    "labelsOffNoDisplayedEntries": true,
+    "labelsOffNoReadbacksInDetailedTrials": true,
+    "gpuTimestampsAvailable": false
+  },
+  "rawDirectory": "artifacts/safari-label-cost-2026-11-01",
+  "artifactSha256": {
+    "safari-million-a-00-running-on-plain.json": "53c56fe095069d5bab18fc6ca5558d19c81d9fc29495adc8e229b0d5316ea5c5",
+    "safari-million-a-01-running-off-plain.json": "b2cce8b5ac401ddd634156a3e29f34dda47e00a828af710722e48a3c09a98038",
+    "safari-million-a-02-running-off-plain.json": "118486bc4a0438c4c34802d5fd24824e167ffe71924d987bbedf44683ab2e297",
+    "safari-million-a-03-running-on-plain.json": "d8c63f7b1bcb67bb1d62ff314268e94fd78e8a4bb63cf7e372757ab35a095a31",
+    "safari-million-a-04-running-on-plain.json": "c3cdc7a8f0ee29317a76a88233f85fe4ce17e1fe1e953362629dfce6ee443ba1",
+    "safari-million-a-05-running-off-plain.json": "ee2f5c4b51f2852a26df9aa12c9b4258532c62c8d313c5a6616b74d047a53379",
+    "safari-million-a-06-stopped-on-plain.json": "e23971560afed75446d9d21367a3e4f0222e4c1d7e810b6dda0d0091eae0fa22",
+    "safari-million-a-07-stopped-off-plain.json": "093d183c250428cb44c16bfc993c4fa6f78e38260076b2fbe82f60a167abffb7",
+    "safari-million-a-08-stopped-off-plain.json": "6ef5d8fad9e29e7716cbf0e453eef680e72d76bb00a74274153cf26334cef349",
+    "safari-million-a-09-stopped-on-plain.json": "01e6533afcdacb406adc9995dbdc85c2a6f6db5135f255fe50280aafbed900cd",
+    "safari-million-a-10-stopped-on-plain.json": "691a22f0815bd540fc1691c13bbd4d2e20fc2d9d9b1e0b38a8184dbb9f719100",
+    "safari-million-a-11-stopped-off-plain.json": "5ee5127e41493a61d04b60b71fc07e23e834306d80af123caeb4ef05530244f5",
+    "safari-million-a-12-running-on-detail.json": "46b410fceaaea582250bfc0d6f330d38633e226dd8fedba47edd970d87501669",
+    "safari-million-a-13-running-off-detail.json": "18dfcd9468692877732e4b80d57d4dd800360b856e418156aa3e6104e37ef767",
+    "safari-million-a-14-stopped-on-detail.json": "fcc79d925bc9d3cae67b59e86f99c3d1b45d9fc78b0de4f7c6963939de1bff6d",
+    "safari-million-a-15-stopped-off-detail.json": "4916226b74580e1c0a368ceff5ed09714dcfe4606a4d2539deaec1f6f7bf86f2",
+    "safari-million-a-meta.json": "c1ecdc0b3e8dc3e29c1536461a6775b427b385df88bdc2b668753300a9fbfa58",
+    "safari-million-a-done.json": "41a67c8c6344754eb620dc0a991ac3c0e3c05e0edfa93318a19640e7206c4c62",
+    "safari-idle-a-results.json": "f2769f28ecfced79b4b3dce52a803bcc734d7cfccd592acb1461800432e57f22",
+    "run.js": "0b83d3d61d5a8bcf83845731baeba3d767135fd6c3f227809dc1465490d3c369",
+    "probe.js": "a9c41371821de0df204fb6986176e1124b100ca7552310d721e8ff53a5f9f0ed",
+    "server.mjs": "91cb5107e019a35775d64e7050c74ed63e634952f00e4f0849ba419f395e3857",
+    "index.html": "5d6a55e532becfa6b63692ba641198ea14c52818be41525cdcd77c3513b5fb8b",
+    "components.html": "e31d8cdcd6963aab7e5b38143ea92702e9d622f68ea44fb451fd29fa018dbc70",
+    "analyze.mjs": "851318f05745a461803945a722eca8dcc2c0231646be58a26ab003757e372703",
+    "summarize.mjs": "e87e7fc14395e5ac5eed5b1ad89d2cfa1402402e895983f7dd97c48623b5483b"
+  },
+  "meta": {
+    "canvasPixels": [
+      2560,
+      1440
+    ],
+    "labelSettings": {
+      "mode": "off",
+      "source": null,
+      "sourceVersion": 0,
+      "maxVisible": 120,
+      "minScreenRadiusPx": 0,
+      "stability": "balanced",
+      "responsiveness": "balanced",
+      "fallbackSources": [
+        "Label",
+        "Name",
+        "$id"
+      ],
+      "fontFamily": "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+      "fontSizeScale": 1,
+      "fontWeight": "normal",
+      "hoverStyle": {
+        "fontSizeDeltaPt": 2,
+        "fontWeight": "bold"
+      },
+      "selectedStyle": {
+        "fontSizeDeltaPt": 2,
+        "fontWeight": "bold"
+      },
+      "highlightedStyle": {
+        "fontWeight": "bold"
+      },
+      "fill": "#f4f7ff",
+      "outlineColor": "#001426cc",
+      "outlineWidth": 2,
+      "offsetPx": 4,
+      "maxChars": 45,
+      "maxRows": 2
+    },
+    "nodes": 1000000,
+    "edges": 2000000,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+    "viewport": [
+      1280,
+      720
+    ],
+    "dpr": 2,
+    "features": [
+      "core-features-and-limits"
+    ],
+    "basePose": {
+      "mode": "3d",
+      "projection": "perspective",
+      "zoom": 3,
+      "distance": 3203.98447946841,
+      "fov": 60,
+      "near": 0.1,
+      "far": 100000,
+      "near2D": -1,
+      "far2D": 1,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "devicePixelRatio": 2
+      },
+      "target": {
+        "0": -0.04157714918255806,
+        "1": 1.1460983753204346,
+        "2": 1.0036369562149048
+      },
+      "pan2D": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "pan3D": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "rotation": {
+        "0": 0.20062707364559174,
+        "1": -0.26558127999305725,
+        "2": -0.05660665035247803,
+        "3": 0.9412816166877747
+      }
+    },
+    "scalar": {
+      "sampleFrame": 129,
+      "layoutChunkOffset": 0,
+      "seed": 2145355385,
+      "alpha": 0.6786962072000925
+    },
+    "checkpoint": [
+      {
+        "field": "positionBuffer",
+        "bytes": 12000000
+      },
+      {
+        "field": "outputPositionBuffer",
+        "bytes": 12000000
+      },
+      {
+        "field": "velocityBuffer",
+        "bytes": 12000000
+      },
+      {
+        "field": "scratchPositionBuffer",
+        "bytes": 12000000
+      },
+      {
+        "field": "scratchVelocityBuffer",
+        "bytes": 12000000
+      }
+    ],
+    "pauseOnInteraction": false,
+    "settings": {
+      "mode": "3d",
+      "autoStopAtAlphaMin": false,
+      "layoutScheduling": "auto",
+      "layoutChunkCount": 2,
+      "sampleCount": null,
+      "sampleCount3D": 10,
+      "maxNeighborsPerNode": 20,
+      "alphaDecay": 0.003,
+      "alphaMin": 0.001,
+      "outputScale": 6.5,
+      "rotationDamping": 0.6,
+      "kRepulsion": 1,
+      "kAttraction": 0.62,
+      "kGravity": 0.001,
+      "eta": 0.4,
+      "damping": 0.82,
+      "sampleChurn": 0.05
+    },
+    "trajectory": "Four timed exponential zoom legs: distance base -> base/4 -> base -> base/8 -> base; pose API on RAF, 4 seconds per leg; no rotation.",
+    "notes": [
+      "GPU dynamic state restored outside measurement before every trial.",
+      "Running layout remains scheduler driven; different throughput can evolve different positions despite identical initial buffers.",
+      "GPU timestamp instrumentation samples one in four passes and is limited to detailed trials."
+    ]
+  },
+  "groups": [
+    {
+      "running": true,
+      "labels": false,
+      "files": [
+        "safari-million-a-01-running-off-plain.json",
+        "safari-million-a-02-running-off-plain.json",
+        "safari-million-a-05-running-off-plain.json"
+      ],
+      "phases": {
+        "all": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 25.288568039336116,
+            "median": 25.36548794202174,
+            "p95": 25.76258499157882,
+            "min": 24.737631184407796,
+            "max": 25.76258499157882
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 62.666666666666664,
+            "median": 62,
+            "p95": 65,
+            "min": 61,
+            "max": 65
+          },
+          "framesOver100ms": [
+            7,
+            1,
+            0
+          ]
+        },
+        "zoomIn": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 23.88643744753722,
+            "median": 24.21065768126794,
+            "p95": 24.27731197597297,
+            "min": 23.171342685370742,
+            "max": 24.27731197597297
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 75.66666666666667,
+            "median": 76,
+            "p95": 82,
+            "min": 69,
+            "max": 82
+          },
+          "framesOver100ms": [
+            7,
+            1,
+            0
+          ]
+        },
+        "zoomOut": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 26.71224290447397,
+            "median": 26.476832771325093,
+            "p95": 27.340823970037455,
+            "min": 26.319071972059376,
+            "max": 27.340823970037455
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 51.666666666666664,
+            "median": 51,
+            "p95": 56,
+            "min": 48,
+            "max": 56
+          },
+          "framesOver100ms": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "queueDrainMs": {
+        "count": 3,
+        "mean": 294.6666666666618,
+        "median": 294,
+        "p95": 298.99999999998545,
+        "min": 291,
+        "max": 298.99999999998545
+      },
+      "displayedEntries": {
+        "count": 60,
+        "mean": 0,
+        "median": 0,
+        "p95": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "running": true,
+      "labels": true,
+      "files": [
+        "safari-million-a-00-running-on-plain.json",
+        "safari-million-a-03-running-on-plain.json",
+        "safari-million-a-04-running-on-plain.json"
+      ],
+      "phases": {
+        "all": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 25.07614816344365,
+            "median": 25.18120469882529,
+            "p95": 25.29352985261054,
+            "min": 24.753709938895124,
+            "max": 25.29352985261054
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 63.333333333333336,
+            "median": 63,
+            "p95": 66,
+            "min": 61,
+            "max": 66
+          },
+          "framesOver100ms": [
+            2,
+            2,
+            2
+          ]
+        },
+        "zoomIn": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 24.235365536748578,
+            "median": 24.274866177019796,
+            "p95": 24.61576908659253,
+            "min": 23.815461346633416,
+            "max": 24.61576908659253
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 71,
+            "median": 70,
+            "p95": 75,
+            "min": 68,
+            "max": 75
+          },
+          "framesOver100ms": [
+            1,
+            2,
+            2
+          ]
+        },
+        "zoomOut": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 25.969060332183336,
+            "median": 26.032540675844807,
+            "p95": 26.15036459642947,
+            "min": 25.724275724275728,
+            "max": 26.15036459642947
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 57.666666666666664,
+            "median": 57,
+            "p95": 61,
+            "min": 55,
+            "max": 61
+          },
+          "framesOver100ms": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "queueDrainMs": {
+        "count": 3,
+        "mean": 279.3333333333394,
+        "median": 271,
+        "p95": 301.00000000000364,
+        "min": 266.00000000001455,
+        "max": 301.00000000000364
+      },
+      "displayedEntries": {
+        "count": 60,
+        "mean": 131.05,
+        "median": 122,
+        "p95": 193,
+        "min": 120,
+        "max": 238
+      }
+    },
+    {
+      "running": false,
+      "labels": false,
+      "files": [
+        "safari-million-a-07-stopped-off-plain.json",
+        "safari-million-a-08-stopped-off-plain.json",
+        "safari-million-a-11-stopped-off-plain.json"
+      ],
+      "phases": {
+        "all": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 19.747193442688573,
+            "median": 19.763092269326684,
+            "p95": 19.88406158449168,
+            "min": 19.59442647424736,
+            "max": 19.88406158449168
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 75,
+            "median": 74,
+            "p95": 77,
+            "min": 74,
+            "max": 77
+          },
+          "framesOver100ms": [
+            6,
+            11,
+            8
+          ]
+        },
+        "zoomIn": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 20.866657860403283,
+            "median": 20.96774193548387,
+            "p95": 21.03298070939639,
+            "min": 20.59925093632959,
+            "max": 21.03298070939639
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 74.33333333333333,
+            "median": 75,
+            "p95": 76,
+            "min": 72,
+            "max": 76
+          },
+          "framesOver100ms": [
+            3,
+            6,
+            4
+          ]
+        },
+        "zoomOut": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 18.649617925564396,
+            "median": 18.75937968984492,
+            "p95": 18.966808085849763,
+            "min": 18.2226660009985,
+            "max": 18.966808085849763
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 72.66666666666667,
+            "median": 75,
+            "p95": 78,
+            "min": 65,
+            "max": 78
+          },
+          "framesOver100ms": [
+            3,
+            5,
+            4
+          ]
+        }
+      },
+      "queueDrainMs": {
+        "count": 3,
+        "mean": 424.6666666666667,
+        "median": 420,
+        "p95": 436,
+        "min": 418,
+        "max": 436
+      },
+      "displayedEntries": {
+        "count": 60,
+        "mean": 0,
+        "median": 0,
+        "p95": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "running": false,
+      "labels": true,
+      "files": [
+        "safari-million-a-06-stopped-on-plain.json",
+        "safari-million-a-09-stopped-on-plain.json",
+        "safari-million-a-10-stopped-on-plain.json"
+      ],
+      "phases": {
+        "all": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 19.44702721384741,
+            "median": 19.457436856875585,
+            "p95": 19.74876570214358,
+            "min": 19.13487908252306,
+            "max": 19.74876570214358
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 93.66666666666667,
+            "median": 93,
+            "p95": 98,
+            "min": 90,
+            "max": 98
+          },
+          "framesOver100ms": [
+            15,
+            8,
+            14
+          ]
+        },
+        "zoomIn": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 20.308179677715867,
+            "median": 20.408163265306122,
+            "p95": 20.476545048399107,
+            "min": 20.039830719442367,
+            "max": 20.476545048399107
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 93,
+            "median": 93,
+            "p95": 103,
+            "min": 83,
+            "max": 103
+          },
+          "framesOver100ms": [
+            9,
+            2,
+            7
+          ]
+        },
+        "zoomOut": {
+          "cadenceHz": {
+            "count": 3,
+            "mean": 18.596085735561008,
+            "median": 18.50453172205438,
+            "p95": 19.020027711298653,
+            "min": 18.263697773329998,
+            "max": 19.020027711298653
+          },
+          "p95FrameIntervalMs": {
+            "count": 3,
+            "mean": 78.33333333333333,
+            "median": 69,
+            "p95": 98,
+            "min": 68,
+            "max": 98
+          },
+          "framesOver100ms": [
+            6,
+            6,
+            7
+          ]
+        }
+      },
+      "queueDrainMs": {
+        "count": 3,
+        "mean": 481.33333333335275,
+        "median": 484.0000000000291,
+        "p95": 485.0000000000291,
+        "min": 475,
+        "max": 485.0000000000291
+      },
+      "displayedEntries": {
+        "count": 60,
+        "mean": 26.083333333333332,
+        "median": 13,
+        "p95": 107,
+        "min": 0,
+        "max": 120
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "running": true,
+      "repeat": 0,
+      "rafChangePercent": 0.06499714692755898,
+      "meanIntervalChangePercent": -0.08357475138911497,
+      "onHz": 24.753709938895124,
+      "offHz": 24.737631184407796,
+      "onP95": 66,
+      "offP95": 62
+    },
+    {
+      "running": true,
+      "repeat": 1,
+      "rafChangePercent": -0.2836850194866236,
+      "meanIntervalChangePercent": 0.21558250336846108,
+      "onHz": 25.29352985261054,
+      "offHz": 25.36548794202174,
+      "onP95": 63,
+      "offP95": 61
+    },
+    {
+      "running": true,
+      "repeat": 2,
+      "rafChangePercent": -2.256684618191729,
+      "meanIntervalChangePercent": 2.251137439062867,
+      "onHz": 25.18120469882529,
+      "offHz": 25.76258499157882,
+      "onP95": 61,
+      "offP95": 65
+    },
+    {
+      "running": false,
+      "repeat": 0,
+      "rafChangePercent": -2.145561286879305,
+      "meanIntervalChangePercent": 2.230834009107352,
+      "onHz": 19.457436856875585,
+      "offHz": 19.88406158449168,
+      "onP95": 98,
+      "offP95": 74
+    },
+    {
+      "running": false,
+      "repeat": 1,
+      "rafChangePercent": -3.1787190903249662,
+      "meanIntervalChangePercent": 3.2831046589724577,
+      "onHz": 19.13487908252306,
+      "offHz": 19.763092269326684,
+      "onP95": 90,
+      "offP95": 74
+    },
+    {
+      "running": false,
+      "repeat": 2,
+      "rafChangePercent": 0.7876690246538365,
+      "meanIntervalChangePercent": -0.7816290301239426,
+      "onHz": 19.74876570214358,
+      "offHz": 19.59442647424736,
+      "onP95": 93,
+      "offP95": 77
+    }
+  ],
+  "trials": [
+    {
+      "file": "safari-million-a-00-running-on-plain.json",
+      "trial": {
+        "running": true,
+        "labels": true,
+        "repeat": 0,
+        "detailed": false
+      },
+      "elapsedMs": 16038,
+      "queueDrainMs": 301.00000000000364,
+      "completedWindowMs": 16339.000000000004,
+      "layoutEpochs": 199,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16038,
+        "rafHz": 24.753709938895124,
+        "renderSubmissionsPerSecond": 24.81606185309889,
+        "frameIntervalMs": {
+          "count": 397,
+          "total": 16028,
+          "mean": 40.3727959697733,
+          "median": 40,
+          "p95": 66,
+          "max": 272
+        },
+        "framesOver50ms": 120,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8020,
+        "rafHz": 23.815461346633416,
+        "renderSubmissionsPerSecond": 23.940149625935163,
+        "frameIntervalMs": {
+          "count": 191,
+          "total": 8020,
+          "mean": 41.989528795811516,
+          "median": 41,
+          "p95": 75,
+          "max": 272
+        },
+        "framesOver50ms": 64,
+        "framesOver100ms": 1,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8008,
+        "rafHz": 25.724275724275728,
+        "renderSubmissionsPerSecond": 25.724275724275728,
+        "frameIntervalMs": {
+          "count": 206,
+          "total": 8008,
+          "mean": 38.87378640776699,
+          "median": 39,
+          "p95": 61,
+          "max": 145
+        },
+        "framesOver50ms": 56,
+        "framesOver100ms": 1,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        120,
+        121,
+        120,
+        123,
+        123,
+        126,
+        130,
+        123,
+        120,
+        120,
+        124,
+        122,
+        193,
+        120,
+        129,
+        128,
+        129,
+        121,
+        120
+      ],
+      "trackingCounts": [
+        120,
+        217,
+        239,
+        240,
+        239,
+        239,
+        228,
+        237,
+        233,
+        238,
+        240,
+        240,
+        240,
+        235,
+        231,
+        239,
+        225,
+        233,
+        240,
+        240
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-01-running-off-plain.json",
+      "trial": {
+        "running": true,
+        "labels": false,
+        "repeat": 0,
+        "detailed": false
+      },
+      "elapsedMs": 16008,
+      "queueDrainMs": 291,
+      "completedWindowMs": 16299,
+      "layoutEpochs": 198,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16008,
+        "rafHz": 24.737631184407796,
+        "renderSubmissionsPerSecond": 24.80009995002499,
+        "frameIntervalMs": {
+          "count": 396,
+          "total": 16001,
+          "mean": 40.406565656565654,
+          "median": 36.5,
+          "p95": 62,
+          "max": 424
+        },
+        "framesOver50ms": 45,
+        "framesOver100ms": 7,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 7984,
+        "rafHz": 23.171342685370742,
+        "renderSubmissionsPerSecond": 23.296593186372746,
+        "frameIntervalMs": {
+          "count": 185,
+          "total": 7984,
+          "mean": 43.15675675675676,
+          "median": 33,
+          "p95": 82,
+          "max": 424
+        },
+        "framesOver50ms": 34,
+        "framesOver100ms": 7,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8017,
+        "rafHz": 26.319071972059376,
+        "renderSubmissionsPerSecond": 26.319071972059376,
+        "frameIntervalMs": {
+          "count": 211,
+          "total": 8017,
+          "mean": 37.99526066350711,
+          "median": 42,
+          "p95": 51,
+          "max": 70
+        },
+        "framesOver50ms": 11,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-02-running-off-plain.json",
+      "trial": {
+        "running": true,
+        "labels": false,
+        "repeat": 1,
+        "detailed": false
+      },
+      "elapsedMs": 16006,
+      "queueDrainMs": 298.99999999998545,
+      "completedWindowMs": 16304.999999999985,
+      "layoutEpochs": 203,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16006,
+        "rafHz": 25.36548794202174,
+        "renderSubmissionsPerSecond": 25.427964513307508,
+        "frameIntervalMs": {
+          "count": 406,
+          "total": 15998,
+          "mean": 39.40394088669951,
+          "median": 42.5,
+          "p95": 61,
+          "max": 108
+        },
+        "framesOver50ms": 139,
+        "framesOver100ms": 1,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 7991,
+        "rafHz": 24.27731197597297,
+        "renderSubmissionsPerSecond": 24.402452759354276,
+        "frameIntervalMs": {
+          "count": 194,
+          "total": 7991,
+          "mean": 41.19072164948454,
+          "median": 44,
+          "p95": 69,
+          "max": 108
+        },
+        "framesOver50ms": 74,
+        "framesOver100ms": 1,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8007,
+        "rafHz": 26.476832771325093,
+        "renderSubmissionsPerSecond": 26.476832771325093,
+        "frameIntervalMs": {
+          "count": 212,
+          "total": 8007,
+          "mean": 37.7688679245283,
+          "median": 40.5,
+          "p95": 56,
+          "max": 61
+        },
+        "framesOver50ms": 65,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-03-running-on-plain.json",
+      "trial": {
+        "running": true,
+        "labels": true,
+        "repeat": 1,
+        "detailed": false
+      },
+      "elapsedMs": 16012,
+      "queueDrainMs": 271,
+      "completedWindowMs": 16283,
+      "layoutEpochs": 203,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16012,
+        "rafHz": 25.29352985261054,
+        "renderSubmissionsPerSecond": 25.355983012740445,
+        "frameIntervalMs": {
+          "count": 405,
+          "total": 15993,
+          "mean": 39.48888888888889,
+          "median": 41,
+          "p95": 63,
+          "max": 107
+        },
+        "framesOver50ms": 103,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8003,
+        "rafHz": 24.61576908659253,
+        "renderSubmissionsPerSecond": 24.740722229164064,
+        "frameIntervalMs": {
+          "count": 197,
+          "total": 8003,
+          "mean": 40.6243654822335,
+          "median": 41,
+          "p95": 70,
+          "max": 107
+        },
+        "framesOver50ms": 55,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7990,
+        "rafHz": 26.032540675844807,
+        "renderSubmissionsPerSecond": 26.032540675844807,
+        "frameIntervalMs": {
+          "count": 208,
+          "total": 7990,
+          "mean": 38.41346153846154,
+          "median": 42,
+          "p95": 55,
+          "max": 72
+        },
+        "framesOver50ms": 48,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        120,
+        125,
+        141,
+        123,
+        123,
+        120,
+        134,
+        121,
+        120,
+        120,
+        120,
+        122,
+        121,
+        180,
+        120,
+        122,
+        131,
+        122,
+        120
+      ],
+      "trackingCounts": [
+        120,
+        215,
+        236,
+        240,
+        236,
+        236,
+        229,
+        238,
+        239,
+        239,
+        240,
+        239,
+        240,
+        239,
+        229,
+        226,
+        225,
+        237,
+        239,
+        240
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-04-running-on-plain.json",
+      "trial": {
+        "running": true,
+        "labels": true,
+        "repeat": 2,
+        "detailed": false
+      },
+      "elapsedMs": 16004,
+      "queueDrainMs": 266.00000000001455,
+      "completedWindowMs": 16270.000000000015,
+      "layoutEpochs": 202,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16004,
+        "rafHz": 25.18120469882529,
+        "renderSubmissionsPerSecond": 25.243689077730565,
+        "frameIntervalMs": {
+          "count": 403,
+          "total": 15987,
+          "mean": 39.66997518610422,
+          "median": 42,
+          "p95": 61,
+          "max": 107
+        },
+        "framesOver50ms": 109,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8033,
+        "rafHz": 24.274866177019796,
+        "renderSubmissionsPerSecond": 24.39935267023528,
+        "frameIntervalMs": {
+          "count": 195,
+          "total": 8033,
+          "mean": 41.194871794871794,
+          "median": 43,
+          "p95": 68,
+          "max": 107
+        },
+        "framesOver50ms": 60,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7954,
+        "rafHz": 26.15036459642947,
+        "renderSubmissionsPerSecond": 26.15036459642947,
+        "frameIntervalMs": {
+          "count": 208,
+          "total": 7954,
+          "mean": 38.24038461538461,
+          "median": 37,
+          "p95": 57,
+          "max": 74
+        },
+        "framesOver50ms": 49,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        120,
+        210,
+        120,
+        238,
+        238,
+        121,
+        132,
+        120,
+        120,
+        123,
+        128,
+        143,
+        132,
+        133,
+        127,
+        120,
+        120,
+        121,
+        120
+      ],
+      "trackingCounts": [
+        120,
+        218,
+        239,
+        240,
+        239,
+        239,
+        226,
+        231,
+        237,
+        240,
+        240,
+        240,
+        239,
+        240,
+        236,
+        236,
+        219,
+        238,
+        240,
+        241
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-05-running-off-plain.json",
+      "trial": {
+        "running": true,
+        "labels": false,
+        "repeat": 2,
+        "detailed": false
+      },
+      "elapsedMs": 16031,
+      "queueDrainMs": 294,
+      "completedWindowMs": 16325,
+      "layoutEpochs": 207,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16031,
+        "rafHz": 25.76258499157882,
+        "renderSubmissionsPerSecond": 25.824964131994264,
+        "frameIntervalMs": {
+          "count": 413,
+          "total": 16023,
+          "mean": 38.79661016949152,
+          "median": 42,
+          "p95": 65,
+          "max": 86
+        },
+        "framesOver50ms": 43,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8013,
+        "rafHz": 24.21065768126794,
+        "renderSubmissionsPerSecond": 24.33545488581056,
+        "frameIntervalMs": {
+          "count": 194,
+          "total": 8013,
+          "mean": 41.3041237113402,
+          "median": 42.5,
+          "p95": 76,
+          "max": 86
+        },
+        "framesOver50ms": 40,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8010,
+        "rafHz": 27.340823970037455,
+        "renderSubmissionsPerSecond": 27.340823970037455,
+        "frameIntervalMs": {
+          "count": 219,
+          "total": 8010,
+          "mean": 36.57534246575342,
+          "median": 39,
+          "p95": 48,
+          "max": 56
+        },
+        "framesOver50ms": 3,
+        "framesOver100ms": 0,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-06-stopped-on-plain.json",
+      "trial": {
+        "running": false,
+        "labels": true,
+        "repeat": 0,
+        "detailed": false
+      },
+      "elapsedMs": 16035,
+      "queueDrainMs": 484.0000000000291,
+      "completedWindowMs": 16519.00000000003,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16035,
+        "rafHz": 19.457436856875585,
+        "renderSubmissionsPerSecond": 19.519800436545058,
+        "frameIntervalMs": {
+          "count": 312,
+          "total": 16029,
+          "mean": 51.375,
+          "median": 52,
+          "p95": 98,
+          "max": 170
+        },
+        "framesOver50ms": 170,
+        "framesOver100ms": 15,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8085,
+        "rafHz": 20.408163265306122,
+        "renderSubmissionsPerSecond": 20.531849103277672,
+        "frameIntervalMs": {
+          "count": 165,
+          "total": 8085,
+          "mean": 49,
+          "median": 49,
+          "p95": 103,
+          "max": 170
+        },
+        "framesOver50ms": 75,
+        "framesOver100ms": 9,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7944,
+        "rafHz": 18.50453172205438,
+        "renderSubmissionsPerSecond": 18.50453172205438,
+        "frameIntervalMs": {
+          "count": 147,
+          "total": 7944,
+          "mean": 54.04081632653061,
+          "median": 54,
+          "p95": 69,
+          "max": 121
+        },
+        "framesOver50ms": 95,
+        "framesOver100ms": 6,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        106,
+        2,
+        11,
+        21,
+        13,
+        0,
+        33,
+        11,
+        22,
+        25,
+        17,
+        0,
+        71,
+        0,
+        0,
+        11,
+        3,
+        0,
+        32
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-07-stopped-off-plain.json",
+      "trial": {
+        "running": false,
+        "labels": false,
+        "repeat": 0,
+        "detailed": false
+      },
+      "elapsedMs": 16043,
+      "queueDrainMs": 418,
+      "completedWindowMs": 16461,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16043,
+        "rafHz": 19.88406158449168,
+        "renderSubmissionsPerSecond": 19.946394065947768,
+        "frameIntervalMs": {
+          "count": 319,
+          "total": 16031,
+          "mean": 50.2539184952978,
+          "median": 53,
+          "p95": 74,
+          "max": 114
+        },
+        "framesOver50ms": 179,
+        "framesOver100ms": 6,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8035,
+        "rafHz": 21.03298070939639,
+        "renderSubmissionsPerSecond": 21.157436216552583,
+        "frameIntervalMs": {
+          "count": 169,
+          "total": 8035,
+          "mean": 47.544378698224854,
+          "median": 51,
+          "p95": 76,
+          "max": 108
+        },
+        "framesOver50ms": 85,
+        "framesOver100ms": 3,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7996,
+        "rafHz": 18.75937968984492,
+        "renderSubmissionsPerSecond": 18.75937968984492,
+        "frameIntervalMs": {
+          "count": 150,
+          "total": 7996,
+          "mean": 53.306666666666665,
+          "median": 54,
+          "p95": 65,
+          "max": 114
+        },
+        "framesOver50ms": 94,
+        "framesOver100ms": 3,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-08-stopped-off-plain.json",
+      "trial": {
+        "running": false,
+        "labels": false,
+        "repeat": 1,
+        "detailed": false
+      },
+      "elapsedMs": 16040,
+      "queueDrainMs": 436,
+      "completedWindowMs": 16476,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16040,
+        "rafHz": 19.763092269326684,
+        "renderSubmissionsPerSecond": 19.825436408977556,
+        "frameIntervalMs": {
+          "count": 317,
+          "total": 16024,
+          "mean": 50.548895899053626,
+          "median": 52,
+          "p95": 74,
+          "max": 124
+        },
+        "framesOver50ms": 173,
+        "framesOver100ms": 11,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8010,
+        "rafHz": 20.59925093632959,
+        "renderSubmissionsPerSecond": 20.72409488139825,
+        "frameIntervalMs": {
+          "count": 165,
+          "total": 8010,
+          "mean": 48.54545454545455,
+          "median": 50,
+          "p95": 72,
+          "max": 124
+        },
+        "framesOver50ms": 82,
+        "framesOver100ms": 6,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8014,
+        "rafHz": 18.966808085849763,
+        "renderSubmissionsPerSecond": 18.966808085849763,
+        "frameIntervalMs": {
+          "count": 152,
+          "total": 8014,
+          "mean": 52.723684210526315,
+          "median": 54,
+          "p95": 75,
+          "max": 111
+        },
+        "framesOver50ms": 91,
+        "framesOver100ms": 5,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-09-stopped-on-plain.json",
+      "trial": {
+        "running": false,
+        "labels": true,
+        "repeat": 1,
+        "detailed": false
+      },
+      "elapsedMs": 16044,
+      "queueDrainMs": 485.0000000000291,
+      "completedWindowMs": 16529.00000000003,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16044,
+        "rafHz": 19.13487908252306,
+        "renderSubmissionsPerSecond": 19.19720767888307,
+        "frameIntervalMs": {
+          "count": 307,
+          "total": 16028,
+          "mean": 52.20846905537459,
+          "median": 54,
+          "p95": 90,
+          "max": 135
+        },
+        "framesOver50ms": 190,
+        "framesOver100ms": 8,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8034,
+        "rafHz": 20.039830719442367,
+        "renderSubmissionsPerSecond": 20.164301717699775,
+        "frameIntervalMs": {
+          "count": 161,
+          "total": 8034,
+          "mean": 49.900621118012424,
+          "median": 54,
+          "p95": 83,
+          "max": 116
+        },
+        "framesOver50ms": 96,
+        "framesOver100ms": 2,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7994,
+        "rafHz": 18.263697773329998,
+        "renderSubmissionsPerSecond": 18.263697773329998,
+        "frameIntervalMs": {
+          "count": 146,
+          "total": 7994,
+          "mean": 54.75342465753425,
+          "median": 56,
+          "p95": 98,
+          "max": 135
+        },
+        "framesOver50ms": 94,
+        "framesOver100ms": 6,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        107,
+        2,
+        11,
+        29,
+        29,
+        0,
+        49,
+        13,
+        24,
+        24,
+        22,
+        0,
+        49,
+        0,
+        0,
+        7,
+        5,
+        0,
+        53
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-10-stopped-on-plain.json",
+      "trial": {
+        "running": false,
+        "labels": true,
+        "repeat": 2,
+        "detailed": false
+      },
+      "elapsedMs": 16001.00000000003,
+      "queueDrainMs": 475,
+      "completedWindowMs": 16476.00000000003,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16001.00000000003,
+        "rafHz": 19.74876570214358,
+        "renderSubmissionsPerSecond": 19.811261796137703,
+        "frameIntervalMs": {
+          "count": 316,
+          "total": 15997,
+          "mean": 50.62341772151899,
+          "median": 51,
+          "p95": 93,
+          "max": 120
+        },
+        "framesOver50ms": 164,
+        "framesOver100ms": 14,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8058,
+        "rafHz": 20.476545048399107,
+        "renderSubmissionsPerSecond": 20.60064532141971,
+        "frameIntervalMs": {
+          "count": 165,
+          "total": 8058,
+          "mean": 48.836363636363636,
+          "median": 49,
+          "p95": 93,
+          "max": 120
+        },
+        "framesOver50ms": 78,
+        "framesOver100ms": 7,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7939,
+        "rafHz": 19.020027711298653,
+        "renderSubmissionsPerSecond": 19.020027711298653,
+        "frameIntervalMs": {
+          "count": 151,
+          "total": 7939,
+          "mean": 52.57615894039735,
+          "median": 52,
+          "p95": 68,
+          "max": 120
+        },
+        "framesOver50ms": 86,
+        "framesOver100ms": 7,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        120,
+        106,
+        3,
+        6,
+        23,
+        23,
+        0,
+        45,
+        11,
+        22,
+        25,
+        21,
+        0,
+        65,
+        0,
+        0,
+        0,
+        7,
+        0,
+        46
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        11,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-11-stopped-off-plain.json",
+      "trial": {
+        "running": false,
+        "labels": false,
+        "repeat": 2,
+        "detailed": false
+      },
+      "elapsedMs": 16075.99999999997,
+      "queueDrainMs": 420,
+      "completedWindowMs": 16495.99999999997,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16075.99999999997,
+        "rafHz": 19.59442647424736,
+        "renderSubmissionsPerSecond": 19.656631002737033,
+        "frameIntervalMs": {
+          "count": 315,
+          "total": 16072,
+          "mean": 51.022222222222226,
+          "median": 53,
+          "p95": 77,
+          "max": 113
+        },
+        "framesOver50ms": 180,
+        "framesOver100ms": 8,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 8060,
+        "rafHz": 20.96774193548387,
+        "renderSubmissionsPerSecond": 21.09181141439206,
+        "frameIntervalMs": {
+          "count": 169,
+          "total": 8060,
+          "mean": 47.69230769230769,
+          "median": 51,
+          "p95": 75,
+          "max": 113
+        },
+        "framesOver50ms": 88,
+        "framesOver100ms": 4,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8012,
+        "rafHz": 18.2226660009985,
+        "renderSubmissionsPerSecond": 18.2226660009985,
+        "frameIntervalMs": {
+          "count": 146,
+          "total": 8012,
+          "mean": 54.87671232876713,
+          "median": 55,
+          "p95": 78,
+          "max": 112
+        },
+        "framesOver50ms": 92,
+        "framesOver100ms": 4,
+        "cpu": {},
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {},
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-12-running-on-detail.json",
+      "trial": {
+        "running": true,
+        "labels": true,
+        "repeat": 0,
+        "detailed": true
+      },
+      "elapsedMs": 16034,
+      "queueDrainMs": 285,
+      "completedWindowMs": 16319,
+      "layoutEpochs": 201,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16034,
+        "rafHz": 25.07172258949732,
+        "renderSubmissionsPerSecond": 25.13409005862542,
+        "frameIntervalMs": {
+          "count": 402,
+          "total": 16017,
+          "mean": 39.843283582089555,
+          "median": 39.5,
+          "p95": 70,
+          "max": 128
+        },
+        "framesOver50ms": 121,
+        "framesOver100ms": 3,
+        "cpu": {
+          "candidate.reduce": {
+            "count": 39,
+            "total": 5.999999999941792,
+            "mean": 0.15384615384466135,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.014888337468838194,
+            "msPerSecond": 0.37420481476498646
+          },
+          "_resolveConvergenceGovernor": {
+            "count": 403,
+            "total": 10.999999999883585,
+            "mean": 0.027295285359512617,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.027295285359512617,
+            "msPerSecond": 0.6860421604018702
+          },
+          "tracking.request": {
+            "count": 297,
+            "total": 5.999999999941792,
+            "mean": 0.020202020201824218,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.014888337468838194,
+            "msPerSecond": 0.37420481476498646
+          },
+          "tracking": {
+            "count": 403,
+            "total": 126.99999999970896,
+            "mean": 0.31513647642607684,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.31513647642607684,
+            "msPerSecond": 7.920668579250902
+          },
+          "_prepareObservations": {
+            "count": 403,
+            "total": 171.9999999999418,
+            "mean": 0.4267990074440243,
+            "median": 0,
+            "p95": 1,
+            "max": 2,
+            "msPerLabelCallback": 0.4267990074440243,
+            "msPerSecond": 10.72720469003005
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 806,
+            "total": 260.00000000023283,
+            "mean": 0.3225806451615792,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.6451612903231584,
+            "msPerSecond": 16.215541973321244
+          },
+          "membership.plan": {
+            "count": 403,
+            "total": 434.00000000052387,
+            "mean": 1.076923076924377,
+            "median": 1,
+            "p95": 4,
+            "max": 9,
+            "msPerLabelCallback": 1.076923076924377,
+            "msPerSecond": 27.067481601629282
+          },
+          "membership.commit": {
+            "count": 403,
+            "total": 391.0000000006403,
+            "mean": 0.9702233250636235,
+            "median": 1,
+            "p95": 2,
+            "max": 3.0000000000582077,
+            "msPerLabelCallback": 0.9702233250636235,
+            "msPerSecond": 24.385680429128122
+          },
+          "svg.dom": {
+            "count": 403,
+            "total": 134.00000000046566,
+            "mean": 0.3325062034751009,
+            "median": 0,
+            "p95": 1.0000000000582077,
+            "max": 2,
+            "msPerLabelCallback": 0.3325062034751009,
+            "msPerSecond": 8.357240863194816
+          },
+          "_renderDisplayed": {
+            "count": 403,
+            "total": 239.00000000023283,
+            "mean": 0.5930521091817191,
+            "median": 1,
+            "p95": 1.0000000000582077,
+            "max": 2.0000000000582077,
+            "msPerLabelCallback": 0.5930521091817191,
+            "msPerSecond": 14.905825121631088
+          },
+          "_recordDiagnostics": {
+            "count": 403,
+            "total": 70.99999999982538,
+            "mean": 0.1761786600491945,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.1761786600491945,
+            "msPerSecond": 4.428090308084407
+          },
+          "onAfterRender": {
+            "count": 403,
+            "total": 2368.000000000815,
+            "mean": 5.875930521093833,
+            "median": 5,
+            "p95": 12,
+            "max": 21,
+            "msPerLabelCallback": 5.875930521093833,
+            "msPerSecond": 147.68616689539823
+          },
+          "positions.read": {
+            "count": 55,
+            "total": 0,
+            "mean": 0,
+            "median": 0,
+            "p95": 0,
+            "max": 0,
+            "msPerLabelCallback": 0,
+            "msPerSecond": 0
+          },
+          "positions.execute": {
+            "count": 54,
+            "total": 5.999999999941792,
+            "mean": 0.11111111111003319,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.014888337468838194,
+            "msPerSecond": 0.37420481476498646
+          },
+          "text.measure": {
+            "count": 39,
+            "total": 94.00000000017462,
+            "mean": 2.410256410260888,
+            "median": 3,
+            "p95": 4,
+            "max": 5.000000000058208,
+            "msPerLabelCallback": 0.23325062034782784,
+            "msPerSecond": 5.862542098052552
+          },
+          "_finalizeReduction": {
+            "count": 39,
+            "total": 134.00000000011642,
+            "mean": 3.435897435900421,
+            "median": 4,
+            "p95": 5,
+            "max": 6,
+            "msPerLabelCallback": 0.33250620347423426,
+            "msPerSecond": 8.357240863173034
+          },
+          "placement": {
+            "count": 250,
+            "total": 495.9999999998836,
+            "mean": 1.9839999999995344,
+            "median": 1.9999999999417923,
+            "p95": 5,
+            "max": 10.999999999941792,
+            "msPerLabelCallback": 1.230769230768942,
+            "msPerSecond": 30.934264687531723
+          }
+        },
+        "maps": {
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 39,
+              "total": 12224.00000000035,
+              "mean": 313.4358974359064,
+              "median": 308.0000000000582,
+              "p95": 435,
+              "max": 488
+            },
+            "bytes": {
+              "count": 39,
+              "total": 3019224,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 2.4323312959960086,
+            "errors": []
+          },
+          "layout:gpu-force:positions-readback": {
+            "latencyMs": {
+              "count": 54,
+              "total": 15596.999999999767,
+              "mean": 288.833333333329,
+              "median": 283.5,
+              "p95": 382.9999999999418,
+              "max": 415
+            },
+            "bytes": {
+              "count": 54,
+              "total": 147240,
+              "mean": 2726.6666666666665,
+              "median": 2856,
+              "p95": 2880,
+              "max": 3252
+            },
+            "callsPerSecond": 3.3678433329175506,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 39,
+              "total": 12309.999999999884,
+              "mean": 315.6410256410227,
+              "median": 311,
+              "p95": 437,
+              "max": 489
+            },
+            "calls": 39,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "tracking.request": {
+            "latencyMs": {
+              "count": 297,
+              "total": 1659.0000000004075,
+              "mean": 5.585858585859958,
+              "median": 5,
+              "p95": 12,
+              "max": 20
+            },
+            "calls": 297,
+            "deferred": 270,
+            "withPositions": 27
+          },
+          "positions.read": {
+            "latencyMs": {
+              "count": 55,
+              "total": 24034.99999999994,
+              "mean": 436.9999999999989,
+              "median": 385.9999999999418,
+              "p95": 714,
+              "max": 824
+            },
+            "calls": 55,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "positions.execute": {
+            "latencyMs": {
+              "count": 54,
+              "total": 15789.999999999884,
+              "mean": 292.40740740740523,
+              "median": 286.5000000000291,
+              "p95": 385.9999999999418,
+              "max": 417
+            },
+            "calls": 54,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "zoomIn": {
+        "durationMs": 8022,
+        "rafHz": 24.058838194963847,
+        "renderSubmissionsPerSecond": 24.18349538768387,
+        "frameIntervalMs": {
+          "count": 193,
+          "total": 8022,
+          "mean": 41.56476683937824,
+          "median": 42,
+          "p95": 78,
+          "max": 128
+        },
+        "framesOver50ms": 64,
+        "framesOver100ms": 3,
+        "cpu": {
+          "candidate.reduce": {
+            "count": 19,
+            "total": 1,
+            "mean": 0.05263157894736842,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.005154639175257732,
+            "msPerSecond": 0.12465719272001995
+          },
+          "_resolveConvergenceGovernor": {
+            "count": 194,
+            "total": 7.999999999883585,
+            "mean": 0.04123711340146178,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.04123711340146178,
+            "msPerSecond": 0.9972575417456475
+          },
+          "tracking.request": {
+            "count": 148,
+            "total": 5,
+            "mean": 0.033783783783783786,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.02577319587628866,
+            "msPerSecond": 0.6232859636000997
+          },
+          "tracking": {
+            "count": 194,
+            "total": 65,
+            "mean": 0.33505154639175255,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.33505154639175255,
+            "msPerSecond": 8.102717526801296
+          },
+          "_prepareObservations": {
+            "count": 194,
+            "total": 92.00000000005821,
+            "mean": 0.47422680412401136,
+            "median": 0,
+            "p95": 1,
+            "max": 2,
+            "msPerLabelCallback": 0.47422680412401136,
+            "msPerSecond": 11.468461730249091
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 388,
+            "total": 100.00000000023283,
+            "mean": 0.2577319587634867,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.5154639175269734,
+            "msPerSecond": 12.465719272031018
+          },
+          "membership.plan": {
+            "count": 194,
+            "total": 211.00000000023283,
+            "mean": 1.0876288659805815,
+            "median": 1,
+            "p95": 4,
+            "max": 9,
+            "msPerLabelCallback": 1.0876288659805815,
+            "msPerSecond": 26.302667663953233
+          },
+          "membership.commit": {
+            "count": 194,
+            "total": 193.0000000000582,
+            "mean": 0.9948453608250423,
+            "median": 1,
+            "p95": 2,
+            "max": 3,
+            "msPerLabelCallback": 0.9948453608250423,
+            "msPerSecond": 24.058838194971106
+          },
+          "svg.dom": {
+            "count": 194,
+            "total": 34.000000000407454,
+            "mean": 0.17525773196086317,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.17525773196086317,
+            "msPerSecond": 4.23834455253147
+          },
+          "_renderDisplayed": {
+            "count": 194,
+            "total": 76.00000000029104,
+            "mean": 0.3917525773210878,
+            "median": 0,
+            "p95": 1.0000000000582077,
+            "max": 2.0000000000582077,
+            "msPerLabelCallback": 0.3917525773210878,
+            "msPerSecond": 9.473946646757796
+          },
+          "_recordDiagnostics": {
+            "count": 194,
+            "total": 37,
+            "mean": 0.19072164948453607,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.19072164948453607,
+            "msPerSecond": 4.612316130640738
+          },
+          "onAfterRender": {
+            "count": 194,
+            "total": 1074.0000000005239,
+            "mean": 5.536082474229504,
+            "median": 4,
+            "p95": 13,
+            "max": 21,
+            "msPerLabelCallback": 5.536082474229504,
+            "msPerSecond": 133.88182498136672
+          },
+          "positions.read": {
+            "count": 27,
+            "total": 0,
+            "mean": 0,
+            "median": 0,
+            "p95": 0,
+            "max": 0,
+            "msPerLabelCallback": 0,
+            "msPerSecond": 0
+          },
+          "positions.execute": {
+            "count": 26,
+            "total": 2.9999999999417923,
+            "mean": 0.11538461538237663,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.015463917525473157,
+            "msPerSecond": 0.3739715781528038
+          },
+          "text.measure": {
+            "count": 18,
+            "total": 53.000000000116415,
+            "mean": 2.944444444450912,
+            "median": 3,
+            "p95": 5.000000000058208,
+            "max": 5.000000000058208,
+            "msPerLabelCallback": 0.2731958762892599,
+            "msPerSecond": 6.6068312141755685
+          },
+          "_finalizeReduction": {
+            "count": 18,
+            "total": 73,
+            "mean": 4.055555555555555,
+            "median": 4,
+            "p95": 6,
+            "max": 6,
+            "msPerLabelCallback": 0.37628865979381443,
+            "msPerSecond": 9.099975068561456
+          },
+          "placement": {
+            "count": 85,
+            "total": 201.99999999982538,
+            "mean": 2.3764705882332398,
+            "median": 2,
+            "p95": 6.000000000058208,
+            "max": 10.999999999941792,
+            "msPerLabelCallback": 1.0412371134011618,
+            "msPerSecond": 25.180752929422262
+          }
+        },
+        "maps": {
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 19,
+              "total": 6091.000000000175,
+              "mean": 320.57894736843025,
+              "median": 305.9999999999418,
+              "p95": 488,
+              "max": 488
+            },
+            "bytes": {
+              "count": 19,
+              "total": 1470904,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 2.368486661680379,
+            "errors": []
+          },
+          "layout:gpu-force:positions-readback": {
+            "latencyMs": {
+              "count": 26,
+              "total": 7774.999999999825,
+              "mean": 299.03846153845484,
+              "median": 295.4999999999709,
+              "p95": 404,
+              "max": 415
+            },
+            "bytes": {
+              "count": 26,
+              "total": 68628,
+              "mean": 2639.5384615384614,
+              "median": 2874,
+              "p95": 2880,
+              "max": 2880
+            },
+            "callsPerSecond": 3.2410870107205185,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 19,
+              "total": 6134,
+              "mean": 322.8421052631579,
+              "median": 306.9999999999418,
+              "p95": 489,
+              "max": 489
+            },
+            "calls": 19,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "tracking.request": {
+            "latencyMs": {
+              "count": 148,
+              "total": 778.0000000004075,
+              "mean": 5.2567567567595095,
+              "median": 4,
+              "p95": 12,
+              "max": 20
+            },
+            "calls": 148,
+            "deferred": 135,
+            "withPositions": 13
+          },
+          "positions.read": {
+            "latencyMs": {
+              "count": 27,
+              "total": 12324.999999999825,
+              "mean": 456.481481481475,
+              "median": 408,
+              "p95": 764.9999999999418,
+              "max": 824
+            },
+            "calls": 27,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "positions.execute": {
+            "latencyMs": {
+              "count": 26,
+              "total": 7866.999999999825,
+              "mean": 302.5769230769164,
+              "median": 298.5,
+              "p95": 407,
+              "max": 417
+            },
+            "calls": 26,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "zoomOut": {
+        "durationMs": 7995,
+        "rafHz": 26.141338336460286,
+        "renderSubmissionsPerSecond": 26.141338336460286,
+        "frameIntervalMs": {
+          "count": 209,
+          "total": 7995,
+          "mean": 38.25358851674641,
+          "median": 38,
+          "p95": 60,
+          "max": 78
+        },
+        "framesOver50ms": 57,
+        "framesOver100ms": 0,
+        "cpu": {
+          "text.measure": {
+            "count": 21,
+            "total": 41.00000000005821,
+            "mean": 1.952380952383724,
+            "median": 2,
+            "p95": 3,
+            "max": 3,
+            "msPerLabelCallback": 0.19617224880410625,
+            "msPerSecond": 5.128205128212409
+          },
+          "_finalizeReduction": {
+            "count": 21,
+            "total": 61.000000000116415,
+            "mean": 2.904761904767448,
+            "median": 3,
+            "p95": 4,
+            "max": 4.000000000058208,
+            "msPerLabelCallback": 0.291866028708691,
+            "msPerSecond": 7.629768605392923
+          },
+          "_resolveConvergenceGovernor": {
+            "count": 209,
+            "total": 3,
+            "mean": 0.014354066985645933,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.014354066985645933,
+            "msPerSecond": 0.37523452157598497
+          },
+          "tracking": {
+            "count": 209,
+            "total": 61.99999999970896,
+            "mean": 0.2966507177019568,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.2966507177019568,
+            "msPerSecond": 7.75484677920062
+          },
+          "_prepareObservations": {
+            "count": 209,
+            "total": 79.99999999988358,
+            "mean": 0.3827751196166679,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.3827751196166679,
+            "msPerSecond": 10.006253908678373
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 418,
+            "total": 160,
+            "mean": 0.3827751196172249,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.7655502392344498,
+            "msPerSecond": 20.012507817385867
+          },
+          "membership.plan": {
+            "count": 209,
+            "total": 223.00000000029104,
+            "mean": 1.066985645934407,
+            "median": 1,
+            "p95": 4,
+            "max": 6,
+            "msPerLabelCallback": 1.066985645934407,
+            "msPerSecond": 27.892432770517953
+          },
+          "placement": {
+            "count": 165,
+            "total": 294.0000000000582,
+            "mean": 1.7818181818185346,
+            "median": 1,
+            "p95": 4.000000000058208,
+            "max": 10,
+            "msPerLabelCallback": 1.40669856459358,
+            "msPerSecond": 36.77298311445381
+          },
+          "membership.commit": {
+            "count": 209,
+            "total": 198.00000000058208,
+            "mean": 0.9473684210554166,
+            "median": 1,
+            "p95": 2,
+            "max": 3.0000000000582077,
+            "msPerLabelCallback": 0.9473684210554166,
+            "msPerSecond": 24.765478424087814
+          },
+          "svg.dom": {
+            "count": 209,
+            "total": 100.00000000005821,
+            "mean": 0.4784688995218096,
+            "median": 0,
+            "p95": 1.0000000000582077,
+            "max": 2,
+            "msPerLabelCallback": 0.4784688995218096,
+            "msPerSecond": 12.507817385873446
+          },
+          "_renderDisplayed": {
+            "count": 209,
+            "total": 162.9999999999418,
+            "mean": 0.7799043062198172,
+            "median": 1,
+            "p95": 1.0000000000582077,
+            "max": 2.0000000000582077,
+            "msPerLabelCallback": 0.7799043062198172,
+            "msPerSecond": 20.38774233895457
+          },
+          "_recordDiagnostics": {
+            "count": 209,
+            "total": 33.99999999982538,
+            "mean": 0.16267942583648506,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.16267942583648506,
+            "msPerSecond": 4.252657911172655
+          },
+          "onAfterRender": {
+            "count": 209,
+            "total": 1294.000000000291,
+            "mean": 6.191387559810005,
+            "median": 6,
+            "p95": 12,
+            "max": 20,
+            "msPerLabelCallback": 6.191387559810005,
+            "msPerSecond": 161.85115697314458
+          },
+          "tracking.request": {
+            "count": 149,
+            "total": 0.9999999999417923,
+            "mean": 0.006711409395582499,
+            "median": 0,
+            "p95": 0,
+            "max": 0.9999999999417923,
+            "msPerLabelCallback": 0.004784688994936805,
+            "msPerSecond": 0.12507817385138115
+          },
+          "positions.execute": {
+            "count": 28,
+            "total": 3,
+            "mean": 0.10714285714285714,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.014354066985645933,
+            "msPerSecond": 0.37523452157598497
+          },
+          "candidate.reduce": {
+            "count": 20,
+            "total": 4.999999999941792,
+            "mean": 0.2499999999970896,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.02392344497579805,
+            "msPerSecond": 0.6253908692860278
+          },
+          "positions.read": {
+            "count": 28,
+            "total": 0,
+            "mean": 0,
+            "median": 0,
+            "p95": 0,
+            "max": 0,
+            "msPerLabelCallback": 0,
+            "msPerSecond": 0
+          }
+        },
+        "maps": {
+          "layout:gpu-force:positions-readback": {
+            "latencyMs": {
+              "count": 28,
+              "total": 7821.999999999942,
+              "mean": 279.3571428571408,
+              "median": 281.5,
+              "p95": 316,
+              "max": 317
+            },
+            "bytes": {
+              "count": 28,
+              "total": 78612,
+              "mean": 2807.5714285714284,
+              "median": 2790,
+              "p95": 3252,
+              "max": 3252
+            },
+            "callsPerSecond": 3.5021888680425266,
+            "errors": []
+          },
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 20,
+              "total": 6133.000000000175,
+              "mean": 306.65000000000873,
+              "median": 310.0000000000291,
+              "p95": 326.0000000000582,
+              "max": 338
+            },
+            "bytes": {
+              "count": 20,
+              "total": 1548320,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 2.5015634771732334,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 20,
+              "total": 6175.999999999884,
+              "mean": 308.79999999999416,
+              "median": 312.5,
+              "p95": 327,
+              "max": 340.9999999999418
+            },
+            "calls": 20,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "tracking.request": {
+            "latencyMs": {
+              "count": 149,
+              "total": 881,
+              "mean": 5.912751677852349,
+              "median": 6,
+              "p95": 13,
+              "max": 20
+            },
+            "calls": 149,
+            "deferred": 135,
+            "withPositions": 14
+          },
+          "positions.read": {
+            "latencyMs": {
+              "count": 28,
+              "total": 11710.000000000116,
+              "mean": 418.2142857142899,
+              "median": 326.5,
+              "p95": 606,
+              "max": 623
+            },
+            "calls": 28,
+            "deferred": 0,
+            "withPositions": 0
+          },
+          "positions.execute": {
+            "latencyMs": {
+              "count": 28,
+              "total": 7923.000000000058,
+              "mean": 282.96428571428777,
+              "median": 285,
+              "p95": 319,
+              "max": 320
+            },
+            "calls": 28,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "displayed": [
+        120,
+        120,
+        120,
+        126,
+        120,
+        120,
+        124,
+        126,
+        122,
+        123,
+        123,
+        120,
+        125,
+        136,
+        200,
+        124,
+        120,
+        125,
+        121,
+        120
+      ],
+      "trackingCounts": [
+        120,
+        215,
+        239,
+        240,
+        235,
+        235,
+        238,
+        228,
+        240,
+        240,
+        240,
+        237,
+        240,
+        240,
+        239,
+        218,
+        206,
+        232,
+        240,
+        240
+      ],
+      "gpuPassCounts": {
+        "zoom-in/compute:layout:gpu-force:compute": 194,
+        "zoom-in/compute:layout:gpu-force:output-scale": 194,
+        "zoom-in/render:unlabelled": 692,
+        "zoom-in/compute:labels:candidates:score": 19,
+        "zoom-in/compute:labels:candidates:id-tie": 19,
+        "zoom-in/compute:labels:candidates:emit": 19,
+        "zoom-in/compute:layout:gpu-force:recenter": 96,
+        "zoom-out/compute:layout:gpu-force:compute": 209,
+        "zoom-out/compute:layout:gpu-force:recenter": 105,
+        "zoom-out/compute:layout:gpu-force:output-scale": 209,
+        "zoom-out/render:unlabelled": 737,
+        "zoom-out/compute:labels:candidates:score": 20,
+        "zoom-out/compute:labels:candidates:id-tie": 20,
+        "zoom-out/compute:labels:candidates:emit": 20
+      },
+      "copies": {
+        "zoom-in/labels:candidates:reduce": {
+          "count": 19,
+          "bytes": 1470904
+        },
+        "zoom-in/layout:gpu-force:partial-readback": {
+          "count": 5719,
+          "bytes": 68628
+        },
+        "zoom-out/layout:gpu-force:partial-readback": {
+          "count": 6551,
+          "bytes": 78612
+        },
+        "zoom-out/labels:candidates:reduce": {
+          "count": 20,
+          "bytes": 1548320
+        }
+      }
+    },
+    {
+      "file": "safari-million-a-13-running-off-detail.json",
+      "trial": {
+        "running": true,
+        "labels": false,
+        "repeat": 0,
+        "detailed": true
+      },
+      "elapsedMs": 16042.000000000058,
+      "queueDrainMs": 297.9999999999418,
+      "completedWindowMs": 16340,
+      "layoutEpochs": 210,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16042.000000000058,
+        "rafHz": 26.1189377883056,
+        "renderSubmissionsPerSecond": 26.18127415534213,
+        "frameIntervalMs": {
+          "count": 419,
+          "total": 16036,
+          "mean": 38.272076372315034,
+          "median": 42,
+          "p95": 59,
+          "max": 86
+        },
+        "framesOver50ms": 33,
+        "framesOver100ms": 0,
+        "cpu": {
+          "onAfterRender": {
+            "count": 420,
+            "total": 18.999999999941792,
+            "mean": 0.045238095237956646,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.045238095237956646,
+            "msPerSecond": 1.1843909736904203
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 7999,
+        "rafHz": 24.62807850981373,
+        "renderSubmissionsPerSecond": 24.753094136767096,
+        "frameIntervalMs": {
+          "count": 197,
+          "total": 7999,
+          "mean": 40.60406091370558,
+          "median": 43,
+          "p95": 75,
+          "max": 86
+        },
+        "framesOver50ms": 31,
+        "framesOver100ms": 0,
+        "cpu": {
+          "onAfterRender": {
+            "count": 198,
+            "total": 9,
+            "mean": 0.045454545454545456,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.045454545454545456,
+            "msPerSecond": 1.1251406425803225
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 8037,
+        "rafHz": 27.622247107129525,
+        "renderSubmissionsPerSecond": 27.622247107129525,
+        "frameIntervalMs": {
+          "count": 222,
+          "total": 8037,
+          "mean": 36.2027027027027,
+          "median": 38.5,
+          "p95": 47,
+          "max": 55
+        },
+        "framesOver50ms": 2,
+        "framesOver100ms": 0,
+        "cpu": {
+          "onAfterRender": {
+            "count": 222,
+            "total": 9.999999999941792,
+            "mean": 0.04504504504478285,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.04504504504478285,
+            "msPerSecond": 1.2442453651787722
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "gpuPassCounts": {
+        "zoom-in/compute:layout:gpu-force:compute": 198,
+        "zoom-in/compute:layout:gpu-force:output-scale": 198,
+        "zoom-in/render:unlabelled": 700,
+        "zoom-in/compute:layout:gpu-force:recenter": 98,
+        "zoom-out/compute:layout:gpu-force:compute": 222,
+        "zoom-out/compute:layout:gpu-force:recenter": 112,
+        "zoom-out/compute:layout:gpu-force:output-scale": 222,
+        "zoom-out/render:unlabelled": 778
+      },
+      "copies": {}
+    },
+    {
+      "file": "safari-million-a-14-stopped-on-detail.json",
+      "trial": {
+        "running": false,
+        "labels": true,
+        "repeat": 0,
+        "detailed": true
+      },
+      "elapsedMs": 16047,
+      "queueDrainMs": 525,
+      "completedWindowMs": 16572,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16047,
+        "rafHz": 19.193618744936746,
+        "renderSubmissionsPerSecond": 19.255935688913816,
+        "frameIntervalMs": {
+          "count": 308,
+          "total": 16042,
+          "mean": 52.08441558441559,
+          "median": 54,
+          "p95": 81,
+          "max": 124
+        },
+        "framesOver50ms": 182,
+        "framesOver100ms": 8,
+        "cpu": {
+          "_resolveConvergenceGovernor": {
+            "count": 246,
+            "total": 2.9999999999417923,
+            "mean": 0.012195121950982896,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.009708737863889295,
+            "msPerSecond": 0.18695083192757475
+          },
+          "tracking": {
+            "count": 309,
+            "total": 36.99999999994179,
+            "mean": 0.11974110032343623,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.11974110032343623,
+            "msPerSecond": 2.305726927147865
+          },
+          "_prepareObservations": {
+            "count": 246,
+            "total": 43.00000000023283,
+            "mean": 0.17479674796842615,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.13915857605253343,
+            "msPerSecond": 2.679628591028406
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 492,
+            "total": 36.999999999883585,
+            "mean": 0.07520325203228372,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.11974110032324785,
+            "msPerSecond": 2.3057269271442378
+          },
+          "membership.plan": {
+            "count": 246,
+            "total": 49.99999999982538,
+            "mean": 0.20325203251961535,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.16181229773406272,
+            "msPerSecond": 3.115847198842486
+          },
+          "placement": {
+            "count": 145,
+            "total": 43.99999999994179,
+            "mean": 0.30344827586166756,
+            "median": 0,
+            "p95": 1,
+            "max": 2,
+            "msPerLabelCallback": 0.14239482200628412,
+            "msPerSecond": 2.7419455349873365
+          },
+          "membership.commit": {
+            "count": 246,
+            "total": 20.000000000174623,
+            "mean": 0.08130081300883993,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.06472491909441626,
+            "msPerSecond": 1.2463388795522292
+          },
+          "svg.dom": {
+            "count": 309,
+            "total": 33.00000000029104,
+            "mean": 0.10679611650579623,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.10679611650579623,
+            "msPerSecond": 2.0564591512613597
+          },
+          "_renderDisplayed": {
+            "count": 309,
+            "total": 51.000000000349246,
+            "mean": 0.16504854369045063,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.16504854369045063,
+            "msPerSecond": 3.1781641428521996
+          },
+          "_recordDiagnostics": {
+            "count": 309,
+            "total": 30.000000000174623,
+            "mean": 0.09708737864134183,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.09708737864134183,
+            "msPerSecond": 1.8695083193229027
+          },
+          "onAfterRender": {
+            "count": 309,
+            "total": 357.0000000008731,
+            "mean": 1.1553398058280684,
+            "median": 1,
+            "p95": 3,
+            "max": 9,
+            "msPerLabelCallback": 1.1553398058280684,
+            "msPerSecond": 22.24714899986746
+          },
+          "candidate.reduce": {
+            "count": 29,
+            "total": 3,
+            "mean": 0.10344827586206896,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.009708737864077669,
+            "msPerSecond": 0.1869508319312021
+          },
+          "_prepareTrackingObservations": {
+            "count": 63,
+            "total": 2,
+            "mean": 0.031746031746031744,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.006472491909385114,
+            "msPerSecond": 0.12463388795413473
+          },
+          "text.measure": {
+            "count": 28,
+            "total": 50.99999999994179,
+            "mean": 1.8214285714264926,
+            "median": 2,
+            "p95": 3,
+            "max": 3,
+            "msPerLabelCallback": 0.16504854368913202,
+            "msPerSecond": 3.1781641428268084
+          },
+          "_finalizeReduction": {
+            "count": 28,
+            "total": 72.00000000011642,
+            "mean": 2.571428571432729,
+            "median": 3,
+            "p95": 4,
+            "max": 4,
+            "msPerLabelCallback": 0.23300970873824084,
+            "msPerSecond": 4.486819966356105
+          }
+        },
+        "maps": {
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 29,
+              "total": 15703,
+              "mean": 541.4827586206897,
+              "median": 561.0000000000582,
+              "p95": 637.9999999999418,
+              "max": 638
+            },
+            "bytes": {
+              "count": 29,
+              "total": 2245064,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 1.8071913753349536,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 29,
+              "total": 15740,
+              "mean": 542.7586206896551,
+              "median": 562,
+              "p95": 638.9999999999418,
+              "max": 639
+            },
+            "calls": 29,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "zoomIn": {
+        "durationMs": 8049,
+        "rafHz": 20.250962852528264,
+        "renderSubmissionsPerSecond": 20.37520188843335,
+        "frameIntervalMs": {
+          "count": 163,
+          "total": 8049,
+          "mean": 49.38036809815951,
+          "median": 52,
+          "p95": 79,
+          "max": 122
+        },
+        "framesOver50ms": 84,
+        "framesOver100ms": 4,
+        "cpu": {
+          "_resolveConvergenceGovernor": {
+            "count": 136,
+            "total": 2.9999999999417923,
+            "mean": 0.022058823528983768,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.018292682926474343,
+            "msPerSecond": 0.3727171077080125
+          },
+          "tracking": {
+            "count": 164,
+            "total": 24.999999999941792,
+            "mean": 0.152439024389889,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.152439024389889,
+            "msPerSecond": 3.105975897619803
+          },
+          "_prepareObservations": {
+            "count": 136,
+            "total": 27.000000000058208,
+            "mean": 0.1985294117651339,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.16463414634181833,
+            "msPerSecond": 3.354453969444429
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 272,
+            "total": 24,
+            "mean": 0.08823529411764706,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.14634146341463414,
+            "msPerSecond": 2.981736861721953
+          },
+          "membership.plan": {
+            "count": 136,
+            "total": 32.99999999976717,
+            "mean": 0.24264705882181742,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.20121951219370227,
+            "msPerSecond": 4.099888184838759
+          },
+          "placement": {
+            "count": 92,
+            "total": 28.999999999941792,
+            "mean": 0.3152173913037151,
+            "median": 0,
+            "p95": 1,
+            "max": 2,
+            "msPerLabelCallback": 0.176829268292328,
+            "msPerSecond": 3.6029320412401287
+          },
+          "membership.commit": {
+            "count": 136,
+            "total": 11.000000000116415,
+            "mean": 0.08088235294203247,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.06707317073241717,
+            "msPerSecond": 1.3666293949703585
+          },
+          "svg.dom": {
+            "count": 164,
+            "total": 30.00000000023283,
+            "mean": 0.18292682926971238,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.18292682926971238,
+            "msPerSecond": 3.727171077181368
+          },
+          "_renderDisplayed": {
+            "count": 164,
+            "total": 42.00000000029104,
+            "mean": 0.2560975609773844,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.2560975609773844,
+            "msPerSecond": 5.218039508049577
+          },
+          "_recordDiagnostics": {
+            "count": 164,
+            "total": 15.000000000116415,
+            "mean": 0.09146341463485619,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.09146341463485619,
+            "msPerSecond": 1.863585538590684
+          },
+          "onAfterRender": {
+            "count": 164,
+            "total": 234.00000000040745,
+            "mean": 1.4268292682951673,
+            "median": 1,
+            "p95": 3,
+            "max": 9,
+            "msPerLabelCallback": 1.4268292682951673,
+            "msPerSecond": 29.071934401839666
+          },
+          "candidate.reduce": {
+            "count": 15,
+            "total": 2,
+            "mean": 0.13333333333333333,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.012195121951219513,
+            "msPerSecond": 0.24847807181016277
+          },
+          "_prepareTrackingObservations": {
+            "count": 28,
+            "total": 2,
+            "mean": 0.07142857142857142,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.012195121951219513,
+            "msPerSecond": 0.24847807181016277
+          },
+          "text.measure": {
+            "count": 14,
+            "total": 25,
+            "mean": 1.7857142857142858,
+            "median": 2,
+            "p95": 3,
+            "max": 3,
+            "msPerLabelCallback": 0.1524390243902439,
+            "msPerSecond": 3.1059758976270344
+          },
+          "_finalizeReduction": {
+            "count": 14,
+            "total": 37.000000000116415,
+            "mean": 2.6428571428654584,
+            "median": 3,
+            "p95": 4,
+            "max": 4,
+            "msPerLabelCallback": 0.22560975609827083,
+            "msPerSecond": 4.596844328502475
+          }
+        },
+        "maps": {
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 15,
+              "total": 7737.999999999942,
+              "mean": 515.8666666666628,
+              "median": 558,
+              "p95": 638,
+              "max": 638
+            },
+            "bytes": {
+              "count": 15,
+              "total": 1161240,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 1.8635855385762208,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 15,
+              "total": 7754.999999999942,
+              "mean": 516.9999999999961,
+              "median": 559,
+              "p95": 639,
+              "max": 639
+            },
+            "calls": 15,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "zoomOut": {
+        "durationMs": 7993,
+        "rafHz": 18.14087326410609,
+        "renderSubmissionsPerSecond": 18.14087326410609,
+        "frameIntervalMs": {
+          "count": 145,
+          "total": 7993,
+          "mean": 55.12413793103448,
+          "median": 56,
+          "p95": 94,
+          "max": 124
+        },
+        "framesOver50ms": 98,
+        "framesOver100ms": 4,
+        "cpu": {
+          "text.measure": {
+            "count": 14,
+            "total": 25.999999999941792,
+            "mean": 1.8571428571386994,
+            "median": 2,
+            "p95": 3,
+            "max": 3,
+            "msPerLabelCallback": 0.17931034482718478,
+            "msPerSecond": 3.2528462404531204
+          },
+          "_finalizeReduction": {
+            "count": 14,
+            "total": 35,
+            "mean": 2.5,
+            "median": 3,
+            "p95": 3.0000000000582077,
+            "max": 3.0000000000582077,
+            "msPerLabelCallback": 0.2413793103448276,
+            "msPerSecond": 4.37883147754285
+          },
+          "_resolveConvergenceGovernor": {
+            "count": 110,
+            "total": 0,
+            "mean": 0,
+            "median": 0,
+            "p95": 0,
+            "max": 0,
+            "msPerLabelCallback": 0,
+            "msPerSecond": 0
+          },
+          "tracking": {
+            "count": 145,
+            "total": 12,
+            "mean": 0.08275862068965517,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.08275862068965517,
+            "msPerSecond": 1.5013136494432628
+          },
+          "_prepareObservations": {
+            "count": 110,
+            "total": 16.000000000174623,
+            "mean": 0.14545454545613293,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.1103448275874112,
+            "msPerSecond": 2.001751532612864
+          },
+          "_resolveConflictForcedReplacementKeys": {
+            "count": 220,
+            "total": 12.999999999883585,
+            "mean": 0.05909090909037993,
+            "median": 0,
+            "p95": 0.9999999999417923,
+            "max": 1,
+            "msPerLabelCallback": 0.08965517241299024,
+            "msPerSecond": 1.6264231202156367
+          },
+          "membership.plan": {
+            "count": 110,
+            "total": 17.000000000058208,
+            "mean": 0.1545454545459837,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.11724137931074625,
+            "msPerSecond": 2.1268610033852378
+          },
+          "placement": {
+            "count": 53,
+            "total": 15,
+            "mean": 0.2830188679245283,
+            "median": 0,
+            "p95": 1.0000000000582077,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.10344827586206896,
+            "msPerSecond": 1.8766420618040784
+          },
+          "membership.commit": {
+            "count": 110,
+            "total": 9.000000000058208,
+            "mean": 0.08181818181871098,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.062068965517642814,
+            "msPerSecond": 1.1259852370897294
+          },
+          "svg.dom": {
+            "count": 145,
+            "total": 3.0000000000582077,
+            "mean": 0.020689655172815225,
+            "median": 0,
+            "p95": 0,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.020689655172815225,
+            "msPerSecond": 0.37532841236809805
+          },
+          "_renderDisplayed": {
+            "count": 145,
+            "total": 9.000000000058208,
+            "mean": 0.062068965517642814,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.062068965517642814,
+            "msPerSecond": 1.1259852370897294
+          },
+          "_recordDiagnostics": {
+            "count": 145,
+            "total": 15.000000000058208,
+            "mean": 0.10344827586247039,
+            "median": 0,
+            "p95": 1,
+            "max": 1.0000000000582077,
+            "msPerLabelCallback": 0.10344827586247039,
+            "msPerSecond": 1.8766420618113608
+          },
+          "onAfterRender": {
+            "count": 145,
+            "total": 123.00000000046566,
+            "mean": 0.848275862072177,
+            "median": 1,
+            "p95": 2,
+            "max": 2.0000000000582077,
+            "msPerLabelCallback": 0.848275862072177,
+            "msPerSecond": 15.388464906851702
+          },
+          "candidate.reduce": {
+            "count": 14,
+            "total": 1,
+            "mean": 0.07142857142857142,
+            "median": 0,
+            "p95": 1,
+            "max": 1,
+            "msPerLabelCallback": 0.006896551724137931,
+            "msPerSecond": 0.12510947078693857
+          },
+          "_prepareTrackingObservations": {
+            "count": 35,
+            "total": 0,
+            "mean": 0,
+            "median": 0,
+            "p95": 0,
+            "max": 0,
+            "msPerLabelCallback": 0,
+            "msPerSecond": 0
+          }
+        },
+        "maps": {
+          "labels:candidates:readback": {
+            "latencyMs": {
+              "count": 14,
+              "total": 7965.000000000058,
+              "mean": 568.9285714285755,
+              "median": 563.5000000000291,
+              "p95": 637.9999999999418,
+              "max": 637.9999999999418
+            },
+            "bytes": {
+              "count": 14,
+              "total": 1083824,
+              "mean": 77416,
+              "median": 77416,
+              "p95": 77416,
+              "max": 77416
+            },
+            "callsPerSecond": 1.75153259101714,
+            "errors": []
+          }
+        },
+        "async": {
+          "candidate.reduce": {
+            "latencyMs": {
+              "count": 14,
+              "total": 7985.000000000058,
+              "mean": 570.357142857147,
+              "median": 564.5000000000291,
+              "p95": 638.9999999999418,
+              "max": 638.9999999999418
+            },
+            "calls": 14,
+            "deferred": 0,
+            "withPositions": 0
+          }
+        }
+      },
+      "displayed": [
+        120,
+        98,
+        1,
+        7,
+        28,
+        27,
+        0,
+        44,
+        11,
+        20,
+        33,
+        21,
+        0,
+        56,
+        0,
+        0,
+        13,
+        4,
+        0,
+        48
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {
+        "zoom-in/render:unlabelled": 612,
+        "zoom-in/compute:labels:candidates:score": 15,
+        "zoom-in/compute:labels:candidates:id-tie": 15,
+        "zoom-in/compute:labels:candidates:emit": 15,
+        "zoom-out/render:unlabelled": 552,
+        "zoom-out/compute:labels:candidates:score": 14,
+        "zoom-out/compute:labels:candidates:id-tie": 14,
+        "zoom-out/compute:labels:candidates:emit": 14
+      },
+      "copies": {
+        "zoom-in/labels:candidates:reduce": {
+          "count": 15,
+          "bytes": 1161240
+        },
+        "zoom-out/labels:candidates:reduce": {
+          "count": 14,
+          "bytes": 1083824
+        }
+      }
+    },
+    {
+      "file": "safari-million-a-15-stopped-off-detail.json",
+      "trial": {
+        "running": false,
+        "labels": false,
+        "repeat": 0,
+        "detailed": true
+      },
+      "elapsedMs": 16004.000000000058,
+      "queueDrainMs": 545.9999999999418,
+      "completedWindowMs": 16550,
+      "layoutEpochs": 0,
+      "errors": [],
+      "pendingAsync": 0,
+      "timestampSupported": false,
+      "all": {
+        "durationMs": 16004.000000000058,
+        "rafHz": 19.87003249187696,
+        "renderSubmissionsPerSecond": 19.932516870782234,
+        "frameIntervalMs": {
+          "count": 318,
+          "total": 15988,
+          "mean": 50.276729559748425,
+          "median": 53,
+          "p95": 71,
+          "max": 223
+        },
+        "framesOver50ms": 177,
+        "framesOver100ms": 7,
+        "cpu": {
+          "onAfterRender": {
+            "count": 319,
+            "total": 6.999999999883585,
+            "mean": 0.02194357366734666,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.02194357366734666,
+            "msPerSecond": 0.43739065232964003
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "zoomIn": {
+        "durationMs": 7992,
+        "rafHz": 20.77077077077077,
+        "renderSubmissionsPerSecond": 20.895895895895897,
+        "frameIntervalMs": {
+          "count": 166,
+          "total": 7992,
+          "mean": 48.144578313253014,
+          "median": 51.5,
+          "p95": 82,
+          "max": 119
+        },
+        "framesOver50ms": 88,
+        "framesOver100ms": 3,
+        "cpu": {
+          "onAfterRender": {
+            "count": 167,
+            "total": 2.9999999999417923,
+            "mean": 0.017964071855938877,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.017964071855938877,
+            "msPerSecond": 0.3753753753680921
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "zoomOut": {
+        "durationMs": 7996,
+        "rafHz": 19.009504752376188,
+        "renderSubmissionsPerSecond": 19.009504752376188,
+        "frameIntervalMs": {
+          "count": 152,
+          "total": 7996,
+          "mean": 52.60526315789474,
+          "median": 53,
+          "p95": 69,
+          "max": 223
+        },
+        "framesOver50ms": 89,
+        "framesOver100ms": 4,
+        "cpu": {
+          "onAfterRender": {
+            "count": 152,
+            "total": 3.9999999999417923,
+            "mean": 0.026315789473301265,
+            "median": 0,
+            "p95": 0,
+            "max": 1,
+            "msPerLabelCallback": 0.026315789473301265,
+            "msPerSecond": 0.5002501250552517
+          }
+        },
+        "maps": {},
+        "async": {}
+      },
+      "displayed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCounts": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "gpuPassCounts": {
+        "zoom-in/render:unlabelled": 618,
+        "zoom-out/render:unlabelled": 574
+      },
+      "copies": {}
+    }
+  ],
+  "idle": {
+    "summary": {
+      "positions-1": {
+        "elapsedMs": {
+          "count": 10,
+          "mean": 6.700000000000182,
+          "median": 6.5000000000009095,
+          "p95": 8,
+          "min": 5,
+          "max": 8
+        },
+        "mapLatencyMs": {
+          "count": 10,
+          "mean": 1.199999999999818,
+          "median": 1,
+          "p95": 2,
+          "min": 0,
+          "max": 2
+        },
+        "bytes": {
+          "count": 10,
+          "mean": 12,
+          "median": 12,
+          "p95": 12,
+          "min": 12,
+          "max": 12
+        }
+      },
+      "positions-240": {
+        "elapsedMs": {
+          "count": 10,
+          "mean": 7.9000000000001815,
+          "median": 8,
+          "p95": 11,
+          "min": 5,
+          "max": 11
+        },
+        "mapLatencyMs": {
+          "count": 10,
+          "mean": 2.2,
+          "median": 1.5,
+          "p95": 4,
+          "min": 1,
+          "max": 4
+        },
+        "bytes": {
+          "count": 10,
+          "mean": 2880,
+          "median": 2880,
+          "p95": 2880,
+          "min": 2880,
+          "max": 2880
+        }
+      },
+      "candidates-1k": {
+        "elapsedMs": {
+          "count": 10,
+          "mean": 4.100000000000182,
+          "median": 3.5000000000009095,
+          "p95": 8,
+          "min": 3,
+          "max": 8
+        },
+        "mapLatencyMs": {
+          "count": 10,
+          "mean": 1.5000000000003637,
+          "median": 1,
+          "p95": 5,
+          "min": 0,
+          "max": 5
+        },
+        "bytes": {
+          "count": 10,
+          "mean": 77416,
+          "median": 77416,
+          "p95": 77416,
+          "min": 77416,
+          "max": 77416
+        }
+      },
+      "candidates-1m": {
+        "elapsedMs": {
+          "count": 10,
+          "mean": 5.3,
+          "median": 5,
+          "p95": 10,
+          "min": 4,
+          "max": 10
+        },
+        "mapLatencyMs": {
+          "count": 10,
+          "mean": 2.5,
+          "median": 2,
+          "p95": 7,
+          "min": 1,
+          "max": 7
+        },
+        "bytes": {
+          "count": 10,
+          "mean": 77416,
+          "median": 77416,
+          "p95": 77416,
+          "min": 77416,
+          "max": 77416
+        }
+      }
+    },
+    "raw": {
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "features": [
+        "core-features-and-limits"
+      ],
+      "rows": [
+        {
+          "repeat": 0,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 5.999999999998181,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 0.999999999998181
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 0,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 2
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 0,
+          "name": "candidates-1k",
+          "submissionMs": 1,
+          "elapsedMs": 3,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 0
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 0,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 1,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 1,
+          "name": "candidates-1k",
+          "submissionMs": 0,
+          "elapsedMs": 3.000000000001819,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 1,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 11,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 4
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 1,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 2
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 2,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 2
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 2,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 2,
+          "name": "candidates-1k",
+          "submissionMs": 1,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1.000000000001819
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 2,
+          "name": "candidates-1m",
+          "submissionMs": 1,
+          "elapsedMs": 6,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 3,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 10,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 7
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 3,
+          "name": "candidates-1k",
+          "submissionMs": 1,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 3,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 7,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 3,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 6,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 4,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 6.000000000001819,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 4,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 4,
+          "name": "candidates-1k",
+          "submissionMs": 0,
+          "elapsedMs": 6,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 3
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 4,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 5,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 4.999999999998181,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1.999999999998181
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 5,
+          "name": "candidates-1k",
+          "submissionMs": 0,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 5,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 7,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 5,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 0
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 6,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 7,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 6,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 11,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 4
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 6,
+          "name": "candidates-1k",
+          "submissionMs": 0,
+          "elapsedMs": 3,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1.000000000001819
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 6,
+          "name": "candidates-1m",
+          "submissionMs": 1,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 7,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 4,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 7,
+          "name": "candidates-1k",
+          "submissionMs": 0,
+          "elapsedMs": 3,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 7,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 8.000000000001819,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 7,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 6.000000000001819,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 8,
+          "name": "positions-1",
+          "submissionMs": 1,
+          "elapsedMs": 7,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 1
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 8,
+          "name": "positions-240",
+          "submissionMs": 0,
+          "elapsedMs": 9,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 4
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 8,
+          "name": "candidates-1k",
+          "submissionMs": 1,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 5
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 8,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 5,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 3
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 9,
+          "name": "candidates-1m",
+          "submissionMs": 0,
+          "elapsedMs": 5.000000000001819,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 2.000000000001819
+            }
+          ],
+          "candidates": 638
+        },
+        {
+          "repeat": 9,
+          "name": "candidates-1k",
+          "submissionMs": 1,
+          "elapsedMs": 3,
+          "maps": [
+            {
+              "label": "labels:candidates:readback",
+              "bytes": 77416,
+              "ms": 1
+            }
+          ],
+          "candidates": 461
+        },
+        {
+          "repeat": 9,
+          "name": "positions-240",
+          "submissionMs": 1,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 2880,
+              "ms": 3
+            }
+          ],
+          "candidates": null
+        },
+        {
+          "repeat": 9,
+          "name": "positions-1",
+          "submissionMs": 0,
+          "elapsedMs": 8,
+          "maps": [
+            {
+              "label": "layout:gpu-force:positions-readback",
+              "bytes": 12,
+              "ms": 2
+            }
+          ],
+          "candidates": null
+        }
+      ],
+      "errors": [],
+      "pose": {
+        "mode": "3d",
+        "projection": "perspective",
+        "zoom": 3,
+        "distance": 3602.3743806343655,
+        "fov": 60,
+        "near": 0.1,
+        "far": 100000,
+        "near2D": -1,
+        "far2D": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720,
+          "devicePixelRatio": 2
+        },
+        "target": {
+          "0": -0.4125839173793793,
+          "1": -0.01454010047018528,
+          "2": -0.9619186520576477
+        },
+        "pan2D": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "pan3D": {
+          "0": 0,
+          "1": 0,
+          "2": 0
+        },
+        "rotation": {
+          "0": 0.20062707364559174,
+          "1": -0.26558127999305725,
+          "2": -0.05660665035247803,
+          "3": 0.9412816166877747
+        }
+      },
+      "notes": [
+        "No ongoing graph rendering or layout; queue drained before each request.",
+        "Times include CPU submission, GPU work, map completion and decoding; not pure GPU timestamps.",
+        "Both candidate sizes use the same output capacity and mapped-byte count; only activeCount differs."
+      ]
+    }
+  },
+  "caveats": [
+    "Frame cadence is RAF/render-submission cadence, not measured display presentation FPS.",
+    "Async readback and reduction latency includes queue/browser completion delay and is not CPU blocking time or pure GPU duration.",
+    "No timestamp-query feature in the Safari device. GPU-pass duration and SVG/browser paint were not measured.",
+    "Only the plain trials support throughput comparison. Detailed probes perturb CPU timing; scope rows may nest.",
+    "Three pairs per layout mode; no claim of statistical significance or universal slowdown/speedup.",
+    "GPU checkpoints restore the same initial dynamic state. Running layouts subsequently evolve; compare labels on/off within a layout mode.",
+    "Displayed-entry diagnostics include fading entries, not a count of actual visible glyphs. Stopped-layout sweeps sometimes had zero displayed entries.",
+    "Programmatic camera-distance sweeps, not native wheel-event or rotation profiling. Dense view, default demo rendering, 1280x720 CSS at DPR2.",
+    "The idle reducer control uses a separate warmed layout/camera. It demonstrates low unloaded latency; it does not subtract exact shader time from the loaded trials.",
+    "One thousand versus one million candidate control keeps output capacity/map bytes equal but changes returned candidate count too; the delta is not pure shader cost.",
+    "Current production source was measured, including earlier uncommitted label repairs. No new production optimization was made for this investigation."
+  ]
+}

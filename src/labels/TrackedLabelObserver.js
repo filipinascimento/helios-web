@@ -30,6 +30,7 @@ function exactTokenMatches(left, right) {
   if (!left || !right) return false;
   return left.rendererGeneration === right.rendererGeneration
     && left.deviceGeneration === right.deviceGeneration
+    && left.positionSourceVersion === right.positionSourceVersion
     && left.identityEpoch === right.identityEpoch
     && left.topologyVersion === right.topologyVersion
     && left.filterVersion === right.filterVersion;
@@ -39,7 +40,7 @@ function exactTokenMatches(left, right) {
 // Scheduler deadlines regardless of graph size or the number of reads.
 const SMALL_GRAPH_TRACKING = Object.freeze({ intervalMs: 8, fresh: true });
 const MEDIUM_GRAPH_TRACKING = Object.freeze({ intervalMs: 16, fresh: true });
-const LARGE_GRAPH_TRACKING = Object.freeze({ intervalMs: 33, fresh: false });
+const LARGE_GRAPH_TRACKING = Object.freeze({ intervalMs: 33, fresh: true });
 
 function trackingPolicy(activeCount) {
   if (!Number.isFinite(activeCount) || activeCount <= 0) return LARGE_GRAPH_TRACKING;
@@ -107,6 +108,10 @@ export class TrackedLabelObserver {
   }
 
   _updateSamplingPolicy(snapshot) {
+    if (this._latestSnapshot && snapshot
+      && this._latestSnapshot.positionSourceVersion !== snapshot.positionSourceVersion) {
+      this.invalidateRenderer();
+    }
     this._latestSnapshot = snapshot;
     const policy = trackingPolicy(snapshot?.activeCount);
     this.sampleIntervalMs = this._sampleIntervalOverride ?? policy.intervalMs;
@@ -261,7 +266,11 @@ export class TrackedLabelObserver {
    * selection; it lets a newly admitted label follow the current camera on its
    * first visible frame instead of waiting for a post-admission readback.
    */
-  prefetch({ handles, snapshot, now } = {}) {
+  prefetch({ handles, candidates, sampledAt, snapshot, now } = {}) {
+    // Only a current observed frame can establish a new position source.
+    // A completed selection from the previous source must not revive its cache.
+    if (this._latestSnapshot && snapshot
+      && this._latestSnapshot.positionSourceVersion !== snapshot.positionSourceVersion) return false;
     // Canonical targets carry compact tokens without graph size. A warmup for
     // this same scene must retain the current frame's sampling policy and
     // validation snapshot instead of switching back to the unknown-size tier.
@@ -270,9 +279,32 @@ export class TrackedLabelObserver {
     if (!ids.length || !snapshot) return false;
     this._currentCanonicalIds = new Set(ids);
     this._applyReady(snapshot);
+    // GPU selection already evaluated these world positions. Keep its bounded
+    // winning cohort for tracking instead of submitting a second read and
+    // drawing newly admitted labels from an older cached layout generation.
+    // The original position version remains intact: this is not exact-current
+    // geometry when layout has advanced since the reduction was submitted.
+    if (Number.isFinite(snapshot.positionVersion)) {
+      for (const candidate of candidates ?? []) {
+        const id = Number(candidate.id);
+        if (!this._currentCanonicalIds.has(id)
+          || !Number.isFinite(candidate.worldX) || !Number.isFinite(candidate.worldY)
+          || !Number.isFinite(candidate.worldZ)) continue;
+        const previous = this._worldById.get(id);
+        if (Number.isFinite(previous?.positionVersion)
+          && previous.positionVersion >= snapshot.positionVersion) continue;
+        this._worldById.delete(id);
+        this._worldById.set(id, {
+          x: candidate.worldX, y: candidate.worldY, z: candidate.worldZ,
+          positionVersion: snapshot.positionVersion,
+          sampledAt: Number.isFinite(sampledAt) ? sampledAt : now,
+        });
+      }
+      this._pruneWorldCache();
+    }
     const missing = [];
     for (const id of ids) {
-      if (this._worldById.get(id)?.positionVersion === snapshot.positionVersion) continue;
+      if (this._worldById.get(id)?.positionVersion >= snapshot.positionVersion) continue;
       missing.push(id);
     }
     if (!missing.length) return false;
@@ -323,6 +355,9 @@ export class TrackedLabelObserver {
   invalidateRenderer() {
     this._generation += 1;
     this._latestSnapshot = null;
+    // Position versions are comparable only within one renderer/device and
+    // position-source lifetime. Either can restart its version counter.
+    this._worldById.clear();
     this._readyResult = null;
     this._pendingResidentIds = null;
     this._pendingCanonicalIds = null;
@@ -550,7 +585,7 @@ export class TrackedLabelObserver {
     const requestIds = new Uint32Array(ids);
     this._inFlight = this.host.readRenderedPositionsById(requestIds, {
       maxCount: this.maxTrackedObservations,
-      // Small graphs can afford a fresh bounded asynchronous read. Returning
+      // The read is bounded by the label cohort, independent of graph size. Returning
       // a cache hit and consuming its background refresh on a later request
       // adds another sampling interval of avoidable layout-tracking latency.
       preferCached: !this._freshReadback,
@@ -616,6 +651,9 @@ export class TrackedLabelObserver {
       const offset = i * 3;
       if (offset + 2 >= positions.length || !Number.isFinite(positions[offset])) continue;
       const id = Number(ids[i]) >>> 0;
+      const previous = this._worldById.get(id);
+      if (Number.isFinite(previous?.positionVersion)
+        && previous.positionVersion >= resolvedPositionVersion) continue;
       this._worldById.delete(id);
       this._worldById.set(id, {
         x: positions[offset],
