@@ -45,6 +45,11 @@ helios.mappers({ nodeMapper: mapper });
 
 ## Preventing Browser Scroll / Back Gestures
 
+Over the graph, a mouse wheel or two-finger scroll uses the normal wheel zoom
+sensitivity. A trackpad pinch follows finger magnification. Spreading to twice
+the starting scale doubles the 2D zoom or halves the 3D camera distance, within
+the camera limits. In 2D, zoom is anchored at the gesture location.
+
 Helios suppresses wheel scroll chaining/bubbling on its own root element by default (`suppressBrowserGestures: true`) to avoid aggressive trackpad gestures leaking into page scroll or browser back/forward navigation.
 
 If you need to opt out (for example, you want the page to scroll when the pointer is over the graph), pass:

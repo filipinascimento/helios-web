@@ -1,5 +1,9 @@
 # Changes
 
+### Support Mac trackpad pinch zoom alongside wheel zoom (2026-12-04)
+
+- Zoom the graph with a two-finger scroll or pinch in Safari and Chrome. Trackpad pinch uses the gesture magnification in 2D and 3D, with the same camera limits as wheel zoom.
+
 ### Keep hover responsive during fast pointer motion (2026-12-04)
 
 - Deliver completed node and edge picks while the pointer moves and sample the latest position on the next read. This fixes skipped highlights on Safari when the next pointer event arrives before WebGPU delivers the previous pixel.

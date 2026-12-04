@@ -105,6 +105,43 @@ test('camera emits interaction detail for wheel zoom changes', () => {
   assert.equal(events[0]?.action, 'zoom');
 });
 
+test('trackpad and touchscreen streams each apply a pinch once, and clean up on end or teardown', () => {
+  const canvas = new EventTarget();
+  canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100 });
+  const camera = new Camera(canvas, {
+    mode: '2d', zoom: 1, maxZoom: 2, viewport: { width: 200, height: 100 },
+  });
+  const dispatch = (type, fields) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), { clientX: 160, clientY: 45 }, fields);
+    canvas.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const pinchWheel = { ctrlKey: true, deltaMode: 0, deltaY: -100 * Math.log(1.5) };
+  assert.equal(dispatch('gesturestart', { scale: 1 }), true);
+  dispatch('gesturechange', { scale: 1.5 });
+  dispatch('wheel', pinchWheel);
+  assert.equal(camera.zoom, 1.5);
+  assert.deepEqual(Array.from(camera.pan2D), [-25, -12.5, 0]);
+  dispatch('gesturechange', { scale: 0 });
+  dispatch('gesturechange', { scale: 3 });
+  assert.equal(camera.zoom, 2);
+  dispatch('gestureend', { scale: 1.5 });
+  assert.equal(camera.zoom, 1);
+  dispatch('wheel', pinchWheel);
+  assert.equal(camera.zoom, 1.5);
+
+  // A touch pointer owns the pinch even when WebKit also emits gesture events.
+  dispatch('pointerdown', { pointerId: 1, pointerType: 'touch' });
+  dispatch('gesturestart', { scale: 1 });
+  dispatch('gesturechange', { scale: 2 });
+  dispatch('wheel', pinchWheel);
+  assert.equal(camera.zoom, 1.5);
+  camera.handlePointerUp({ pointerId: 1 });
+  camera.destroy();
+  assert.equal(dispatch('gesturestart', { scale: 1 }), false);
+  assert.equal(dispatch('wheel', pinchWheel), false);
+});
+
 test('camera ignores sub-threshold pointer motion before pan or rotate', () => {
   const events = [];
   const canvas = {

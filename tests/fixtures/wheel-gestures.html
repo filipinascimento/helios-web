@@ -80,7 +80,7 @@
 
         const options = {
           container: document.getElementById('app'),
-          mode: '2d',
+          mode: params.get('mode') === '3d' ? '3d' : '2d',
           layout: { type: 'static', options: { bounds: [-500, -500, 500, 500] } },
           clearColor: [0, 0, 0, 1],
           suppressBrowserGestures,

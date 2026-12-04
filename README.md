@@ -22,6 +22,9 @@ Selected nodes darken on light canvases and brighten on dark canvases. Highlight
 and hover use progressively subtler changes to the mapped color. The same rule
 applies to edges. See [interaction styles](docs/states.md#styling-state-in-shaders).
 
+On a Mac trackpad, scroll with two fingers or pinch over the graph to zoom.
+Spreading your fingers zooms in. In 2D the point under the cursor stays in place.
+
 Labels prefer selected nodes, then highlighted nodes, then ordinary nodes.
 Hovered and selected labels default to bold and 2pt larger; highlighted labels
 default to bold at the original size. Customize or remove these inherited style

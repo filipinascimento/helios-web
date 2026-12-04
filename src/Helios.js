@@ -15229,6 +15229,8 @@ export class Helios extends EventTarget {
   }
 
   _scheduleCameraMove(changeDetail = null) {
+    // Safari's native trackpad pinch can move the camera without a wheel event.
+    if (changeDetail?.type === 'gesture') this._handleWheel();
     // Invalidate a read already in flight at the instant camera state changes,
     // not one animation frame later when the coalesced event is emitted.
     this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);

@@ -3,6 +3,9 @@ import {
   snapshotTouchGesture,
 } from './touchGestureMath.js';
 
+const TRACKPAD_GESTURE_EVENTS = ['gesturestart', 'gesturechange', 'gestureend'];
+const isTouchPointer = (pointer) => pointer.pointerType === 'touch';
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -424,6 +427,9 @@ export class Camera {
     this._boundUp = (event) => this.handlePointerUp(event);
     this._boundCancel = (event) => this.handlePointerUp(event);
     this._boundWheel = (event) => this.handleWheel(event);
+    this._trackpadScale = null;
+    this._boundTrackpadGesture = (event) => this._handleTrackpadGesture(event);
+    this._clearTrackpadGesture = () => { this._trackpadScale = null; };
     this._firstStateLogged = false;
     this._arcballLast = null;
 
@@ -488,6 +494,10 @@ export class Camera {
     if (!this.canvas || typeof this.canvas.addEventListener !== 'function') return;
     this.canvas.addEventListener('pointerdown', this._boundPointerDown);
     this.canvas.addEventListener('wheel', this._boundWheel, { passive: false });
+    for (const type of TRACKPAD_GESTURE_EVENTS) {
+      this.canvas.addEventListener(type, this._boundTrackpadGesture, { passive: false });
+    }
+    this._getInputEventTarget()?.addEventListener?.('blur', this._clearTrackpadGesture);
   }
 
   _getInputEventTarget() {
@@ -501,6 +511,11 @@ export class Camera {
   destroy() {
     const target = this._getInputEventTarget();
     this.canvas?.removeEventListener?.('wheel', this._boundWheel);
+    for (const type of TRACKPAD_GESTURE_EVENTS) {
+      this.canvas?.removeEventListener?.(type, this._boundTrackpadGesture);
+    }
+    target?.removeEventListener?.('blur', this._clearTrackpadGesture);
+    this._clearTrackpadGesture();
     this.canvas?.removeEventListener?.('pointerdown', this._boundPointerDown);
     target?.removeEventListener?.('pointermove', this._boundMove);
     target?.removeEventListener?.('pointerup', this._boundUp);
@@ -566,7 +581,7 @@ export class Camera {
 
   _resolveMoveTolerance(snapshot) {
     const pointers = snapshot?.pointers ?? [];
-    return pointers.some((pointer) => pointer.pointerType === 'touch')
+    return pointers.some(isTouchPointer)
       ? this.touchMoveTolerancePx
       : this.pointerMoveTolerancePx;
   }
@@ -584,27 +599,45 @@ export class Camera {
   handleWheel(event) {
     event.preventDefault();
     if (this.suppressBrowserGestures) event.stopPropagation();
-    if (this.mode === '2d') {
-      const scale = Math.exp(-event.deltaY * 0.001);
-      this.zoom2DAtClientPoint(event.clientX, event.clientY, scale);
-      this._pendingChangeDetail = {
-        origin: 'interaction',
-        type: 'wheel',
-        action: 'zoom',
-        mode: this.mode,
-      };
-    } else {
-      const scale = Math.exp(event.deltaY * 0.001);
-      const next = this.distance * scale;
-      this.distance = clamp(Number.isFinite(next) ? next : this.minDistance, this.minDistance, this.maxDistance);
-      this._pendingChangeDetail = {
-        origin: 'interaction',
-        type: 'wheel',
-        action: 'dolly',
-        mode: this.mode,
-      };
+    // Chromium encodes a trackpad pinch as a pixel-mode Ctrl+wheel event.
+    const pinch = event.ctrlKey && event.deltaMode === 0;
+    if (pinch && (this._trackpadScale !== null || this._gestureSnapshot.pointers.some(isTouchPointer))) return;
+    this._applyZoomInput(event, Math.exp(-event.deltaY * (pinch ? 0.01 : 0.001)), 'wheel');
+  }
+
+  _handleTrackpadGesture(event) {
+    const scale = event.scale;
+    if (event.type === 'gesturestart') {
+      // Touchscreen pinch/pan already has a centroid and scale from its pointers.
+      if (this._gestureSnapshot.pointers.some(isTouchPointer)) return;
+      this._trackpadScale = 1;
     }
-    this.logDebug('wheel', {
+    if (this._trackpadScale === null) return;
+    event.preventDefault();
+    if (this.suppressBrowserGestures) event.stopPropagation();
+    const previous = this._trackpadScale;
+    if (event.type === 'gestureend') this._trackpadScale = null;
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    if (event.type !== 'gestureend') this._trackpadScale = scale;
+    // WebKit reports cumulative magnification since the gesture started.
+    if (event.type !== 'gesturestart' && scale !== previous) {
+      this._applyZoomInput(event, scale / previous, 'gesture');
+    }
+  }
+
+  _applyZoomInput(event, scale, type) {
+    if (this.mode === '2d') {
+      this.zoom2DAtClientPoint(event.clientX, event.clientY, scale);
+    } else {
+      this.dollyByScale(scale);
+    }
+    this._pendingChangeDetail = {
+      origin: 'interaction',
+      type,
+      action: this.mode === '2d' ? 'zoom' : 'dolly',
+      mode: this.mode,
+    };
+    this.logDebug(type, {
       mode: this.mode,
       zoom: this.zoom,
       distance: this.distance,
@@ -617,6 +650,7 @@ export class Camera {
   handlePointerDown(event) {
     if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.button !== 0) return;
     if (event.pointerType === 'mouse' && this._activePointers.size > 0) return;
+    if (event.pointerType === 'touch') this._clearTrackpadGesture();
     if (this.suppressBrowserGestures && event.pointerType === 'touch') {
       event.preventDefault?.();
       event.stopPropagation?.();
