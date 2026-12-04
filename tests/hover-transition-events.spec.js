@@ -62,6 +62,7 @@ test('real pointer hover emits combined and split transitions when the pointer o
 
   await page.evaluate(async () => {
     const { EVENTS } = await import('/src/index.js');
+    window.__helios.cameraControls({ autoFit: false });
     window.__hoverTransitions = { combined: [], entered: [], left: [] };
     window.__helios.on(EVENTS.NODE_HOVER, ({ detail }) => {
       window.__hoverTransitions.combined.push({ ...detail });
@@ -75,6 +76,9 @@ test('real pointer hover emits combined and split transitions when the pointer o
     window.__helios.enableNodePicking({ resolutionScale: 1, trackDepth: true, maxFps: 60 });
   });
 
+  // A pick is only valid for the camera pose where it was sampled.
+  // Let the startup camera animation finish before choosing the two points.
+  await page.waitForFunction(() => !window.__helios._cameraControlRuntime.controlPoseActive);
   const coordinates = await findNodeAndBackgroundCoordinates(page);
   expect(coordinates).not.toBeNull();
   const canvas = page.locator('canvas');
