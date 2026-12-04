@@ -1362,6 +1362,11 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     const hasEdgeAttribute = (name) => (
       Boolean(name) && (network._edgeAttributes?.has?.(name) ?? false)
     );
+    const positionContext = {
+      backend: 'webgpu',
+      device: this.device?.device ?? null,
+    };
+    this.preparePositionDelegateTopology(network, positionContext);
     return network.withBufferAccess(() => {
       const nodeIndices = indices?.node ?? network.nodeIndices ?? null;
       const edgeIndices = indices?.edge ?? network.edgeIndices ?? null;
@@ -1415,10 +1420,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       const edgeOpacities = safeGet('edge', EDGE_OPACITY_ATTRIBUTE);
       const edgeEndpointSizes = safeGet('edge', EDGE_ENDPOINTS_SIZE_ATTRIBUTE);
       const edgeStates = safeGet('edge', EDGE_STATE_ATTRIBUTE);
-      const positionOverride = this.resolvePositionSourceOverride(network, {
-        backend: 'webgpu',
-        device: this.device?.device ?? null,
-      });
+      const positionOverride = this.resolvePositionSourceOverride(network, positionContext);
       const resolvedNodePositionBuffer = positionOverride?.webgpuBuffer ?? null;
       const resolvedNodePositions = resolvedNodePositionBuffer
         ? (positionOverride?.view ?? null)

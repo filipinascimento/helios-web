@@ -593,6 +593,30 @@ test.describe('main app selection panel', () => {
     })).toBe(1);
   });
 
+  test('keeps selection color automatic after a size edit and honors a manual tint', async ({ page }) => {
+    await waitForExample(page);
+    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    await ensureSectionExpanded(panel, 'Style');
+    await ensureSectionExpanded(panel, 'Selected');
+    const selected = subpanelForHeader(panel.getByRole('button', { name: 'Selected', exact: true }));
+    const size = selected.locator('.helios-ui-row').filter({ has: page.getByText('Size', { exact: true }) }).getByRole('spinbutton');
+    const tint = selected.getByLabel('selected node tint color', { exact: true });
+    await page.evaluate(() => window.__helios.background('#fff'));
+    await expect(tint).toHaveValue('#000000');
+    await size.fill('2.5');
+    await size.dispatchEvent('change');
+    await page.evaluate(() => window.__helios.background('#222'));
+    await expect(tint).not.toHaveValue('#000000');
+    await expect(size).toHaveValue('2.5');
+    await tint.fill('#994422');
+    await tint.dispatchEvent('input');
+    await page.evaluate(() => window.__helios.background('#fff'));
+    await expect(tint).toHaveValue('#994422');
+    const style = await page.evaluate(() => window.__helios.nodeStateStyle('SELECTED'));
+    expect(style.colorAdd[0]).toBeCloseTo(0.6);
+    expect(style.sizeMul).toBe(2.5);
+  });
+
   test('refreshes other-elements auto color when the background changes', async ({ page }) => {
     await waitForExample(page);
 

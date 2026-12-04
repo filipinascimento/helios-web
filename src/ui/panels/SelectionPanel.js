@@ -14,62 +14,15 @@ import {
   createPanelSchemaIndicator,
 } from './panelSchema.js';
 
-const DEFAULT_NODE_SELECTED_STYLE = Object.freeze({
-  sizeMul: 2,
-  opacityMul: 1,
-  outlineMul: 2,
-  discard: false,
-  forceMaxAlpha: true,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.34, 0.16, 0.02, 0],
-});
-
-const DEFAULT_NODE_HIGHLIGHT_STYLE = Object.freeze({
-  sizeMul: 1.5,
-  opacityMul: 1,
-  outlineMul: 1.25,
-  discard: false,
-  forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.02, 0.18, 0.34, 0],
-});
-
-const DEFAULT_NODE_HOVER_STYLE = Object.freeze({
-  sizeMul: 1.35,
-  opacityMul: 1,
-  outlineMul: 1.1,
-  discard: false,
-  forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.08, 0.08, 0.08, 0],
-});
-
-const DEFAULT_EDGE_SELECTED_STYLE = Object.freeze({
-  widthMul: 1.5,
-  opacityMul: 1,
-  discard: false,
-  forceMaxAlpha: true,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.3, 0.16, 0.04, 0],
-});
-
-const DEFAULT_EDGE_HIGHLIGHT_STYLE = Object.freeze({
-  widthMul: 1.25,
-  opacityMul: 50,
-  discard: false,
-  forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.03, 0.16, 0.28, 0],
-});
-
-const DEFAULT_EDGE_HOVER_STYLE = Object.freeze({
-  widthMul: 1.35,
-  opacityMul: 50,
-  discard: false,
-  forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.08, 0.08, 0.08, 0],
-});
+import {
+  DEFAULT_NODE_SELECTED_STYLE,
+  DEFAULT_NODE_HIGHLIGHT_STYLE,
+  DEFAULT_NODE_HOVER_STYLE,
+  DEFAULT_EDGE_SELECTED_STYLE,
+  DEFAULT_EDGE_HIGHLIGHT_STYLE,
+  DEFAULT_EDGE_HOVER_STYLE,
+  resolveInteractionStyle,
+} from '../../behaviors/selectionShared.js';
 
 const NEUTRAL_NODE_NO_STATE_STYLE = Object.freeze({
   sizeMul: 1,
@@ -1047,11 +1000,12 @@ export class SelectionPanel {
     const sliderControls = [];
     const colorControls = [];
 
-    const createNodeStyleSection = (container, stateKey, fallback, options = {}) => {
+    const createNodeStyleSection = (container, stateKey, preset, options = {}) => {
+      const fallback = resolveInteractionStyle(preset, helios);
       appendSectionHeading(container, 'Nodes');
       const getter = options.getStyle ?? (() => normalizeNodeStyle(helios.nodeStateStyle?.(stateKey), fallback));
       const patch = options.patchStyle ?? ((changes) => {
-        helios.nodeStateStyle?.(stateKey, normalizeNodeStyle({ ...getter(), ...changes }, fallback));
+        helios.nodeStateStyle?.(stateKey, changes);
       });
       const toneGetter = options.getTone ?? null;
       const tonePatch = options.patchTone ?? null;
@@ -1199,11 +1153,12 @@ export class SelectionPanel {
       };
     };
 
-    const createEdgeStyleSection = (container, stateKey, fallback, options = {}) => {
+    const createEdgeStyleSection = (container, stateKey, preset, options = {}) => {
+      const fallback = resolveInteractionStyle(preset, helios);
       appendSectionHeading(container, 'Edges');
       const getter = options.getStyle ?? (() => normalizeEdgeStyle(helios.edgeStateStyle?.(stateKey), fallback));
       const patch = options.patchStyle ?? ((changes) => {
-        helios.edgeStateStyle?.(stateKey, normalizeEdgeStyle({ ...getter(), ...changes }, fallback));
+        helios.edgeStateStyle?.(stateKey, changes);
       });
       const toneGetter = options.getTone ?? null;
       const tonePatch = options.patchTone ?? null;
@@ -1369,13 +1324,13 @@ export class SelectionPanel {
     const refreshHoverNode = createNodeStyleSection(hoverStyleControls, 'HOVER', DEFAULT_NODE_HOVER_STYLE, {
       getStyle: () => normalizeNodeStyle(helios.nodeHoverStyle?.(), DEFAULT_NODE_HOVER_STYLE),
       patchStyle: (changes) => {
-        helios.nodeHoverStyle?.(normalizeNodeStyle({ ...normalizeNodeStyle(helios.nodeHoverStyle?.(), DEFAULT_NODE_HOVER_STYLE), ...changes }, DEFAULT_NODE_HOVER_STYLE));
+        helios.nodeHoverStyle?.(changes);
       },
     });
     const refreshHoverEdge = createEdgeStyleSection(hoverStyleControls, 'HOVER', DEFAULT_EDGE_HOVER_STYLE, {
       getStyle: () => normalizeEdgeStyle(helios.edgeHoverStyle?.(), DEFAULT_EDGE_HOVER_STYLE),
       patchStyle: (changes) => {
-        helios.edgeHoverStyle?.(normalizeEdgeStyle({ ...normalizeEdgeStyle(helios.edgeHoverStyle?.(), DEFAULT_EDGE_HOVER_STYLE), ...changes }, DEFAULT_EDGE_HOVER_STYLE));
+        helios.edgeHoverStyle?.(changes);
       },
     });
 

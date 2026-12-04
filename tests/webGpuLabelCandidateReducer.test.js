@@ -77,19 +77,25 @@ class MockBuffer {
     this.usage = descriptor.usage;
     this.data = new ArrayBuffer(this.size);
     this.destroyed = false;
+    this.mapState = descriptor.mappedAtCreation ? 'mapped' : 'unmapped';
   }
 
   mapAsync() {
-    if (!this.device.deferMaps) return Promise.resolve();
-    return new Promise((resolve) => this.device.mapResolvers.push(resolve));
+    if (this.destroyed || this.mapState !== 'unmapped') return Promise.reject(new Error('Cannot map this buffer'));
+    this.mapState = 'pending';
+    const ready = this.device.deferMaps
+      ? new Promise((resolve) => this.device.mapResolvers.push(resolve))
+      : Promise.resolve();
+    return ready.then(() => { this.mapState = 'mapped'; });
   }
 
   getMappedRange(offset = 0, size = this.size - offset) {
+    assert.equal(this.mapState, 'mapped');
     if (offset === 0 && size === this.size) return this.data;
     return this.data.slice(offset, offset + size);
   }
 
-  unmap() {}
+  unmap() { this.mapState = 'unmapped'; }
 
   destroy() {
     this.destroyed = true;
@@ -106,6 +112,7 @@ class MockGpuDevice {
     this.computePipelines = [];
     this.passes = [];
     this.copies = [];
+    this.clears = [];
     this.nextOutput = [];
     this.limits = { maxComputeWorkgroupsPerDimension: 65535 };
     this.queue = {
@@ -181,7 +188,12 @@ class MockGpuDevice {
         };
         return pass;
       },
+      clearBuffer(buffer, offset, size) {
+        device.clears.push([buffer.label, offset, size, device.passes.length]);
+      },
       copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
+        assert.equal(source.mapState, 'unmapped');
+        assert.equal(destination.mapState, 'unmapped');
         const operation = { source, sourceOffset, destination, destinationOffset, size };
         copyOperations.push(operation);
         device.copies.push(operation);
@@ -381,7 +393,7 @@ test('compact decoder removes duplicate slot winners and sorts independently of 
 
 test('shader uses score then full-ID atomics, dual grids, and bounded compact emission', () => {
   assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.score, /atomicMax\(&slots\.data\[slot\]\.score/);
-  assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.score, /atomicMin\(&slots\.data\[slot\]\.id/);
+  assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.score, /atomicMax\(&slots\.data\[slot\]\.invertedId, ~id/);
   assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.score, /gridSlots/);
   assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.score, /hashId/);
   assert.match(WEBGPU_LABEL_CANDIDATE_SHADERS.emit, /outputIndex >= params\.outputInfo\.z/);
@@ -424,11 +436,20 @@ test('GPU adapter reads back only its hard-capped compact output and uses eight 
     device.passes.map((pass) => pass.label),
     ['labels:candidates:score', 'labels:candidates:id-tie', 'labels:candidates:emit'],
   );
-  assert.equal(device.copies.length, 1);
-  assert.equal(device.copies[0].source.label, 'labels:candidates:output');
-  assert.notEqual(device.copies[0].source, resources.activeIds.resource);
-  assert.notEqual(device.copies[0].source, resources.positions.targetResource);
-  assert.equal(device.copies[0].size, result.reductionMetrics.readbackBytes);
+  const slotBuffer = device.buffers.find((b) => b.label === 'labels:candidates:slots');
+  assert.deepEqual(device.clears, [
+    [slotBuffer.label, 0, slotBuffer.size, 0],
+    ['labels:candidates:output', 0, WEBGPU_LABEL_OUTPUT_HEADER_BYTES, 0],
+  ]);
+  const [upload, readback] = device.copies;
+  assert.equal(device.copies.length, 2);
+  assert.equal(upload.source.label, 'labels:candidates:params-upload');
+  assert.equal(upload.destination.label, 'labels:candidates:params');
+  assert.equal(upload.size, 720);
+  assert.equal(readback.source.label, 'labels:candidates:output');
+  assert.notEqual(readback.source, resources.activeIds.resource);
+  assert.notEqual(readback.source, resources.positions.targetResource);
+  assert.equal(readback.size, result.reductionMetrics.readbackBytes);
   assert.equal(result.reductionMetrics.semanticSource, 'buffer');
   assert.equal(result.stale, true);
   assert.equal(result.staleReason, 'resource-generation-changed');
@@ -437,6 +458,30 @@ test('GPU adapter reads back only its hard-capped compact output and uses eight 
     assert.equal(storageCount, 8);
   }
   reducer.destroy();
+});
+
+test('GPU label staging is reused across refreshes and remaps correctly after either mapping fails', async () => {
+  const device = new MockGpuDevice();
+  const resources = renderResources(device);
+  const reducer = new WebGpuLabelCandidateReducer(device);
+  const request = { renderResources: resources, identityEpoch: 3 };
+  device.nextOutput = [{ id: 7, identityEpoch: 3, utilityBand: 10, anchorX: 8, anchorY: 4 }];
+  const first = await reducer.reduce(request);
+  const initialBuffers = [...device.buffers];
+  for (const label of ['labels:candidates:params-upload', 'labels:candidates:readback']) {
+    const buffer = device.buffers.find(item => item.label === label);
+    const map = buffer.mapAsync;
+    buffer.mapAsync = () => Promise.reject(new Error('mapping failed'));
+    await assert.rejects(reducer.reduce(request), /mapping failed/);
+    buffer.mapAsync = map;
+    device.nextOutput = [];
+    const next = await reducer.reduce(request);
+    assert.deepEqual(next.canonicalCandidates.ids, []);
+  }
+  assert.deepEqual(device.buffers, initialBuffers);
+  assert.deepEqual(first.canonicalCandidates.ids, [7]);
+  reducer.destroy();
+  assert.ok(device.buffers.filter(b => b.label.startsWith('labels:candidates:')).every(b => b.destroyed));
 });
 
 test('GPU adapter enforces one in-flight reduction without timers', async () => {
@@ -456,7 +501,7 @@ test('GPU adapter enforces one in-flight reduction without timers', async () => 
   for (let turn = 0; turn < 10 && device.mapResolvers.length === 0; turn += 1) {
     await Promise.resolve();
   }
-  assert.equal(device.mapResolvers.length, 1);
+  assert.equal(device.mapResolvers.length, 2);
   device.resolveMaps();
   const result = await first;
   assert.equal(result.canonicalCandidates.count, 1);

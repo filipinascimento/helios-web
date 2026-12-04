@@ -1419,6 +1419,15 @@ export class GraphLayer extends Layer {
     return this.positionInterpolation ?? null;
   }
 
+  preparePositionDelegateTopology(network, backendContext) {
+    const delegate = this.positionDelegate;
+    delegate?.prepareTopologyForBufferAccess?.({
+      ...backendContext,
+      network: delegate._context?.network ?? network,
+      graphLayer: this,
+    });
+  }
+
   resolvePositionSourceOverride(network, backendContext = {}) {
     const delegate = this.positionDelegate;
     if (!delegate || !network) return null;

@@ -1505,6 +1505,12 @@ export class GraphLayerWebGL extends GraphLayer {
     const hasEdgeAttribute = (name) => (
       Boolean(name) && (network._edgeAttributes?.has?.(name) ?? false)
     );
+    const positionContext = {
+      backend: 'webgl',
+      gl: this.gl,
+      device: this.device,
+    };
+    this.preparePositionDelegateTopology(network, positionContext);
     return network.withBufferAccess(() => {
       const nodeIndices = indices?.node ?? network.nodeIndices ?? null;
       const edgeIndices = indices?.edge ?? network.edgeIndices ?? null;
@@ -1541,11 +1547,7 @@ export class GraphLayerWebGL extends GraphLayer {
       const edgeNodeEndpointSize = edgeNodeAttributes?.endpointSize
         ? safeGet('node', edgeNodeAttributes.endpointSize)
         : null;
-      const positionOverride = this.resolvePositionSourceOverride(network, {
-        backend: 'webgl',
-        gl: this.gl,
-        device: this.device,
-      });
+      const positionOverride = this.resolvePositionSourceOverride(network, positionContext);
       const resolvedNodePositions = positionOverride?.view ?? nodePositions?.view ?? null;
       const resolvedNodePositionVersion = Number.isFinite(positionOverride?.version)
         ? Number(positionOverride.version)

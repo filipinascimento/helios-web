@@ -31,21 +31,20 @@ function getHoverState(context) {
 
 export function ensureInteractionStateStyleDefaults(helios) {
   if (!helios) return;
-  const selectedNodeStyle = helios.nodeStateStyle?.('SELECTED') ?? null;
-  const highlightedNodeStyle = helios.nodeStateStyle?.('HIGHLIGHTED') ?? null;
-  const selectedEdgeStyle = helios.edgeStateStyle?.('SELECTED') ?? null;
-  const highlightedEdgeStyle = helios.edgeStateStyle?.('HIGHLIGHTED') ?? null;
-  if (!selectedNodeStyle || isNeutralNodeStateStyle(selectedNodeStyle)) {
-    helios.nodeStateStyle?.('SELECTED', { ...DEFAULT_NODE_SELECTED_STYLE });
-  }
-  if (!highlightedNodeStyle || isNeutralNodeStateStyle(highlightedNodeStyle)) {
-    helios.nodeStateStyle?.('HIGHLIGHTED', { ...DEFAULT_NODE_HIGHLIGHT_STYLE });
-  }
-  if (!selectedEdgeStyle || isNeutralEdgeStateStyle(selectedEdgeStyle)) {
-    helios.edgeStateStyle?.('SELECTED', { ...DEFAULT_EDGE_SELECTED_STYLE });
-  }
-  if (!highlightedEdgeStyle || isNeutralEdgeStateStyle(highlightedEdgeStyle)) {
-    helios.edgeStateStyle?.('HIGHLIGHTED', { ...DEFAULT_EDGE_HIGHLIGHT_STYLE });
+  const cache = helios._stateStyleCache;
+  for (const [name, nodeDefault, edgeDefault] of [
+    ['SELECTED', DEFAULT_NODE_SELECTED_STYLE, DEFAULT_EDGE_SELECTED_STYLE],
+    ['HIGHLIGHTED', DEFAULT_NODE_HIGHLIGHT_STYLE, DEFAULT_EDGE_HIGHLIGHT_STYLE],
+  ]) {
+    const slot = Math.log2(helios.constructor.STATES?.[name]);
+    if (!cache?.nodeSlots?.has(slot)) {
+      const style = helios.nodeStateStyle?.(name);
+      if (!style || isNeutralNodeStateStyle(style)) helios.nodeStateStyle?.(name, nodeDefault);
+    }
+    if (!cache?.edgeSlots?.has(slot)) {
+      const style = helios.edgeStateStyle?.(name);
+      if (!style || isNeutralEdgeStateStyle(style)) helios.edgeStateStyle?.(name, edgeDefault);
+    }
   }
   if (!helios.nodeHoverStyle?.()) {
     helios.nodeHoverStyle?.({ ...DEFAULT_NODE_HOVER_STYLE });

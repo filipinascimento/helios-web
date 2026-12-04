@@ -271,6 +271,10 @@ export class WebGPUDevice {
     this.colorTexture = null;
     this.depthTexture?.destroy?.();
     this.depthTexture = null;
+    this.context?.unconfigure();
+    this.context = null;
+    this.device?.destroy();
+    this.device = null;
   }
 
   createFramebuffer(width, height) {

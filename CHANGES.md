@@ -1,5 +1,31 @@
 # Changes
 
+### Adapt selection colors to the canvas background (2026-12-03)
+
+- Shade selected nodes and edges on light canvases and tint them on dark canvases. Highlight and hover use subtler shades of the mapped color. Explicit state colors persist across background changes.
+
+### WebGPU label candidate refresh (2026-12-03)
+
+- Reset the candidate slots and output count in the GPU command stream. Tie scores retain the lowest node ID, including node zero. Write each 720-byte uniform block directly into reusable mapped staging and copy it in the same command buffer. Decode compact candidates from the mapped output before unmapping.
+
+### Improve WebGPU picking frame pacing and device teardown (2026-12-03)
+
+- Submit tracking uniform uploads together with their pick draws during camera motion. Preserve the full-resolution picking pipeline and persistent target bindings.
+- Pack active flags, neighbor starts, and counts into one WebGPU binding so weighted linear layouts run on ten-slot devices.
+- Unconfigure the WebGPU canvas and release its owned GPU device when destroying the renderer.
+
+### Prepare GPU force adjacency in WASM (2026-12-03)
+
+- Upload packed adjacency directly from compatible Helios Network builds for full and filtered layouts. Refresh force inputs when membership, order, or a relevant attribute changes.
+- Apply cosmetic render-order changes at the next force step. Paused position publications stay stable during hover and selection promotion.
+- Upload WebGL2 topology textures by row and store UMAP node mass and neighbor weights in single-channel textures.
+
+### Reduce WebGPU layout sweep cost (2026-12-03)
+
+- Recenter large active sets with GPU centroid and torque reductions at the end of a full or chunked sweep. Reuse bounded GPU scratch and skip torque passes when rotation damping is disabled.
+- Swap the simulation position and velocity buffers after a complete sweep and preserve the buffer used for rendering, interpolation, picking, and sparse reads. Intermediate chunked updates keep publishing each processed range.
+- Upload Float32 weights and node strength from their source views. WebGPU sanitizes the scalar buffer when it uploads topology, and WebGL2 uses a single-channel texture for weighted scalars.
+
 ### Experiment with GPU index/depth label candidates (2026-11-03)
 
 - Freeze accepted implementation/evidence in `e2870f9`, tagged `label-index-depth-baseline-2026-11-03`; develop on `codex/label-index-depth-experiment`.

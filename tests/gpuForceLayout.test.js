@@ -9,6 +9,7 @@ import {
   applyComponentAwareInitialPositions,
   buildActiveComponentMetadata,
   buildComponentHaloTargets,
+  buildGpuForceAdjacency,
   GpuForcePositionDelegate,
   resolveUmapEpochCount,
   warmStartUmapPositionsFromTopology,
@@ -237,6 +238,8 @@ function createFakeWebGPUDevice() {
   const writes = [];
   const dispatchCalls = [];
   const copyCalls = [];
+  const clearCalls = [];
+  const computePasses = [];
   const shaderModules = [];
   const bindGroupLayouts = [];
   const queue = {
@@ -266,7 +269,7 @@ function createFakeWebGPUDevice() {
         size,
         usage,
         label,
-        destroy() {},
+        destroy() { this.destroyed = true; },
       };
     },
     createBindGroupLayout(descriptor = {}) {
@@ -278,16 +281,21 @@ function createFakeWebGPUDevice() {
       return {};
     },
     createPipelineLayout() { return {}; },
-    createComputePipeline() { return {}; },
-    createBindGroup() { return {}; },
+    createComputePipeline(descriptor) {
+      return { descriptor, getBindGroupLayout: () => ({ descriptor }) };
+    },
+    createBindGroup(descriptor) { return { descriptor }; },
     createCommandEncoder() {
       return {
-        beginComputePass() {
+        beginComputePass({ label } = {}) {
+          const record = { label, pipeline: null, bindGroup: null, dispatch: null };
+          computePasses.push(record);
           return {
-            setPipeline() {},
-            setBindGroup() {},
+            setPipeline(pipeline) { record.pipeline = pipeline; },
+            setBindGroup(_index, bindGroup) { record.bindGroup = bindGroup; },
             dispatchWorkgroups(x, y = 1, z = 1) {
               dispatchCalls.push({ x, y, z });
+              record.dispatch = { x, y, z };
             },
             end() {},
           };
@@ -301,12 +309,13 @@ function createFakeWebGPUDevice() {
             size,
           });
         },
+        clearBuffer(buffer, offset, size) { clearCalls.push({ label: buffer.label, offset, size }); },
         finish() { return {}; },
       };
     },
   };
 
-  return { device, writes, dispatchCalls, copyCalls, shaderModules, bindGroupLayouts };
+  return { device, writes, dispatchCalls, copyCalls, clearCalls, computePasses, shaderModules, bindGroupLayouts };
 }
 
 function countStorageBindings(descriptor = {}) {
@@ -369,7 +378,7 @@ function createFakeWebGL2Context() {
   };
 }
 
-function createFakeWebGL2ComputeContext() {
+function createFakeWebGL2ComputeContext(maxTextureSize = 64) {
   let textureId = 1;
   let shaderId = 1;
   let programId = 1;
@@ -410,6 +419,8 @@ function createFakeWebGL2ComputeContext() {
     RGBA32F: 0x8814,
     RGBA: 0x1908,
     R32UI: 0x8236,
+    R32F: 0x822E,
+    RED: 0x1903,
     RED_INTEGER: 0x8D94,
     COLOR_ATTACHMENT0: 0x8CE0,
     COLOR_ATTACHMENT1: 0x8CE1,
@@ -479,7 +490,7 @@ function createFakeWebGL2ComputeContext() {
     uniform1f(location, value) { uniformCalls.push({ fn: 'uniform1f', location, value }); },
     drawArrays() { drawArraysCalls += 1; },
     getParameter(param) {
-      if (param === this.MAX_TEXTURE_SIZE) return 64;
+      if (param === this.MAX_TEXTURE_SIZE) return maxTextureSize;
       if (param === this.FRAMEBUFFER_BINDING) return currentFramebuffer;
       if (param === this.VERTEX_ARRAY_BINDING) return currentVao;
       if (param === this.CURRENT_PROGRAM) return currentProgram;
@@ -1643,6 +1654,70 @@ test('GpuForcePositionDelegate normalizes simulation seed positions while preser
   approx(visibleSeedData[3], -60);
 });
 
+for (const useNative of [true, false]) test(
+  `render-order promotion preserves paused positions until a force step (native=${useNative})`, () => {
+  const network = createTopologyNetwork([0, 0, 0, 20, 0, 0, 40, 0, 0, 60, 0, 0]);
+  network.edgesView.set([3, 3], 4);
+  network.nodeIndices.version = '1:0';
+  network.edgeIndices.version = '1:0';
+  const weights = new Float32Array([1, 2, 0.5]);
+  let weightVersion = 1;
+  const readEdgeAttribute = network.getEdgeAttributeBuffer;
+  network.getEdgeAttributeBuffer = (name) => (name === 'weight'
+    ? { view: weights, version: weightVersion }
+    : readEdgeAttribute(name));
+  network.getEdgeAttributeVersion = (name) => (name === 'weight' ? weightVersion : 1);
+  network.__heliosSupportsForceTopology = useNative;
+  let preparations = 0;
+  network.__heliosPrepareForceTopology = () => {
+    preparations += 1;
+    return buildGpuForceAdjacency({ ...network, edgeWeightView: weights, useLinearScalarInputs: true, umapModel: false });
+  };
+  network.__heliosGetForceTopology = (packed) => packed;
+  const { device, writes } = createFakeWebGPUDevice();
+  const context = { network, backend: 'webgpu', device };
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d', componentForces: 'halo', componentSeeding: true, componentMetadataDebounceMs: 0,
+    alphaDecay: 0, edgeWeightAttribute: 'weight',
+  });
+  assert.equal(delegate.step(context), true);
+  const initial = delegate.getWebGPUPositionBuffer(context);
+  const uploadCount = writes.length;
+  const preparationsBeforePromotion = preparations;
+  delegate.alpha = 0.3;
+
+  network.nodeIndices.set([1, 2, 0, 3]);
+  network.nodeIndices.version = '1:1';
+  network.edgeIndices.set([1, 0]);
+  network.edgeIndices.version = '1:1';
+  delegate.prepareTopologyForBufferAccess(context);
+  const paused = delegate.getWebGPUPositionBuffer(context);
+  assert.equal(paused.buffer, initial.buffer);
+  assert.equal(paused.version, initial.version);
+  assert.equal(writes.length, uploadCount);
+  assert.equal(preparations, preparationsBeforePromotion);
+
+  assert.equal(delegate.step(context), true);
+  assert.equal(preparations, preparationsBeforePromotion + (useNative ? 1 : 0));
+  const active = writes.findLast(({ label }) => label === 'layout:gpu-force:active-ids');
+  assert.deepEqual([...new Uint32Array(active.data.buffer)], [1, 2, 0, 3]);
+  assert.equal(delegate.alpha, 0.3);
+  assert.ok(delegate.getWebGPUPositionBuffer(context).version > initial.version);
+
+  const positionWritesBeforeEdit = writes.filter(({ label }) => label === 'layout:gpu-force:positions-output').length;
+  network.edgeIndices.set([0, 1]);
+  network.edgeIndices.version = '1:2';
+  weights[0] = 3;
+  weightVersion += 1;
+  delegate.prepareTopologyForBufferAccess(context);
+  delegate.getWebGPUPositionBuffer(context);
+  const scalars = writes.findLast(({ label }) => label === 'layout:gpu-force:scalar-weights');
+  assert.equal(scalars.offset, network.nodeCapacity * 4);
+  assert.deepEqual([...writeDataAsFloat32(scalars)], [3, 2, 0.5]);
+  assert.equal(preparations, preparationsBeforePromotion + (useNative ? 2 : 0));
+  assert.equal(writes.filter(({ label }) => label === 'layout:gpu-force:positions-output').length, positionWritesBeforeEdit);
+});
+
 test('GpuForcePositionDelegate adds deterministic depth jitter for planar 3D seeds', () => {
   const network = createTopologyNetwork([
     60, 0, 0,
@@ -1716,7 +1791,7 @@ test('GpuForcePositionDelegate degree normalization uses endpoint degree without
   assert.equal(params[11], 1);
 });
 
-test('GpuForcePositionDelegate strength normalization uploads derived strength and edge weights', () => {
+test('GpuForcePositionDelegate uploads Float32 weights and derived strength as separate GPU ranges', () => {
   const network = createWeightedTopologyNetwork({
     positions: [
       0, 0, 0,
@@ -1725,7 +1800,7 @@ test('GpuForcePositionDelegate strength normalization uploads derived strength a
     edgeWeights: [2],
     nodeStrength: [2, 2],
   });
-  const { device, writes, shaderModules } = createFakeWebGPUDevice();
+  const { device, writes, shaderModules, computePasses } = createFakeWebGPUDevice();
   const delegate = new GpuForcePositionDelegate({
     mode: '2d',
     forceNormalizationType: 'strength',
@@ -1736,13 +1811,44 @@ test('GpuForcePositionDelegate strength normalization uploads derived strength a
 
   assert.ok(network.getStrengthResolveCalls() > 0);
   assert.ok(writes.some((entry) => entry.label === 'layout:gpu-force:neighbor-edges'));
-  const scalarWrite = writes.find((entry) => entry.label === 'layout:gpu-force:scalar-weights');
-  assert.ok(scalarWrite);
-  const scalars = new Float32Array(scalarWrite.data.buffer, scalarWrite.data.byteOffset, scalarWrite.data.byteLength / 4);
-  assert.equal(scalars[0], 2);
-  assert.equal(scalars[1], 2);
-  assert.equal(scalars[2], 2);
+  const scalarWrites = writes.filter((entry) => entry.label === 'layout:gpu-force:scalar-weights');
+  assert.deepEqual(scalarWrites.map((entry) => [entry.offset, [...writeDataAsFloat32(entry)]]), [
+    [0, [2, 2]],
+    [8, [2]],
+  ]);
+  assert.equal(delegate._webgpu.scalarWeightsUpload.byteLength, 0);
+  assert.equal(computePasses.filter((pass) => pass.label === 'layout:gpu-force:linear-scalars-sanitize').length, 1);
   assert.ok(shaderModules.some((source) => source.includes('endpointStrengthNorm') && source.includes('scalarValues[nodeCapacity + edgeId]')));
+});
+
+test('GpuForcePositionDelegate converts wider weights and clears missing planes on direct WebGPU uploads', () => {
+  const network = createWeightedTopologyNetwork({
+    edgeWeights: [2],
+    nodeStrength: [2, 3],
+  });
+  const getEdgeAttributeBuffer = network.getEdgeAttributeBuffer.bind(network);
+  let weight = new Float32Array([NaN]);
+  network.getEdgeAttributeBuffer = (name) => (name === 'w'
+    ? { view: weight, version: 1 }
+    : getEdgeAttributeBuffer(name));
+  const { device, writes, clearCalls, computePasses } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({ mode: '2d', edgeWeightAttribute: 'w' });
+  const context = { network, backend: 'webgpu', device };
+  delegate.onAttach(context);
+  assert.equal(delegate._webgpu.scalarWeightsUpload.byteLength, 0);
+  assert.deepEqual(clearCalls.find(({ label }) => label === 'layout:gpu-force:scalar-weights'), {
+    label: 'layout:gpu-force:scalar-weights', offset: 0, size: 8,
+  });
+  assert.equal(computePasses.filter((pass) => pass.label === 'layout:gpu-force:linear-scalars-sanitize').length, 1);
+
+  weight = new Float64Array([Infinity]);
+  delegate.markTopologyDirty('test-attribute-edit');
+  delegate.ensureSynchronized(context);
+  const converted = writes.findLast((entry) => entry.label === 'layout:gpu-force:scalar-weights');
+  assert.equal(converted.offset, 0);
+  assert.deepEqual([...writeDataAsFloat32(converted)], [0, 0, 0]);
+  assert.equal(delegate._webgpu.scalarWeightsUpload.byteLength, 12);
+  assert.equal(computePasses.filter((pass) => pass.label === 'layout:gpu-force:linear-scalars-sanitize').length, 1);
 });
 
 test('GpuForcePositionDelegate WebGPU strength normalization can combine with component halo', () => {
@@ -1827,7 +1933,7 @@ test('GpuForcePositionDelegate WebGL2 strength specialization binds scalar textu
     edgeWeights: [3],
     nodeStrength: [3, 3],
   });
-  const { gl, getUniformCalls, getShaderSources } = createFakeWebGL2ComputeContext();
+  const { gl, getUniformCalls, getShaderSources, getTexImagePayloads, getTexSubImagePayloads } = createFakeWebGL2ComputeContext();
   const delegate = new GpuForcePositionDelegate({
     mode: '2d',
     forceNormalizationType: 'strength',
@@ -1844,6 +1950,11 @@ test('GpuForcePositionDelegate WebGL2 strength specialization binds scalar textu
   assert.ok(getUniformCalls().some((call) => call.location === 'u_neighborEdges' && call.value === 8));
   assert.ok(getUniformCalls().some((call) => call.location === 'u_scalarValues' && call.value === 9));
   assert.ok(getUniformCalls().some((call) => call.location === 'u_forceNormalizationMode' && call.value === 2));
+  assert.ok(getUniformCalls().some((call) => call.location === 'u_sanitizeLinearScalars' && call.value === 1));
+  assert.ok(getTexImagePayloads().some((args) => args[2] === gl.R32F));
+  const floatUploads = getTexSubImagePayloads().filter((args) => args[6] === gl.RED && args[7] === gl.FLOAT);
+  assert.deepEqual(floatUploads.slice(-2).map((args) => [args[2], args[3], [...args[8]]]), [[0, 0, [3, 3]], [2, 0, [3]]]);
+  assert.equal(delegate._webgl._gpu._scalarValuesLinearScratch.byteLength, 0);
 });
 
 test('GpuForcePositionDelegate WebGL2 component halo binds target texture', () => {
@@ -1989,7 +2100,7 @@ test('GpuForcePositionDelegate WebGL2 compute sync does not clear same-size text
     getEdgeAttributeBuffer: (name) => (name === '$index' ? { version: topologyVersion } : null),
   };
 
-  const { gl, getTexImageCalls, getTexImagePayloads } = createFakeWebGL2ComputeContext();
+  const { gl, getTexImageCalls, getTexSubImagePayloads } = createFakeWebGL2ComputeContext();
   const delegate = new GpuForcePositionDelegate({
     mode: '2d',
     center: [0, 0, 0],
@@ -1999,17 +2110,17 @@ test('GpuForcePositionDelegate WebGL2 compute sync does not clear same-size text
 
   delegate.onAttach({ network, backend: 'webgl2', gl });
   const initialTexImageCalls = getTexImageCalls();
-  const initialPayloadCount = getTexImagePayloads().length;
+  const initialPayloadCount = getTexSubImagePayloads().length;
   assert.ok(initialTexImageCalls > 0);
 
   topologyVersion += 1;
   delegate.ensureSynchronized({ network, backend: 'webgl2', gl });
 
-  const additionalPayloads = getTexImagePayloads().slice(initialPayloadCount);
-  assert.equal(getTexImageCalls(), initialTexImageCalls + 5);
+  const additionalPayloads = getTexSubImagePayloads().slice(initialPayloadCount);
+  assert.equal(getTexImageCalls(), initialTexImageCalls);
   assert.equal(additionalPayloads.length, 5);
   for (const args of additionalPayloads) {
-    assert.equal(args[2], gl.R32UI);
+    assert.equal(args[6], gl.RED_INTEGER);
     assert.ok(args[8] instanceof Uint32Array);
   }
 });
@@ -3806,6 +3917,110 @@ test('GpuForcePositionDelegate specializes away WebGPU rotation damping work whe
   assert.equal(recenterWrite.data.byteLength, 8 * 4);
 });
 
+test('GPU recenter reuses bounded scratch and refreshes bindings across buffer and membership changes', () => {
+  const { device, computePasses, writes } = createFakeWebGPUDevice();
+  device.limits = { maxComputeWorkgroupsPerDimension: 200 };
+  const delegate = new GpuForcePositionDelegate({ mode: '3d', componentForces: 'off' });
+  const network = createSizedStubNetwork(1024);
+  delegate.onAttach({ network, backend: 'webgpu', device });
+  const backend = delegate._webgpu;
+  const resizeActiveIds = (count) => {
+    backend.activeCount = count;
+    backend._ensureBuffer('activeIdsBuffer', count * 4, backend.storageUsage, 'test-active-ids');
+  };
+  const encode = (rotationDamping) => {
+    const start = computePasses.length;
+    assert.equal(backend._encodeRecenter(device.createCommandEncoder(), {
+      center: [7, -4, 11], mode: '3d', rotationDamping, parallel: true,
+    }), true);
+    return computePasses.slice(start);
+  };
+  const first = encode(0);
+  assert.deepEqual(first.map((pass) => pass.pipeline.descriptor.compute.entryPoint), [
+    'centerPart', 'centerFinish', 'applyCorrection',
+  ]);
+  const smallScratch = backend.recenterPartialsBuffer;
+  const correction = backend.recenterCorrectionBuffer;
+  assert.equal(smallScratch.size, 16 * 16);
+  assert.equal(encode(0.3)[0].bindGroup, first[0].bindGroup);
+
+  const oldIds = backend.activeIdsBuffer;
+  resizeActiveIds(50000);
+  const grown = encode(0.3);
+  assert.deepEqual(grown.map((pass) => pass.pipeline.descriptor.compute.entryPoint), [
+    'centerPart', 'centerFinish', 'torquePart', 'torqueFinish', 'applyCorrection',
+  ]);
+  assert.deepEqual(grown.map((pass) => pass.dispatch.x), [200, 1, 200, 1, 200]);
+  assert.equal(smallScratch.destroyed, true);
+  assert.equal(oldIds.destroyed, true);
+  assert.equal(backend.recenterPartialsBuffer.size, 200 * 16);
+  assert.equal(grown[0].bindGroup.descriptor.entries[2].resource.buffer, backend.activeIdsBuffer);
+  assert.equal(grown[0].bindGroup.descriptor.entries[4].resource.buffer, backend.recenterPartialsBuffer);
+
+  resizeActiveIds(7);
+  const shrunk = encode(0);
+  assert.deepEqual(shrunk.map((pass) => pass.dispatch.x), [1, 1, 1]);
+  assert.equal(shrunk[0].bindGroup, grown[0].bindGroup);
+  const params = writes.findLast((entry) => entry.label === 'layout:gpu-force:recenter-params').data;
+  assert.deepEqual([...new Uint32Array(params.buffer, 0, 4)], [7, 1, 1, 0]);
+  backend._ensureBuffer('positionBuffer', backend.positionBuffer.size + 12, backend.storageUsage, 'replacement-positions');
+  backend._ensureBuffer('velocityBuffer', backend.velocityBuffer.size + 12, backend.storageUsage, 'replacement-velocities');
+  backend._ensureBuffer('recenterParamsBuffer', 80, backend.uniformUsage, 'replacement-params');
+  const replacementEntries = encode(0)[0].bindGroup.descriptor.entries;
+  assert.equal(replacementEntries[0].resource.buffer, backend.positionBuffer);
+  assert.equal(replacementEntries[1].resource.buffer, backend.velocityBuffer);
+  assert.equal(replacementEntries[3].resource.buffer, backend.recenterParamsBuffer);
+  resizeActiveIds(0);
+  assert.deepEqual(encode(0.3), []);
+  resizeActiveIds(8191);
+  backend._encodeRecenter(device.createCommandEncoder(), { center: [0, 0, 0], mode: '2d', rotationDamping: 0 });
+  assert.equal(computePasses.at(-1).pipeline.descriptor.compute.entryPoint, 'main');
+  resizeActiveIds(8192);
+  backend._encodeRecenter(device.createCommandEncoder(), { center: [0, 0, 0], mode: '2d', rotationDamping: 0 });
+  assert.equal(computePasses.at(-1).pipeline.descriptor.compute.entryPoint, 'applyCorrection');
+  delegate.dispose();
+  assert.equal(correction.destroyed, true);
+});
+
+test('full WebGPU sweeps swap only simulation buffers and keep one publication copy', () => {
+  const network = createSizedStubNetwork(100);
+  const { device, computePasses, copyCalls } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({
+    mode: '2d', recenter: false, outputScale: 1, componentForces: 'off', layoutScheduling: 'full',
+  });
+  const context = { network, backend: 'webgpu', device, deltaMs: 16 };
+  delegate.onAttach(context);
+  const backend = delegate._webgpu;
+  const position = backend.positionBuffer;
+  const velocity = backend.velocityBuffer;
+  const scratchPosition = backend.scratchPositionBuffer;
+  const scratchVelocity = backend.scratchVelocityBuffer;
+  const published = backend.getPositionBuffer();
+  for (let epoch = 0; epoch < 3; epoch += 1) {
+    assert.equal(delegate.step(context), true);
+    assert.equal(backend.positionBuffer, epoch % 2 ? position : scratchPosition);
+    assert.equal(backend.velocityBuffer, epoch % 2 ? velocity : scratchVelocity);
+    assert.equal(backend.getPositionBuffer(), published);
+  }
+  const passBindings = computePasses.map((pass) => pass.bindGroup);
+  assert.equal(passBindings[0], passBindings[2]);
+  assert.notEqual(passBindings[0], passBindings[1]);
+  assert.equal(passBindings[0].descriptor.entries[2].resource.buffer, scratchPosition);
+  assert.equal(passBindings[1].descriptor.entries[2].resource.buffer, position);
+  assert.deepEqual(copyCalls.map(({ sourceLabel, destinationLabel, size }) => [sourceLabel, destinationLabel, size]), [
+    [scratchPosition.label, published.label, 1200],
+    [position.label, published.label, 1200],
+    [scratchPosition.label, published.label, 1200],
+  ]);
+  const encodeOutput = backend._encodeOutputUpdate;
+  backend._encodeOutputUpdate = () => false;
+  assert.equal(backend.step({ mode: '2d', recenter: false, outputScale: 1, layoutScheduling: 'full' }), false);
+  assert.equal(backend.positionBuffer, scratchPosition);
+  assert.equal(backend.velocityBuffer, scratchVelocity);
+  assert.equal(backend.getPositionBuffer(), published);
+  backend._encodeOutputUpdate = encodeOutput;
+});
+
 test('GpuForcePositionDelegate skips angular reduction on WebGL2 when rotation damping is disabled', () => {
   const network = createTopologyNetwork([
     -10, 0, 0,
@@ -3855,33 +4070,37 @@ test('GpuForcePositionDelegate uses shader-driven WebGL2 layout when float rende
   assert.ok(getDrawArraysCalls() >= 1);
 });
 
-test('GpuForcePositionDelegate uploads padded uint textures on WebGL2 topology sync', () => {
+test('GpuForcePositionDelegate uploads full topology texture rows and a partial last row', () => {
   const network = createIsolatedTopologyNetwork([
     0, 0, 0,
     10, 0, 0,
     20, 0, 0,
   ]);
-  const { gl, getTexImagePayloads, getTexSubImageCalls } = createFakeWebGL2ComputeContext();
-  const delegate = new GpuForcePositionDelegate({
-    mode: '2d',
-    center: [0, 0, 0],
-    outputScale: 1,
-    recenter: false,
-  });
-
+  const { gl, getTexImagePayloads, getTexSubImagePayloads } = createFakeWebGL2ComputeContext(2);
+  const delegate = new GpuForcePositionDelegate({ mode: '2d', recenter: false });
   delegate.onAttach({ network, backend: 'webgl2', gl });
 
-  const uintUploads = getTexImagePayloads().filter((args) => (
-    args[2] === gl.R32UI
-    && args[7] === gl.UNSIGNED_INT
-    && args[8] instanceof Uint32Array
-  ));
-  assert.ok(uintUploads.length >= 4);
-  for (const args of uintUploads) {
-    const width = args[3];
-    const height = args[4];
-    const pixels = args[8];
-    assert.equal(pixels.length, width * height);
+  const allocations = getTexImagePayloads().filter((args) => args[2] === gl.R32UI);
+  assert.equal(allocations.length, 5);
+  assert.ok(allocations.every((args) => args[8] === null));
+  const uploads = getTexSubImagePayloads().filter((args) => args[6] === gl.RED_INTEGER);
+  assert.equal(uploads.length, 8);
+  for (let i = 0; i < uploads.length; i += 2) {
+    assert.deepEqual(uploads[i].slice(2, 6), [0, 0, 2, 1]);
+    assert.deepEqual(uploads[i + 1].slice(2, 6), [0, 1, 1, 1]);
+    assert.equal(uploads[i][8].length, 2);
+    assert.equal(uploads[i + 1][8].length, 1);
   }
-  assert.equal(getTexSubImageCalls(), 0);
+});
+
+test('force layout reports an unsupported binding count before dispatching an invalid pipeline', () => {
+  const { device, dispatchCalls } = createFakeWebGPUDevice();
+  device.limits = { ...device.limits, maxStorageBuffersPerShaderStage: 8 };
+  const network = createTopologyNetwork([1, 0, 0, -1, 0, 0]);
+  const delegate = new GpuForcePositionDelegate({ mode: '2d', componentForces: 'off' });
+  delegate.onAttach({ network, backend: 'webgpu', device });
+  assert.throws(() => delegate._webgpu._ensurePipeline(false, true), /requires 9 storage buffers.*allows 8/);
+  assert.equal(dispatchCalls.length, 0);
+  assert.equal(delegate.getCompletedEpochs(), 0);
+  delegate.dispose();
 });

@@ -1,60 +1,93 @@
 import { AttributeType } from 'helios-network';
 
-export const DEFAULT_NODE_SELECTED_STYLE = Object.freeze({
+const AUTO_CONTRAST = Symbol('interaction contrast');
+
+function contrastStyle(amount, style) {
+  return Object.freeze({ ...style, [AUTO_CONTRAST]: amount });
+}
+
+export function usesInteractionContrast(style) {
+  return style?.[AUTO_CONTRAST] != null;
+}
+
+export function resolveInteractionStyle(style, helios) {
+  if (!usesInteractionContrast(style)) return style;
+  const { [AUTO_CONTRAST]: amount, ...resolved } = style;
+  const [r, g, b] = resolveBackgroundColor(helios);
+  const linear = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const tint = whiteContrast > blackContrast ? amount : 0;
+  const scale = 1 - amount;
+  return {
+    ...resolved,
+    colorMul: [scale, scale, scale, 1],
+    colorAdd: [tint, tint, tint, 0],
+  };
+}
+
+export function patchInteractionStyle(previous, patch, helios) {
+  // A manual color edit fixes both parts of the current color transform.
+  // Geometry-only edits keep the automatic contrast policy.
+  if (usesInteractionContrast(patch)) return { ...patch };
+  const base = patch?.colorAdd != null || patch?.colorMul != null
+    ? resolveInteractionStyle(previous, helios) : previous;
+  const next = { ...base };
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (value == null) continue;
+    if ((key === 'colorMul' || key === 'colorAdd') && base?.[key]) {
+      next[key] = [0, 1, 2, 3].map((i) => value[i] ?? base[key][i] ?? (key === 'colorMul' ? 1 : 0));
+    } else {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+export const DEFAULT_NODE_SELECTED_STYLE = contrastStyle(0.44, {
   sizeMul: 2,
   opacityMul: 1,
   outlineMul: 2,
   discard: false,
   forceMaxAlpha: true,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.34, 0.16, 0.02, 0],
 });
 
-export const DEFAULT_NODE_HIGHLIGHT_STYLE = Object.freeze({
+export const DEFAULT_NODE_HIGHLIGHT_STYLE = contrastStyle(0.30, {
   sizeMul: 1.5,
   opacityMul: 1,
   outlineMul: 1.25,
   discard: false,
   forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.02, 0.18, 0.34, 0],
 });
 
-export const DEFAULT_NODE_HOVER_STYLE = Object.freeze({
+export const DEFAULT_NODE_HOVER_STYLE = contrastStyle(0.14, {
   sizeMul: 1.35,
   opacityMul: 1,
   outlineMul: 1.1,
   discard: false,
   forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.08, 0.08, 0.08, 0],
 });
 
-export const DEFAULT_EDGE_SELECTED_STYLE = Object.freeze({
+export const DEFAULT_EDGE_SELECTED_STYLE = contrastStyle(0.44, {
   widthMul: 1.5,
   opacityMul: 1,
   discard: false,
   forceMaxAlpha: true,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.3, 0.16, 0.04, 0],
 });
 
-export const DEFAULT_EDGE_HIGHLIGHT_STYLE = Object.freeze({
+export const DEFAULT_EDGE_HIGHLIGHT_STYLE = contrastStyle(0.30, {
   widthMul: 1.25,
   opacityMul: 50,
   discard: false,
   forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.03, 0.16, 0.28, 0],
 });
 
-export const DEFAULT_EDGE_HOVER_STYLE = Object.freeze({
+export const DEFAULT_EDGE_HOVER_STYLE = contrastStyle(0.14, {
   widthMul: 1.35,
   opacityMul: 50,
   discard: false,
   forceMaxAlpha: false,
-  colorMul: [1, 1, 1, 1],
-  colorAdd: [0.08, 0.08, 0.08, 0],
 });
 
 export const NEUTRAL_NODE_NO_STATE_STYLE = Object.freeze({
@@ -155,7 +188,7 @@ export function normalizeNonNegativeNumber(value, fallback) {
 }
 
 export function normalizeNodeStyle(style, fallback) {
-  const seed = fallback ?? DEFAULT_NODE_SELECTED_STYLE;
+  const seed = fallback ?? NEUTRAL_NODE_NO_STATE_STYLE;
   const next = style && typeof style === 'object' ? style : {};
   return {
     sizeMul: normalizeNonNegativeNumber(next.sizeMul ?? seed.sizeMul, seed.sizeMul),
@@ -169,7 +202,7 @@ export function normalizeNodeStyle(style, fallback) {
 }
 
 export function normalizeEdgeStyle(style, fallback) {
-  const seed = fallback ?? DEFAULT_EDGE_SELECTED_STYLE;
+  const seed = fallback ?? NEUTRAL_EDGE_NO_STATE_STYLE;
   const next = style && typeof style === 'object' ? style : {};
   return {
     widthMul: normalizeNonNegativeNumber(next.widthMul ?? seed.widthMul, seed.widthMul),
@@ -187,7 +220,7 @@ export function backgroundLuminance(color) {
 }
 
 export function resolveBackgroundColor(helios) {
-  return helios?.background?.() ?? helios?.clearColor?.() ?? [1, 1, 1, 1];
+  return helios?.background?.() ?? helios?.clearColor?.() ?? helios?.options?.clearColor ?? [1, 1, 1, 1];
 }
 
 export function normalizeAutoBackgroundTone(tone, fallback = DEFAULT_AUTO_BACKGROUND_TONE_DISABLED) {
@@ -230,7 +263,7 @@ export function applyAutoBackgroundTone(style, backgroundColor, tone) {
 }
 
 export function isNeutralNodeStateStyle(style) {
-  const current = normalizeNodeStyle(style, DEFAULT_NODE_SELECTED_STYLE);
+  const current = normalizeNodeStyle(style, NEUTRAL_NODE_NO_STATE_STYLE);
   return current.sizeMul === 1
     && current.opacityMul === 1
     && current.outlineMul === 1
@@ -241,7 +274,7 @@ export function isNeutralNodeStateStyle(style) {
 }
 
 export function isNeutralEdgeStateStyle(style) {
-  const current = normalizeEdgeStyle(style, DEFAULT_EDGE_SELECTED_STYLE);
+  const current = normalizeEdgeStyle(style, NEUTRAL_EDGE_NO_STATE_STYLE);
   return current.widthMul === 1
     && current.opacityMul === 1
     && current.discard === false

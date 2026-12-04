@@ -152,8 +152,10 @@ Total storages: min `3`, max `8`.
 
 Each WebGPU attribute renderer retains its camera (192 bytes), globals (96
 bytes), and tracking (1104 bytes) uniform buffers and matching small CPU staging
-arrays. Existing uniform writes still run when tracking renders; this does not
-introduce graph-sized CPU work. Bind groups follow storage/layout identities and
+arrays. Each pick pass packs these parameters into a mapped copy source (288
+bytes for direct geometry, 1,392 bytes for indirect geometry). The draw encoder
+copies the parameters before the pick passes. The renderer releases the upload
+buffer after submission. Bind groups follow storage/layout identities and
 are bounded to two entries per draw role. Device replacement clears both caches.
 
 The WebGPU device batches requested node/edge ID and depth copies into one
@@ -181,7 +183,7 @@ borrowed graph-render resources and owns only bounded scratch/output buffers.
 | `nodeOutlines` | Per-node outline-width input. | Yes | Bound to a tiny dummy when outline is uniform. Borrowed otherwise. |
 | `nodeSemantic` | Optional quantized semantic band. | Yes | Bound to a tiny dummy until a semantic resource exists. |
 | `nodeStates` | Per-node state masks for size/outline/discard and label priority. | Yes | Borrowed when current node states are available; otherwise a tiny dummy. |
-| `slots` | Bounded `{atomic score, atomic full ID}` per dual-grid/global slot. | Yes | Always. Reducer-owned. |
+| `slots` | Bounded `{atomic score, atomic bitwise-complemented ID}` per dual-grid/global slot. | Yes | Always. Reducer-owned. |
 
 Total storages per pass: `8`.
 
@@ -202,8 +204,12 @@ is disabled. The CPU path uses the same tiers.
 | `nodeOutlines` | Outline input or dummy. | Yes | Always. |
 | `nodeSemantic` | Semantic bands or dummy. | Yes | Always. |
 | `nodeStates` | State masks or dummy. | Yes | Always. |
-| `slots` | Winning full IDs from the reduction passes. | Yes | Always. Reducer-owned. |
+| `slots` | Complemented winning IDs, decoded before emission. | Yes | Always. Reducer-owned. |
 | `output` | Atomic count plus compact 60-byte candidate records, including interpolated world xyz for bounded label tracking. | Yes | Always. Reducer-owned and copied to MAP_READ staging. |
+
+A reusable 720-byte mapped upload holds camera and style uniforms. The candidate command encoder copies it into the uniform buffer before the compute passes. After submission, the upload remaps for the next refresh while the bounded candidate readback maps for decoding. The CPU decodes records directly from that mapped range.
+
+The reducer clears the active slot range and the 16-byte output header on its GPU command encoder before scoring. For equal scores an unsigned atomic maximum of complemented IDs picks the smallest original ID. An all-zero slot decodes to the empty sentinel.
 
 Total storages per pass: `8`. Reducer-owned slot, output, and readback capacity
 is capped by 4,096 slot winners (at most 245,776 output bytes including the
@@ -274,9 +280,7 @@ These tables describe the storage-buffer inputs used by the GPU-force layout com
 | `scratchPositionBuffer` | Next-step node positions. | Yes | Always. |
 | `scratchVelocityBuffer` | Next-step node velocities. | Yes | Always. |
 | `activeIdsBuffer` | Active node ids used for sampling. | Yes | Always. |
-| `activeMaskBuffer` | Per-node active flags. | Yes | Always. |
-| `neighborStartsBuffer` | Per-node adjacency start offsets. | Yes | Always. |
-| `neighborCountsBuffer` | Per-node adjacency counts. | Yes | Always. |
+| `nodeTopologyBuffer` | Three equal-capacity u32 planes containing active flags, adjacency starts, and adjacency counts. | Yes | Uploaded directly from the native packed view or the three existing JS views. |
 | `neighborsBuffer` | Flattened adjacency ids. | Yes | Always. |
 | `componentGravityScaleBuffer` | Per-node component gravity multiplier. | No | Non-UMAP GPU-force when active component gravity is enabled and component halo is inactive. |
 | `componentHaloTargetBuffer` | Packed per-node component halo data: absolute simulation-space target in `xyz`, optional component gravity multiplier in `w`. | No | Non-UMAP GPU-force component halo is active. |
@@ -284,13 +288,36 @@ These tables describe the storage-buffer inputs used by the GPU-force layout com
 | `neighborEdgesBuffer` | Original sparse edge id for each flattened neighbor slot. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 | `scalarWeightsBuffer` | Packed node strength values followed by sparse edge weights. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 
-Total storages: min `9`, max `12`. The default component-halo path uses the
-packed halo buffer and stays at `10` storage buffers so it fits adapters with a
-`maxStorageBuffersPerShaderStage` limit of `10`.
+Total storages: min `7`, max `10`. Weighted linear uses nine slots, or ten with component forces. The force delegate checks the selected shader against the actual device limit before dispatch.
 
 Chunked WebGPU layout scheduling reuses the same main-compute storage buffers.
 It only changes the dispatched node-id range and delays the full
 scratch-to-position swap until the current sweep completes.
+
+Helios Network supplies WASM-backed topology when its packed force adjacency
+is available. The layout uploads active IDs, masks, offsets, counts, neighbor
+IDs, optional edge IDs, and UMAP scalars from scoped views. Neighbor order
+follows the active edge sequence, including on selected subgraphs. The layout
+can also run with the existing JavaScript builder on supported older network
+packages. WebGL2 uses `R32UI` textures for integer topology and `R32F` textures
+for the UMAP mass and neighbor weights. Each WebGL2 upload consumes full rows
+and the used pixels of the final row directly from its source view.
+
+### Linear Scalar Sanitization: WebGPU
+
+| Storage | What | Core | Activates When |
+| --- | --- | --- | --- |
+| `scalarWeightsBuffer` | Packed node strength and edge weights. Complete Float32 views upload directly into separate ranges. This pass replaces NaN and infinity in place. | No | A weighted or strength-normalized linear topology synchronizes with Float32 inputs. |
+
+The direct path clears missing ranges on the GPU and sanitizes once on topology
+synchronization. Other numeric inputs keep the existing finite conversion to
+Float32 before upload. The force shader reads the same packed scalar buffer in
+both cases.
+
+Cosmetic render-order changes reach the force buffers at the next layout step.
+Paused renders retain the published positions and version on those changes.
+Topology, selection, and relevant scalar edits still synchronize before the
+renderer accesses graph views.
 
 ### Output Scale Pass
 
@@ -301,29 +328,38 @@ scratch-to-position swap until the current sweep completes.
 
 Total storages: min `2`, max `2`.
 
-In intermediate chunked frames, the output-scale pass may read
-`scratchPositionBuffer` for the processed chunk so rendering can show partial
-progress before the full sweep is committed. This does not add a new storage
-buffer. On sweep completion, chunked mode swaps the simulation position buffers
-instead of copying the full scratch buffer back into the main position buffer.
-If recentering is enabled, the sweep-completion frame still refreshes the full
-output buffer after the global recenter correction.
+The position and velocity pairs swap simulation roles at the end of each sweep.
+Each full sweep avoids two capacity-sized simulation copies, totaling 48 MB
+at two million slots. Intermediate chunks publish their processed range from
+the scratch positions. The completed sweep publishes the full range when
+recentering is enabled. Rendering, interpolation, picking, and sparse readback
+continue to use the same `outputPositionBuffer` between capacity changes. A
+unit output scale uses a GPU copy for publication, while a nonunit scale uses
+the output-scale pass.
 
 ### Recenter Pass
 
 | Storage | What | Core | Activates When |
 | --- | --- | --- | --- |
-| `positionBuffer` | In-place node positions to recenter. | Yes | Recenter is enabled. |
-| `velocityBuffer` | In-place motion vectors used to estimate and damp rigid-body spin. | Yes | Recenter is enabled. |
+| Completed sweep position buffer | In-place node positions to recenter. | Yes | Recenter is enabled. |
+| Completed sweep velocity buffer | In-place motion vectors used to estimate and damp rigid-body spin. | Yes | Parallel correction or rotation damping is enabled. |
 | `activeIdsBuffer` | Active node ids used for centroid reduction. | Yes | Recenter is enabled. |
+| `recenterPartialsBuffer` | Reusable `vec4<f32>` sums for up to 256 workgroups. Centroid and torque passes share it. | Yes | Parallel correction. |
+| `recenterCorrectionBuffer` | Two `vec4<f32>` values for the translation shift and angular velocity. | Yes | Parallel correction. |
 
-Total storages: min `3`, max `3`.
+Fewer than 8,192 active nodes use one workgroup with two or three storages. At
+8,192 active nodes or more, the correction uses five storages and three passes
+for translation, with two more passes when damping rotation. The first-stage
+reduction and application use grid-stride loops bounded by the device's
+workgroup limit. The partial buffer grows to cover the current reduction width,
+up to 4 KiB. The finish passes read
+only the entries written by the current sweep.
 
 ### Selection Centroid Readback Pass
 
 | Storage | What | Core | Activates When |
 | --- | --- | --- | --- |
-| `positionBuffer` | GPU-layout node positions for selected ids. | Yes | Large selected-node centroid readback is requested. |
+| `outputPositionBuffer` | Published GPU-layout positions for selected ids. | Yes | Large selected-node centroid readback is requested. |
 | `centroidIdsBuffer` | Requested node ids to reduce. | Yes | Large selected-node centroid readback is requested. |
 | `centroidPartialBuffer` | Per-workgroup xyz sums and counts copied to a small readback buffer. | Yes | Large selected-node centroid readback is requested. |
 
@@ -335,7 +371,7 @@ Total storages: min `3`, max `3`.
 | --- | ---: | ---: |
 | Layout Compute: Main | 9 | 12 |
 | Layout Compute: Output Scale | 2 | 2 |
-| Layout Compute: Recenter | 3 | 3 |
+| Layout Compute: Recenter | 2 | 5 |
 | Layout Compute: Selection Centroid Readback | 3 | 3 |
 
 ## GPU Layout Providers: WebGPU
@@ -482,7 +518,7 @@ These tables describe the texture inputs used by the GPU-force layout texture-co
 | `nodeMassTexture` | Per-node mass values. | No | UMAP force model is active. |
 | `neighborWeightsTexture` | Per-neighbor UMAP weights. | No | UMAP force model is active. |
 | `neighborEdgesTexture` | Original sparse edge id for each flattened neighbor slot. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
-| `scalarValuesTexture` | Packed node strength values followed by sparse edge weights. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
+| `scalarValuesTexture` | `R32F` node strength values followed by sparse edge weights. Complete Float32 views upload directly by row, and the shader replaces non-finite values at lookup. Other numeric inputs use the existing Float32 conversion. | No | Non-UMAP GPU-force uses weighted attraction or strength normalization. |
 
 Total textures: min `8`, max `11`.
 

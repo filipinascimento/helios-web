@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Helios } from '../src/index.js';
+import { ensureInteractionStateStyleDefaults } from '../src/behaviors/interactionShared.js';
 import { GraphLayer } from '../src/rendering/engine/GraphLayer.js';
 
 test('exports Helios.STATES and keeps Helios.STATE_BITS as alias', () => {
@@ -121,6 +122,53 @@ test('hover style can explicitly copy from highlighted style without using a sta
   assert.ok(Math.abs(Helios.prototype.nodeHoverStyle.call(heliosLike).outlineMul - 2.2) < 1e-6);
   assert.ok(Math.abs(Helios.prototype.edgeHoverStyle.call(heliosLike).widthMul - 2.4) < 1e-6);
   assert.equal(Helios.prototype.edgeHoverStyle.call(heliosLike).opacityMul, 7);
+});
+
+test('interaction colors follow the canvas through initialization, edits and renderer replacement', () => {
+  const h = Object.create(Helios.prototype);
+  h.options = { clearColor: [1, 1, 1, 1] };
+  h.scheduler = { requestRender() {} };
+  h._pendingRendererProps = new Map();
+  h._stateStyleCache = { nodeSlots: new Map(), edgeSlots: new Map() };
+  h._emitUIBindingChange = () => {};
+  ensureInteractionStateStyleDefaults(h);
+  const selected = () => h.nodeStateStyle('SELECTED');
+  const highlighted = () => h.nodeStateStyle('HIGHLIGHTED');
+  const green = (style) => 0.5 * style.colorMul[1] + style.colorAdd[1];
+  assert.ok(green(selected()) < green(highlighted()));
+  assert.ok(green(highlighted()) < green(h.nodeHoverStyle()));
+  assert.ok(green(h.nodeHoverStyle()) < 0.5);
+
+  h.nodeStateStyle('SELECTED', { sizeMul: 2.5 });
+  h.edgeStateStyle('SELECTED', { colorAdd: [0, 0.25, 0, 0] });
+  h.hoverStyleFromHighlight(true);
+  h.renderer = { clearColor: h.options.clearColor, graphLayer: new GraphLayer({ stateSlots: 4 }) };
+  h._applyCachedStateStyles();
+  const manualEdge = h.edgeStateStyle('SELECTED');
+  h.background('#182340');
+  assert.ok(green(selected()) > green(highlighted()));
+  assert.ok(green(highlighted()) > 0.5);
+  assert.deepEqual(h.nodeHoverStyle().colorAdd, highlighted().colorAdd);
+  assert.deepEqual(h.edgeHoverStyle().colorAdd, h.edgeStateStyle('HIGHLIGHTED').colorAdd);
+  assert.deepEqual(h.edgeStateStyle('SELECTED'), manualEdge);
+  assert.equal(selected().sizeMul, 2.5);
+
+  h.nodeStateStyle('SELECTED', { colorMul: [0.5, 0.25, 1, 1] });
+  const manualNode = selected();
+  h.clearColor('#e5f0cc');
+  h.renderer.graphLayer = new GraphLayer({ stateSlots: 4 });
+  h._applyCachedStateStyles();
+  assert.deepEqual(selected(), manualNode);
+  assert.deepEqual(h.edgeStateStyle('SELECTED'), manualEdge);
+  assert.ok(green(highlighted()) < 0.5);
+  assert.deepEqual(h.nodeHoverStyle().colorAdd, highlighted().colorAdd);
+
+  h.nodeStateStyle('HIGHLIGHTED', {
+    sizeMul: 1, outlineMul: 1, colorMul: [1, 1, 1, 1], colorAdd: [0, 0, 0, 0],
+  });
+  ensureInteractionStateStyleDefaults(h);
+  h.background('#000');
+  assert.equal(green(highlighted()), 0.5);
 });
 
 test('source-managed highlight can include connected edges without clearing other highlight owners', () => {

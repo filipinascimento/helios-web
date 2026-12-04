@@ -27,7 +27,7 @@ struct UintData { data : array<u32> };
 
 struct Slot {
   score : atomic<u32>,
-  id : atomic<u32>,
+  invertedId : atomic<u32>, // Larger keys select smaller IDs. Zero denotes an empty slot.
 };
 struct SlotData { data : array<Slot> };
 
@@ -249,7 +249,7 @@ fn submitScore(slot : u32, key : u32) {
 
 fn submitId(slot : u32, key : u32, id : u32) {
   if (atomicLoad(&slots.data[slot].score) == key) {
-    atomicMin(&slots.data[slot].id, id);
+    atomicMax(&slots.data[slot].invertedId, ~id);
   }
 }
 
@@ -312,7 +312,7 @@ ${functions}
 fn emitPass(@builtin(global_invocation_id) gid : vec3<u32>) {
   let slot = gid.x;
   if (slot >= params.outputInfo.y) { return; }
-  let id = atomicLoad(&slots.data[slot].id);
+  let id = ~atomicLoad(&slots.data[slot].invertedId);
   if (id == 0xffffffffu) { return; }
   let evaluated = evaluateCandidate(id);
   if (evaluated.valid == 0u) { return; }

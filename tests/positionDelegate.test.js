@@ -112,6 +112,25 @@ test('PositionDelegate reads $index versions without direct buffer access', () =
   assert.equal(bufferReads, 0);
 });
 
+test('PositionDelegate retains index order and counts when a metadata read grows WASM memory', () => {
+  class TrackingDelegate extends PositionDelegate {
+    synchronizeTopology() {}
+  }
+  const heap = new WebAssembly.Memory({ initial: 1 });
+  const network = {
+    withBufferAccess: (fn) => fn(),
+    get nodeIndices() { return Object.assign(new Uint32Array(heap.buffer, 0, 3), { version: '7:1' }); },
+    get edgeIndices() { return Object.assign(new Uint32Array(heap.buffer, 0, 2), { version: '5:2' }); },
+    getNodeAttributeVersion() { heap.grow(1); return 7; },
+    getEdgeAttributeVersion() { return 5; },
+  };
+  const snapshot = new TrackingDelegate().captureNetworkVersionSnapshot(network);
+  assert.equal(snapshot.nodeIndicesVersion, '7:1');
+  assert.equal(snapshot.edgeIndicesVersion, '5:2');
+  assert.equal(snapshot.nodeIndicesCount, 3);
+  assert.equal(snapshot.edgeIndicesCount, 2);
+});
+
 test('PositionDelegate uses topology versions for synthetic $index snapshots', () => {
   class TrackingDelegate extends PositionDelegate {
     synchronizeTopology() {}

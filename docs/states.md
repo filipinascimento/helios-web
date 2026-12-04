@@ -116,6 +116,18 @@ Enable hover-driven dimming explicitly with the Selection panel
 
 ## Styling State in Shaders
 
+The built-in interaction styles mix the mapped node or edge color toward black
+on a light canvas and white on a dark canvas. Selection uses a 44% mix,
+highlighting uses 30%, and hover uses 14%. The renderer chooses the direction
+from the relative luminance of the configured background RGB. Changing
+`helios.background(...)` updates an active selection immediately.
+
+![Ordinary, highlighted and selected nodes in three mapped colors on light and dark canvases](selection-contrast.png)
+
+Size, outline and width edits keep this automatic color treatment. Setting
+`colorMul` or `colorAdd` fixes the color treatment for that state and element
+type, including across subsequent background changes.
+
 Each state bit position maps to a “slot” (0..`stateSlots - 1`) that can apply transforms in the shaders.
 
 By default, Helios uses 4 slots total (`0..3`): the three built-in bits plus one extra custom slot.

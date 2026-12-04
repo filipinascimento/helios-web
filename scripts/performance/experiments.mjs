@@ -37,7 +37,7 @@ export async function applyExperiment(directory, name) {
   if (name === 'label-atomics') {
     await edit('labels/webgpuLabelCandidateShader.js', s => {
       s = replaceExactly(s, '  atomicMax(&slots.data[slot].score, key);', '  if (atomicLoad(&slots.data[slot].score) < key) { atomicMax(&slots.data[slot].score, key); }');
-      return replaceExactly(s, '    atomicMin(&slots.data[slot].id, id);', '    if (atomicLoad(&slots.data[slot].id) > id) { atomicMin(&slots.data[slot].id, id); }');
+      return replaceExactly(s, '    atomicMax(&slots.data[slot].invertedId, ~id);', '    if (atomicLoad(&slots.data[slot].invertedId) < ~id) { atomicMax(&slots.data[slot].invertedId, ~id); }');
     });
   }
   if (name === 'edge-frames') {

@@ -1,123 +1,58 @@
 import { test, expect } from '@playwright/test';
 
-async function waitForHelios(page) {
-  await page.waitForFunction(() => Boolean(window.__helios?.ready), null, { timeout: 15_000 });
-  await page.evaluate(async () => {
-    await window.__helios.ready;
-    if (!window.__helios.attributeTracker?.lastTargets) {
-      await window.__helios.renderAttributeTracking?.();
-    }
-  });
-  await page.waitForFunction(() => Boolean(window.__helios?.attributeTracker?.lastTargets), null, { timeout: 15_000 });
-}
+async function runPickFlow(page, renderer) {
+  const query = new URLSearchParams({ nodes: '4', layout: 'none', mode: '2d', renderer, pickTest: '1' });
+  await page.goto(`/tests/fixtures/demo.html?${query}`);
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready, null, { timeout: 15_000 });
 
-async function collectPicks(page) {
-  return page.evaluate(async () => {
+  const { rendererType, picks } = await page.evaluate(async () => {
     const helios = window.__helios;
-    const canvas = document.querySelector('canvas');
-    if (!helios || !canvas) {
-      return { nodeHits: [], edgeHits: [], meta: { reason: 'no helios or canvas' } };
-    }
-    // Force an attribute render before sampling picks to ensure lastTargets are fresh.
-    await helios.renderAttributeTracking?.();
-    const targets = helios.attributeTracker?.lastTargets;
-    const targetInfo = {
-      node: targets?.node ? { width: targets.node.width, height: targets.node.height } : null,
-      edge: targets?.edge ? { width: targets.edge.width, height: targets.edge.height } : null,
-    };
-    const counts = { nodes: helios.network?.nodeCount ?? null, edges: helios.network?.edgeCount ?? null };
-    let sample = null;
-    if (helios.renderer?.readPixels && targets?.node) {
-      const cx = Math.floor(targets.node.width / 2);
-      const cy = Math.floor(targets.node.height / 2);
-      const cyFlipped = targets.node.height - 1 - cy;
-      const nodePixels = await helios.renderer.readPixels(targets.node, { x: cx, y: cy, width: 1, height: 1 });
-      const nodePixelsFlipped = await helios.renderer.readPixels(targets.node, { x: cx, y: cyFlipped, width: 1, height: 1 });
-      const edgePixels = targets.edge
-        ? await helios.renderer.readPixels(targets.edge, { x: cx, y: cy, width: 1, height: 1 })
-        : null;
-      const edgePixelsFlipped = targets.edge
-        ? await helios.renderer.readPixels(targets.edge, { x: cx, y: cyFlipped, width: 1, height: 1 })
-        : null;
-      sample = {
-        nodeCenter: Array.from(nodePixels.slice ? nodePixels.slice(0, 4) : nodePixels),
-        nodeCenterFlipped: Array.from(nodePixelsFlipped.slice ? nodePixelsFlipped.slice(0, 4) : nodePixelsFlipped),
-        edgeCenter: edgePixels ? Array.from(edgePixels.slice ? edgePixels.slice(0, 4) : edgePixels) : null,
-        edgeCenterFlipped: edgePixelsFlipped ? Array.from(edgePixelsFlipped.slice ? edgePixelsFlipped.slice(0, 4) : edgePixelsFlipped) : null,
-      };
-    }
-    const rect = canvas.getBoundingClientRect();
-    let nodePixelsNonZero = null;
-    try {
-      if (helios.renderer?.readPixels && targets?.node) {
-        const all = await helios.renderer.readPixels(targets.node, { x: 0, y: 0, width: targets.node.width, height: targets.node.height });
-        const bytes = all instanceof Uint8Array ? all : new Uint8Array(all);
-        let count = 0;
-        for (let i = 0; i < bytes.length; i += 4) {
-          if (bytes[i] | bytes[i + 1] | bytes[i + 2] | bytes[i + 3]) count += 1;
-        }
-        nodePixelsNonZero = count;
-      }
-    } catch (_) {
-      nodePixelsNonZero = null;
-    }
-    const xs = Array.from({ length: 8 }, (_, i) => (i + 0.5) / 8);
-    const ys = Array.from({ length: 8 }, (_, i) => (i + 0.5) / 8);
-    const nodeHits = [];
-    const edgeHits = [];
-    const directPick = await helios.pickAttributesAt(rect.width * 0.5, rect.height * 0.5);
-    if (directPick?.node !== -1) nodeHits.push(directPick.node);
-    if (directPick?.edge !== -1) edgeHits.push(directPick.edge);
-    for (const fx of xs) {
-      for (const fy of ys) {
-        const x = rect.width * fx;
-        const y = rect.height * fy;
-        const picked = await helios.pickAttributesAt(x, y);
-        if (picked.node !== -1) nodeHits.push(picked.node);
-        if (picked.edge !== -1) edgeHits.push(picked.edge);
-      }
-    }
-	    return {
-	      nodeHits,
-	      edgeHits,
-	      meta: {
-	        renderer: helios.renderer?.device?.type ?? null,
-	        targets: targetInfo,
-	        canvas: { width: rect.width, height: rect.height },
-        sample,
-        directPick,
-        counts,
-        nodePixelsNonZero,
-      },
-    };
-  });
-}
+    helios.stopCameraTransition();
+    await helios.renderAttributeTracking();
 
-	async function runPickFlow(page, params) {
-	  const query = new URLSearchParams({ nodes: '4', layout: 'none', mode: '2d', renderer: 'webgl', pickTest: '1', ...params });
-	  await page.goto(`/tests/fixtures/demo.html?${query.toString()}`);
-	  await waitForHelios(page);
-	  const picks = await collectPicks(page);
-  if (!picks.nodeHits.length) {
-    throw new Error(`No node picks found. meta=${JSON.stringify(picks.meta)}`);
+    const { camera, device } = helios.renderer;
+    const { width, height } = document.querySelector('canvas').getBoundingClientRect();
+    const { viewProjection } = camera.getUniforms();
+    const centers = helios.network.withBufferAccess(() => {
+      const { view } = helios.network.getNodeAttributeBuffer('_helios_visuals_position');
+      return Array.from(helios.network.nodeIndices, (id) => {
+        const offset = id * 3;
+        const x = view[offset];
+        const y = view[offset + 1];
+        const z = view[offset + 2];
+        const clipX = viewProjection[0] * x + viewProjection[4] * y + viewProjection[8] * z + viewProjection[12];
+        const clipY = viewProjection[1] * x + viewProjection[5] * y + viewProjection[9] * z + viewProjection[13];
+        const clipW = viewProjection[3] * x + viewProjection[7] * y + viewProjection[11] * z + viewProjection[15];
+        return {
+          id,
+          x: (clipX / clipW + 1) * width / 2,
+          y: (1 - clipY / clipW) * height / 2,
+        };
+      });
+    }, { nodeIndices: true });
+
+    const picks = [];
+    for (const center of centers) {
+      const picked = await helios.pickAttributesAt(center.x, center.y);
+      picks.push({ ...center, pickedId: picked.node });
+    }
+    return { rendererType: device.type, picks };
+  });
+
+  expect(rendererType).toBe(renderer === 'webgl' ? 'webgl2' : 'webgpu');
+  expect(picks.map(({ id }) => id)).toEqual([0, 1, 2, 3]);
+  for (const { id, x, y, pickedId } of picks) {
+    expect(pickedId, `node ${id} at projected center (${x.toFixed(1)}, ${y.toFixed(1)})`).toBe(id);
   }
-  expect(picks.nodeHits.length, 'should pick at least one node').toBeGreaterThan(0);
-  // Edge picking is best-effort on the minimal demo; we log but do not fail if absent.
-	  if (picks.edgeHits.length) {
-	    expect(picks.edgeHits.length, 'should pick at least one edge').toBeGreaterThan(0);
-	  }
-	  return picks;
-	}
+}
 
 test('attribute picking works in headless chromium (webgl)', async ({ page }) => {
-  await runPickFlow(page, {});
+  await runPickFlow(page, 'webgl');
 });
 
-	test('@webgpu attribute picking works in headed webgpu when available', async ({ page }) => {
-	  // Navigate first so the origin is one we explicitly mark as secure for WebGPU.
-	  await page.goto('/tests/fixtures/blank.html');
-	  const supported = await page.evaluate(() => Boolean(navigator.gpu));
-	  test.skip(!supported, 'WebGPU not available in browser');
-	  const picks = await runPickFlow(page, { renderer: 'webgpu' });
-	  expect(picks.meta.renderer).toBe('webgpu');
-	});
+test('@webgpu attribute picking works in headed webgpu when available', async ({ page }) => {
+  await page.goto('/tests/fixtures/blank.html');
+  const supported = await page.evaluate(() => Boolean(navigator.gpu));
+  test.skip(!supported, 'WebGPU not available in browser');
+  await runPickFlow(page, 'webgpu');
+});

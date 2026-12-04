@@ -97,3 +97,15 @@ test('WebGPUDevice.initialize forwards adapter, device, and canvas options', asy
     restoreNavigator();
   }
 });
+
+test('teardown unconfigures the canvas and releases the owned GPU device once', () => {
+  const wrapper = new WebGPUDevice({});
+  const events = [];
+  wrapper.context = { unconfigure: () => events.push('unconfigure') };
+  wrapper.device = { destroy: () => events.push('destroy') };
+  wrapper.destroy();
+  wrapper.destroy();
+  assert.deepEqual(events, ['unconfigure', 'destroy']);
+  assert.equal(wrapper.device, null);
+  assert.equal(wrapper.context, null);
+});

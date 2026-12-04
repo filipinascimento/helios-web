@@ -575,6 +575,7 @@ test('WebGPUAttributeRenderer accepts delegate node position buffers without CPU
     },
     createCommandEncoder() {
       return {
+        copyBufferToBuffer() {},
         beginRenderPass() {
           return pass;
         },

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WebGPUReadbackPool } from '../src/rendering/resources/WebGPUReadbackPool.js';
 import { AttributeTracker, WebGPUAttributeRenderer } from '../src/rendering/AttributeTracker.js';
 
-globalThis.GPUBufferUsage ??= { COPY_DST: 1, MAP_READ: 2, UNIFORM: 4 };
+globalThis.GPUBufferUsage ??= { COPY_DST: 1, MAP_READ: 2, UNIFORM: 4, COPY_SRC: 8 };
 globalThis.GPUMapMode ??= { READ: 1 };
 
 function fixture(hold = false) {
@@ -150,4 +150,39 @@ test('tracker uniforms and bindings retain storage but invalidate for replaced r
   assert.notEqual(renderer.ensureUniform('camera', 192), first);
   assert(first.buffer.destroyed); assert.equal(buffers.length, 2);
   renderer.destroy(); assert(buffers[1].destroyed);
+});
+
+test('tracking parameters and draws share a submission with exact byte offsets', async () => {
+  const copies = [], events = [];
+  const bytes = new ArrayBuffer(12);
+  const upload = { getMappedRange: () => bytes, unmap: () => events.push('unmap'), destroy: () => events.push('destroy') };
+  const gpu = {
+    createBuffer(options) {
+      assert.equal(options.size, 12);
+      assert.equal(options.mappedAtCreation, true);
+      assert.equal(options.usage, GPUBufferUsage.COPY_SRC);
+      return upload;
+    },
+    queue: { submit: () => events.push('submit') },
+  };
+  const renderer = Object.create(WebGPUAttributeRenderer.prototype);
+  renderer.device = { device: gpu };
+  renderer.runner = { async run(passes) { for (const pass of passes) await pass(); } };
+  const encoder = {
+    copyBufferToBuffer: (src, start, dst, offset, size) => { assert.equal(events[0], 'unmap'); assert.equal(src, upload); copies.push([start, dst, offset, size]); },
+    finish: () => ({}),
+  };
+  const words = Uint32Array.of(0xffffffff, 0xdeadbeef, 0x7fc01234, 7);
+  const uniforms = [{ buffer: 'camera', view: new DataView(words.buffer, 4, 8) }, { buffer: 'globals', view: new DataView(words.buffer, 12, 4) }];
+  await renderer.runTrackingPasses(encoder, [() => events.push('draw')], uniforms);
+  assert.deepEqual([...new Uint32Array(bytes)], [...words.slice(1)]);
+  assert.deepEqual(copies, [[0, 'camera', 0, 8], [8, 'globals', 0, 4]]);
+  assert.deepEqual(events, ['unmap', 'draw', 'submit', 'destroy']);
+  events.length = 0;
+  await renderer.runTrackingPasses(encoder, [() => events.push('draw')], uniforms);
+  assert.deepEqual(events, ['draw', 'submit']);
+  events.length = 0;
+  words[1] = 9;
+  await assert.rejects(renderer.runTrackingPasses(encoder, [() => { throw new Error('draw failure'); }], uniforms), /draw failure/);
+  assert.deepEqual(events, ['unmap', 'destroy']);
 });

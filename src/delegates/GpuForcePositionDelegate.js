@@ -2,6 +2,8 @@ import { NODE_POSITION_ATTRIBUTE } from '../pipeline/constants.js';
 import { PositionDelegate } from './PositionDelegate.js';
 
 const WORKGROUP_SIZE = 64;
+const RECENTER_PARALLEL_MIN_NODES = 8192;
+const RECENTER_MAX_REDUCTION_WORKGROUPS = 256;
 const STORAGE_FLAG = 0x80;
 const COPY_SRC_FLAG = 0x04;
 const COPY_DST_FLAG = 0x08;
@@ -144,9 +146,7 @@ struct Params {
 @group(0) @binding(2) var<storage, read_write> positionsOut : array<f32>;
 @group(0) @binding(3) var<storage, read_write> velocitiesOut : array<f32>;
 @group(0) @binding(4) var<storage, read> activeIds : array<u32>;
-@group(0) @binding(5) var<storage, read> activeMask : array<u32>;
-@group(0) @binding(6) var<storage, read> neighborStarts : array<u32>;
-@group(0) @binding(7) var<storage, read> neighborCounts : array<u32>;
+@group(0) @binding(5) var<storage, read> nodeTopology : array<u32>;
 @group(0) @binding(8) var<storage, read> neighbors : array<u32>;
 ${umap
   ? '@group(0) @binding(9) var<storage, read> scalarWeights : array<f32>;\n@group(0) @binding(10) var<uniform> params : Params;'
@@ -276,7 +276,7 @@ fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
     return;
   }
 
-  if (activeMask[nodeId] == 0u) {
+  if (nodeTopology[nodeId] == 0u) {
     storePosition(nodeId, loadPosition(nodeId));
     storeVelocity(nodeId, loadVelocity(nodeId));
     return;
@@ -349,8 +349,8 @@ ${umap
       }
     }
   }`}
-  let start = neighborStarts[nodeId];
-  let degree = neighborCounts[nodeId];
+  let start = nodeTopology[nodeCapacity + nodeId];
+  let degree = nodeTopology[2u * nodeCapacity + nodeId];
   let limit = min(degree, maxNeighbors);
   if (limit > 0u) {
 ${umap
@@ -429,7 +429,7 @@ ${scalar
           max(0.0, scalarValues[nodeCapacity + edgeId]),
           hasEdgeWeights,
         );
-        let otherDegree = neighborCounts[otherId];
+        let otherDegree = nodeTopology[2u * nodeCapacity + otherId];
         let endpointDegreeNorm = max(1.0, f32(min(degree, otherDegree)));
         let endpointStrengthNorm = max(1.0, min(
           max(0.0, scalarValues[nodeId]),
@@ -451,7 +451,7 @@ ${scalar
           normalizationMode == 3u,
         );`
     : normalized
-      ? `        let otherDegree = neighborCounts[otherId];
+      ? `        let otherDegree = nodeTopology[2u * nodeCapacity + otherId];
         let endpointDegreeNorm = max(1.0, f32(min(degree, otherDegree)));
         let localDegreeNorm = max(1.0, f32(limit));
         let degreeNorm = select(
@@ -922,6 +922,170 @@ fn main(@builtin(local_invocation_id) lid : vec3<u32>) {
 }
 `;
 
+const RECENTER_WGSL_PARALLEL = /* wgsl */ `
+struct RecenterParams {
+  counts : vec4<u32>, // active count, use 3D, reduction groups, use rotation
+  center : vec4<f32>,
+  rotation : vec4<f32>,
+};
+
+@group(0) @binding(0) var<storage, read_write> positions : array<f32>;
+@group(0) @binding(1) var<storage, read_write> velocities : array<f32>;
+@group(0) @binding(2) var<storage, read> activeIds : array<u32>;
+@group(0) @binding(3) var<uniform> params : RecenterParams;
+@group(0) @binding(4) var<storage, read_write> partials : array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read_write> correction : array<vec4<f32>, 2>;
+
+var<workgroup> sums : array<vec4<f32>, ${WORKGROUP_SIZE}>;
+
+fn reduce(lane : u32, value : vec4<f32>) -> vec4<f32> {
+  sums[lane] = value;
+  workgroupBarrier();
+  for (var stride = ${WORKGROUP_SIZE / 2}u; stride > 0u; stride >>= 1u) {
+    if (lane < stride) {
+      sums[lane] += sums[lane + stride];
+    }
+    workgroupBarrier();
+  }
+  return sums[0];
+}
+
+fn loadPosition(base : u32) -> vec3<f32> {
+  return vec3<f32>(positions[base], positions[base + 1u], positions[base + 2u]);
+}
+
+fn loadVelocity(base : u32) -> vec3<f32> {
+  return vec3<f32>(velocities[base], velocities[base + 1u], velocities[base + 2u]);
+}
+
+fn sumPartials(lane : u32) -> vec4<f32> {
+  var sum = vec4<f32>(0.0);
+  for (var i = lane; i < params.counts.z; i += ${WORKGROUP_SIZE}u) {
+    sum += partials[i];
+  }
+  return reduce(lane, sum);
+}
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn centerPart(@builtin(global_invocation_id) id : vec3<u32>,
+              @builtin(local_invocation_index) lane : u32,
+              @builtin(workgroup_id) group : vec3<u32>,
+              @builtin(num_workgroups) groups : vec3<u32>) {
+  var sum = vec3<f32>(0.0);
+  for (var i = id.x; i < params.counts.x; i += groups.x * ${WORKGROUP_SIZE}u) {
+    sum += loadPosition(activeIds[i] * 3u);
+  }
+  let part = reduce(lane, vec4<f32>(sum, 0.0));
+  if (lane == 0u) {
+    partials[group.x] = part;
+  }
+}
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn centerFinish(@builtin(local_invocation_index) lane : u32) {
+  let sum = sumPartials(lane);
+  if (lane == 0u) {
+    var shift = sum.xyz * (1.0 / f32(params.counts.x)) - params.center.xyz;
+    if (params.counts.y == 0u) {
+      shift.z = 0.0;
+    }
+    correction[0] = vec4<f32>(shift, 0.0);
+  }
+}
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn torquePart(@builtin(global_invocation_id) id : vec3<u32>,
+              @builtin(local_invocation_index) lane : u32,
+              @builtin(workgroup_id) group : vec3<u32>,
+              @builtin(num_workgroups) groups : vec3<u32>) {
+  var sum = vec4<f32>(0.0);
+  for (var i = id.x; i < params.counts.x; i += groups.x * ${WORKGROUP_SIZE}u) {
+    let base = activeIds[i] * 3u;
+    var r = loadPosition(base) - correction[0].xyz - params.center.xyz;
+    var v = loadVelocity(base);
+    if (params.counts.y == 0u) {
+      r.z = 0.0;
+      v.z = 0.0;
+    }
+    sum += vec4<f32>(cross(r, v), dot(r, r));
+  }
+  let part = reduce(lane, sum);
+  if (lane == 0u) {
+    partials[group.x] = part;
+  }
+}
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn torqueFinish(@builtin(local_invocation_index) lane : u32) {
+  let sum = sumPartials(lane);
+  if (lane == 0u) {
+    let inverseRadiusSq = select(0.0, 1.0 / sum.w, sum.w > 1e-6);
+    correction[1] = vec4<f32>(sum.xyz * inverseRadiusSq, 0.0);
+  }
+}
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn applyCorrection(@builtin(global_invocation_id) id : vec3<u32>,
+                   @builtin(num_workgroups) groups : vec3<u32>) {
+  for (var i = id.x; i < params.counts.x; i += groups.x * ${WORKGROUP_SIZE}u) {
+    let base = activeIds[i] * 3u;
+    var p = loadPosition(base) - correction[0].xyz;
+    if (params.counts.w != 0u) {
+      let delta = cross(correction[1].xyz, p - params.center.xyz) * params.rotation.x;
+      var v = loadVelocity(base) - delta;
+      p -= delta;
+      if (params.counts.y == 0u) {
+        v.z = 0.0;
+      }
+      velocities[base] = v.x;
+      velocities[base + 1u] = v.y;
+      velocities[base + 2u] = v.z;
+    }
+    if (params.counts.y == 0u) {
+      p.z = params.center.z;
+    }
+    positions[base] = p.x;
+    positions[base + 1u] = p.y;
+    positions[base + 2u] = p.z;
+  }
+}
+`;
+
+const SANITIZE_LINEAR_SCALARS = /* wgsl */ `
+@group(0) @binding(0) var<storage, read_write> values : array<u32>;
+
+@compute @workgroup_size(${WORKGROUP_SIZE}u)
+fn main(@builtin(global_invocation_id) id : vec3<u32>, @builtin(num_workgroups) groups : vec3<u32>) {
+  for (var i = id.x; i < arrayLength(&values); i += groups.x * ${WORKGROUP_SIZE}u) {
+    if ((values[i] & 0x7f800000u) == 0x7f800000u) {
+      values[i] = 0u;
+    }
+  }
+}
+`;
+
+function getDirectLinearScalars(payload, nodeCount) {
+  const node = payload.nodeStrength;
+  const edge = payload.linearHasEdgeWeights ? payload.edgeWeightValues : null;
+  if (node?.length && (!(node instanceof Float32Array) || node.length < nodeCount)) return null;
+  if (edge?.length && (!(edge instanceof Float32Array) || edge.length < payload.edgeCapacity)) return null;
+  return { node: node?.length ? node : null, edge: edge?.length ? edge : null };
+}
+
+function packLinearScalars(payload, nodeCount, target) {
+  target.fill(0, 0, nodeCount + payload.edgeCapacity);
+  const node = payload.nodeStrength;
+  const edge = payload.linearHasEdgeWeights ? payload.edgeWeightValues : null;
+  for (let i = 0; i < Math.min(nodeCount, node?.length ?? 0); i += 1) {
+    const value = Number(node[i]);
+    target[i] = Number.isFinite(value) ? value : 0;
+  }
+  for (let i = 0; i < Math.min(payload.edgeCapacity, edge?.length ?? 0); i += 1) {
+    const value = Number(edge[i]);
+    target[nodeCount + i] = Number.isFinite(value) ? value : 0;
+  }
+}
+
 function toFinite(value, fallback = 0) {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : fallback;
@@ -1276,25 +1440,21 @@ function normalizeBackendType(value) {
 }
 
 function snapshotTopologyInputs(network) {
-  const snapshot = safeReadWithWarning(
-    () => {
-      if (typeof network?.withBufferAccess === 'function') {
-        return network.withBufferAccess(() => ({
-          nodeIndices: network?.nodeIndices instanceof Uint32Array ? network.nodeIndices : createEmptyUintArray(),
-          edgeIndices: network?.edgeIndices instanceof Uint32Array ? network.edgeIndices : createEmptyUintArray(),
-        }), { nodeIndices: true, edgeIndices: true });
-      }
-      return {
-        nodeIndices: network?.nodeIndices instanceof Uint32Array ? network.nodeIndices : createEmptyUintArray(),
-        edgeIndices: network?.edgeIndices instanceof Uint32Array ? network.edgeIndices : createEmptyUintArray(),
-      };
-    },
-    { nodeIndices: createEmptyUintArray(), edgeIndices: createEmptyUintArray() },
+  const readCounts = () => {
+    const { nodeIndices, edgeIndices } = network;
+    return {
+      nodeCount: nodeIndices instanceof Uint32Array ? nodeIndices.length : 0,
+      edgeCount: edgeIndices instanceof Uint32Array ? edgeIndices.length : 0,
+    };
+  };
+  const { nodeCount, edgeCount } = safeReadWithWarning(
+    () => typeof network?.withBufferAccess === 'function'
+      ? network.withBufferAccess(readCounts, { nodeIndices: true, edgeIndices: true })
+      : readCounts(),
+    { nodeCount: 0, edgeCount: 0 },
     'gpu-force:snapshot-topology-inputs',
     'GpuForcePositionDelegate: failed to snapshot active node/edge indices. Falling back to empty topology inputs.',
   );
-  const nodeIndices = snapshot.nodeIndices;
-  const edgeIndices = snapshot.edgeIndices;
   const nodeCapacityRaw = Number(safeReadWithWarning(
     () => network?.nodeCapacity,
     0,
@@ -1304,7 +1464,7 @@ function snapshotTopologyInputs(network) {
   const nodeCapacity = Number.isFinite(nodeCapacityRaw) && nodeCapacityRaw > 0
     ? Math.floor(nodeCapacityRaw)
     : 0;
-  const inferredCapacity = Math.max(0, Math.floor(nodeIndices.length));
+  const inferredCapacity = Math.max(0, Math.floor(nodeCount));
   const edgeCapacityRaw = Number(safeReadWithWarning(
     () => network?.edgeCapacity,
     0,
@@ -1313,55 +1473,55 @@ function snapshotTopologyInputs(network) {
   ));
   const edgeCapacity = Number.isFinite(edgeCapacityRaw) && edgeCapacityRaw > 0
     ? Math.floor(edgeCapacityRaw)
-    : Math.max(0, Math.floor(edgeIndices.length));
+    : Math.max(0, Math.floor(edgeCount));
   return {
     nodeCapacity: Math.max(nodeCapacity, inferredCapacity),
     edgeCapacity,
-    nodeIndices,
-    edgeIndices,
-    positionView: null,
+    nodeCount,
+    edgeCount,
   };
 }
 
-function isSameTopologySnapshot(previous, next) {
-  if (!previous || !next) return false;
-  return (
-    Number(previous.topologyNode) === Number(next.topologyNode)
-    && Number(previous.topologyEdge) === Number(next.topologyEdge)
-    && Number(previous.nodeIndicesVersion) === Number(next.nodeIndicesVersion)
-    && Number(previous.edgeIndicesVersion) === Number(next.edgeIndicesVersion)
-    && Number(previous.nodeIndicesCount) === Number(next.nodeIndicesCount)
-    && Number(previous.edgeIndicesCount) === Number(next.edgeIndicesCount)
-    && Number(previous.nodeIndexAttributeVersion) === Number(next.nodeIndexAttributeVersion)
-    && Number(previous.edgeIndexAttributeVersion) === Number(next.edgeIndexAttributeVersion)
-  );
+function sameActiveIndexMembership(before, after) {
+  if (before === after) return true;
+  const beforeMembership = typeof before === 'string' ? before.match(/^(\d+):\d+$/)?.[1] : null;
+  const afterMembership = typeof after === 'string' ? after.match(/^(\d+):\d+$/)?.[1] : null;
+  return beforeMembership != null && beforeMembership === afterMembership;
 }
 
-function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
-  const {
-    nodeCapacity = 0,
-    nodeIndices = createEmptyUintArray(),
-    edgeIndices = createEmptyUintArray(),
-    edgesView = createEmptyUintArray(),
-    edgeCapacity = 0,
-    positionView = null,
-    edgeWeightView = null,
-    nodeMassView = null,
-    nodeStrengthView = null,
-  } = topologyInputs ?? {};
-  const umapModel = isUmapForceModel(options.forceModel);
-  const componentMetadataEnabled = shouldUseComponentMetadata(options, umapModel);
-  const forceNormalizationType = normalizeForceNormalizationType(options.forceNormalizationType);
-  const useLinearScalarInputs = !umapModel && (
-    Boolean(normalizeAttributeName(options.edgeWeightAttribute))
-    || forceNormalizationType === 'strength'
-  );
-  const useExplicitInitialPositions = !umapModel
-    || options.umapHasInitialPositions === true
-    || options.forceInitialPositions === true;
-  const edgeWeightAttribute = normalizeAttributeName(options.edgeWeightAttribute);
-  const nodeMassAttribute = normalizeAttributeName(options.nodeMassAttribute);
+function activeMembershipChanged(previous, next) {
+  if (!previous || !next) return false;
+  return !sameActiveIndexMembership(previous.nodeIndicesVersion, next.nodeIndicesVersion)
+    || !sameActiveIndexMembership(previous.edgeIndicesVersion, next.edgeIndicesVersion)
+    || previous.nodeIndicesCount !== next.nodeIndicesCount
+    || previous.edgeIndicesCount !== next.edgeIndicesCount;
+}
 
+function isRenderOrderOnlyChange({ network, previousNetwork, previousVersionSnapshot: previous, versionSnapshot: next, reason }) {
+  if (reason !== 'version-change' || network !== previousNetwork || !previous || !next) return false;
+  const valueChanged = previous.nodeIndicesVersion !== next.nodeIndicesVersion
+    || previous.edgeIndicesVersion !== next.edgeIndicesVersion;
+  if (!valueChanged) return false;
+  if (activeMembershipChanged(previous, next)) return false;
+  return Object.keys(next).every((key) => (
+    key === 'nodeIndicesVersion' || key === 'edgeIndicesVersion' || previous[key] === next[key]
+  ));
+}
+
+// Used with supported network versions that do not expose native packing, and
+// by graph-like inputs whose selections live outside the WASM heap.
+export function buildGpuForceAdjacency({
+  nodeCapacity,
+  nodeIndices,
+  edgeIndices,
+  edgesView,
+  edgeWeightView,
+  nodeMassView,
+  umapModel,
+  umapEpochs,
+  useLinearScalarInputs,
+  nodeMassAttribute,
+}, scratch = {}) {
   const hasExplicitActiveIds = nodeIndices.length > 0;
   const activeCount = hasExplicitActiveIds ? nodeIndices.length : nodeCapacity;
   const activeIds = ensureUint32Capacity(scratch.activeIds, activeCount);
@@ -1414,9 +1574,6 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
     }
   }
 
-  const umapEpochs = umapModel
-    ? resolveUmapEpochCount(options.umapEpochs, activeCount)
-    : 0;
   const minUmapEdgeWeight = umapModel && maxUmapEdgeWeight > 0
     ? (maxUmapEdgeWeight / Math.max(1, umapEpochs))
     : 0;
@@ -1502,9 +1659,35 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
     for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
       nodeMass[nodeId] = Math.max(0, readScalarViewValue(nodeMassView, nodeId, 0));
     }
-  } else if (!umapModel) {
-    nodeMass.fill(1, 0, nodeCapacity);
   }
+  return { activeIds, activeCount, activeMask, neighborStarts, neighborCounts, neighbors,
+    neighborEdges, neighborWeights, nodeMass, neighborLength };
+}
+
+function buildTopologyPayload(topologyInputs, options, scratch, packedAdjacency) {
+  const {
+    nodeCapacity, nodeIndices, positionView, edgeCapacity, edgeWeightView, nodeStrengthView,
+  } = topologyInputs;
+  const umapModel = isUmapForceModel(options.forceModel);
+  const componentMetadataEnabled = shouldUseComponentMetadata(options, umapModel);
+  const forceNormalizationType = normalizeForceNormalizationType(options.forceNormalizationType);
+  const edgeWeightAttribute = normalizeAttributeName(options.edgeWeightAttribute);
+  const nodeMassAttribute = normalizeAttributeName(options.nodeMassAttribute);
+  const useLinearScalarInputs = !umapModel && (Boolean(edgeWeightAttribute) || forceNormalizationType === 'strength');
+  const useExplicitInitialPositions = !umapModel
+    || options.umapHasInitialPositions === true
+    || options.forceInitialPositions === true;
+  const umapEpochs = umapModel
+    ? resolveUmapEpochCount(options.umapEpochs, nodeIndices.length || nodeCapacity)
+    : 0;
+  const {
+    activeIds, activeCount, activeMask, neighborStarts, neighborCounts, neighbors,
+    neighborEdges, neighborWeights, nodeMass, neighborLength, umapScalars,
+  } = packedAdjacency
+    ? { activeIds: nodeIndices, activeCount: nodeIndices.length, ...packedAdjacency }
+    : buildGpuForceAdjacency({
+      ...topologyInputs, umapModel, umapEpochs, useLinearScalarInputs, nodeMassAttribute,
+    }, scratch);
 
   let componentMetadata = null;
   let componentMetadataSyncMs = 0;
@@ -1762,6 +1945,7 @@ function buildTopologyPayload(topologyInputs, options = {}, scratch = {}) {
     neighborEdges,
     neighborWeights,
     nodeMass,
+    umapScalars,
     nodeStrength: ArrayBuffer.isView(nodeStrengthView) ? nodeStrengthView : createEmptyFloatArray(),
     edgeWeightValues: ArrayBuffer.isView(edgeWeightView) ? edgeWeightView : createEmptyFloatArray(),
     edgeCapacity: Math.max(0, Math.floor(Number(edgeCapacity) || 0)),
@@ -2688,7 +2872,7 @@ ${scalar ? 'uniform usampler2D u_neighborEdges;\nuniform sampler2D u_scalarValue
 uniform ivec2 u_nodeTexSize;
 uniform ivec2 u_activeIdsTexSize;
 uniform ivec2 u_neighborTexSize;
-${scalar ? 'uniform ivec2 u_scalarTexSize;\n' : ''}
+${scalar ? 'uniform ivec2 u_scalarTexSize;\nuniform bool u_sanitizeLinearScalars;\n' : ''}
 
 uniform int u_nodeCapacity;
 uniform int u_activeCount;
@@ -2814,13 +2998,17 @@ ${scalar ? `uint fetchNeighborEdge(int index) {
   return texelFetch(u_neighborEdges, textureCoord(u_neighborTexSize, index), 0).x;
 }
 
+float sanitizeLinearScalar(float value) {
+  return u_sanitizeLinearScalars && (floatBitsToUint(value) & 0x7f800000u) == 0x7f800000u ? 0.0 : value;
+}
+
 float fetchScalarNode(int nodeId) {
-  return texelFetch(u_scalarValues, textureCoord(u_nodeTexSize, nodeId), 0).x;
+  return sanitizeLinearScalar(texelFetch(u_scalarValues, textureCoord(u_scalarTexSize, nodeId), 0).x);
 }
 
 float fetchScalarEdge(int edgeId) {
   int offset = u_nodeCapacity + edgeId;
-  return texelFetch(u_scalarValues, textureCoord(u_scalarTexSize, offset), 0).x;
+  return sanitizeLinearScalar(texelFetch(u_scalarValues, textureCoord(u_scalarTexSize, offset), 0).x);
 }
 
 ` : ''}
@@ -3386,13 +3574,10 @@ class WebGLTextureComputePath {
     this._positionUploadScratch = new Float32Array(0);
     this._velocityUploadScratch = new Float32Array(0);
     this._outputUploadScratch = new Float32Array(0);
-    this._nodeMassUploadScratch = new Float32Array(0);
-    this._neighborWeightUploadScratch = new Float32Array(0);
     this._componentGravityScaleUploadScratch = new Float32Array(0);
     this._componentHaloTargetUploadScratch = new Float32Array(0);
-    this._scalarValuesUploadScratch = new Float32Array(0);
     this._scalarValuesLinearScratch = new Float32Array(0);
-    this._uintUploadScratch = new Uint32Array(0);
+    this._linearScalarZeros = new Float32Array(0);
     this._readbackScratch = new Float32Array(0);
     this._sparseReadbackScratch = new Float32Array(0);
     this._centroidPositionScratch = new Float32Array(0);
@@ -3522,7 +3707,7 @@ class WebGLTextureComputePath {
       'u_nodeTexSize',
       'u_activeIdsTexSize',
       'u_neighborTexSize',
-      ...(useLinearScalar ? ['u_scalarTexSize'] : []),
+      ...(useLinearScalar ? ['u_scalarTexSize', 'u_sanitizeLinearScalars'] : []),
       'u_nodeCapacity',
       'u_activeCount',
       'u_sampleCount',
@@ -3553,7 +3738,7 @@ class WebGLTextureComputePath {
     this.computeUniforms[key] = this._cacheUniforms(program, uniformNames);
   }
 
-  _ensureFloatTexture(field, width, height) {
+  _ensureFloatTexture(field, width, height, scalar = false) {
     const gl = this.gl;
     let texture = this[field] ?? null;
     const sizeKey = `${field}`;
@@ -3569,7 +3754,9 @@ class WebGLTextureComputePath {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (needsAllocation) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, null);
+      const internalFormat = scalar ? gl.R32F : gl.RGBA32F;
+      const format = scalar ? gl.RED : gl.RGBA;
+      gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, gl.FLOAT, null);
       this._textureSizes.set(sizeKey, { width, height });
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -3661,14 +3848,6 @@ class WebGLTextureComputePath {
     return this[field];
   }
 
-  _ensurePackedUintScratch(field, texelCount) {
-    const required = Math.max(1, texelCount);
-    if (!(this[field] instanceof Uint32Array) || this[field].length < required) {
-      this[field] = new Uint32Array(required);
-    }
-    return this[field];
-  }
-
   _packVec3Source(source, count, field) {
     const texelCount = this.nodeLayout.width * this.nodeLayout.height;
     const target = this._ensurePackedFloatScratch(field, texelCount);
@@ -3706,18 +3885,53 @@ class WebGLTextureComputePath {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  _uploadUintTexture(texture, layout, view) {
+  _uploadTopologyTexture(texture, layout, view, count, format, type) {
+    if (count <= 0) return;
     const gl = this.gl;
-    const safeLength = Math.max(1, layout.width * layout.height);
-    const data = this._ensurePackedUintScratch('_uintUploadScratch', safeLength);
-    data.fill(0, 0, safeLength);
-    if (view instanceof Uint32Array && view.length > 0) {
-      data.set(view.subarray(0, Math.min(view.length, safeLength)), 0);
-    }
-    const pixels = data.length === safeLength ? data : data.subarray(0, safeLength);
+    const fullRows = Math.floor(count / layout.width);
+    const fullLength = fullRows * layout.width;
+    const tail = count - fullLength;
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32UI, layout.width, layout.height, 0, gl.RED_INTEGER, gl.UNSIGNED_INT, pixels);
+    if (fullRows > 0) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, layout.width, fullRows, format, type, view.subarray(0, fullLength));
+    }
+    if (tail > 0) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, fullRows, tail, 1, format, type, view.subarray(fullLength, count));
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  _uploadLinearFloatRange(view, offset, count) {
+    const gl = this.gl;
+    const { width } = this.scalarLayout;
+    let uploaded = 0;
+    const head = offset % width;
+    if (head > 0 && count > 0) {
+      uploaded = Math.min(count, width - head);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, head, Math.floor(offset / width), uploaded, 1, gl.RED, gl.FLOAT, view.subarray(0, uploaded));
+    }
+    const rows = Math.floor((count - uploaded) / width);
+    if (rows > 0) {
+      const fullLength = rows * width;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, (offset + uploaded) / width, width, rows, gl.RED, gl.FLOAT, view.subarray(uploaded, uploaded + fullLength));
+      uploaded += fullLength;
+    }
+    if (uploaded < count) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, (offset + uploaded) / width, count - uploaded, 1, gl.RED, gl.FLOAT, view.subarray(uploaded, count));
+    }
+  }
+
+  _uploadDirectLinearFloat(view, offset, count) {
+    if (view) {
+      this._uploadLinearFloatRange(view, offset, count);
+      return;
+    }
+    if (count <= 0) return;
+    const zeroCount = Math.min(count, 16 * this.scalarLayout.width);
+    this._linearScalarZeros = ensureFloat32Capacity(this._linearScalarZeros, zeroCount);
+    for (let i = 0; i < count; i += zeroCount) {
+      this._uploadLinearFloatRange(this._linearScalarZeros, offset + i, Math.min(count - i, zeroCount));
+    }
   }
 
   _bindTexture(unit, texture) {
@@ -3735,8 +3949,6 @@ class WebGLTextureComputePath {
     this.neighborWeightsTexture = null;
     this._textureSizes.delete('nodeMassTexture');
     this._textureSizes.delete('neighborWeightsTexture');
-    this._nodeMassUploadScratch = new Float32Array(0);
-    this._neighborWeightUploadScratch = new Float32Array(0);
   }
 
   _releaseComponentGravityTexture() {
@@ -3766,8 +3978,8 @@ class WebGLTextureComputePath {
     this.scalarValuesTexture = null;
     this._textureSizes.delete('neighborEdgesTexture');
     this._textureSizes.delete('scalarValuesTexture');
-    this._scalarValuesUploadScratch = new Float32Array(0);
     this._scalarValuesLinearScratch = new Float32Array(0);
+    this._linearScalarZeros = new Float32Array(0);
   }
 
   _prepareMainFramebuffer(positionTexture, velocityTexture, outputTexture) {
@@ -3852,11 +4064,17 @@ class WebGLTextureComputePath {
       this._releaseComponentHaloTexture();
     }
 
-    this._uploadUintTexture(this.activeIdsTexture, this.activeLayout, payload.activeIds);
-    this._uploadUintTexture(this.activeMaskTexture, this.nodeLayout, payload.activeMask);
-    this._uploadUintTexture(this.neighborStartsTexture, this.nodeLayout, payload.neighborStarts);
-    this._uploadUintTexture(this.neighborCountsTexture, this.nodeLayout, payload.neighborCounts);
-    this._uploadUintTexture(this.neighborsTexture, this.neighborLayout, payload.neighbors);
+    const gl = this.gl;
+    this._uploadTopologyTexture(this.activeIdsTexture, this.activeLayout, payload.activeIds,
+      this.activeCount, gl.RED_INTEGER, gl.UNSIGNED_INT);
+    this._uploadTopologyTexture(this.activeMaskTexture, this.nodeLayout, payload.activeMask,
+      this.nodeCapacity, gl.RED_INTEGER, gl.UNSIGNED_INT);
+    this._uploadTopologyTexture(this.neighborStartsTexture, this.nodeLayout, payload.neighborStarts,
+      this.nodeCapacity, gl.RED_INTEGER, gl.UNSIGNED_INT);
+    this._uploadTopologyTexture(this.neighborCountsTexture, this.nodeLayout, payload.neighborCounts,
+      this.nodeCapacity, gl.RED_INTEGER, gl.UNSIGNED_INT);
+    this._uploadTopologyTexture(this.neighborsTexture, this.neighborLayout, payload.neighbors,
+      payload.neighborLength, gl.RED_INTEGER, gl.UNSIGNED_INT);
     if (!useUmap && payload.componentGravityEnabled === true) {
       const componentGravityScalePacked = this._packScalarSource(
         payload.componentGravityScale,
@@ -3886,62 +4104,32 @@ class WebGLTextureComputePath {
     }
     if (useLinearScalar) {
       this._ensureUintTexture('neighborEdgesTexture', this.neighborLayout.width, this.neighborLayout.height);
-      this._ensureFloatTexture('scalarValuesTexture', this.scalarLayout.width, this.scalarLayout.height);
-      this._uploadUintTexture(this.neighborEdgesTexture, this.neighborLayout, payload.neighborEdges);
-      const scalarValues = ensureFloat32Capacity(this._scalarValuesLinearScratch, scalarValueCount);
-      this._scalarValuesLinearScratch = scalarValues;
-      scalarValues.fill(0, 0, scalarValueCount);
-      if (this.nodeCapacity > 0 && ArrayBuffer.isView(payload.nodeStrength)) {
-        const nodeLimit = Math.min(this.nodeCapacity, payload.nodeStrength.length);
-        for (let i = 0; i < nodeLimit; i += 1) {
-          const value = Number(payload.nodeStrength[i]);
-          scalarValues[i] = Number.isFinite(value) ? value : 0;
-        }
+      this._ensureFloatTexture('scalarValuesTexture', this.scalarLayout.width, this.scalarLayout.height, true);
+      this._uploadTopologyTexture(this.neighborEdgesTexture, this.neighborLayout, payload.neighborEdges,
+        payload.neighborLength, gl.RED_INTEGER, gl.UNSIGNED_INT);
+      const directScalars = getDirectLinearScalars(payload, this.nodeCapacity);
+      this._linearScalarsDirect = directScalars != null;
+      gl.bindTexture(gl.TEXTURE_2D, this.scalarValuesTexture);
+      if (directScalars) {
+        this._scalarValuesLinearScratch = createEmptyFloatArray();
+        this._uploadDirectLinearFloat(directScalars.node, 0, this.nodeCapacity);
+        this._uploadDirectLinearFloat(directScalars.edge, this.nodeCapacity, payload.edgeCapacity);
+      } else {
+        this._scalarValuesLinearScratch = ensureFloat32Capacity(this._scalarValuesLinearScratch, scalarValueCount);
+        packLinearScalars(payload, this.nodeCapacity, this._scalarValuesLinearScratch);
+        this._uploadLinearFloatRange(this._scalarValuesLinearScratch, 0, scalarValueCount);
       }
-      if (payload.linearHasEdgeWeights && ArrayBuffer.isView(payload.edgeWeightValues)) {
-        const edgeLimit = Math.min(Math.max(0, payload.edgeCapacity | 0), payload.edgeWeightValues.length);
-        for (let i = 0; i < edgeLimit; i += 1) {
-          const value = Number(payload.edgeWeightValues[i]);
-          scalarValues[this.nodeCapacity + i] = Number.isFinite(value) ? value : 0;
-        }
-      }
-      const scalarValuesPacked = this._packScalarSource(
-        scalarValues,
-        scalarValueCount,
-        this.scalarLayout.width * this.scalarLayout.height,
-        '_scalarValuesUploadScratch',
-      );
-      this._uploadPackedFloatTexture(
-        this.scalarValuesTexture,
-        scalarValuesPacked,
-        this.scalarLayout.width,
-        this.scalarLayout.height,
-      );
+      gl.bindTexture(gl.TEXTURE_2D, null);
     } else {
       this._releaseLinearScalarTextures();
     }
     if (useUmap) {
-      this._ensureFloatTexture('nodeMassTexture', this.nodeLayout.width, this.nodeLayout.height);
-      this._ensureFloatTexture('neighborWeightsTexture', this.neighborLayout.width, this.neighborLayout.height);
-      const nodeMassPacked = this._packScalarSource(
-        payload.nodeMass,
-        this.nodeCapacity,
-        this.nodeLayout.width * this.nodeLayout.height,
-        '_nodeMassUploadScratch',
-      );
-      const neighborWeightPacked = this._packScalarSource(
-        payload.neighborWeights,
-        payload.neighborLength | 0,
-        this.neighborLayout.width * this.neighborLayout.height,
-        '_neighborWeightUploadScratch',
-      );
-      this._uploadPackedFloatTexture(this.nodeMassTexture, nodeMassPacked, this.nodeLayout.width, this.nodeLayout.height);
-      this._uploadPackedFloatTexture(
-        this.neighborWeightsTexture,
-        neighborWeightPacked,
-        this.neighborLayout.width,
-        this.neighborLayout.height,
-      );
+      this._ensureFloatTexture('nodeMassTexture', this.nodeLayout.width, this.nodeLayout.height, true);
+      this._ensureFloatTexture('neighborWeightsTexture', this.neighborLayout.width, this.neighborLayout.height, true);
+      this._uploadTopologyTexture(this.nodeMassTexture, this.nodeLayout, payload.nodeMass,
+        this.nodeCapacity, gl.RED, gl.FLOAT);
+      this._uploadTopologyTexture(this.neighborWeightsTexture, this.neighborLayout, payload.neighborWeights,
+        payload.neighborLength, gl.RED, gl.FLOAT);
     } else {
       this._releaseUmapTextures();
     }
@@ -4166,6 +4354,7 @@ class WebGLTextureComputePath {
       gl.uniform2i(computeUniforms.u_neighborTexSize, this.neighborLayout.width, this.neighborLayout.height);
       if (useLinearScalar) {
         gl.uniform2i(computeUniforms.u_scalarTexSize, this.scalarLayout.width, this.scalarLayout.height);
+        gl.uniform1i(computeUniforms.u_sanitizeLinearScalars, this._linearScalarsDirect ? 1 : 0);
       }
       gl.uniform1i(computeUniforms.u_nodeCapacity, this.nodeCapacity);
       gl.uniform1i(computeUniforms.u_activeCount, this.activeCount);
@@ -4625,38 +4814,33 @@ class WebGPUForceComputeBackend {
     this.linearBindGroupLayout = null;
     this.linearGravityBindGroupLayout = null;
     this.linearHaloBindGroupLayout = null;
-    this.linearBindGroup = null;
-    this.linearGravityBindGroup = null;
-    this.linearHaloBindGroup = null;
-    this.linearNormalizedGravityBindGroup = null;
-    this.linearNormalizedHaloBindGroup = null;
     this.linearScalarPipeline = null;
     this.linearScalarGravityPipeline = null;
     this.linearScalarHaloPipeline = null;
     this.linearScalarBindGroupLayout = null;
     this.linearScalarGravityBindGroupLayout = null;
     this.linearScalarHaloBindGroupLayout = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
     this.umapPipeline = null;
     this.umapBindGroupLayout = null;
-    this.umapBindGroup = null;
+    this.simulationBindings = new WeakMap();
     this.outputScalePipeline = null;
     this.outputScaleBindGroupLayout = null;
-    this.outputScaleBindGroup = null;
-    this.outputScaleScratchBindGroup = null;
+    this.outputScaleBindings = new WeakMap();
     this.recenterBasePipeline = null;
     this.recenterBaseBindGroupLayout = null;
-    this.recenterBaseBindGroup = null;
     this.recenterRotationPipeline = null;
     this.recenterRotationBindGroupLayout = null;
-    this.recenterRotationBindGroup = null;
+    this.parallelRecenterPipelines = null;
+    this.parallelRecenterBindGroupLayout = null;
+    this.recenterBindings = new Map();
     this.centroidPipeline = null;
     this.centroidBindGroupLayout = null;
     this.paramsBuffer = null;
     this.outputScaleParamsBuffer = null;
     this.recenterParamsBuffer = null;
+    this.recenterPartialsBuffer = null;
+    this.recenterCorrectionBuffer = null;
+    this.linearScalarSanitizer = null;
     this.centroidParamsBuffer = null;
     this.centroidIdsBuffer = null;
     this.centroidPartialBuffer = null;
@@ -4668,9 +4852,7 @@ class WebGPUForceComputeBackend {
     this.scratchPositionBuffer = null;
     this.scratchVelocityBuffer = null;
     this.activeIdsBuffer = null;
-    this.activeMaskBuffer = null;
-    this.neighborStartsBuffer = null;
-    this.neighborCountsBuffer = null;
+    this.nodeTopologyBuffer = null;
     this.neighborsBuffer = null;
     this.componentGravityScaleBuffer = null;
     this.componentHaloTargetBuffer = null;
@@ -4741,8 +4923,6 @@ class WebGPUForceComputeBackend {
       { binding: 3, visibility: this.shaderVisibility, buffer: { type: 'storage' } },
       { binding: 4, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
       { binding: 5, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
-      { binding: 6, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
-      { binding: 7, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
       { binding: 8, visibility: this.shaderVisibility, buffer: { type: 'read-only-storage' } },
     ];
     let paramsBinding = 9;
@@ -4762,6 +4942,10 @@ class WebGPUForceComputeBackend {
         nextBinding += 1;
       }
       paramsBinding = nextBinding;
+    }
+    const storageLimit = this.device.limits?.maxStorageBuffersPerShaderStage;
+    if (Number.isFinite(storageLimit) && entries.length > storageLimit) {
+      throw new RangeError(`GPU force layout requires ${entries.length} storage buffers per shader stage for ${pipelineField}. The WebGPU device allows ${storageLimit}.`);
     }
     entries.push({ binding: paramsBinding, visibility: this.shaderVisibility, buffer: { type: 'uniform' } });
     this[layoutField] = this.device.createBindGroupLayout({ entries });
@@ -4833,6 +5017,21 @@ class WebGPUForceComputeBackend {
     });
   }
 
+  _ensureParallelRecenterPipelines() {
+    if (this.parallelRecenterPipelines) return;
+    const types = ['storage', 'storage', 'read-only-storage', 'uniform', 'storage', 'storage'];
+    this.parallelRecenterBindGroupLayout = this.device.createBindGroupLayout({
+      entries: types.map((type, binding) => ({ binding, visibility: this.shaderVisibility, buffer: { type } })),
+    });
+    const layout = this.device.createPipelineLayout({ bindGroupLayouts: [this.parallelRecenterBindGroupLayout] });
+    const module = this.device.createShaderModule({ code: RECENTER_WGSL_PARALLEL });
+    const entries = ['centerPart', 'centerFinish', 'torquePart', 'torqueFinish', 'applyCorrection'];
+    this.parallelRecenterPipelines = Object.fromEntries(entries.map((entryPoint) => [
+      entryPoint,
+      this.device.createComputePipeline({ layout, compute: { module, entryPoint } }),
+    ]));
+  }
+
   _ensureCentroidPipeline() {
     if (!this.device || this.centroidPipeline) return;
     this.centroidBindGroupLayout = this.device.createBindGroupLayout({
@@ -4868,45 +5067,56 @@ class WebGPUForceComputeBackend {
     this.neighborEdgesBuffer = null;
     this.scalarWeightsBuffer = null;
     this.scalarWeightsUpload = createEmptyFloatArray();
-    this.umapBindGroup = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
   }
 
   _releaseLinearScalarBuffer() {
     this.neighborEdgesBuffer?.destroy?.();
     this.neighborEdgesBuffer = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
   }
 
   _releaseComponentGravityBuffer() {
     this.componentGravityScaleBuffer?.destroy?.();
     this.componentGravityScaleBuffer = null;
-    this.linearBindGroup = null;
-    this.linearGravityBindGroup = null;
-    this.linearHaloBindGroup = null;
-    this.linearNormalizedGravityBindGroup = null;
-    this.linearNormalizedHaloBindGroup = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
   }
 
   _releaseComponentHaloBuffer() {
     this.componentHaloTargetBuffer?.destroy?.();
     this.componentHaloTargetBuffer = null;
     this.componentHaloDataUpload = createEmptyFloatArray();
-    this.linearBindGroup = null;
-    this.linearScalarBindGroup = null;
-    this.linearHaloBindGroup = null;
-    this.linearNormalizedHaloBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
   }
 
-  _rebuildBindGroup(
+  _uploadDirectLinearScalars(sources, edgeCapacity) {
+    const { device } = this;
+    const { queue } = device;
+    const buffer = this.scalarWeightsBuffer;
+    const count = this.nodeCapacity + edgeCapacity;
+    const encoder = device.createCommandEncoder({ label: 'layout:gpu-force:linear-scalars' });
+    const upload = (view, offset, length) => {
+      if (length <= 0) return;
+      if (view) queue.writeBuffer(buffer, offset * 4, view.buffer, view.byteOffset, length * 4);
+      else encoder.clearBuffer(buffer, offset * 4, length * 4);
+    };
+    upload(sources.node, 0, this.nodeCapacity);
+    upload(sources.edge, this.nodeCapacity, edgeCapacity);
+    if (!this.linearScalarSanitizer) {
+      this.linearScalarSanitizer = device.createComputePipeline({
+        layout: 'auto',
+        compute: { module: device.createShaderModule({ code: SANITIZE_LINEAR_SCALARS }), entryPoint: 'main' },
+      });
+    }
+    const bindGroup = device.createBindGroup({
+      layout: this.linearScalarSanitizer.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer, size: count * 4 } }],
+    });
+    const pass = encoder.beginComputePass({ label: 'layout:gpu-force:linear-scalars-sanitize' });
+    pass.setPipeline(this.linearScalarSanitizer);
+    pass.setBindGroup(0, bindGroup);
+    pass.dispatchWorkgroups(Math.min(this.maxComputeWorkgroupsPerDimension, Math.ceil(count / WORKGROUP_SIZE)));
+    pass.end();
+    queue.submit([encoder.finish()]);
+  }
+
+  _getSimulationBindGroup(
     useUmap = false,
     useLinearScalar = false,
     useLinearNormalized = false,
@@ -4921,16 +5131,21 @@ class WebGPUForceComputeBackend {
         : useLinearNormalized
           ? (componentVariant ? this[`linearNormalized${componentVariant}BindGroupLayout`] : this.linearBindGroupLayout)
           : this[`linear${componentVariant}BindGroupLayout`];
-    if (!layout) return;
+    if (!layout) return null;
+    let bindings = this.simulationBindings.get(layout);
+    if (!bindings) {
+      bindings = new WeakMap();
+      this.simulationBindings.set(layout, bindings);
+    }
+    const cached = bindings.get(this.positionBuffer);
+    if (cached) return cached;
     const entries = [
       { binding: 0, resource: { buffer: this.positionBuffer } },
       { binding: 1, resource: { buffer: this.velocityBuffer } },
       { binding: 2, resource: { buffer: this.scratchPositionBuffer } },
       { binding: 3, resource: { buffer: this.scratchVelocityBuffer } },
       { binding: 4, resource: { buffer: this.activeIdsBuffer } },
-      { binding: 5, resource: { buffer: this.activeMaskBuffer } },
-      { binding: 6, resource: { buffer: this.neighborStartsBuffer } },
-      { binding: 7, resource: { buffer: this.neighborCountsBuffer } },
+      { binding: 5, resource: { buffer: this.nodeTopologyBuffer } },
       { binding: 8, resource: { buffer: this.neighborsBuffer } },
     ];
     let paramsBinding = 9;
@@ -4956,21 +5171,15 @@ class WebGPUForceComputeBackend {
     }
     entries.push({ binding: paramsBinding, resource: { buffer: this.paramsBuffer } });
     const bindGroup = this.device.createBindGroup({ layout, entries });
-    if (useUmap) this.umapBindGroup = bindGroup;
-    else if (useLinearScalar && useHalo) this.linearScalarHaloBindGroup = bindGroup;
-    else if (useLinearScalar && useComponentGravity) this.linearScalarGravityBindGroup = bindGroup;
-    else if (useLinearScalar) this.linearScalarBindGroup = bindGroup;
-    else if (useLinearNormalized && useHalo) this.linearNormalizedHaloBindGroup = bindGroup;
-    else if (useLinearNormalized && useComponentGravity) this.linearNormalizedGravityBindGroup = bindGroup;
-    else if (useHalo) this.linearHaloBindGroup = bindGroup;
-    else if (useComponentGravity) this.linearGravityBindGroup = bindGroup;
-    else this.linearBindGroup = bindGroup;
+    bindings.set(this.positionBuffer, bindGroup);
+    return bindGroup;
   }
 
-  _rebuildOutputScaleBindGroup(sourceBuffer = this.positionBuffer, field = 'outputScaleBindGroup') {
-    if (!this.outputScaleBindGroupLayout) return;
-    if (!sourceBuffer || !this.outputPositionBuffer || !this.outputScaleParamsBuffer) return;
-    this[field] = this.device.createBindGroup({
+  _getOutputScaleBindGroup(sourceBuffer) {
+    if (!this.outputScaleBindGroupLayout || !this.outputScaleParamsBuffer) return null;
+    const cached = this.outputScaleBindings.get(sourceBuffer);
+    if (cached) return cached;
+    const bindGroup = this.device.createBindGroup({
       layout: this.outputScaleBindGroupLayout,
       entries: [
         { binding: 0, resource: { buffer: sourceBuffer } },
@@ -4978,35 +5187,91 @@ class WebGPUForceComputeBackend {
         { binding: 2, resource: { buffer: this.outputScaleParamsBuffer } },
       ],
     });
+    this.outputScaleBindings.set(sourceBuffer, bindGroup);
+    return bindGroup;
   }
 
-  _rebuildOutputScaleBindGroups() {
-    this._rebuildOutputScaleBindGroup(this.positionBuffer, 'outputScaleBindGroup');
-    this._rebuildOutputScaleBindGroup(this.scratchPositionBuffer, 'outputScaleScratchBindGroup');
-  }
-
-  _rebuildRecenterBindGroup(useRotation = false) {
-    const layout = useRotation ? this.recenterRotationBindGroupLayout : this.recenterBaseBindGroupLayout;
-    if (!layout) return;
-    if (!this.positionBuffer || !this.activeIdsBuffer || !this.recenterParamsBuffer) return;
-    if (useRotation && !this.velocityBuffer) return;
+  _getRecenterBindGroup(layout, buffers) {
+    if (!layout || buffers.some((buffer) => !buffer)) return null;
+    let bindings = this.recenterBindings.get(layout);
+    if (!bindings) {
+      bindings = new WeakMap();
+      this.recenterBindings.set(layout, bindings);
+    }
+    const cached = bindings.get(buffers[0]);
+    if (cached && buffers.every((buffer, i) => buffer === cached.buffers[i])) {
+      return cached.bindGroup;
+    }
     const bindGroup = this.device.createBindGroup({
       layout,
-      entries: useRotation
-        ? [
-          { binding: 0, resource: { buffer: this.positionBuffer } },
-          { binding: 1, resource: { buffer: this.velocityBuffer } },
-          { binding: 2, resource: { buffer: this.activeIdsBuffer } },
-          { binding: 3, resource: { buffer: this.recenterParamsBuffer } },
-        ]
-        : [
-          { binding: 0, resource: { buffer: this.positionBuffer } },
-          { binding: 1, resource: { buffer: this.activeIdsBuffer } },
-          { binding: 2, resource: { buffer: this.recenterParamsBuffer } },
-        ],
+      entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
     });
-    if (useRotation) this.recenterRotationBindGroup = bindGroup;
-    else this.recenterBaseBindGroup = bindGroup;
+    bindings.set(buffers[0], { bindGroup, buffers });
+    return bindGroup;
+  }
+
+  _encodeRecenter(encoder, {
+    center,
+    mode,
+    rotationDamping,
+    positionBuffer = this.positionBuffer,
+    velocityBuffer = this.velocityBuffer,
+    parallel = this.activeCount >= RECENTER_PARALLEL_MIN_NODES,
+  }) {
+    if (this.activeCount <= 0) return true;
+    const useRotation = rotationDamping > 1e-6;
+    const buffers = [positionBuffer];
+    if (parallel || useRotation) buffers.push(velocityBuffer);
+    buffers.push(this.activeIdsBuffer, this.recenterParamsBuffer);
+    const applyGroups = Math.min(
+      this.maxComputeWorkgroupsPerDimension,
+      Math.ceil(this.activeCount / WORKGROUP_SIZE),
+    );
+    const reductionGroups = Math.min(RECENTER_MAX_REDUCTION_WORKGROUPS, applyGroups);
+    let layout = useRotation ? this.recenterRotationBindGroupLayout : this.recenterBaseBindGroupLayout;
+    if (parallel) {
+      this._ensureParallelRecenterPipelines();
+      layout = this.parallelRecenterBindGroupLayout;
+      const scratchUsage = getGpuUsage('STORAGE', STORAGE_FLAG);
+      buffers.push(
+        this._ensureBuffer('recenterPartialsBuffer', reductionGroups * 16, scratchUsage, 'layout:gpu-force:recenter-partials'),
+        this._ensureBuffer('recenterCorrectionBuffer', 32, scratchUsage, 'layout:gpu-force:recenter-correction'),
+      );
+    }
+    const bindGroup = this._getRecenterBindGroup(layout, buffers);
+    if (!bindGroup) return false;
+
+    const params = new ArrayBuffer(12 * 4);
+    const counts = new Uint32Array(params, 0, 4);
+    counts[0] = this.activeCount;
+    counts[1] = mode === '3d' ? 1 : 0;
+    counts[2] = reductionGroups;
+    counts[3] = useRotation ? 1 : 0;
+    const values = new Float32Array(params, 4 * 4);
+    values.set(center);
+    values[4] = rotationDamping;
+    this.device.queue.writeBuffer(this.recenterParamsBuffer, 0, params, 0, parallel || useRotation ? 48 : 32);
+
+    const dispatch = (pipeline, workgroups, name) => {
+      const pass = encoder.beginComputePass({ label: `layout:gpu-force:recenter${name}` });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.dispatchWorkgroups(workgroups);
+      pass.end();
+    };
+    if (parallel) {
+      const pipelines = this.parallelRecenterPipelines;
+      dispatch(pipelines.centerPart, reductionGroups, ':center-part');
+      dispatch(pipelines.centerFinish, 1, ':center-finish');
+      if (useRotation) {
+        dispatch(pipelines.torquePart, reductionGroups, ':torque-part');
+        dispatch(pipelines.torqueFinish, 1, ':torque-finish');
+      }
+      dispatch(pipelines.applyCorrection, applyGroups, ':apply');
+    } else {
+      dispatch(useRotation ? this.recenterRotationPipeline : this.recenterBasePipeline, 1, '');
+    }
+    return true;
   }
 
   _swapSimulationBuffers() {
@@ -5017,20 +5282,6 @@ class WebGPUForceComputeBackend {
     const velocityBuffer = this.velocityBuffer;
     this.velocityBuffer = this.scratchVelocityBuffer;
     this.scratchVelocityBuffer = velocityBuffer;
-
-    this.linearBindGroup = null;
-    this.linearGravityBindGroup = null;
-    this.linearHaloBindGroup = null;
-    this.linearNormalizedGravityBindGroup = null;
-    this.linearNormalizedHaloBindGroup = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
-    this.umapBindGroup = null;
-    this.outputScaleBindGroup = null;
-    this.outputScaleScratchBindGroup = null;
-    this.recenterBaseBindGroup = null;
-    this.recenterRotationBindGroup = null;
   }
 
   syncTopology(payload, options = {}) {
@@ -5048,8 +5299,6 @@ class WebGPUForceComputeBackend {
       componentHaloTarget,
       nodeMass,
       neighborWeights,
-      nodeStrength,
-      edgeWeightValues,
       packedPositions,
       packedOutputPositions,
     } = payload;
@@ -5076,9 +5325,7 @@ class WebGPUForceComputeBackend {
     this._ensureBuffer('scratchVelocityBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:scratch-velocities');
 
     this._ensureBuffer('activeIdsBuffer', Math.max(1, activeIds.length) * 4, this.storageUsage, 'layout:gpu-force:active-ids');
-    this._ensureBuffer('activeMaskBuffer', nodeU32Bytes, this.storageUsage, 'layout:gpu-force:active-mask');
-    this._ensureBuffer('neighborStartsBuffer', nodeU32Bytes, this.storageUsage, 'layout:gpu-force:neighbor-starts');
-    this._ensureBuffer('neighborCountsBuffer', nodeU32Bytes, this.storageUsage, 'layout:gpu-force:neighbor-counts');
+    this._ensureBuffer('nodeTopologyBuffer', nodeU32Bytes * 3, this.storageUsage, 'layout:gpu-force:node-topology');
     this._ensureBuffer('neighborsBuffer', Math.max(1, neighbors.length) * 4, this.storageUsage, 'layout:gpu-force:neighbors');
     if (useComponentGravity && !useHalo) {
       this._ensureBuffer('componentGravityScaleBuffer', Math.max(1, this.nodeCapacity) * 4, this.storageUsage, 'layout:gpu-force:component-gravity-scale');
@@ -5105,8 +5352,11 @@ class WebGPUForceComputeBackend {
       : useLinearScalar
         ? (this.nodeCapacity + Math.max(0, payload.edgeCapacity | 0))
         : 0;
+    const directScalars = useLinearScalar ? getDirectLinearScalars(payload, this.nodeCapacity) : null;
     if (useUmap || useLinearScalar) {
-      this.scalarWeightsUpload = ensureFloat32Capacity(this.scalarWeightsUpload, scalarWeightCount);
+      this.scalarWeightsUpload = (useUmap && payload.umapScalars) || directScalars
+        ? createEmptyFloatArray()
+        : ensureFloat32Capacity(this.scalarWeightsUpload, scalarWeightCount);
       this._ensureBuffer(
         'scalarWeightsBuffer',
         Math.max(1, scalarWeightCount) * 4,
@@ -5154,9 +5404,18 @@ class WebGPUForceComputeBackend {
     }
     if (this.nodeCapacity > 0) {
       const nodeU32BytesUsed = this.nodeCapacity * 4;
-      queue.writeBuffer(this.activeMaskBuffer, 0, activeMask.buffer, activeMask.byteOffset, nodeU32BytesUsed);
-      queue.writeBuffer(this.neighborStartsBuffer, 0, neighborStarts.buffer, neighborStarts.byteOffset, nodeU32BytesUsed);
-      queue.writeBuffer(this.neighborCountsBuffer, 0, neighborCounts.buffer, neighborCounts.byteOffset, nodeU32BytesUsed);
+      // Native adjacency exposes these three planes in order on the same WASM heap.
+      const contiguous = activeMask.buffer === neighborStarts.buffer
+        && activeMask.buffer === neighborCounts.buffer
+        && neighborStarts.byteOffset === activeMask.byteOffset + nodeU32BytesUsed
+        && neighborCounts.byteOffset === neighborStarts.byteOffset + nodeU32BytesUsed;
+      if (contiguous) {
+        queue.writeBuffer(this.nodeTopologyBuffer, 0, activeMask.buffer, activeMask.byteOffset, nodeU32BytesUsed * 3);
+      } else {
+        queue.writeBuffer(this.nodeTopologyBuffer, 0, activeMask.buffer, activeMask.byteOffset, nodeU32BytesUsed);
+        queue.writeBuffer(this.nodeTopologyBuffer, nodeU32BytesUsed, neighborStarts.buffer, neighborStarts.byteOffset, nodeU32BytesUsed);
+        queue.writeBuffer(this.nodeTopologyBuffer, 2 * nodeU32BytesUsed, neighborCounts.buffer, neighborCounts.byteOffset, nodeU32BytesUsed);
+      }
       if (useComponentGravity && !useHalo) {
         queue.writeBuffer(this.componentGravityScaleBuffer, 0, componentGravityScale.buffer, componentGravityScale.byteOffset, this.nodeCapacity * 4);
       }
@@ -5188,13 +5447,14 @@ class WebGPUForceComputeBackend {
       }
     }
     if (useUmap && scalarWeightCount > 0) {
-      const scalarWeights = this.scalarWeightsUpload;
-      scalarWeights.fill(0, 0, scalarWeightCount);
-      if (this.nodeCapacity > 0) {
-        scalarWeights.set(nodeMass.subarray(0, this.nodeCapacity), 0);
-      }
-      if (payload.neighborLength > 0) {
-        scalarWeights.set(neighborWeights.subarray(0, payload.neighborLength), this.nodeCapacity);
+      const scalarWeights = payload.umapScalars ?? this.scalarWeightsUpload;
+      if (!payload.umapScalars) {
+        if (this.nodeCapacity > 0) {
+          scalarWeights.set(nodeMass.subarray(0, this.nodeCapacity), 0);
+        }
+        if (payload.neighborLength > 0) {
+          scalarWeights.set(neighborWeights.subarray(0, payload.neighborLength), this.nodeCapacity);
+        }
       }
       queue.writeBuffer(
         this.scalarWeightsBuffer,
@@ -5204,35 +5464,18 @@ class WebGPUForceComputeBackend {
         scalarWeightCount * 4,
       );
     } else if (useLinearScalar && scalarWeightCount > 0) {
-      const scalarWeights = this.scalarWeightsUpload;
-      scalarWeights.fill(0, 0, scalarWeightCount);
-      if (this.nodeCapacity > 0 && ArrayBuffer.isView(nodeStrength)) {
-        const limit = Math.min(this.nodeCapacity, nodeStrength.length);
-        for (let i = 0; i < limit; i += 1) {
-          const value = Number(nodeStrength[i]);
-          scalarWeights[i] = Number.isFinite(value) ? value : 0;
-        }
+      if (directScalars) {
+        this._uploadDirectLinearScalars(directScalars, payload.edgeCapacity);
+      } else {
+        const scalarWeights = this.scalarWeightsUpload;
+        packLinearScalars(payload, this.nodeCapacity, scalarWeights);
+        queue.writeBuffer(this.scalarWeightsBuffer, 0, scalarWeights.buffer, scalarWeights.byteOffset, scalarWeightCount * 4);
       }
-      if (payload.linearHasEdgeWeights && ArrayBuffer.isView(edgeWeightValues)) {
-        const edgeLimit = Math.min(Math.max(0, payload.edgeCapacity | 0), edgeWeightValues.length);
-        for (let i = 0; i < edgeLimit; i += 1) {
-          const value = Number(edgeWeightValues[i]);
-          scalarWeights[this.nodeCapacity + i] = Number.isFinite(value) ? value : 0;
-        }
-      }
-      queue.writeBuffer(
-        this.scalarWeightsBuffer,
-        0,
-        scalarWeights.buffer,
-        scalarWeights.byteOffset,
-        scalarWeightCount * 4,
-      );
     }
 
-    this._rebuildBindGroup(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
-    this._rebuildOutputScaleBindGroups();
-    this._rebuildRecenterBindGroup(false);
-    this._rebuildRecenterBindGroup(true);
+    this.simulationBindings = new WeakMap();
+    this.outputScaleBindings = new WeakMap();
+    this.recenterBindings.clear();
     return true;
   }
 
@@ -5300,8 +5543,7 @@ class WebGPUForceComputeBackend {
 
   _encodeOutputUpdate({
     encoder,
-    sourceBuffer = this.positionBuffer,
-    bindGroup = this.outputScaleBindGroup,
+    sourceBuffer,
     dispatchShape,
     center,
     outputScale,
@@ -5319,13 +5561,7 @@ class WebGPUForceComputeBackend {
       return true;
     }
     this._ensureOutputScalePipeline();
-    if (sourceBuffer === this.scratchPositionBuffer) {
-      this._rebuildOutputScaleBindGroup(this.scratchPositionBuffer, 'outputScaleScratchBindGroup');
-      bindGroup = this.outputScaleScratchBindGroup;
-    } else {
-      this._rebuildOutputScaleBindGroup(this.positionBuffer, 'outputScaleBindGroup');
-      bindGroup = this.outputScaleBindGroup;
-    }
+    const bindGroup = this._getOutputScaleBindGroup(sourceBuffer);
     if (!this.outputScalePipeline || !bindGroup || !this.outputScaleParamsBuffer) return false;
     this._writeOutputScaleParams({
       dispatchShape,
@@ -5375,14 +5611,9 @@ class WebGPUForceComputeBackend {
         : useLinearNormalized
           ? (componentVariant ? this[`linearNormalized${componentVariant}Pipeline`] : this.linearNormalizedPipeline)
           : (componentVariant ? this[`linear${componentVariant}Pipeline`] : this.linearPipeline);
-    const bindGroup = useUmap
-      ? this.umapBindGroup
-      : useLinearScalar
-        ? (componentVariant ? this[`linearScalar${componentVariant}BindGroup`] : this.linearScalarBindGroup)
-        : useLinearNormalized
-          ? (componentVariant ? this[`linearNormalized${componentVariant}BindGroup`] : this.linearBindGroup)
-          : (componentVariant ? this[`linear${componentVariant}BindGroup`] : this.linearBindGroup);
-    if (!pipeline || !bindGroup) return false;
+    if (!pipeline) return false;
+    const bindGroup = this._getSimulationBindGroup(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
+    if (!bindGroup) return false;
 
     const chunkState = this._resolveChunkState(stepOptions);
     const dispatchCount = chunkState.enabled ? chunkState.count : this.nodeCapacity;
@@ -5450,7 +5681,6 @@ class WebGPUForceComputeBackend {
 
     const outputScale = Math.max(0.0001, toFinite(stepOptions.outputScale, DEFAULT_OPTIONS.outputScale));
     const rotationDamping = clamp(stepOptions.rotationDamping, 0, 1, DEFAULT_OPTIONS.rotationDamping);
-    const useRotationDamping = rotationDamping > 1e-6;
 
     this.device.queue.writeBuffer(this.paramsBuffer, 0, paramsBuffer);
 
@@ -5461,130 +5691,38 @@ class WebGPUForceComputeBackend {
     pass.dispatchWorkgroups(dispatchShape.x, dispatchShape.y, dispatchShape.z);
     pass.end();
 
-    const bytes = Math.max(1, this.nodeCapacity) * 12;
-    if (!chunkState.enabled) {
-      encoder.copyBufferToBuffer(this.scratchPositionBuffer, 0, this.positionBuffer, 0, bytes);
-      encoder.copyBufferToBuffer(this.scratchVelocityBuffer, 0, this.velocityBuffer, 0, bytes);
+    const completesSweep = chunkState.completesSweep;
+    const recenter = completesSweep && stepOptions.recenter === true;
+    if (recenter && !this._encodeRecenter(encoder, {
+      center,
+      mode: stepOptions.mode,
+      rotationDamping,
+      positionBuffer: this.scratchPositionBuffer,
+      velocityBuffer: this.scratchVelocityBuffer,
+    })) {
+      return false;
+    }
 
-      if (stepOptions.recenter === true) {
-        this._ensureRecenterPipeline(useRotationDamping);
-        this._rebuildRecenterBindGroup(useRotationDamping);
-        const recenterPipeline = useRotationDamping ? this.recenterRotationPipeline : this.recenterBasePipeline;
-        const recenterBindGroup = useRotationDamping ? this.recenterRotationBindGroup : this.recenterBaseBindGroup;
-        if (!recenterPipeline || !recenterBindGroup || !this.recenterParamsBuffer) {
-          return false;
-        }
-        const recenterParamsBuffer = new ArrayBuffer(useRotationDamping ? (12 * 4) : (8 * 4));
-        const recenterParamsU32 = new Uint32Array(recenterParamsBuffer);
-        const recenterParamsF32 = new Float32Array(recenterParamsBuffer);
-        recenterParamsU32[0] = this.activeCount >>> 0;
-        recenterParamsU32[1] = stepOptions.mode === '3d' ? 1 : 0;
-        recenterParamsF32[4] = center[0];
-        recenterParamsF32[5] = center[1];
-        recenterParamsF32[6] = center[2];
-        if (useRotationDamping) {
-          recenterParamsF32[8] = rotationDamping;
-        }
-        this.device.queue.writeBuffer(this.recenterParamsBuffer, 0, recenterParamsBuffer);
-
-        const recenterPass = encoder.beginComputePass({ label: 'layout:gpu-force:recenter' });
-        recenterPass.setPipeline(recenterPipeline);
-        recenterPass.setBindGroup(0, recenterBindGroup);
-        recenterPass.dispatchWorkgroups(1);
-        recenterPass.end();
-      }
-
-      const fullOutputDispatchShape = chunkState.enabled
-        ? resolveComputeDispatchShape(
-            this.nodeCapacity,
-            WORKGROUP_SIZE,
-            this.maxComputeWorkgroupsPerDimension,
-          )
-        : dispatchShape;
-      if (!this._encodeOutputUpdate({
-        encoder,
-        sourceBuffer: this.positionBuffer,
-        bindGroup: this.outputScaleBindGroup,
-        dispatchShape: fullOutputDispatchShape,
-        center,
-        outputScale,
-        chunkStart: 0,
-        chunkCount: this.nodeCapacity,
-        mode: stepOptions.mode,
-      })) {
-        return false;
-      }
-    } else if (chunkState.completesSweep) {
-      this._swapSimulationBuffers();
-      this._rebuildBindGroup(useUmap, useLinearScalar, useLinearNormalized, useHalo, useComponentGravity);
-      this._rebuildOutputScaleBindGroups();
-
-      if (stepOptions.recenter === true) {
-        this._ensureRecenterPipeline(useRotationDamping);
-        this._rebuildRecenterBindGroup(useRotationDamping);
-        const recenterPipeline = useRotationDamping ? this.recenterRotationPipeline : this.recenterBasePipeline;
-        const recenterBindGroup = useRotationDamping ? this.recenterRotationBindGroup : this.recenterBaseBindGroup;
-        if (!recenterPipeline || !recenterBindGroup || !this.recenterParamsBuffer) {
-          return false;
-        }
-        const recenterParamsBuffer = new ArrayBuffer(useRotationDamping ? (12 * 4) : (8 * 4));
-        const recenterParamsU32 = new Uint32Array(recenterParamsBuffer);
-        const recenterParamsF32 = new Float32Array(recenterParamsBuffer);
-        recenterParamsU32[0] = this.activeCount >>> 0;
-        recenterParamsU32[1] = stepOptions.mode === '3d' ? 1 : 0;
-        recenterParamsF32[4] = center[0];
-        recenterParamsF32[5] = center[1];
-        recenterParamsF32[6] = center[2];
-        if (useRotationDamping) {
-          recenterParamsF32[8] = rotationDamping;
-        }
-        this.device.queue.writeBuffer(this.recenterParamsBuffer, 0, recenterParamsBuffer);
-
-        const recenterPass = encoder.beginComputePass({ label: 'layout:gpu-force:recenter' });
-        recenterPass.setPipeline(recenterPipeline);
-        recenterPass.setBindGroup(0, recenterBindGroup);
-        recenterPass.dispatchWorkgroups(1);
-        recenterPass.end();
-      }
-
-      const outputStart = stepOptions.recenter === true ? 0 : chunkState.start;
-      const outputCount = stepOptions.recenter === true ? this.nodeCapacity : chunkState.count;
-      const outputDispatchShape = stepOptions.recenter === true
-        ? resolveComputeDispatchShape(
-            this.nodeCapacity,
-            WORKGROUP_SIZE,
-            this.maxComputeWorkgroupsPerDimension,
-          )
-        : dispatchShape;
-      if (!this._encodeOutputUpdate({
-        encoder,
-        sourceBuffer: this.positionBuffer,
-        bindGroup: this.outputScaleBindGroup,
-        dispatchShape: outputDispatchShape,
-        center,
-        outputScale,
-        chunkStart: outputStart,
-        chunkCount: outputCount,
-        mode: stepOptions.mode,
-      })) {
-        return false;
-      }
-    } else if (!this._encodeOutputUpdate({
+    const fullOutput = !chunkState.enabled || recenter;
+    if (!this._encodeOutputUpdate({
       encoder,
       sourceBuffer: this.scratchPositionBuffer,
-      bindGroup: this.outputScaleScratchBindGroup,
-      dispatchShape,
+      dispatchShape: recenter && chunkState.enabled
+        ? resolveComputeDispatchShape(this.nodeCapacity, WORKGROUP_SIZE, this.maxComputeWorkgroupsPerDimension)
+        : dispatchShape,
       center,
       outputScale,
-      chunkStart: chunkState.start,
-      chunkCount: chunkState.count,
+      chunkStart: fullOutput ? 0 : chunkState.start,
+      chunkCount: fullOutput ? this.nodeCapacity : chunkState.count,
       mode: stepOptions.mode,
     })) {
       return false;
     }
 
     this.device.queue.submit([encoder.finish()]);
-    if (!chunkState.enabled || chunkState.completesSweep) {
+    if (completesSweep) {
+      // Publication stays in the same buffer while the next sweep reads this result.
+      this._swapSimulationBuffers();
       this.sampleFrame = (sampleFrame + 1) >>> 0;
       this.layoutChunkOffset = 0;
     } else {
@@ -5833,9 +5971,7 @@ class WebGPUForceComputeBackend {
     this.scratchPositionBuffer?.destroy?.();
     this.scratchVelocityBuffer?.destroy?.();
     this.activeIdsBuffer?.destroy?.();
-    this.activeMaskBuffer?.destroy?.();
-    this.neighborStartsBuffer?.destroy?.();
-    this.neighborCountsBuffer?.destroy?.();
+    this.nodeTopologyBuffer?.destroy?.();
     this.neighborsBuffer?.destroy?.();
     this.componentGravityScaleBuffer?.destroy?.();
     this.componentHaloTargetBuffer?.destroy?.();
@@ -5843,6 +5979,8 @@ class WebGPUForceComputeBackend {
     this.paramsBuffer?.destroy?.();
     this.outputScaleParamsBuffer?.destroy?.();
     this.recenterParamsBuffer?.destroy?.();
+    this.recenterPartialsBuffer?.destroy?.();
+    this.recenterCorrectionBuffer?.destroy?.();
     this.centroidParamsBuffer?.destroy?.();
     this.centroidIdsBuffer?.destroy?.();
     this.centroidPartialBuffer?.destroy?.();
@@ -5855,9 +5993,7 @@ class WebGPUForceComputeBackend {
     this.scratchPositionBuffer = null;
     this.scratchVelocityBuffer = null;
     this.activeIdsBuffer = null;
-    this.activeMaskBuffer = null;
-    this.neighborStartsBuffer = null;
-    this.neighborCountsBuffer = null;
+    this.nodeTopologyBuffer = null;
     this.neighborsBuffer = null;
     this.componentGravityScaleBuffer = null;
     this.componentHaloTargetBuffer = null;
@@ -5865,24 +6001,17 @@ class WebGPUForceComputeBackend {
     this.paramsBuffer = null;
     this.outputScaleParamsBuffer = null;
     this.recenterParamsBuffer = null;
+    this.recenterPartialsBuffer = null;
+    this.recenterCorrectionBuffer = null;
+    this.linearScalarSanitizer = null;
     this.centroidParamsBuffer = null;
     this.centroidIdsBuffer = null;
     this.centroidPartialBuffer = null;
     this.centroidReadbackBuffer = null;
     this.positionReadbackBuffer = null;
-    this.linearBindGroup = null;
-    this.linearGravityBindGroup = null;
-    this.linearHaloBindGroup = null;
-    this.linearNormalizedGravityBindGroup = null;
-    this.linearNormalizedHaloBindGroup = null;
-    this.umapBindGroup = null;
-    this.linearScalarBindGroup = null;
-    this.linearScalarGravityBindGroup = null;
-    this.linearScalarHaloBindGroup = null;
-    this.outputScaleBindGroup = null;
-    this.outputScaleScratchBindGroup = null;
-    this.recenterBaseBindGroup = null;
-    this.recenterRotationBindGroup = null;
+    this.simulationBindings = new WeakMap();
+    this.outputScaleBindings = new WeakMap();
+    this.recenterBindings.clear();
     this.linearPipeline = null;
     this.linearGravityPipeline = null;
     this.linearHaloPipeline = null;
@@ -5896,6 +6025,7 @@ class WebGPUForceComputeBackend {
     this.outputScalePipeline = null;
     this.recenterBasePipeline = null;
     this.recenterRotationPipeline = null;
+    this.parallelRecenterPipelines = null;
     this.centroidPipeline = null;
     this.linearBindGroupLayout = null;
     this.linearGravityBindGroupLayout = null;
@@ -5909,6 +6039,7 @@ class WebGPUForceComputeBackend {
     this.outputScaleBindGroupLayout = null;
     this.recenterBaseBindGroupLayout = null;
     this.recenterRotationBindGroupLayout = null;
+    this.parallelRecenterBindGroupLayout = null;
     this.centroidBindGroupLayout = null;
     this.nodeCapacity = 0;
     this.activeCount = 0;
@@ -6057,8 +6188,8 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const debounceMs = resolveComponentMetadataDebounceMs(this.options.componentMetadataDebounceMs);
     if (debounceMs <= 0) return false;
     const maxSyncMs = resolveComponentMetadataMaxSyncMs(this.options.componentMetadataMaxSyncMs);
-    const nodeWork = Math.max(0, topologyInputs?.nodeIndices?.length ?? 0);
-    const edgeWork = Math.max(0, topologyInputs?.edgeIndices?.length ?? 0);
+    const nodeWork = Math.max(0, topologyInputs?.nodeCount ?? 0);
+    const edgeWork = Math.max(0, topologyInputs?.edgeCount ?? 0);
     const workEstimate = nodeWork + (edgeWork * 2);
     const previouslySlow = this._componentMetadataLastSyncMs > maxSyncMs;
     const largeWork = workEstimate >= 500_000;
@@ -6320,31 +6451,40 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     ].join('|');
   }
 
+  prepareTopologyForBufferAccess(context) {
+    // A paused layout may have a new filter before its next step updates this context.
+    const layout = this._context?.helios?.layout?.();
+    const network = layout?.getPositionDelegate?.() === this ? layout.network : context.network;
+    if (network?.__heliosSupportsForceTopology !== true) return;
+    this._markDirtyForBackend(context);
+    this.ensureSynchronized({ ...context, network });
+  }
+
+  ensureSynchronized(context = {}, synchronizationOptions) {
+    const network = context.network ?? this._context?.network;
+    // Rendering may read the uploaded buffers while it holds WASM attribute views.
+    // The frame's preparation step handles any allocation before those views exist.
+    if (network?.__heliosSupportsForceTopology === true && network._bufferSessionDepth > 0) return false;
+    return super.ensureSynchronized(context, synchronizationOptions);
+  }
+
+  _shouldSynchronizeTopology(context, synchronizationOptions) {
+    // Render-order promotion leaves published positions intact until an actual force step.
+    return synchronizationOptions?.synchronizeRenderOrder === true || !isRenderOrderOnlyChange(context);
+  }
+
   synchronizeTopology(context = {}) {
     const network = context.network ?? null;
     if (!network) return;
     const versionSnapshot = context.versionSnapshot ?? null;
     const previousVersionSnapshot = context.previousVersionSnapshot ?? null;
     const synchronizeReason = context.reason ?? null;
-    const topologyUnchanged = synchronizeReason === 'version-change'
-      && isSameTopologySnapshot(previousVersionSnapshot, versionSnapshot);
-    const fallbackInputs = snapshotTopologyInputs(network);
-    const topologyInputs = {
-      ...fallbackInputs,
-      nodeCapacity: Number.isFinite(versionSnapshot?.nodeIndicesCount)
-        ? Math.max(
-          fallbackInputs.nodeCapacity,
-          Math.floor(Number(versionSnapshot.nodeIndicesCount)),
-        )
-        : fallbackInputs.nodeCapacity,
-      positionView: null,
-    };
-    const activeSelectionChanged = Boolean(previousVersionSnapshot && versionSnapshot && (
-      Number(previousVersionSnapshot.nodeIndicesVersion) !== Number(versionSnapshot.nodeIndicesVersion)
-      || Number(previousVersionSnapshot.edgeIndicesVersion) !== Number(versionSnapshot.edgeIndicesVersion)
-      || Number(previousVersionSnapshot.nodeIndicesCount) !== Number(versionSnapshot.nodeIndicesCount)
-      || Number(previousVersionSnapshot.edgeIndicesCount) !== Number(versionSnapshot.edgeIndicesCount)
-    ));
+    const renderOrderOnly = isRenderOrderOnlyChange(context);
+    const topologyInputs = snapshotTopologyInputs(network);
+    if (Number.isFinite(versionSnapshot?.nodeIndicesCount)) {
+      topologyInputs.nodeCapacity = Math.max(topologyInputs.nodeCapacity, Math.floor(versionSnapshot.nodeIndicesCount));
+    }
+    const activeSelectionChanged = activeMembershipChanged(previousVersionSnapshot, versionSnapshot);
 
     const resolved = this._resolveBackend(context);
     const isWebGPU = resolved.backend === 'webgpu' && Boolean(resolved.gpuDevice);
@@ -6355,7 +6495,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       this._webgl?.dispose?.();
       this._webgpu = null;
       this._webgl = null;
-      this._activeCount = topologyInputs.nodeIndices.length;
+      this._activeCount = topologyInputs.nodeCount;
       this._nodeCapacity = topologyInputs.nodeCapacity;
       return;
     }
@@ -6367,9 +6507,6 @@ export class GpuForcePositionDelegate extends PositionDelegate {
         this._webgpu?.dispose?.();
         this._webgpu = new WebGPUForceComputeBackend(resolved.gpuDevice);
       }
-      if (topologyUnchanged && this._webgpu.getPositionBuffer() && this._activeCount > 0) {
-        return;
-      }
     } else {
       this._webgpu?.dispose?.();
       this._webgpu = null;
@@ -6377,12 +6514,8 @@ export class GpuForcePositionDelegate extends PositionDelegate {
         this._webgl?.dispose?.();
         this._webgl = new WebGLForceComputeBackend(resolved.gl);
       }
-      if (topologyUnchanged && this._webgl.getPositionTexture() && this._activeCount > 0) {
-        return;
-      }
     }
 
-    let payload = null;
     const deferComponentMetadata = this._shouldDeferComponentMetadata({
       activeSelectionChanged,
       synchronizeReason,
@@ -6406,93 +6539,118 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     ) {
       layoutStrengthAttribute = network.__heliosResolveLayoutStrengthAttribute(linearEdgeWeightAttribute)?.name ?? null;
     }
-    const materializePayload = () => {
-      // Access attribute buffers before taking WASM-backed topology views so
-      // hidden metadata allocation cannot stale a previously captured edgesView.
-      topologyInputs.positionView = network?.getNodeAttributeBuffer?.(NODE_POSITION_ATTRIBUTE)?.view ?? null;
-      if (isUmapForceModel(this.options.forceModel)) {
-        const edgeWeightAttribute = normalizeAttributeName(this.options.edgeWeightAttribute);
-        const nodeMassAttribute = normalizeAttributeName(this.options.nodeMassAttribute);
-        topologyInputs.edgeWeightView = edgeWeightAttribute
-          ? (network?.getEdgeAttributeBuffer?.(edgeWeightAttribute)?.view ?? null)
-          : null;
-        topologyInputs.nodeMassView = nodeMassAttribute
-          ? (network?.getNodeAttributeBuffer?.(nodeMassAttribute)?.view ?? null)
-          : null;
-        topologyInputs.nodeStrengthView = null;
-      } else {
-        topologyInputs.edgeWeightView = linearEdgeWeightAttribute
-          ? (network?.getEdgeAttributeBuffer?.(linearEdgeWeightAttribute)?.view ?? null)
-          : null;
-        topologyInputs.nodeMassView = null;
-        topologyInputs.nodeStrengthView = layoutStrengthAttribute
-          ? (network?.getNodeAttributeBuffer?.(layoutStrengthAttribute)?.view ?? null)
-          : null;
-      }
-      topologyInputs.edgesView = network?.edgesView instanceof Uint32Array ? network.edgesView : createEmptyUintArray();
-      const payloadOptions = deferComponentMetadata
-        ? {
-          ...this.options,
-          componentForces: 'off',
-          componentSeeding: false,
-          componentGravity: false,
-        }
-        : this.options;
-      payload = buildTopologyPayload({
+    const umapModel = isUmapForceModel(this.options.forceModel);
+    const edgeWeightAttribute = normalizeAttributeName(this.options.edgeWeightAttribute);
+    const nodeMassAttribute = umapModel ? normalizeAttributeName(this.options.nodeMassAttribute) : null;
+    const nodeSelector = network.__heliosFilteredNodeSelector ?? null;
+    const edgeSelector = network.__heliosFilteredEdgeSelector ?? null;
+    const nativeNetwork = network.__heliosBaseNetwork ?? network;
+    const useNativeTopology = nativeNetwork.__heliosSupportsForceTopology === true
+      && topologyInputs.nodeCount > 0
+      && (nativeNetwork === network || (nodeSelector && edgeSelector));
+    const prepared = useNativeTopology
+      ? nativeNetwork.__heliosPrepareForceTopology({
+        nodeSelector,
+        edgeSelector,
+        selectionVersion: versionSnapshot
+          ? `${versionSnapshot.nodeIndicesVersion}|${versionSnapshot.edgeIndicesVersion}`
+          : null,
+        includeEdgeIds: !umapModel && (Boolean(edgeWeightAttribute) || forceNormalizationType === 'strength'),
+        umapEpochs: umapModel ? resolveUmapEpochCount(this.options.umapEpochs, topologyInputs.nodeCount) : 0,
+        edgeWeightAttribute,
+        nodeMassAttribute,
+      })
+      : null;
+    if (prepared && this._topologyScratch.activeIds.length > 0) {
+      Object.assign(this._topologyScratch, {
+        activeIds: createEmptyUintArray(),
+        activeMask: createEmptyUintArray(),
+        neighborStarts: createEmptyUintArray(),
+        neighborCounts: createEmptyUintArray(),
+        neighbors: createEmptyUintArray(),
+        neighborEdges: createEmptyUintArray(),
+        neighborWeights: createEmptyFloatArray(),
+        nodeMass: createEmptyFloatArray(),
+        cursor: createEmptyUintArray(),
+      });
+    }
+    const payloadOptions = {
+      ...this.options,
+      forceInitialPositions: context.forceInitialPositions === true,
+      ...(deferComponentMetadata && {
+        componentForces: 'off',
+        componentSeeding: false,
+        componentGravity: false,
+      }),
+    };
+
+    const materializeAndUpload = () => {
+      const positionView = network.getNodeAttributeBuffer?.(NODE_POSITION_ATTRIBUTE)?.view ?? null;
+      const edgeWeightView = edgeWeightAttribute && (!umapModel || !prepared)
+        ? network.getEdgeAttributeBuffer?.(edgeWeightAttribute)?.view ?? null
+        : null;
+      const nodeMassView = nodeMassAttribute && !prepared
+        ? network.getNodeAttributeBuffer?.(nodeMassAttribute)?.view ?? null
+        : null;
+      const nodeStrengthView = layoutStrengthAttribute
+        ? network.getNodeAttributeBuffer?.(layoutStrengthAttribute)?.view ?? null
+        : null;
+      const nodeIndices = network.nodeIndices;
+      const edgeIndices = prepared ? null : network.edgeIndices;
+      const edgesView = prepared ? null : network.edgesView;
+      const packedAdjacency = prepared ? nativeNetwork.__heliosGetForceTopology(prepared) : null;
+      const payload = buildTopologyPayload({
         ...topologyInputs,
-      }, {
-        ...payloadOptions,
-        forceInitialPositions: context.forceInitialPositions === true,
-      }, this._topologyScratch);
-      if (payload && deferComponentMetadata) {
-        payload.componentMetadataDeferred = true;
+        nodeIndices: nodeIndices instanceof Uint32Array ? nodeIndices : createEmptyUintArray(),
+        edgeIndices: edgeIndices instanceof Uint32Array ? edgeIndices : createEmptyUintArray(),
+        edgesView: edgesView instanceof Uint32Array ? edgesView : createEmptyUintArray(),
+        positionView,
+        edgeWeightView,
+        nodeMassView,
+        nodeStrengthView,
+      }, payloadOptions, this._topologyScratch, packedAdjacency);
+
+      this._activeCount = payload.activeCount;
+      this._nodeCapacity = payload.nodeCapacity;
+      this._componentCount = payload.componentCount ?? 0;
+      this._componentGravityEnabled = payload.componentGravityEnabled === true;
+      this._componentHaloEnabled = payload.componentHaloEnabled === true;
+      if (!deferComponentMetadata) {
+        this._componentMetadataLastSyncMs = Math.max(0, toFinite(payload.componentMetadataSyncMs, 0));
+        this._componentHaloLastSyncMs = Math.max(0, toFinite(payload.componentHaloSyncMs, 0));
       }
+      const resetForComponentSeeding = payload.componentSeedingApplied === true
+        && (synchronizeReason !== 'version-change' || activeSelectionChanged);
+      const shouldPreferPreserve = synchronizeReason !== 'attach'
+        && synchronizeReason !== 'backend-change'
+        && synchronizeReason !== 'network:replaced'
+        && synchronizeReason !== 'position-seed'
+        && synchronizeReason !== 'init';
+      const preserveDynamicState = Boolean(shouldPreferPreserve
+        && this._nodeCapacity > 0
+        && !resetForComponentSeeding
+        && (
+          this._webgpu?.getPositionBuffer()
+          || this._webgl?.getPositionTexture()
+        ));
+      (this._webgpu ?? this._webgl).syncTopology(payload, { preserveDynamicState });
     };
     if (typeof network.withBufferAccess === 'function') {
-      network.withBufferAccess(materializePayload);
+      network.withBufferAccess(materializeAndUpload, {
+        nodeIndices: true, edgeIndices: !prepared, edgesView: !prepared,
+      });
     } else {
-      materializePayload();
-    }
-    if (!payload) return;
-
-    this._activeCount = payload.activeCount;
-    this._nodeCapacity = payload.nodeCapacity;
-    this._componentCount = payload.componentCount ?? 0;
-    this._componentGravityEnabled = payload.componentGravityEnabled === true;
-    this._componentHaloEnabled = payload.componentHaloEnabled === true;
-    if (payload.componentMetadataDeferred !== true) {
-      this._componentMetadataLastSyncMs = Math.max(0, toFinite(payload.componentMetadataSyncMs, 0));
-      this._componentHaloLastSyncMs = Math.max(0, toFinite(payload.componentHaloSyncMs, 0));
-    }
-    const resetForComponentSeeding = payload.componentSeedingApplied === true
-      && (synchronizeReason !== 'version-change' || activeSelectionChanged);
-    const shouldPreferPreserve = synchronizeReason !== 'attach'
-      && synchronizeReason !== 'backend-change'
-      && synchronizeReason !== 'network:replaced'
-      && synchronizeReason !== 'position-seed'
-      && synchronizeReason !== 'init';
-    const preserveDynamicState = Boolean(shouldPreferPreserve
-      && this._nodeCapacity > 0
-      && topologyInputs.nodeCapacity === this._nodeCapacity
-      && !resetForComponentSeeding
-      && (
-        (this._webgpu && this._webgpu.getPositionBuffer?.())
-        || (this._webgl && this._webgl.getPositionTexture?.())
-      ));
-    if (this._webgpu) {
-      this._webgpu.syncTopology(payload, { preserveDynamicState });
-    } else if (this._webgl) {
-      this._webgl.syncTopology(payload, { preserveDynamicState });
+      materializeAndUpload();
     }
 
-    if (this.options.resetAlphaOnTopologyChange !== false) {
+    if (!renderOrderOnly && this.options.resetAlphaOnTopologyChange !== false) {
       this.alpha = clamp(this.options.alpha, 0, 1, DEFAULT_OPTIONS.alpha);
     }
   }
 
   step(context = {}) {
     this._markDirtyForBackend(context);
-    this.ensureSynchronized(context);
+    this.ensureSynchronized(context, { synchronizeRenderOrder: true });
     if ((this._webgpu || this._webgl) && this._nodeCapacity > 0 && this._activeCount <= 0) {
       // Recover if a transient snapshot produced an empty active set.
       this.markTopologyDirty('active-set-empty');
@@ -6667,29 +6825,28 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const sampleChurnCount = resolveSampleChurnCount(sampleCount, stepPayload.sampleChurn);
     const exactThreshold = Math.max(1, Math.floor(Number(stepPayload.exactRepulsionThreshold) || 0));
     const useExactRepulsion = this._activeCount <= Math.max(sampleCount, exactThreshold);
-    const activeIds = this._topologyScratch.activeIds instanceof Uint32Array
-      ? this._topologyScratch.activeIds
-      : createEmptyUintArray();
     const previewCount = Math.min(config.previewCount, sampleCount);
-    const samplePreview = [];
-    for (let iter = 0; iter < previewCount; iter += 1) {
-      samplePreview.push({
-        slot: iter,
-        epoch: resolveSampleEpoch(iter, sampleCount, sampleChurnCount, sampleFrame),
-        activeId: activeIds.length > 0
-          ? sampleActiveIdProgressive(
-            0,
-            iter,
-            activeIds,
-            this._activeCount,
-            backend.seed >>> 0,
-            sampleCount,
-            sampleChurnCount,
-            sampleFrame,
-          )
-          : null,
-      });
-    }
+    const buildPreview = (activeIds) => Array.from({ length: previewCount }, (_, iter) => ({
+      slot: iter,
+      epoch: resolveSampleEpoch(iter, sampleCount, sampleChurnCount, sampleFrame),
+      activeId: activeIds?.length > 0
+        ? sampleActiveIdProgressive(
+          0,
+          iter,
+          activeIds,
+          this._activeCount,
+          backend.seed >>> 0,
+          sampleCount,
+          sampleChurnCount,
+          sampleFrame,
+        )
+        : null,
+    }));
+    const network = this._context?.network;
+    const cachedIds = this._topologyScratch.activeIds;
+    const samplePreview = cachedIds?.length > 0
+      ? buildPreview(cachedIds)
+      : network?.withBufferAccess?.(() => buildPreview(network.nodeIndices)) ?? buildPreview(null);
     this._emitSampleDebug('GPU force sampling', {
       backend: this._webgpu ? 'webgpu' : 'webgl',
       mode: stepPayload.mode,

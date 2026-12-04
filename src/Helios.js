@@ -29,6 +29,13 @@ import { HeliosFilter } from './filters/HeliosFilter.js';
 import { DensityLayer } from './rendering/engine/DensityLayer.js';
 import { HeliosUI } from './ui/HeliosUI.js';
 import { BEHAVIOR_IDS, Behavior, BehaviorManager, createDefaultBehaviorRegistry } from './behaviors/index.js';
+import {
+  DEFAULT_EDGE_HOVER_STYLE,
+  DEFAULT_NODE_HOVER_STYLE,
+  patchInteractionStyle,
+  resolveInteractionStyle,
+  usesInteractionContrast,
+} from './behaviors/selectionShared.js';
 import { serializeMapperCollection as serializeMapperCollectionSnapshot } from './behaviors/mapperBehaviorShared.js';
 import {
   PERSISTENCE_KINDS,
@@ -3216,8 +3223,8 @@ export class Helios extends EventTarget {
       edgeSlots: new Map(),
       nodeNoState: null,
       edgeNoState: null,
-      nodeHover: null,
-      edgeHover: null,
+      nodeHover: DEFAULT_NODE_HOVER_STYLE,
+      edgeHover: DEFAULT_EDGE_HOVER_STYLE,
     };
     this._hoverStyleFromHighlight = options.hoverStyleFromHighlight === true;
     this._highlightConnectedEdges = options.highlightConnectedEdges === true;
@@ -8811,19 +8818,23 @@ export class Helios extends EventTarget {
     if (cached.edgeNoState) {
       layer.setEdgeNoStateStyle?.(cached.edgeNoState);
     }
-    if (cached.nodeHover) {
-      layer.setNodeHoverStyle?.(cached.nodeHover);
-    }
-    if (cached.edgeHover) {
-      layer.setEdgeHoverStyle?.(cached.edgeHover);
-    }
-    for (const [slot, style] of cached.nodeSlots.entries()) {
-      layer.setNodeStateStyle?.(slot, style);
-    }
-    for (const [slot, style] of cached.edgeSlots.entries()) {
-      layer.setEdgeStateStyle?.(slot, style);
-    }
+    this._applyCachedInteractionStyles();
     return true;
+  }
+
+  _applyCachedInteractionStyles(automaticOnly = false) {
+    const cached = this._stateStyleCache;
+    const layer = this.renderer?.graphLayer;
+    if (!cached || !layer) return;
+    const shouldApply = (style) => style && (!automaticOnly || usesInteractionContrast(style));
+    for (const [slot, style] of cached.nodeSlots) {
+      if (shouldApply(style)) layer.setNodeStateStyle?.(slot, resolveInteractionStyle(style, this));
+    }
+    for (const [slot, style] of cached.edgeSlots) {
+      if (shouldApply(style)) layer.setEdgeStateStyle?.(slot, resolveInteractionStyle(style, this));
+    }
+    if (shouldApply(cached.nodeHover)) layer.setNodeHoverStyle?.(resolveInteractionStyle(cached.nodeHover, this));
+    if (shouldApply(cached.edgeHover)) layer.setEdgeHoverStyle?.(resolveInteractionStyle(cached.edgeHover, this));
   }
 
   _withPositionBufferAccess(fn) {
@@ -10404,6 +10415,7 @@ export class Helios extends EventTarget {
   _setRendererProp(name, value, detail = {}) {
     if (this.renderer && name in this.renderer) {
       this.renderer[name] = value;
+      if (name === 'clearColor') this._applyCachedInteractionStyles(true);
       this.scheduler.requestRender();
       this._emitUIBindingChange(name, value, detail);
       return this;
@@ -13271,7 +13283,7 @@ export class Helios extends EventTarget {
       const index = Number(resolveStateSlot(slot, this.constructor.STATES));
       if (!Number.isInteger(index) || index < 0) return null;
       if (!layer) {
-        return this._stateStyleCache?.nodeSlots?.get(index) ?? null;
+        return resolveInteractionStyle(this._stateStyleCache?.nodeSlots?.get(index), this) ?? null;
       }
       if (index >= layer.stateSlotCount) return null;
       const o = index * 4;
@@ -13287,15 +13299,15 @@ export class Helios extends EventTarget {
       };
     }
     const resolvedSlot = resolveStateSlot(slot, this.constructor.STATES);
-    if (this._stateStyleCache?.nodeSlots) {
-      this._stateStyleCache.nodeSlots.set(resolvedSlot, style);
-    }
-    this.renderer?.graphLayer?.setNodeStateStyle?.(resolvedSlot, style);
+    const slots = this._stateStyleCache?.nodeSlots;
+    const next = patchInteractionStyle(slots?.get(resolvedSlot), style, this);
+    slots?.set(resolvedSlot, next);
+    this.renderer?.graphLayer?.setNodeStateStyle?.(resolvedSlot, resolveInteractionStyle(next, this));
     if (
       this._hoverStyleFromHighlight === true
       && resolvedSlot === resolveStateSlot('HIGHLIGHTED', this.constructor.STATES)
     ) {
-      this.nodeHoverStyle(style);
+      this.nodeHoverStyle(usesInteractionContrast(next) ? next : this.nodeStateStyle(resolvedSlot));
     }
     this.scheduler.requestRender();
     return this;
@@ -13347,7 +13359,7 @@ export class Helios extends EventTarget {
       const index = Number(resolveStateSlot(slot, this.constructor.STATES));
       if (!Number.isInteger(index) || index < 0) return null;
       if (!layer) {
-        return this._stateStyleCache?.edgeSlots?.get(index) ?? null;
+        return resolveInteractionStyle(this._stateStyleCache?.edgeSlots?.get(index), this) ?? null;
       }
       if (index >= layer.stateSlotCount) return null;
       const o = index * 4;
@@ -13362,15 +13374,15 @@ export class Helios extends EventTarget {
       };
     }
     const resolvedSlot = resolveStateSlot(slot, this.constructor.STATES);
-    if (this._stateStyleCache?.edgeSlots) {
-      this._stateStyleCache.edgeSlots.set(resolvedSlot, style);
-    }
-    this.renderer?.graphLayer?.setEdgeStateStyle?.(resolvedSlot, style);
+    const slots = this._stateStyleCache?.edgeSlots;
+    const next = patchInteractionStyle(slots?.get(resolvedSlot), style, this);
+    slots?.set(resolvedSlot, next);
+    this.renderer?.graphLayer?.setEdgeStateStyle?.(resolvedSlot, resolveInteractionStyle(next, this));
     if (
       this._hoverStyleFromHighlight === true
       && resolvedSlot === resolveStateSlot('HIGHLIGHTED', this.constructor.STATES)
     ) {
-      this.edgeHoverStyle(style);
+      this.edgeHoverStyle(usesInteractionContrast(next) ? next : this.edgeStateStyle(resolvedSlot));
     }
     this.scheduler.requestRender();
     return this;
@@ -13418,7 +13430,7 @@ export class Helios extends EventTarget {
     if (arguments.length === 0) {
       const layer = this.renderer?.graphLayer;
       if (!layer || !layer.nodeHoverScale || !layer.nodeHoverColorMul || !layer.nodeHoverColorAdd) {
-        return this._stateStyleCache?.nodeHover ?? null;
+        return resolveInteractionStyle(this._stateStyleCache?.nodeHover, this) ?? null;
       }
       return {
         sizeMul: layer.nodeHoverScale[0],
@@ -13429,8 +13441,9 @@ export class Helios extends EventTarget {
         colorAdd: Array.from(layer.nodeHoverColorAdd.slice(0, 4)),
       };
     }
-    if (this._stateStyleCache) this._stateStyleCache.nodeHover = style;
-    this.renderer?.graphLayer?.setNodeHoverStyle?.(style);
+    const next = patchInteractionStyle(this._stateStyleCache?.nodeHover, style, this);
+    if (this._stateStyleCache) this._stateStyleCache.nodeHover = next;
+    this.renderer?.graphLayer?.setNodeHoverStyle?.(resolveInteractionStyle(next, this));
     this.scheduler.requestRender();
     return this;
   }
@@ -13447,7 +13460,7 @@ export class Helios extends EventTarget {
     if (arguments.length === 0) {
       const layer = this.renderer?.graphLayer;
       if (!layer || !layer.edgeHoverScale || !layer.edgeHoverColorMul || !layer.edgeHoverColorAdd) {
-        return this._stateStyleCache?.edgeHover ?? null;
+        return resolveInteractionStyle(this._stateStyleCache?.edgeHover, this) ?? null;
       }
       return {
         widthMul: layer.edgeHoverScale[0],
@@ -13457,15 +13470,19 @@ export class Helios extends EventTarget {
         colorAdd: Array.from(layer.edgeHoverColorAdd.slice(0, 4)),
       };
     }
-    if (this._stateStyleCache) this._stateStyleCache.edgeHover = style;
-    this.renderer?.graphLayer?.setEdgeHoverStyle?.(style);
+    const next = patchInteractionStyle(this._stateStyleCache?.edgeHover, style, this);
+    if (this._stateStyleCache) this._stateStyleCache.edgeHover = next;
+    this.renderer?.graphLayer?.setEdgeHoverStyle?.(resolveInteractionStyle(next, this));
     this.scheduler.requestRender();
     return this;
   }
 
   _copyHighlightStyleToHover() {
-    const nodeStyle = this.nodeStateStyle?.('HIGHLIGHTED') ?? null;
-    const edgeStyle = this.edgeStateStyle?.('HIGHLIGHTED') ?? null;
+    const slot = resolveStateSlot('HIGHLIGHTED', this.constructor.STATES);
+    const nodePreset = this._stateStyleCache?.nodeSlots?.get(slot);
+    const nodeStyle = usesInteractionContrast(nodePreset) ? nodePreset : this.nodeStateStyle?.('HIGHLIGHTED');
+    const edgePreset = this._stateStyleCache?.edgeSlots?.get(slot);
+    const edgeStyle = usesInteractionContrast(edgePreset) ? edgePreset : this.edgeStateStyle?.('HIGHLIGHTED');
     if (nodeStyle) this.nodeHoverStyle(nodeStyle);
     if (edgeStyle) this.edgeHoverStyle(edgeStyle);
     return this;
@@ -13503,10 +13520,11 @@ export class Helios extends EventTarget {
       this._stateStyleCache.edgeSlots.clear();
       this._stateStyleCache.nodeNoState = null;
       this._stateStyleCache.edgeNoState = null;
-      this._stateStyleCache.nodeHover = null;
-      this._stateStyleCache.edgeHover = null;
+      this._stateStyleCache.nodeHover = DEFAULT_NODE_HOVER_STYLE;
+      this._stateStyleCache.edgeHover = DEFAULT_EDGE_HOVER_STYLE;
     }
     this.renderer?.graphLayer?.resetStateStyles?.();
+    this._applyCachedInteractionStyles(true);
     this.scheduler.requestRender();
     return this;
   }

@@ -28,6 +28,7 @@ export const DEFAULT_WEBGPU_LABEL_REDUCER_OPTIONS = Object.freeze({
 
 const GPU_USAGE_FALLBACK = Object.freeze({
   MAP_READ: 0x0001,
+  MAP_WRITE: 0x0002,
   COPY_SRC: 0x0004,
   COPY_DST: 0x0008,
   UNIFORM: 0x0040,
@@ -40,10 +41,8 @@ function gpuUsage(name) {
     : GPU_USAGE_FALLBACK[name];
 }
 
-function gpuMapRead() {
-  return typeof GPUMapMode !== 'undefined' && Number.isFinite(GPUMapMode?.READ)
-    ? GPUMapMode.READ
-    : 1;
+function gpuMapMode(name) {
+  return typeof GPUMapMode !== 'undefined' ? GPUMapMode[name] : (name === 'READ' ? 1 : 2);
 }
 
 function computeStage() {
@@ -483,12 +482,6 @@ export class WebGpuLabelCandidateReducer {
     const semanticResource = request.semanticPriority?.resource
       ?? request.semanticResource
       ?? buffers.dummy;
-    const params = this._buildParams(resources, plan, options, request, dispatch);
-    const slotInit = new Uint32Array(plan.totalSlots * 2);
-    for (let index = 0; index < plan.totalSlots; index += 1) slotInit[index * 2 + 1] = 0xffffffff;
-    this.device.queue.writeBuffer(buffers.params, 0, params);
-    this.device.queue.writeBuffer(buffers.slots, 0, slotInit);
-    this.device.queue.writeBuffer(buffers.output, 0, new Uint32Array(4));
 
     const target = resources.positions.targetResource;
     const source = resources.positions.interpolationEnabled && resources.positions.sourceResource
@@ -532,21 +525,41 @@ export class WebGpuLabelCandidateReducer {
       ].map((buffer, binding) => ({ binding, resource: { buffer } })),
     });
 
+    const upload = buffers.paramsUpload;
+    // A failed submission may leave the reusable upload unmapped on a retry.
+    if (upload.mapState === 'unmapped') await upload.mapAsync(gpuMapMode('WRITE'));
+    try {
+      this._writeParams(upload.getMappedRange(), resources, plan, options, request, dispatch);
+    } finally {
+      upload.unmap();
+    }
+
     const encoder = this.device.createCommandEncoder({ label: 'labels:candidates:reduce' });
+    encoder.copyBufferToBuffer(buffers.paramsUpload, 0, buffers.params, 0, WEBGPU_LABEL_PARAMS_BYTES);
+    encoder.clearBuffer(buffers.slots, 0, plan.slotBytes);
+    encoder.clearBuffer(buffers.output, 0, WEBGPU_LABEL_OUTPUT_HEADER_BYTES);
     this._encodeReduction(encoder, {
       resources, options, plan, dispatch, buffers, scoreBindGroup, emitBindGroup,
       inputBuffers: [buffers.params, resources.activeIds.resource, target, source, sizes, outlines, semanticResource, states],
     });
     encoder.copyBufferToBuffer(buffers.output, 0, buffers.readback, 0, plan.outputBytes);
     this.device.queue.submit([encoder.finish()]);
-    await buffers.readback.mapAsync(gpuMapRead(), 0, plan.outputBytes);
-    const mapped = buffers.readback.getMappedRange(0, plan.outputBytes);
-    const copy = mapped.slice(0);
-    buffers.readback.unmap?.();
-
-    const decoded = decodeWebGpuLabelCandidateReadback(copy, {
-      outputCapacity: plan.outputCapacity,
-    });
+    // One reduction owns both staging buffers until both mappings have settled.
+    const mappings = await Promise.allSettled([
+      buffers.readback.mapAsync(gpuMapMode('READ'), 0, plan.outputBytes),
+      upload.mapAsync(gpuMapMode('WRITE')),
+    ]);
+    let decoded;
+    try {
+      for (const mapping of mappings) {
+        if (mapping.status === 'rejected') throw mapping.reason;
+      }
+      decoded = decodeWebGpuLabelCandidateReadback(buffers.readback.getMappedRange(0, plan.outputBytes), {
+        outputCapacity: plan.outputCapacity,
+      });
+    } finally {
+      if (buffers.readback.mapState === 'mapped') buffers.readback.unmap();
+    }
     const capturedResourceToken = resourceToken(resources, request.semanticPriority);
     const stale = typeof request.isResourceSnapshotCurrent === 'function'
       && request.isResourceSnapshotCurrent(capturedResourceToken) !== true;
@@ -615,8 +628,7 @@ export class WebGpuLabelCandidateReducer {
     return { x, y, stride: x * WEBGPU_LABEL_WORKGROUP_SIZE };
   }
 
-  _buildParams(resources, plan, options, request, dispatch) {
-    const buffer = new ArrayBuffer(WEBGPU_LABEL_PARAMS_BYTES);
+  _writeParams(buffer, resources, plan, options, request, dispatch) {
     const floats = new Float32Array(buffer);
     const uints = new Uint32Array(buffer);
     floats.set(resources.camera.viewProjection, 0);
@@ -692,7 +704,6 @@ export class WebGpuLabelCandidateReducer {
       floats[offset + 2] = finite(style.stateScale?.[slot * 4 + 2], 1);
       floats[offset + 3] = finite(style.stateScale?.[slot * 4 + 3], 0);
     }
-    return buffer;
   }
 
   _ensurePipelines() {
@@ -760,7 +771,7 @@ export class WebGpuLabelCandidateReducer {
     return this._pipelinePromise;
   }
 
-  _ensureBuffer(name, size, usage) {
+  _ensureBuffer(name, size, usage, mappedAtCreation = false) {
     const required = roundUp(Math.max(4, size), 4);
     const cached = this._buffers.get(name);
     if (cached && cached.size >= required && cached.usage === usage) return cached.buffer;
@@ -769,6 +780,7 @@ export class WebGpuLabelCandidateReducer {
       label: `labels:candidates:${name}`,
       size: required,
       usage,
+      mappedAtCreation,
     });
     this._buffers.set(name, { buffer, size: required, usage });
     return buffer;
@@ -776,6 +788,9 @@ export class WebGpuLabelCandidateReducer {
 
   _ensureWorkingBuffers(plan) {
     return {
+      paramsUpload: this._ensureBuffer(
+        'params-upload', WEBGPU_LABEL_PARAMS_BYTES, gpuUsage('MAP_WRITE') | gpuUsage('COPY_SRC'), true,
+      ),
       params: this._ensureBuffer(
         'params',
         WEBGPU_LABEL_PARAMS_BYTES,

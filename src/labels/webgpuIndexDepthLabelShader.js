@@ -80,15 +80,15 @@ fn imageId(@builtin(global_invocation_id) gid : vec3<u32>) {
   let key = scoreKey(value.candidate);
   let cells = gridSlots(value.candidate);
   if (atomicLoad(&slots.data[cells.x].score) == key) {
-    atomicMin(&slots.data[cells.x].id, value.candidate.id);
+    atomicMax(&slots.data[cells.x].invertedId, ~value.candidate.id);
   }
   if (atomicLoad(&slots.data[cells.y].score) == key) {
-    atomicMin(&slots.data[cells.y].id, value.candidate.id);
+    atomicMax(&slots.data[cells.y].invertedId, ~value.candidate.id);
   }
   if (params.outputInfo.x > 0u) {
     let globalSlot = params.grid.w * 2u + hashId(value.candidate.id) % params.outputInfo.x;
     if (atomicLoad(&slots.data[globalSlot].score) == key) {
-      atomicMin(&slots.data[globalSlot].id, value.candidate.id);
+      atomicMax(&slots.data[globalSlot].invertedId, ~value.candidate.id);
     }
   }
 }

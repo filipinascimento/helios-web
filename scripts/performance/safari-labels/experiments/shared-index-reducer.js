@@ -37,10 +37,11 @@ export function createSharedIndexReducer(Base, { shaders, getTarget }) {
       }).finally(()=>{this.sharedPromise=null;});
       return this.sharedPromise;
     }
-    _buildParams(resources,plan,options,request,dispatch) {
-      const params=super._buildParams(resources,plan,options,request,dispatch),u=new Uint32Array(params);
-      u[46]=this.imageWidth;u[47]=Math.max(1,Math.round(this.imageWidth*plan.viewport.height/plan.viewport.width));
-      return params;
+    _writeParams(buffer, resources, plan, options, request, dispatch) {
+      super._writeParams(buffer, resources, plan, options, request, dispatch);
+      const words = new Uint32Array(buffer);
+      words[46] = this.imageWidth;
+      words[47] = Math.max(1, Math.round(this.imageWidth * plan.viewport.height / plan.viewport.width));
     }
     _encodeReduction(encoder,context) {
       const {resources,options,plan,dispatch,buffers,inputBuffers,scoreBindGroup,emitBindGroup}=context;

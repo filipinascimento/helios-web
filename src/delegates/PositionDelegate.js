@@ -138,7 +138,8 @@ export class PositionDelegate {
     return false;
   }
 
-  ensureSynchronized(context = {}) {
+  ensureSynchronized(context = {}, synchronizationOptions) {
+    const previousNetwork = this._context?.network;
     const merged = this._mergeContext(context);
     this._context = merged;
     const network = merged.network ?? null;
@@ -166,12 +167,15 @@ export class PositionDelegate {
     const versionKey = this._snapshotKey(snapshot);
     const changed = this._topologyDirty || versionKey !== this._versionKey;
     if (!changed) return false;
-    this.synchronizeTopology({
+    const synchronization = {
       ...merged,
+      previousNetwork,
       previousVersionSnapshot: previous,
       versionSnapshot: snapshot,
       reason: this._topologyDirty ? this._topologyDirtyReason : 'version-change',
-    });
+    };
+    if (this._shouldSynchronizeTopology?.(synchronization, synchronizationOptions) === false) return false;
+    this.synchronizeTopology(synchronization);
     this._versionSnapshot = snapshot;
     this._versionKey = versionKey;
     this._topologyDirty = false;
@@ -188,14 +192,14 @@ export class PositionDelegate {
     return {
       topologyNode: topology.node,
       topologyEdge: topology.edge,
-      nodeIndicesVersion: safeVersion(active?.node?.version, 0),
-      edgeIndicesVersion: safeVersion(active?.edge?.version, 0),
-      nodeIndicesCount: safeVersion(active?.node?.length, 0),
-      edgeIndicesCount: safeVersion(active?.edge?.length, 0),
+      nodeIndicesVersion: active?.node?.version ?? 0,
+      edgeIndicesVersion: active?.edge?.version ?? 0,
+      nodeIndicesCount: active?.node?.count ?? 0,
+      edgeIndicesCount: active?.edge?.count ?? 0,
       nodeIndexAttributeVersion,
       edgeIndexAttributeVersion,
-      nodeIndicesReadable: active?.node instanceof Uint32Array,
-      edgeIndicesReadable: active?.edge instanceof Uint32Array,
+      nodeIndicesReadable: active?.node?.readable ?? false,
+      edgeIndicesReadable: active?.edge?.readable ?? false,
     };
   }
 
@@ -226,17 +230,19 @@ export class PositionDelegate {
 
   _readActiveIndexSnapshot(network) {
     if (!network) return null;
+    const snapshot = (view) => ({
+      version: typeof view?.version === 'string' ? view.version : safeVersion(view?.version, 0),
+      count: safeVersion(view?.length, 0),
+      readable: view instanceof Uint32Array,
+    });
+    const read = () => ({
+      node: snapshot(network.nodeIndices),
+      edge: snapshot(network.edgeIndices),
+    });
     try {
-      if (typeof network.withBufferAccess === 'function') {
-        return network.withBufferAccess(() => ({
-          node: network.nodeIndices ?? null,
-          edge: network.edgeIndices ?? null,
-        }), { nodeIndices: true, edgeIndices: true });
-      }
-      return {
-        node: network.nodeIndices ?? null,
-        edge: network.edgeIndices ?? null,
-      };
+      return typeof network.withBufferAccess === 'function'
+        ? network.withBufferAccess(read, { nodeIndices: true, edgeIndices: true })
+        : read();
     } catch (_) {
       warnOnce(
         this,

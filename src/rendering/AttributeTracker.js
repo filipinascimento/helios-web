@@ -2723,6 +2723,49 @@ export class WebGPUAttributeRenderer {
     return uniform;
   }
 
+  async runTrackingPasses(encoder, passes, uniforms) {
+    const gpu = this.device.device;
+    // The uniforms total at most 1,392 bytes. Compare words to preserve integer
+    // IDs and NaN payloads, and reuse the previous upload on stationary redraws.
+    const words = uniforms.map(({ view }) => new Uint32Array(view.buffer, view.byteOffset, view.byteLength / 4));
+    const unchanged = uniforms.every((uniform, i) => uniform.submittedWords
+      && uniform.submittedWords.every((word, k) => word === words[i][k]));
+    if (unchanged) {
+      passes.push(() => gpu.queue.submit([encoder.finish()]));
+      return this.runner.run(passes, { device: this.device });
+    }
+
+    const snapshots = words.map((view) => view.slice());
+    const size = snapshots.reduce((total, view) => total + view.byteLength, 0);
+    const upload = gpu.createBuffer({
+      label: 'AttributeTracker uniform upload', size, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true,
+    });
+    try {
+      const mapped = new Uint32Array(upload.getMappedRange());
+      let cursor = 0;
+      for (const snapshot of snapshots) {
+        mapped.set(snapshot, cursor);
+        cursor += snapshot.length;
+      }
+      upload.unmap();
+      let offset = 0;
+      for (const uniform of uniforms) {
+        // The application-level Safari pick pass requires the upload to be
+        // unmapped before these copies are recorded.
+        encoder.copyBufferToBuffer(upload, offset, uniform.buffer, 0, uniform.view.byteLength);
+        offset += uniform.view.byteLength;
+        uniform.submittedWords = null;
+      }
+      passes.push(() => {
+        gpu.queue.submit([encoder.finish()]);
+        uniforms.forEach((uniform, i) => { uniform.submittedWords = snapshots[i]; });
+      });
+      await this.runner.run(passes, { device: this.device });
+    } finally {
+      upload.destroy();
+    }
+  }
+
   getBufferBindGroup(role, layout, bindings, sources) {
     const slots = Object.entries(bindings ?? {}).filter(([name, binding]) => binding != null && sources[name]);
     return this.bindingCache.get(this.device.device, role, layout,
@@ -3976,7 +4019,6 @@ export class WebGPUAttributeRenderer {
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
     cameraArray[47] = drawHeight > 0 ? 1 / drawHeight : 0;
-    gpu.queue.writeBuffer(cameraBuffer, 0, cameraArray);
 
     const globalsUniform = this.ensureUniform('globals', 24 * 4);
     const globalsBuffer = globalsUniform.buffer;
@@ -4007,7 +4049,6 @@ export class WebGPUAttributeRenderer {
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
     globalsArray[22] = 0;
     globalsArray[23] = 0;
-    gpu.queue.writeBuffer(globalsBuffer, 0, globalsArray);
 
     const uniformBindings = { camera: 0, globals: 1 };
     const uniformSources = { camera: cameraBuffer, globals: globalsBuffer };
@@ -4380,11 +4421,7 @@ export class WebGPUAttributeRenderer {
       }
     }
 
-    passes.push(() => {
-      gpu.queue.submit([encoder.finish()]);
-    });
-
-    this.runner?.run?.(passes, { device: this.device });
+    this.runTrackingPasses(encoder, passes, [cameraUniform, globalsUniform]);
     return { ...this.targets, depthTargets: this.depthTargets };
   }
 
@@ -4488,7 +4525,6 @@ export class WebGPUAttributeRenderer {
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
     cameraArray[47] = drawHeight > 0 ? 1 / drawHeight : 0;
-    gpu.queue.writeBuffer(cameraBuffer, 0, cameraArray);
 
     const globalsUniform = this.ensureUniform('globals', 24 * 4);
     const globalsBuffer = globalsUniform.buffer;
@@ -4519,7 +4555,6 @@ export class WebGPUAttributeRenderer {
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
     globalsArray[22] = 0;
     globalsArray[23] = 0;
-    gpu.queue.writeBuffer(globalsBuffer, 0, globalsArray);
 
     const resourceCache = this.device?.resourceCache?.webgpu;
     const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.VERTEX;
@@ -4817,7 +4852,6 @@ export class WebGPUAttributeRenderer {
       const defaultValue = (i % 4) === 3 ? 0 : 1;
       writeF32(20 + (TRACK_STATE_SLOTS * 4) + i, edgeStateScale?.[i] ?? defaultValue);
     }
-    gpu.queue.writeBuffer(trackConfigBuffer, 0, trackUniform.floats);
 
     const nodeBindGroup = this.getBufferBindGroup('tracking-indirect-node',
       pipelines.nodeBindGroupLayout ?? this.nodeIndirectBindGroupLayout, pipelines.nodeBindings, {
@@ -4991,11 +5025,7 @@ export class WebGPUAttributeRenderer {
       }
     }
 
-    passes.push(() => {
-      gpu.queue.submit([encoder.finish()]);
-    });
-
-    this.runner?.run?.(passes, { device: this.device });
+    this.runTrackingPasses(encoder, passes, [cameraUniform, globalsUniform, trackUniform]);
     return { ...this.targets, depthTargets: this.depthTargets };
   }
 

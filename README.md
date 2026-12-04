@@ -18,6 +18,10 @@ Helios Web is the successor to
 [Networks 3D](https://github.com/filipinascimento/Networks3D/) and
 [Networks Web](https://github.com/filipinascimento/networks/).
 
+Selected nodes darken on light canvases and brighten on dark canvases. Highlights
+and hover use progressively subtler changes to the mapped color. The same rule
+applies to edges. See [interaction styles](docs/states.md#styling-state-in-shaders).
+
 Labels prefer selected nodes, then highlighted nodes, then ordinary nodes.
 Hovered and selected labels default to bold and 2pt larger; highlighted labels
 default to bold at the original size. Customize or remove these inherited style

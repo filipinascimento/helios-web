@@ -1,10 +1,17 @@
 import { test, expect } from '@playwright/test';
+import { PNG } from 'pngjs';
+
+async function openStateFixture(page, renderer) {
+  await page.goto(`/tests/fixtures/standalone-pick.html?renderer=${renderer}`);
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError);
+  const diagnostics = await page.evaluate(() => window.__HELIOS_DIAGNOSTICS__);
+  expect(diagnostics.error).toBeUndefined();
+  expect(diagnostics.renderer).toBe(renderer === 'webgl' ? 'webgl2' : 'webgpu');
+}
 
 async function runStateVisualCheck(page, renderer) {
-  await page.goto(`/tests/fixtures/standalone-pick.html?renderer=${renderer}`);
-  await page.waitForFunction(() => window.__helios || window.__heliosError, { timeout: 5000 });
-  const error = await page.evaluate(() => window.__heliosError ?? null);
-  if (error) throw new Error(`fixture failed: ${error}`);
+  await openStateFixture(page, renderer);
+  await page.evaluate(() => window.__helios.background('#111'));
 
   const result = await page.evaluate(async () => {
     const helios = window.__helios;
@@ -85,10 +92,8 @@ async function runStateVisualCheck(page, renderer) {
 }
 
 async function runNoStateVisualCheck(page, renderer) {
-  await page.goto(`/tests/fixtures/standalone-pick.html?renderer=${renderer}`);
-  await page.waitForFunction(() => window.__helios || window.__heliosError, { timeout: 5000 });
-  const error = await page.evaluate(() => window.__heliosError ?? null);
-  if (error) throw new Error(`fixture failed: ${error}`);
+  await openStateFixture(page, renderer);
+  await page.evaluate(() => window.__helios.background('#111'));
 
   const result = await page.evaluate(async () => {
     const helios = window.__helios;
@@ -177,3 +182,41 @@ test('@webgpu no-state styling + discard affects WebGPU rendering', async ({ pag
   test.skip(!supported, 'WebGPU not available in browser');
   await runNoStateVisualCheck(page, 'webgpu');
 });
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}selected nodes change contrast with the canvas background`, async ({ page }) => {
+    if (renderer === 'webgpu') {
+      await page.goto('/tests/fixtures/blank.html');
+      const supported = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()));
+      test.skip(!supported, 'WebGPU adapter unavailable');
+    }
+    await openStateFixture(page, renderer);
+    await page.evaluate(() => {
+      const h = window.__helios;
+      h.labels({ mode: 'off' });
+      h.nodeMapper.channel('color').constant('#548cb8').done();
+      h.nodeSizeBase(25);
+      h.edgeOpacityBase(0).edgeOpacityScale(0);
+      h.background('#fff');
+    });
+    const canvas = page.locator('canvas.helios-layer-canvas3d');
+    const greenChannel = async () => {
+      const { data } = PNG.sync.read(await canvas.screenshot());
+      const green = [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 2] > data[i] + 20) green.push(data[i + 1]);
+      }
+      expect(green.length).toBeGreaterThan(100);
+      green.sort((a, b) => a - b);
+      return green[Math.floor(green.length / 2)];
+    };
+    await expect.poll(greenChannel).toBeCloseTo(140, -1);
+    const ordinary = await greenChannel();
+    await page.evaluate(() => window.__helios.nodeState([0, 1], 'SELECTED', { mode: 'replace' }));
+    await expect.poll(greenChannel).toBeLessThan(ordinary - 25);
+    await page.evaluate(() => window.__helios.background('#111'));
+    await expect.poll(greenChannel).toBeGreaterThan(ordinary + 25);
+    await page.evaluate(() => window.__helios.nodeState([0, 1], 0, { mode: 'replace' }));
+    await expect.poll(greenChannel).toBeCloseTo(ordinary, -1);
+  });
+}
