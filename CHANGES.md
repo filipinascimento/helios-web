@@ -1,5 +1,9 @@
 # Changes
 
+### Keep hover responsive during fast pointer motion (2026-12-04)
+
+- Deliver completed node and edge picks while the pointer moves and sample the latest position on the next read. This fixes skipped highlights on Safari when the next pointer event arrives before WebGPU delivers the previous pixel.
+
 ### Adapt selection colors to the canvas background (2026-12-03)
 
 - Shade selected nodes and edges on light canvases and tint them on dark canvases. Highlight and hover use subtler shades of the mapped color. Explicit state colors persist across background changes.

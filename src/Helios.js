@@ -15123,7 +15123,6 @@ export class Helios extends EventTarget {
       clientY: event.clientY,
       inside: x >= 0 && y >= 0 && x <= rect.width && y <= rect.height,
     };
-    this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
     const touchActive = Array.from(g.pointers.values()).some((entry) => entry.pointerType === 'touch');
     // Suppress hover while dragging or during touch gestures.
     if ((event.buttons && event.buttons !== 0) || touchActive) {
@@ -15382,9 +15381,10 @@ export class Helios extends EventTarget {
     this._picking._inFlight = true;
     this._picking._lastPickTime = now;
     const requestVersion = Number(this._picking._hoverRequestVersion ?? 0);
-    const pointer = { ...this._picking.pointer };
+    const tracker = this.indexPickingTracker;
     const requestIsCurrent = () => (
       Number(this._picking._hoverRequestVersion ?? 0) === requestVersion
+      && this.indexPickingTracker === tracker
       && this._picking.pointer.inside === true
       && this._picking.suppressHover !== true
       && this._hasHoverPickingEnabled()
@@ -15398,16 +15398,15 @@ export class Helios extends EventTarget {
     };
     try {
       await this._ensureIndexPickingTargets({ force: false });
-      if (!requestIsCurrent() || !this.indexPickingTracker) {
+      if (!requestIsCurrent()) {
         requestNewestRerun();
         return;
       }
-      const { x, y, clientX, clientY } = pointer;
-      const tracker = this.indexPickingTracker;
+      // Sample the latest point when issuing the read. Ordinary moves queue the
+      // next pick, so a slow read can still deliver its hit at these coordinates.
+      const { x, y, clientX, clientY } = this._picking.pointer;
       const picked = await tracker.pick(x, y);
-      // Continuous layout can redraw tracking while readback is pending. Keep
-      // the existing pointer/camera freshness guard without starving those picks.
-      if (!requestIsCurrent() || this.indexPickingTracker !== tracker) {
+      if (!requestIsCurrent()) {
         requestNewestRerun();
         return;
       }

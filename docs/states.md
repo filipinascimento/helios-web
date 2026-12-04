@@ -64,6 +64,11 @@ Supported `mode` values:
 
 ## Ephemeral Hover Overlays (No Buffer Writes)
 
+Pointer hover samples the latest cursor position when the GPU pixel read starts.
+Moves during that read queue the newest position for the next sample. Each
+completed hit carries its sampled coordinates. Leaving the canvas, dragging,
+or changing the camera invalidates an outstanding hit.
+
 For very large graphs, hover interactions can be made cheaper by applying a
 single-item overlay in the shaders, without mutating the underlying
 `helios-network` buffers:

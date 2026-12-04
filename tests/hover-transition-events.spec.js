@@ -22,6 +22,14 @@ async function findNodeAndBackgroundCoordinates(page) {
       - 1
     );
 
+    const canvas = helios._getInteractionCanvas();
+    const bounds = canvas.getBoundingClientRect();
+    const isWebGL = helios.renderer?.device?.type === 'webgl2';
+    const canvasPoint = (x, y) => ({
+      x: (x + 0.5) * bounds.width / target.width,
+      y: ((isWebGL ? target.height - 1 - y : y) + 0.5) * bounds.height / target.height,
+    });
+    const onCanvas = point => document.elementFromPoint(bounds.left + point.x, bounds.top + point.y) === canvas;
     let node = null;
     let background = null;
     const stepX = Math.max(1, Math.floor(target.width / 24));
@@ -29,9 +37,13 @@ async function findNodeAndBackgroundCoordinates(page) {
     for (let y = 0; y < target.height; y += 1) {
       for (let x = 0; x < target.width; x += 1) {
         const index = decode((y * target.width + x) * 4);
-        if (!node && index >= 0) node = { x, y, index };
+        if (!node && index >= 0) {
+          const point = canvasPoint(x, y);
+          if (onCanvas(point)) node = { ...point, index };
+        }
         if (!background && x % stepX === 0 && y % stepY === 0 && index === -1) {
-          background = { x, y };
+          const point = canvasPoint(x, y);
+          if (onCanvas(point)) background = point;
         }
         if (node && background) break;
       }
@@ -39,20 +51,11 @@ async function findNodeAndBackgroundCoordinates(page) {
     }
     if (!node || !background) return null;
 
-    const size = helios.size ?? helios.renderer?.size ?? {};
-    const pixelRatio = size.devicePixelRatio ?? 1;
-    const scale = helios.attributeTracker?.options?.resolutionScale ?? 1;
-    const isWebGL = helios.renderer?.device?.type === 'webgl2';
-    const toCanvas = (point) => ({
-      ...point,
-      x: point.x / (pixelRatio * scale),
-      y: (isWebGL ? target.height - 1 - point.y : point.y) / (pixelRatio * scale),
-    });
-    return { node: toCanvas(node), background: toCanvas(background) };
+    return { node, background };
   });
 }
 
-test('real pointer hover emits combined and split node transition events', async ({ page }) => {
+test('real pointer hover emits combined and split transitions when the pointer outruns a pixel read', async ({ page }) => {
   await page.goto('/tests/fixtures/standalone-pick.html?renderer=webgl');
   await page.waitForFunction(() => window.__helios || window.__heliosError);
   expect(await page.evaluate(() => window.__heliosError ?? null)).toBeNull();
@@ -77,10 +80,24 @@ test('real pointer hover emits combined and split node transition events', async
   const canvas = page.locator('canvas');
   const box = await canvas.boundingBox();
   expect(box).not.toBeNull();
+  await page.evaluate(() => {
+    const tracker = window.__helios.indexPickingTracker;
+    const pick = tracker.pick.bind(tracker);
+    tracker.pick = async (x, y) => {
+      const result = await pick(x, y);
+      if (result.node >= 0) {
+        tracker.pick = pick;
+        await new Promise(resolve => { window.__releaseHoverRead = resolve; });
+      }
+      return result;
+    };
+  });
   await page.mouse.move(box.x + coordinates.node.x, box.y + coordinates.node.y);
-  await expect.poll(() => page.evaluate(() => window.__hoverTransitions.entered.length)).toBe(1);
+  await page.waitForFunction(() => typeof window.__releaseHoverRead === 'function');
 
   await page.mouse.move(box.x + coordinates.background.x, box.y + coordinates.background.y);
+  await page.evaluate(() => window.__releaseHoverRead());
+  await expect.poll(() => page.evaluate(() => window.__hoverTransitions.entered.length)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__hoverTransitions.left.length)).toBe(1);
 
   const events = await page.evaluate(() => window.__hoverTransitions);

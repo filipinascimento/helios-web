@@ -318,6 +318,51 @@ test('drag release cannot queue a delayed hover and requires one fresh unpressed
   assert.equal(hoverPicks, 1);
 });
 
+test('ordinary motion delivers the sampled hit and coalesces moves to the latest point', async () => {
+  const { helios, calls } = createPickingHarness();
+  helios._picking.node.enabled = true;
+  helios._picking.options.maxFps = 0;
+  helios._getInteractionCanvas = () => ({
+    getBoundingClientRect: () => ({ left: 10, top: 0, width: 100, height: 80 }),
+  });
+  const move = clientX => helios._handlePointerMove({ pointerId: 1, clientX, clientY: 10, buttons: 0 });
+  const frames = [];
+  helios._scheduleFrame = callback => { frames.push(callback); return frames.length; };
+  let finishTargets, finishRead;
+  helios._ensureIndexPickingTargets = () => new Promise(resolve => { finishTargets = resolve; });
+  const samples = [];
+  helios.indexPickingTracker.pick = (x, y) => {
+    samples.push([x, y]);
+    return new Promise(resolve => { finishRead = resolve; });
+  };
+
+  move(20);
+  frames.shift()();
+  move(30); // Target preparation is pending; sample this newer point.
+  finishTargets();
+  await new Promise(setImmediate);
+  assert.deepEqual(samples, [[20, 10]]);
+  move(40);
+  move(50);
+  frames.shift()(); // The first pixel read is still in flight.
+  assert.equal(samples.length, 1);
+  finishRead({ node: 7, edge: -1 });
+  await new Promise(setImmediate);
+  assert.equal(helios._picking.hover.index, 7);
+  assert.equal(frames.length, 1);
+
+  frames.shift()();
+  finishTargets();
+  await new Promise(setImmediate);
+  assert.deepEqual(samples, [[20, 10], [40, 10]]);
+  finishRead({ node: 9, edge: -1 });
+  await new Promise(setImmediate);
+  const entered = calls.emit.filter(([type]) => type === EVENTS.NODE_HOVER_IN);
+  assert.deepEqual(entered.map(([, hit]) => [hit.index, hit.x, hit.clientX]), [[7, 20, 30], [9, 40, 50]]);
+  assert.equal(helios._picking.hover.index, 9);
+  assert.equal(frames.length, 0);
+});
+
 test('an in-flight hover pick cannot resurrect a label after pointer leave', async () => {
   const { helios, calls } = createPickingHarness();
   helios._picking.node.enabled = true;
