@@ -1,0 +1,14 @@
+name: Update Helios development app
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    uses: filipinascimento/heliosweb-dev/.github/workflows/record.yml@13e596ba04f2fe606779367985614d7e3be9eec8
+    secrets:
+      deploy_key: ${{ secrets.HELIOS_DEV_DEPLOY_KEY }}
