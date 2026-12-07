@@ -1,5 +1,11 @@
 # Changes
 
+## 0.11.0
+
+- Mac trackpad pinch zoom works in 2D and 3D. Hover picks stay responsive during continuous pointer motion. Default selection colors adapt to the canvas background.
+- GPU force layouts use packed adjacency from Helios Network 0.11.0. Weighted linear layouts fit devices with ten WebGPU storage bindings.
+- Large graphs retain and update visible labels during camera motion. The renderer reuses density accumulation, picking resources, and WebGL attribute textures across frames.
+
 ### Support Mac trackpad pinch zoom alongside wheel zoom (2026-12-04)
 
 - Zoom the graph with a two-finger scroll or pinch in Safari and Chrome. Trackpad pinch uses the gesture magnification in 2D and 3D, with the same camera limits as wheel zoom.

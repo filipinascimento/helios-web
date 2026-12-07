@@ -1,6 +1,6 @@
 {
   "name": "helios-web",
-  "version": "0.10.9",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,7 +29,7 @@
   "dependencies": {
     "d3-force-3d": "github:filipinascimento/d3-force-3d",
     "d3-scale-chromatic": "^3.1.0",
-    "helios-network": "^0.10.3"
+    "helios-network": "^0.11.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

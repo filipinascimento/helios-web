@@ -57,7 +57,7 @@ npm install helios-web
 Most applications also create or load graph data with `helios-network`:
 
 ```bash
-npm install helios-web helios-network
+npm install helios-web@^0.11.0 helios-network@^0.11.0
 ```
 
 ## Basic Usage
