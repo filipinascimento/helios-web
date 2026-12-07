@@ -31,3 +31,10 @@ npm run dev
 ```bash
 npm run build
 ```
+
+### Public type declarations
+
+The repository does not currently provide a command to regenerate `src/index.d.ts`
+from the public JSDoc. The development build exports `NODE_SHAPES` and provides
+`Helios.nodeShape()` in JavaScript. Their TypeScript declarations are pending the
+generation workflow.

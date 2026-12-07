@@ -405,6 +405,10 @@ export async function bootstrapDemoFixture() {
               },
             },
     };
+    if (directed) {
+      heliosOptions.startup = { initialCameraFit: false };
+      heliosOptions.cameraControls = { autoFit: false };
+    }
     if (labelExperimentHarness) {
       heliosOptions.behaviors = {
         labels: { __instrumentation: labelExperimentHarness },
