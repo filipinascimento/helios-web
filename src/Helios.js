@@ -100,6 +100,8 @@ const DEFAULT_UMAP_FORCE_OPTIONS = Object.freeze({
   umapEpochs: null,
 });
 
+const HOVER_GESTURE_IDLE_MS = 80;
+
 function createPickingGestureState() {
   return {
     active: false,
@@ -3188,6 +3190,7 @@ export class Helios extends EventTarget {
       _rerun: false,
       _lastPickTime: -Infinity,
       _hoverRequestVersion: 0,
+      _refreshHoverTargets: false,
     };
     this._pickingListenersAttached = false;
     this._boundPickingHandlers = {
@@ -8642,12 +8645,14 @@ export class Helios extends EventTarget {
     if (this.mappersDirty) {
       this._applyMappersSafely();
     }
+    // Layout updates already drew the picking buffers. Only the pixel read is needed.
+    const onPickingTargetsRendered = () => this._scheduleHoverPick(false);
     this.scheduler.setAttributeCallback(
       (frame) => {
         if (!frame) return;
         this.counters.attributeUpdateTicks = bumpCounter(this.counters.attributeUpdateTicks);
         this.attributeTracker?.render(frame, false);
-        this.indexPickingTracker?.render(frame, false);
+        this.indexPickingTracker?.render(frame, false, onPickingTargetsRendered);
       },
       {
         autoUpdate: this.attributeUpdateOptions.autoUpdate,
@@ -15074,12 +15079,12 @@ export class Helios extends EventTarget {
     }
     g.pointers.delete(event?.pointerId);
     g.active = g.pointers.size > 0;
-    if (!g.active && (g.moved || g.cameraMoved)) {
-      // A drag release is not a fresh hover sample. Keep hover suppressed until
-      // the pointer actually moves again with no pressed button; otherwise a
-      // slow GPU pick can arrive long after camera settlement and unexpectedly
-      // add an overlay that masks several already-settled base labels.
-      this._suppressHoverUntilPointerMove('camera');
+    if (event?.type === 'pointercancel' || pointer?.pointerType === 'touch') {
+      this._picking.pointer.inside = false;
+      this._suppressHoverForGesture();
+    } else if (!g.active) {
+      if (this._picking.suppressHover) this._scheduleHoverAfterGesture();
+      else this._scheduleHoverPick();
     }
   }
 
@@ -15125,8 +15130,8 @@ export class Helios extends EventTarget {
     };
     const touchActive = Array.from(g.pointers.values()).some((entry) => entry.pointerType === 'touch');
     // Suppress hover while dragging or during touch gestures.
-    if ((event.buttons && event.buttons !== 0) || touchActive) {
-      this._suppressHoverUntilPointerMove('camera');
+    if (event.buttons || event.pointerType === 'touch' || touchActive) {
+      this._suppressHoverForGesture();
       return;
     }
     this._picking.suppressHover = false;
@@ -15134,6 +15139,8 @@ export class Helios extends EventTarget {
   }
 
   _handlePointerLeave() {
+    this._clearScheduledTimeout(this._picking.cameraIdleTimer);
+    this._picking.cameraIdleTimer = null;
     this._picking.pointer.inside = false;
     this._picking.suppressHover = false;
     if (this._picking.hoverThrottleTimer) {
@@ -15149,7 +15156,8 @@ export class Helios extends EventTarget {
     // Zoom can trigger camera changes; avoid hover spam while the camera is moving.
     this._picking.gesture.wheelZoomed = true;
     this._picking.gesture.lastWheelAt = this._schedulerNow();
-    this._suppressHoverUntilPointerMove('camera');
+    this._suppressHoverForGesture();
+    this._scheduleHoverAfterGesture();
   }
 
   async _handleTouchTap(event, pointer) {
@@ -15231,9 +15239,12 @@ export class Helios extends EventTarget {
   _scheduleCameraMove(changeDetail = null) {
     // Safari's native trackpad pinch can move the camera without a wheel event.
     if (changeDetail?.type === 'gesture') this._handleWheel();
-    // Invalidate a read already in flight at the instant camera state changes,
-    // not one animation frame later when the coalesced event is emitted.
-    this._picking._hoverRequestVersion = bumpVersionCounter(this._picking._hoverRequestVersion);
+    // Passive camera updates can outpace GPU readback. Let the current sample
+    // finish and queue the new pose. A gesture invalidates the sample immediately.
+    if (this._picking.gesture.active) {
+      this._picking.gesture.cameraMoved = true;
+      this._suppressHoverForGesture();
+    }
     if (changeDetail?.origin || !this._pendingCameraMoveDetail) {
       this._pendingCameraMoveDetail = changeDetail ?? null;
     }
@@ -15264,56 +15275,48 @@ export class Helios extends EventTarget {
       const moveNow = this.scheduler?.now?.();
       g.lastCameraMoveAt = Number.isFinite(moveNow) ? moveNow : ts;
       const wheelActive = Number.isFinite(g.lastWheelAt)
-        && g.lastCameraMoveAt - g.lastWheelAt <= 80;
+        && g.lastCameraMoveAt - g.lastWheelAt < HOVER_GESTURE_IDLE_MS;
       if (g.active || wheelActive) {
-        // An active drag/touch/wheel gesture has no stable hover target. A
-        // delayed idle pick is deliberately not queued: it can resolve long
-        // after the labels settle. The next unpressed pointer move is the first
-        // authoritative hover sample for the new view.
-        if (g.active) {
-          g.cameraMoved = true;
-        }
         g.lastManualCameraMoveAt = g.lastCameraMoveAt;
-        this._suppressHoverUntilPointerMove('camera');
-      } else {
-        // Programmatic camera motion (notably continuous auto-fit while a
-        // layout runs) must not suppress hover indefinitely. Preserve the
-        // current label until the capped picker resolves the newest point.
-        // However, suppression inherited from a completed pointer/wheel
-        // gesture is released only by a genuinely fresh unpressed pointer
-        // move. A coalesced camera event can run after pointerup; treating it
-        // as passive here would resurrect a delayed hover from the drag point.
-        if (this._picking.suppressHover === true) return;
-        this._picking.suppressHover = false;
-        if (this._picking.cameraIdleTimer) {
-          this._clearScheduledTimeout(this._picking.cameraIdleTimer);
-          this._picking.cameraIdleTimer = null;
-        }
-        if (this._picking.pointer.inside) this._scheduleHoverPick();
+      } else if (!this._picking.suppressHover && this._picking.pointer.inside) {
+        this._scheduleHoverPick();
       }
     });
   }
 
-  _suppressHoverUntilPointerMove(reason = 'camera') {
+  _scheduleHoverAfterGesture() {
+    const picking = this._picking;
+    this._clearScheduledTimeout(picking.cameraIdleTimer);
+    picking.cameraIdleTimer = null;
+    if (!picking.pointer.inside || picking.gesture.active || !this._hasHoverPickingEnabled()) return;
+    picking.cameraIdleTimer = this._scheduleTimeout(() => {
+      picking.cameraIdleTimer = null;
+      if (!picking.suppressHover || !picking.pointer.inside || picking.gesture.active) return;
+      picking.suppressHover = false;
+      this._scheduleHoverPick();
+    }, HOVER_GESTURE_IDLE_MS);
+  }
+
+  _suppressHoverForGesture() {
     const alreadySuppressed = this._picking.suppressHover === true;
-    if (this._picking.cameraIdleTimer) {
-      this._clearScheduledTimeout(this._picking.cameraIdleTimer);
-      this._picking.cameraIdleTimer = null;
-    }
     if (this._picking.hoverThrottleTimer) {
       this._clearScheduledTimeout(this._picking.hoverThrottleTimer);
       this._picking.hoverThrottleTimer = null;
     }
     this._picking._rerun = false;
     this._picking.suppressHover = true;
-    if (!alreadySuppressed) this._resetHover(reason);
+    if (!alreadySuppressed) this._resetHover('camera');
   }
 
-  _scheduleHoverPick() {
-    if (!this._hasHoverPickingEnabled()) return;
-    if (this._picking._raf != null) return;
-    this._picking._raf = this._scheduleFrame(() => {
-      this._picking._raf = null;
+  _scheduleHoverPick(refreshTargets = true) {
+    const picking = this._picking;
+    if (this._destroyed || picking.suppressHover || picking.gesture.active
+      || !picking.pointer.inside || !this._hasHoverPickingEnabled()) return;
+    picking._refreshHoverTargets ||= refreshTargets;
+    if (picking.hoverThrottleTimer != null) return;
+    if (picking._raf != null) return;
+    picking._raf = this._scheduleFrame(() => {
+      picking._raf = null;
       void this._runHoverPick();
     });
   }
@@ -15356,7 +15359,7 @@ export class Helios extends EventTarget {
   }
 
   async _runHoverPick() {
-    if (!this.indexPickingTracker) return;
+    if (this._destroyed || !this.indexPickingTracker || this._picking.gesture.active) return;
     if (!this._hasHoverPickingEnabled()) return;
     if (this._picking.suppressHover) return;
     if (!this._picking.pointer.inside) {
@@ -15371,7 +15374,7 @@ export class Helios extends EventTarget {
         const remaining = Math.max(0, interval - (now - this._picking._lastPickTime));
         this._picking.hoverThrottleTimer = this._scheduleTimeout(() => {
           this._picking.hoverThrottleTimer = null;
-          this._scheduleHoverPick();
+          this._scheduleHoverPick(false);
         }, remaining);
       }
       return;
@@ -15395,11 +15398,15 @@ export class Helios extends EventTarget {
       if (this._picking.pointer.inside === true
         && this._picking.suppressHover !== true
         && this._hasHoverPickingEnabled()) {
+        this._picking._refreshHoverTargets = true;
         this._picking._rerun = true;
       }
     };
     try {
-      await this._ensureIndexPickingTargets({ force: false });
+      if (this._picking._refreshHoverTargets) {
+        this._picking._refreshHoverTargets = false;
+        await this._ensureIndexPickingTargets({ force: false });
+      }
       if (!requestIsCurrent()) {
         requestNewestRerun();
         return;
@@ -15432,7 +15439,7 @@ export class Helios extends EventTarget {
       this._picking._inFlight = false;
       if (this._picking._rerun) {
         this._picking._rerun = false;
-        this._scheduleHoverPick();
+        this._scheduleHoverPick(false);
       }
     }
   }
@@ -15584,6 +15591,8 @@ export class Helios extends EventTarget {
     this._beforeUnloadUnsavedChangesCleanup?.();
     this._beforeUnloadUnsavedChangesCleanup = null;
     this._detachPickingListeners();
+    this._clearScheduledTimeout(this._picking?.cameraIdleTimer);
+    this._clearScheduledTimeout(this._picking?.hoverThrottleTimer);
     this._destroyQuickControls();
     this._startupOverlay?.remove?.();
     this._startupOverlay = null;

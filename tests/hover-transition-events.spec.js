@@ -57,7 +57,7 @@ async function findNodeAndBackgroundCoordinates(page) {
 
 test('real pointer hover emits combined and split transitions when the pointer outruns a pixel read', async ({ page }) => {
   await page.goto('/tests/fixtures/standalone-pick.html?renderer=webgl');
-  await page.waitForFunction(() => window.__helios || window.__heliosError);
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError);
   expect(await page.evaluate(() => window.__heliosError ?? null)).toBeNull();
 
   await page.evaluate(async () => {
@@ -112,3 +112,40 @@ test('real pointer hover emits combined and split transitions when the pointer o
     expect.objectContaining({ state: 'out', index: coordinates.node.index }),
   ]);
 });
+
+for (const renderer of ['webgl', 'webgpu']) {
+  const tag = renderer === 'webgpu' ? ' @webgpu' : '';
+  test(`a stationary pointer follows moving nodes on ${renderer}${tag}`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/standalone-pick.html?renderer=${renderer}`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError);
+    expect(await page.evaluate(() => window.__heliosError ?? null)).toBeNull();
+    await page.evaluate(() => {
+      const h = window.__helios;
+      h.cameraControls({ autoFit: false });
+      h.enableNodePicking({ resolutionScale: 1, maxFps: 20 });
+    });
+    expect(await page.evaluate(() => window.__helios.renderer.device.type))
+      .toBe(renderer === 'webgl' ? 'webgl2' : renderer);
+    await page.waitForFunction(() => !window.__helios._cameraControlRuntime.controlPoseActive);
+    const { node } = await findNodeAndBackgroundCoordinates(page);
+    const box = await page.locator('canvas').boundingBox();
+    await page.mouse.move(box.x + node.x, box.y + node.y);
+    const hovered = () => page.evaluate(() => window.__helios._picking.hover.index);
+    await expect.poll(hovered).toBe(node.index);
+
+    // Move the other node into the first one's place, keeping the camera and mouse still.
+    await page.evaluate(() => {
+      const h = window.__helios;
+      const name = '_helios_visuals_position';
+      h.network.withBufferAccess(() => {
+        const positions = h.network.getNodeAttributeBuffer(name).view;
+        const firstX = positions[0];
+        positions[0] = positions[3];
+        positions[3] = firstX;
+      });
+      h.visuals.bumpNodeAttributes(name);
+      h.scheduler.requestRender();
+    });
+    await expect.poll(hovered).toBe(1 - node.index);
+  });
+}

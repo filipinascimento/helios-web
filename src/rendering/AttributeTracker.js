@@ -5369,7 +5369,7 @@ export class AttributeTracker {
     this._lastSignature = null;
   }
 
-  async render(frame, force = false) {
+  async render(frame, force = false, onRendered) {
     if (!this.renderer?.device || !this.graphLayer || (!this.nodeAttribute && !this.edgeAttribute)) return null;
     const signature = this._computeSignature(frame, this.size ?? this.renderer.size, this.options);
     if (!force && signature && this.lastTargets && signature === this._lastSignature) {
@@ -5425,6 +5425,7 @@ export class AttributeTracker {
         this.counters.edge = bumpCounter(this.counters.edge);
         if (trackDepth) this.counters.edgeDepth = bumpCounter(this.counters.edgeDepth);
       }
+      onRendered?.();
     }
     return this.lastTargets;
   }

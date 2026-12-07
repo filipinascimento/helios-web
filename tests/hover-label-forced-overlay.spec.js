@@ -25,6 +25,7 @@ async function waitForHelios(page) {
   await page.waitForFunction(() => Boolean(
     window.__helios?.behavior?.labels?.getDiagnostics,
   ));
+  await page.evaluate(() => window.__helios.labels({ mode: 'auto' }));
 }
 
 function sameArray(left, right) {
@@ -473,19 +474,21 @@ for (const mode of ['2d', '3d']) {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1400, height: 900 });
     const url = new URL(DEFAULT_URL, 'http://localhost');
-    url.searchParams.set('nodes', '10000');
+    url.searchParams.set('nodes', '100');
+    url.searchParams.set('layout', 'none');
+    url.searchParams.set('mode', mode);
     await page.goto(url.pathname + url.search);
     await waitForHelios(page);
     await page.evaluate(async mode => {
       const h = window.__helios;
       h.stopLayout('hover-center-test');
+      // Give the anchor test an actual large node to cross at the current zoom.
+      h.nodeSizeBase(12);
       h.cameraControls({ autoFit: false, orbit: false, followTarget: false });
       await h.setMode(mode, { animate: false });
     }, mode);
     await page.addStyleTag({ content: '.helios-ui { visibility: hidden !important; }' });
-    await page.mouse.move(700, 450);
-    await page.mouse.wheel(0, -1000);
-    await page.waitForTimeout(900);
+    await page.waitForFunction(() => !window.__helios._cameraControlRuntime.controlPoseActive);
     const span = await page.evaluate(async () => {
       const h = window.__helios;
       await h._ensureIndexPickingTargets();

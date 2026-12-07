@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Hover follows nodes and edges moving under a stationary pointer. After a mouse drag or trackpad zoom, hover resumes at the resting pointer.
+
 ## 0.11.1
 
 - Fresh views show regular labels for selected nodes. Hover labels work independently, and an explicit `auto` setting still labels nearby nodes.

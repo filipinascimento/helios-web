@@ -221,12 +221,10 @@ ID whose cached sample is stale. Once a projected node position is available,
 the hover anchors to that center rather than the first mouse-entry pixel.
 The newest asynchronous world sample is projected with the current camera even
 when layout versions advance faster than readback; pointer-to-center distance
-does not invalidate a large node's position. Passive camera motion keeps the active hover
-live, and stale in-flight picks are discarded after pointer or camera
-invalidation instead of resurrecting an old overlay. A drag, touch gesture, or
-wheel gesture clears and suppresses hover; release is not treated as a new hover
-sample. Hover resumes only after a fresh pointer move with no button pressed, so
-a delayed pick cannot make a label appear over the settled view. Camera animations
+does not invalidate a large node's position. When the layout or camera moves under a stationary pointer,
+Helios samples the updated picking target at the last pointer position. Hover
+pauses during a drag or zoom and resumes when the gesture settles. Lifting a
+finger after a touch gesture clears hover. Camera animations
 and auto-fit/follow interpolation retain the live viewport dimensions after a
 window or panel resize, including at completion. Captured pose dimensions must
 not become stale hover-clamping or projection boundaries. See

@@ -272,7 +272,7 @@ test('a coalesced camera event after drag release cannot unlock suppressed hover
   assert.deepEqual(calls.reset, []);
 });
 
-test('drag release cannot queue a delayed hover and requires one fresh unpressed move', async () => {
+test('drag release resumes hover after the gesture settles without another pointer move', async () => {
   const { helios, calls } = createPickingHarness();
   helios._picking.node.enabled = true;
   helios._getInteractionCanvas = () => ({
@@ -280,6 +280,8 @@ test('drag release cannot queue a delayed hover and requires one fresh unpressed
       return { left: 0, top: 0, width: 100, height: 80 };
     },
   });
+  let resume;
+  helios._scheduleTimeout = callback => { resume = callback; return 1; };
   let hoverPicks = 0;
   helios._scheduleHoverPick = () => { hoverPicks += 1; };
   helios._clearScheduledTimeout = () => {};
@@ -307,13 +309,7 @@ test('drag release cannot queue a delayed hover and requires one fresh unpressed
   assert.equal(hoverPicks, 0);
   assert.deepEqual(calls.reset, ['camera']);
 
-  Helios.prototype._handlePointerMove.call(helios, {
-    pointerId: 4,
-    pointerType: 'mouse',
-    clientX: 41,
-    clientY: 20,
-    buttons: 0,
-  });
+  resume();
   assert.equal(helios._picking.suppressHover, false);
   assert.equal(hoverPicks, 1);
 });
@@ -587,4 +583,63 @@ test('second touch tap within the threshold emits synthetic double-click', async
 
   const doubleClicks = calls.emit.filter(([type]) => type === 'node:dblclick').length;
   assert.equal(doubleClicks, 1);
+});
+
+test('target updates share one read with pointer moves and skip inactive hover', async () => {
+  const { helios } = createPickingHarness();
+  const picking = helios._picking;
+  const frames = [];
+  let preparations = 0;
+  let samples = 0;
+  helios._scheduleFrame = callback => { frames.push(callback); return frames.length; };
+  helios._ensureIndexPickingTargets = async () => { preparations++; };
+  helios.indexPickingTracker.pick = async () => { samples++; return { node: -1, edge: -1 }; };
+  picking.options.maxFps = 0;
+  picking.pointer.inside = true;
+  helios._scheduleHoverPick(false); // No hover-enabled elements.
+  picking.node.enabled = true;
+  picking.pointer.inside = false;
+  helios._scheduleHoverPick(false);
+  assert.equal(frames.length, 0);
+
+  picking.pointer.inside = true;
+  helios._scheduleHoverPick(false);
+  helios._scheduleHoverPick(false);
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  await new Promise(setImmediate);
+  assert.deepEqual([preparations, samples], [0, 1]);
+
+  helios._scheduleHoverPick(false);
+  helios._scheduleHoverPick(); // A pointer event also needs a current target.
+  helios._scheduleHoverPick(false);
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  await new Promise(setImmediate);
+  assert.deepEqual([preparations, samples], [1, 2]);
+  assert.equal(frames.length, 0);
+});
+
+test('wheel idle resumes once at rest and pointer leave cancels it', () => {
+  const { helios } = createPickingHarness();
+  const timers = new Map();
+  let sequence = 0;
+  let picks = 0;
+  helios._scheduleTimeout = callback => { timers.set(++sequence, callback); return sequence; };
+  helios._clearScheduledTimeout = id => timers.delete(id);
+  helios._scheduleHoverPick = () => { picks++; };
+  helios._picking.node.enabled = true;
+  helios._picking.pointer.inside = true;
+  helios._handleWheel();
+  helios._handleWheel();
+  assert.equal(timers.size, 1);
+  const idle = timers.get(sequence);
+  timers.delete(sequence);
+  idle();
+  assert.equal(picks, 1);
+  assert.equal(helios._picking.suppressHover, false);
+  helios._handleWheel();
+  helios._handlePointerLeave();
+  assert.equal(timers.size, 0);
+  assert.equal(picks, 1);
 });
