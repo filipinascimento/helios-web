@@ -94,6 +94,14 @@ export class GraphLayer extends Layer {
     return this.nodeShapeMapping?.mode === 'uniform' ? this.nodeShapeMapping.value : this.nodeShape;
   }
 
+  get edgeDecoration() {
+    return this.getMappedEdgeDecoration?.() ?? this.baseEdgeDecoration;
+  }
+
+  set edgeDecoration(value) {
+    this.baseEdgeDecoration = value;
+  }
+
   isSupportedTransparencyMode(mode) {
     switch (mode) {
       case 'alpha':

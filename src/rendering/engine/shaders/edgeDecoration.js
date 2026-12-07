@@ -11,6 +11,13 @@ export const EDGE_DECORATIONS = Object.freeze([EdgeDecoration.Solid, EdgeDecorat
 /** Per-edge bits for dashed shafts and arrowheads. Combine DASHED and ARROW with bitwise OR. */
 export const EDGE_DECORATION_FLAGS = Object.freeze({ DASHED: 0x10000000, ARROW: 0x20000000 });
 
+export const EDGE_DECORATION_MASK = EDGE_DECORATION_FLAGS.DASHED | EDGE_DECORATION_FLAGS.ARROW;
+
+export function decorationBits(value) {
+  const code = typeof value === 'string' ? EDGE_DECORATIONS.indexOf(value) : Number(value);
+  return Number.isInteger(code) && code >= 0 && code < 4 ? code * EDGE_DECORATION_FLAGS.DASHED : 0;
+}
+
 /** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS = Object.freeze(Object.values(EdgeArrowHead));
 

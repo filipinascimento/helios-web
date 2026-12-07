@@ -640,6 +640,7 @@ export type MapperType = (typeof MapperType)[keyof typeof MapperType];
  * @remarks
  * - `MapperType.Constant` = `'constant'`
  * - `MapperType.Linear` = `'linear'`
+ * - `MapperType.Threshold` = `'threshold'` for numeric intervals
  * - `MapperType.Categorical` = `'categorical'`
  * - `MapperType.Colormap` = `'colormap'`
  * - `MapperType.Passthrough` = `'passthrough'`
@@ -649,6 +650,7 @@ export type MapperType = (typeof MapperType)[keyof typeof MapperType];
 export const MapperType: Readonly<{
     Constant: "constant";
     Linear: "linear";
+    Threshold: "threshold";
     Categorical: "categorical";
     Colormap: "colormap";
     Passthrough: "passthrough";
@@ -1425,7 +1427,7 @@ declare module "./types/public-api.js" {
    * helios.nodeShape(NodeShape.Diamond);
    */
     nodeShape(value: NodeShape | "y"): this;
-/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+/** Read or set the fallback straight-edge style. An active decoration mapper takes precedence. The legacy by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
@@ -1434,7 +1436,7 @@ declare module "./types/public-api.js" {
    * helios.edgeDecoration(EdgeDecoration.DashedArrow);
    */
     edgeDecoration(): EdgeDecoration;
-/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+/** Read or set the fallback straight-edge style. An active decoration mapper takes precedence. The legacy by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]

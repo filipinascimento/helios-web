@@ -85,3 +85,18 @@ test('mapper rules can override linear output (e.g. -1 -> 0)', async () => {
     assert.equal(sizes[2], 2);
   });
 });
+
+test('threshold mapping includes the lower bound and preserves serializable interval assignments', () => {
+  const mapper = new Mapper({ mode: 'edge' });
+  mapper.channel('decoration').from('weight')
+    .threshold([-0.75, 0.125], ['dashed', 'arrow', 'dashed-arrow']).default('solid').done();
+  const style = weight => mapper.mapItem({ attributes: { weight } }).decoration;
+  assert.deepEqual([-2, -0.75, 0, 0.125, 100].map(style), ['dashed', 'arrow', 'arrow', 'dashed-arrow', 'dashed-arrow']);
+  assert.deepEqual([null, undefined, Infinity, NaN].map(style), Array(4).fill('solid'));
+  for (const invalid of [[1, 1], [1, 0], [Infinity, 4]]) {
+    assert.throws(() => mapper.channel('decoration').from('weight').threshold(invalid, ['solid', 'arrow', 'dashed']).done(), RangeError);
+  }
+  assert.throws(() => mapper.channel('decoration').from('weight').threshold([0.1], ['solid']).done(), RangeError);
+  mapper.channel('decoration').from('weight').threshold([], ['dashed']).done();
+  assert.equal(style(1), 'dashed');
+});

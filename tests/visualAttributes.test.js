@@ -363,3 +363,33 @@ test('default mappers do not require a real $index attribute buffer', async () =
   assert.equal(network.__heliosVisualConfig?.node?.color?.mode, 'buffer');
   assert.equal(network.hasNodeAttribute(NODE_COLOR_ATTRIBUTE), true);
 });
+
+
+test('decoration mapper updates only changed state flags and preserves other edge bits', async () => {
+  const network = await HeliosNetwork.create({ directed: true });
+  const [a, b, c] = network.addNodes(3);
+  const [x, y] = network.addEdges([[a, b], [a, c]]);
+  network.defineEdgeAttribute('kind', AttributeType.UnsignedInteger, 1);
+  const visuals = new VisualAttributes(network);
+  const { edgeMapper } = createDefaultMappers(network);
+  network.withBufferAccess(() => {
+    network.getEdgeAttributeBuffer('kind').view[y] = 3;
+    network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE).view[x] = 0x80000002;
+  });
+  const flags = () => network.withBufferAccess(() => {
+    const states = network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE).view;
+    return [states[x], states[y]];
+  });
+  edgeMapper.channel('decoration').from('kind').passthrough().done();
+  visuals.applyMappers({ edgeMapper });
+  assert.deepEqual(flags(), [0x80000002, 0x30000000]);
+  const version = network.getEdgeAttributeVersion(EDGE_STATE_ATTRIBUTE);
+  visuals.applyMappers({ edgeMapper });
+  assert.equal(network.getEdgeAttributeVersion(EDGE_STATE_ATTRIBUTE), version);
+  edgeMapper.channel('decoration').from('kind').categorical([0, 3], ['arrow', 'dashed']).done();
+  visuals.applyMappers({ edgeMapper });
+  assert.deepEqual(flags(), [0xa0000002, 0x10000000]);
+  edgeMapper.channel('decoration').constant('solid').done();
+  visuals.applyMappers({ edgeMapper });
+  assert.deepEqual(flags(), [0x80000002, 0]);
+});

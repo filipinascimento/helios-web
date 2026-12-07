@@ -1,4 +1,6 @@
 import { NODE_SHAPES } from '../../rendering/engine/shaders/nodeContour.js';
+import { createCategoryAssignments, createRangeAssignments, suggestRangeBoundary } from '../controls/DiscreteAssignmentTable.js';
+import { validThresholdRanges } from '../../pipeline/Mapper.js';
 import { AttributeType } from 'helios-network';
 import { PanelStack } from './PanelStack.js';
 import { createAlignedRowEl } from '../controls/createAlignedRowEl.js';
@@ -10,7 +12,8 @@ import { TwoHandleRange } from '../controls/TwoHandleRange.js';
 import { LogSliderControls } from '../controls/LogSliderControls.js';
 import { ColormapPickerControl } from '../controls/ColormapPickerControl.js';
 import { colormaps, resolveColormap, colormapToScheme } from '../../colors/colormaps.js';
-import { VISUAL_ATTRIBUTE_MAP } from '../../pipeline/constants.js';
+import { EDGE_DECORATIONS } from '../../rendering/engine/shaders/edgeDecoration.js';
+import { EDGE_STATE_ATTRIBUTE, VISUAL_ATTRIBUTE_MAP } from '../../pipeline/constants.js';
 import { clampNumber } from '../utils/numbers.js';
 import { toHex8 } from '../utils/colors.js';
 import { isPublicAttributeName } from '../utils/attributes.js';
@@ -19,6 +22,7 @@ import { MAPPERS_PANEL_SCHEMA } from './panelSchema.js';
 
 function createShapeSelect(label, value, onChange, allowIdCycle = false) {
   const select = document.createElement('select');
+  select.className = 'helios-ui-select';
   select.setAttribute('aria-label', label);
   const shapes = allowIdCycle ? [...NODE_SHAPES, 'by-id'] : NODE_SHAPES;
   for (const shape of shapes) {
@@ -26,6 +30,28 @@ function createShapeSelect(label, value, onChange, allowIdCycle = false) {
     option.value = shape;
     option.textContent = shape === 'by-id' ? 'Cycle by node ID' : shape[0].toUpperCase() + shape.slice(1);
     select.appendChild(option);
+  }
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  return select;
+}
+
+function createDecorationSelect(label, value, onChange) {
+  const select = document.createElement('select');
+  select.className = 'helios-ui-select';
+  select.setAttribute('aria-label', label);
+  for (const style of EDGE_DECORATIONS) {
+    const option = document.createElement('option');
+    option.value = style;
+    option.textContent = style.charAt(0).toUpperCase() + style.slice(1).replace('-', ' ');
+    select.appendChild(option);
+  }
+  if (value === 'by-id') {
+    const legacy = document.createElement('option');
+    legacy.value = value;
+    legacy.textContent = 'Legacy ID cycle';
+    legacy.disabled = true;
+    select.appendChild(legacy);
   }
   select.value = value;
   select.addEventListener('change', () => onChange(select.value));
@@ -396,6 +422,7 @@ export class MappersPanel {
       outlineColor: 'Outline Color',
       position: 'Position',
       width: 'Width',
+      decoration: 'Decoration',
       opacity: 'Opacity',
       endpointSize: 'Endpoint Size',
     };
@@ -409,11 +436,12 @@ export class MappersPanel {
       linear: 'Scale',
       colormap: 'Colormap',
       categorical: 'Categorical',
+      threshold: 'Ranges',
     };
 
     const nodeChannels = ['color', 'size', 'shape', 'outline', 'outlineColor', 'position'];
     // Edge endpoint channels are node-derived and intentionally not exposed in the UI.
-    const edgeChannels = ['color', 'width', 'opacity'];
+    const edgeChannels = ['color', 'width', 'opacity', 'decoration'];
 
     const colormapCatalog = buildColormapCatalog();
     const categoricalPaletteCatalog = buildCategoricalPaletteCatalog();
@@ -463,7 +491,7 @@ export class MappersPanel {
       if (type === 'passthrough') return true;
       if (type === 'linear') return true;
       if (type === 'nodeAttribute') return true;
-      if (type === 'categorical') return true;
+      if (type === 'categorical' || type === 'threshold') return true;
 
       if (type === 'colormap' || config.colormap) {
         // Only support selecting named colormaps in the editor for now.
@@ -554,6 +582,16 @@ export class MappersPanel {
     const isCompatibleAttribute = (scope, channel, mapperType, name, { targetMode } = {}) => {
       const info = getAttributeInfo(scope, name);
       if (!info) return false;
+      if (channel === 'shape' && mapperType === 'threshold') {
+        return scope === 'node' && info.dimension === 1 && isNumericAttributeType(info.type) && info.type !== AttributeType.Boolean;
+      }
+      if (channel === 'decoration') {
+        if (scope !== 'edge' || name === '$index' || name.startsWith('@node.')) return false;
+        if (name === EDGE_STATE_ATTRIBUTE) return mapperType === 'passthrough';
+        if (mapperType === 'threshold') return info.dimension === 1 && isNumericAttributeType(info.type) && info.type !== AttributeType.Boolean;
+        if (mapperType === 'passthrough') return info.dimension === 1 && isNumericAttributeType(info.type)
+          && !isCategoricalAttributeType(info.type);
+      }
       const dim = info.dimension ?? 1;
       if (mapperType === 'categorical') {
         if (scope === 'edge' && typeof name === 'string' && /^@nodes?\./.test(name)) return false;
@@ -667,6 +705,7 @@ export class MappersPanel {
     const resolveSourceLabel = (name) => {
       if (name === CONSTANT_SOURCE) return 'Fixed value';
       if (name === LAYOUT_SOURCE) return 'Layout positions';
+      if (name === EDGE_STATE_ATTRIBUTE) return 'Edge state flags';
       if (name === '$index') return 'Index';
       if (typeof name === 'string' && name.startsWith('@node.')) return `Node: ${name.slice('@node.'.length)}`;
       return name;
@@ -708,6 +747,7 @@ export class MappersPanel {
     const listMapperSources = (mode, channel) => {
       const network = net();
       const out = [CONSTANT_SOURCE];
+      if (mode === 'edge' && channel === 'decoration') out.push(EDGE_STATE_ATTRIBUTE);
       if (mode === 'node' && channel === 'position') out.push(LAYOUT_SOURCE);
 
       out.push(...listAttributeNames(mode, { channel }));
@@ -798,6 +838,7 @@ export class MappersPanel {
       if (info && (isCategoricalAttributeType(info.type) || isStringAttributeType(info.type)) && allowedTypes.includes('categorical')) {
         return 'categorical';
       }
+      if (allowedTypes.includes('threshold') && (info?.type === AttributeType.Float || info?.type === AttributeType.Double)) return 'threshold';
       if (isColor && allowedTypes.includes('colormap')) return 'colormap';
       if (isScalar && allowedTypes.includes('linear')) return 'linear';
       if (allowedTypes.includes('passthrough')) return 'passthrough';
@@ -1211,8 +1252,11 @@ export class MappersPanel {
       const config = mappersBehavior?.getChannelConfig
         ? mappersBehavior.getChannelConfig(mode, channel)
         : shallowCloneChannelConfig(resolveCollection(mode)?.defaultMapper?.getChannel?.(channel));
-      if (!config && mode === 'node' && channel === 'shape') {
-        return { name: channel, type: 'constant', value: helios.nodeShape() };
+      if (!config && mode === 'node' && channel === 'shape') return { name: channel, type: 'constant', value: helios.nodeShape() };
+      if (!config && mode === 'edge' && channel === 'decoration') {
+        const value = helios.edgeDecoration();
+        if (value === 'state-bits') return { name: channel, type: 'passthrough', attributes: EDGE_STATE_ATTRIBUTE };
+        return { name: channel, type: 'constant', value };
       }
       return config;
     };
@@ -1326,6 +1370,7 @@ export class MappersPanel {
         if (type === 'constant') {
           const v = state.pending.value;
           if (state.channel === 'shape') return NODE_SHAPES.includes(v) || v === 'by-id';
+          if (state.channel === 'decoration') return EDGE_DECORATIONS.includes(v);
           const isArrayLike = Array.isArray(v) || ArrayBuffer.isView(v);
           if (mode === 'node' && state.channel === 'position') {
             return isArrayLike && v.length === 3 && Array.from(v).every((x) => Number.isFinite(x));
@@ -1370,6 +1415,10 @@ export class MappersPanel {
           return true;
         }
 
+        if (type === 'threshold') {
+          return Boolean(state.pending.attributes) && validThresholdRanges(state.pending.domain, state.pending.range)
+            && state.pending.range.every((value) => (state.channel === 'shape' ? NODE_SHAPES : EDGE_DECORATIONS).includes(value));
+        }
         if (type === 'categorical') {
           if (!(typeof state.pending.attributes === 'string' && state.pending.attributes.length > 0)) return false;
           const info = getAttributeInfo(mode, state.pending.attributes);
@@ -1378,7 +1427,8 @@ export class MappersPanel {
           const range = state.pending.range;
           if (!Array.isArray(domain) || !Array.isArray(range)) return false;
           if (domain.length === 0 || domain.length !== range.length) return false;
-          if (state.channel === 'shape') return range.every((shape) => NODE_SHAPES.includes(shape));
+          if (state.channel === 'shape') return range.every(value => NODE_SHAPES.includes(value));
+          if (state.channel === 'decoration') return range.every((value) => EDGE_DECORATIONS.includes(value));
           const isColorChannel = state.channel === 'color' || state.channel === 'outlineColor';
           return isColorChannel
             ? range.every((value) => typeof value === 'string' && isHexColorString(value))
@@ -1402,7 +1452,8 @@ export class MappersPanel {
       };
 
       const resolveAllowedTypes = (channel) => {
-        if (mode === 'node' && channel === 'shape') return ['constant', 'categorical'];
+        if (mode === 'node' && channel === 'shape') return ['constant', 'categorical', 'threshold'];
+        if (mode === 'edge' && channel === 'decoration') return ['constant', 'categorical', 'threshold', 'passthrough'];
         if (mode === 'node' && channel === 'position') return ['layout', 'constant', 'passthrough'];
         const isColor = channel === 'color' || channel === 'outlineColor';
         const isScalar =
@@ -1661,6 +1712,7 @@ export class MappersPanel {
           if (nextType === 'constant') {
             base.value = prev.value ?? live?.value;
             if (state.channel === 'shape') base.value ??= helios.nodeShape();
+            if (state.channel === 'decoration') base.value ??= 'solid';
             if (base.value == null && (state.channel === 'opacity' || state.channel === 'width')) {
               base.value = 1;
             }
@@ -1703,6 +1755,18 @@ export class MappersPanel {
             base.clamp = prev.clamp ?? live?.clamp ?? true;
             markDomainAuto(base, !hasDomain);
           }
+          if (nextType === 'threshold') {
+            const saved = [prev, live].find(config => config?.type === 'threshold' && config.attributes === source);
+            if (saved) {
+              base.domain = [...saved.domain];
+              base.range = [...saved.range];
+            } else {
+              const [min, max] = suggestDomainForAttribute(mode, source);
+              base.domain = [suggestRangeBoundary(min, max)];
+              base.range = state.channel === 'shape' ? ['circle', 'square'] : ['solid', 'arrow'];
+            }
+            base.defaultValue = saved?.defaultValue ?? (state.channel === 'shape' ? 'circle' : 'solid');
+          }
           if (nextType === 'categorical') {
             base.attributes = typeof base.attributes === 'string'
               ? base.attributes
@@ -1713,7 +1777,7 @@ export class MappersPanel {
             base.range = !sourceChanged && Array.isArray(prev.range)
               ? prev.range
               : (!sourceChanged && Array.isArray(live?.range) ? live.range : []);
-            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? (state.channel === 'shape' ? 'circle' : '#888888ff');
+            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? (state.channel === 'shape' ? 'circle' : state.channel === 'decoration' ? 'solid' : '#888888ff');
             const meta = { ...(prev.meta && typeof prev.meta === 'object' ? prev.meta : null), ...(live?.meta && typeof live.meta === 'object' ? live.meta : null) };
             const nextMeta = meta && typeof meta === 'object' ? { ...meta } : {};
             const categorical = nextMeta.categorical && typeof nextMeta.categorical === 'object'
@@ -1804,13 +1868,37 @@ export class MappersPanel {
           state.channel === 'opacity';
         const isPosition = mode === 'node' && state.channel === 'position';
 
-        if (state.channel === 'shape' && pendingType === 'constant') {
-          state.pending.value ??= helios.nodeShape();
-          const control = createShapeSelect('Node shape', state.pending.value, (shape) => {
-            state.pending.value = shape;
+        const isShape = state.channel === 'shape';
+        const isDiscrete = isShape || state.channel === 'decoration';
+        const title = isShape ? 'Shape' : 'Decoration';
+        const choices = isShape ? NODE_SHAPES : EDGE_DECORATIONS;
+        const createSelect = isShape ? createShapeSelect : createDecorationSelect;
+        if (isDiscrete && pendingType === 'threshold') {
+          editorBody.appendChild(createRangeAssignments({
+            bounds: state.pending.domain, range: state.pending.range, title,
+            createSelect, onChange: () => setDirty(true),
+            getExtent: () => suggestDomainForAttribute(mode, selectedSource),
+          }));
+          syncApplyEnabled();
+          return;
+        }
+        if (isDiscrete && pendingType === 'constant') {
+          const select = createSelect(isShape ? 'Node shape' : 'Edge decoration', state.pending.value, (value) => {
+            state.pending.value = value;
             setDirty(true);
-          }, true);
-          editorBody.appendChild(createAlignedRow({ title: 'Shape', controls: control }).row);
+          }, isShape);
+          editorBody.appendChild(createAlignedRow({ title, controls: select }).row);
+          syncApplyEnabled();
+          return;
+        }
+        if (state.channel === 'decoration' && pendingType === 'passthrough') {
+          const note = document.createElement('div');
+          note.textContent = selectedSource === EDGE_STATE_ATTRIBUTE
+            ? 'Bit 28 adds dashes. Bit 29 adds an arrowhead.'
+            : '0 = solid, 1 = dashed, 2 = arrow, 3 = dashed arrow.';
+          editorBody.appendChild(note);
+          syncApplyEnabled();
+          return;
         }
 
         if (pendingType === 'layout') {
@@ -2873,17 +2961,15 @@ export class MappersPanel {
               return;
             }
 
-            if (state.channel === 'shape') {
+            if (isDiscrete) {
               const previous = new Map((state.pending.domain ?? []).map((id, i) => [id, state.pending.range?.[i]]));
               state.pending.domain = entriesRaw.map(({ id }) => id);
-              state.pending.range = entriesRaw.map(({ id }, i) => previous.get(id) ?? NODE_SHAPES[i % NODE_SHAPES.length]);
-              for (const [i, entry] of entriesRaw.entries()) {
-                const control = createShapeSelect(entry.label, state.pending.range[i], (shape) => {
-                  state.pending.range[i] = shape;
-                  setDirty(true);
-                });
-                editorBody.appendChild(createAlignedRow({ title: entry.label, controls: control }).row);
-              }
+              state.pending.range = entriesRaw.map(({ id }, i) => previous.get(id)
+                ?? (previous.size ? state.pending.defaultValue ?? choices[0] : choices[i % choices.length]));
+              editorBody.appendChild(createCategoryAssignments({
+                entries: entriesRaw, range: state.pending.range, title,
+                createSelect, onChange: () => setDirty(true),
+              }));
               syncApplyEnabled();
               return;
             }
@@ -4446,7 +4532,7 @@ export class MappersPanel {
 		          ui._controlCleanups.add(() => advancedStack.destroy());
 	        }
 
-        if (!isColor && !isScalar && state.channel !== 'shape' && pendingType !== 'passthrough') {
+        if (!isColor && !isScalar && pendingType !== 'passthrough') {
           const note = document.createElement('div');
           note.style.color = 'var(--helios-ui-muted)';
           note.textContent = 'This channel is passthrough-only in the current MVP.';

@@ -43,6 +43,7 @@ const MAPPER_CHANNEL_ENTRIES = Object.freeze({
   edge: Object.freeze({
     color: 'Edge Color',
     width: 'Edge Width',
+    decoration: 'Edge Decoration',
     opacity: 'Edge Opacity',
   }),
 });
@@ -100,10 +101,12 @@ export class MappersBehavior extends Behavior {
   attach(context) {
     super.attach(context);
     this.syncFromHelios({ silent: true });
-    this.addCleanup(this.context.subscribe(this.context?.helios, 'mappers:changed', () => {
+    this.addCleanup(this.context.subscribe(this.context?.helios, 'mappers:changed', (event) => {
       if (this._muteSourceEvents > 0) return;
       this.syncFromHelios({ silent: true });
-      this.emitChange('mappers');
+      const { mode, channel } = event?.detail ?? event ?? {};
+      if (MAPPER_CHANNEL_ENTRIES[mode]?.[channel]) this._emitChannelChange(mode, channel);
+      else this.emitChange('mappers');
     }));
     this.addCleanup(this.context.subscribe(this.context?.helios, 'network:replaced', () => {
       this.syncFromHelios({ silent: true });
@@ -267,13 +270,12 @@ export class MappersBehavior extends Behavior {
       this._muteSourceEvents -= 1;
     }
     this.syncFromHelios({ silent: true });
-    this.emitChange('channel', {
-      mode,
-      channel,
-      trackOverride: options.trackOverride !== false,
-      storageKeys: [`mappers.${mode}.${channel}`],
-    });
+    this._emitChannelChange(mode, channel, options.trackOverride !== false);
     return true;
+  }
+
+  _emitChannelChange(mode, channel, trackOverride = true) {
+    this.emitChange('channel', { mode, channel, trackOverride, storageKeys: [`mappers.${mode}.${channel}`] });
   }
 
   replaceDefaultChannels(mode, channels = {}, { reason = 'channels', trackOverride = true } = {}) {

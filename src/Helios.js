@@ -1,4 +1,4 @@
-import { EDGE_ARROW_HEADS, validateEdgeArrowHead, validateEdgeArrowScale, validateEdgeDecoration, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
+import { EDGE_ARROW_HEADS, validateEdgeArrowHead, validateEdgeArrowScale, validateEdgeDecoration, EDGE_DECORATION_MASK, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
 import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
@@ -2964,12 +2964,13 @@ export class Helios extends EventTarget {
     this.prewarmPromise = null;
     this.mappersDirty = false;
     this._legendContentVersion = 0;
-    this.markMappersDirty = () => {
+    this.markMappersDirty = (change) => {
       this.mappersDirty = true;
       this._legendContentVersion += 1;
       this.prewarmPromise = null;
       this.scheduler?.requestGeometry?.();
       this.emit?.(EVENTS.MAPPERS_CHANGED, {
+        ...change,
         node: serializeMapperCollectionState(this.nodeMapper),
         edge: serializeMapperCollectionState(this.edgeMapper),
       });
@@ -9514,6 +9515,7 @@ export class Helios extends EventTarget {
   _applyPendingRendererProps() {
     const renderer = this.renderer;
     const graphLayer = renderer?.graphLayer;
+    if (graphLayer) graphLayer.getMappedEdgeDecoration = () => this.network?.__heliosVisualConfig?.edge?.decoration?.value;
     if (renderer && this._pendingRendererProps.size) {
       for (const [key, value] of this._pendingRendererProps.entries()) {
         renderer[key] = value;
@@ -10475,7 +10477,7 @@ export class Helios extends EventTarget {
 
   /** @overload @returns {import('./apiValues.js').EdgeDecoration} */
   /** @overload @param {import('./apiValues.js').EdgeDecoration} value @returns {this} */
-  /** Read or set straight-edge decoration. The by-id option cycles the four styles.
+  /** Read or set the fallback straight-edge style. An active decoration mapper takes precedence. The legacy by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
@@ -10484,7 +10486,7 @@ export class Helios extends EventTarget {
    * helios.edgeDecoration(EdgeDecoration.DashedArrow);
    */
   edgeDecoration(value) {
-    if (arguments.length === 0) return this._getGraphLayerProp('edgeDecoration') ?? 'solid';
+    if (arguments.length === 0) return this.renderer?.graphLayer?.baseEdgeDecoration ?? this._getGraphLayerProp('edgeDecoration') ?? 'solid';
     return this._setGraphLayerProp('edgeDecoration', validateEdgeDecoration(value));
   }
 
@@ -13157,7 +13159,8 @@ export class Helios extends EventTarget {
    */
   edgeState(indices, mask, options = {}) {
     const mode = options.mode ?? 'replace';
-    const value = (Number(resolveStateMask(mask, this.constructor.STATES)) >>> 0);
+    const preserve = this.network.__heliosVisualConfig?.edge?.decoration?.writesState ? EDGE_DECORATION_MASK : 0;
+    const value = (Number(resolveStateMask(mask, this.constructor.STATES)) & ~preserve) >>> 0;
     this.network.withBufferAccess(() => {
       const view = this.network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE)?.view;
       if (!view) return;
@@ -13166,6 +13169,7 @@ export class Helios extends EventTarget {
       const rangeEligible = Number.isSafeInteger(inputCount) && inputCount < view.length / 2;
       const usesBigInt = typeof view[0] === 'bigint';
       const valueBig = usesBigInt ? BigInt(value) : null;
+      const preserveBig = usesBigInt ? BigInt(preserve) : null;
       // Keep the original dense mutation loop free of per-row range checks.
       // Sparse writes collect bounds in their existing loop only.
       if (rangeEligible) {
@@ -13187,7 +13191,7 @@ export class Helios extends EventTarget {
               view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
               break;
             default:
-              view[id] = usesBigInt ? valueBig : value;
+              view[id] = usesBigInt ? (current & preserveBig) | valueBig : ((current & preserve) | value) >>> 0;
               break;
           }
         });
@@ -13207,7 +13211,7 @@ export class Helios extends EventTarget {
               view[id] = usesBigInt ? (current ^ valueBig) : ((current ^ value) >>> 0);
               break;
             default:
-              view[id] = usesBigInt ? valueBig : value;
+              view[id] = usesBigInt ? (current & preserveBig) | valueBig : ((current & preserve) | value) >>> 0;
               break;
           }
         });
@@ -13659,12 +13663,8 @@ export class Helios extends EventTarget {
     }
     if (nodeMapper === null && edgeMapper === null) {
       this.debug.log('mapper', 'Resetting mappers to defaults');
-      this.nodeMapper = new MapperCollection('node', this.network, () => {
-        this.markMappersDirty();
-      }, this.debug);
-      this.edgeMapper = new MapperCollection('edge', this.network, () => {
-        this.markMappersDirty();
-      }, this.debug);
+      this.nodeMapper = new MapperCollection('node', this.network, this.markMappersDirty, this.debug);
+      this.edgeMapper = new MapperCollection('edge', this.network, this.markMappersDirty, this.debug);
       this.mappersDirty = true;
       this.emit(EVENTS.MAPPERS_CHANGED, {
         node: serializeMapperCollectionState(this.nodeMapper),

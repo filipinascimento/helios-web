@@ -487,6 +487,7 @@ export const MAPPERS_PANEL_SCHEMA = Object.freeze({
         { type: 'custom', id: 'edge-mapper-editor', keyPrefix: 'mappers.edge' },
         { key: 'mappers.edge.color', label: 'Edge Color' },
         { key: 'mappers.edge.width', label: 'Edge Width' },
+        { key: 'mappers.edge.decoration', label: 'Edge Decoration' },
         { key: 'mappers.edge.opacity', label: 'Edge Opacity' },
       ],
     },

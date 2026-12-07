@@ -91,7 +91,7 @@ export function isSerializableChannelConfig(config) {
   if (type === 'linear') return true;
   if (type === 'nodeAttribute') return true;
   if (type === 'nodeToEdge') return true;
-  if (type === 'categorical') return true;
+  if (type === 'categorical' || type === 'threshold') return true;
   if (type === 'colormap' || config.colormap) {
     return typeof (config.colormap ?? config.scale ?? config.range) === 'string';
   }

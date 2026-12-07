@@ -389,7 +389,17 @@ function resolveDataset() {
 async function createEdgeStyleExample() {
   const network = await HeliosNetwork.create({ directed: true });
   const nodes = network.addNodes(8);
-  network.addEdges([[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
+  const edges = network.addEdges([[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
+  network.defineEdgeAttribute('relationship', AttributeType.String);
+  ['peer', 'tentative', 'dependency', 'proposed dependency'].forEach((label, row) => {
+    network.setEdgeStringAttribute('relationship', edges[row], label);
+  });
+  network.categorizeEdgeAttribute('relationship');
+  network.defineEdgeAttribute('weight', AttributeType.Float, 1);
+  network.withBufferAccess(() => {
+    const weights = network.getEdgeAttributeBuffer('weight').view;
+    for (const [row, id] of network.edgeIndices.entries()) weights[id] = (row + 1) / 5;
+  });
   network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
   network.withBufferAccess(() => {
     const ids = network.nodeIndices;
@@ -947,16 +957,16 @@ async function bootstrap() {
   console.log("Waiting for helios to be ready...");
   await helios.ready;
   if (edgeExample) {
-    // Each row selects a different pair of flags in the existing edge state.
-    helios.edgeDecoration('state-bits').nodeShape('by-id');
+    const styles = { peer: 'solid', tentative: 'dashed', dependency: 'arrow', 'proposed dependency': 'dashed-arrow' };
+    const categories = network.getEdgeAttributeCategoryDictionary('relationship').entries;
+    helios.edgeMapper.channel('decoration').from('relationship')
+      .categorical(categories.map(({ id }) => id), categories.map(({ label }) => styles[label] ?? 'solid')).done();
+    helios.nodeShape('by-id');
     const params = new URLSearchParams(window.location.search);
     const head = params.get('arrowHead');
     if (Helios.EDGE_ARROW_HEADS.includes(head)) helios.edgeArrowHead(head);
     const scale = params.get('arrowScale');
     if (scale?.trim() && Number.isFinite(Number(scale)) && Number(scale) >= 0) helios.edgeArrowScale(Number(scale));
-    const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
-    helios.edgeState([1, 3], DASHED, { mode: 'add' });
-    helios.edgeState([2, 3], ARROW, { mode: 'add' });
     helios.enableEdgePicking({ resolutionScale: 1 });
     helios.nodeSizeBase(12).nodeSizeScale(0).edgeWidthBase(2).edgeWidthScale(0);
     helios.requestFrameNetwork({ paddingPx: 70, animate: false });

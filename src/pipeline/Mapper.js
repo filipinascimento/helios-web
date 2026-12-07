@@ -1,4 +1,5 @@
 import { validateNodeShape } from '../rendering/engine/shaders/nodeContour.js';
+import { EDGE_DECORATIONS, validateEdgeDecoration } from '../rendering/engine/shaders/edgeDecoration.js';
 import { AttributeType } from 'helios-network';
 import { DEFAULT_NODE_COLORMAP, createColormapScale } from '../colors/colormaps.js';
 import { VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
@@ -237,6 +238,24 @@ function linearScale(value, domain, range) {
   return lerp(r0, r1, t);
 }
 
+// The first upper bound strictly greater than the input selects the interval.
+function thresholdScale(value, bounds, outputs) {
+  if (!Number.isFinite(value) && typeof value !== 'bigint') return undefined;
+  let lo = 0;
+  let hi = bounds.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (value < bounds[mid]) hi = mid;
+    else lo = mid + 1;
+  }
+  return outputs[lo];
+}
+
+export function validThresholdRanges(bounds, outputs) {
+  return Array.isArray(bounds) && Array.isArray(outputs) && outputs.length === bounds.length + 1
+    && bounds.every((bound, i) => Number.isFinite(bound) && (i === 0 || bounds[i - 1] < bound));
+}
+
 function categoricalScale(value, domain = [], range = []) {
   const index = domain.findIndex((entry) => entry === value);
   if (index === -1) return undefined;
@@ -357,6 +376,7 @@ function applyScale(config, value, inputs, item, context) {
     const domain = transformDomainIfNeeded(config, config.domain);
     return linearScale(value, domain, config.range);
   }
+  if (config.type === 'threshold') return thresholdScale(value, config.domain, config.range);
   if (config.type === 'categorical') {
     return categoricalScale(value, config.domain, config.range);
   }
@@ -548,9 +568,12 @@ function normalizeChannelConfig(name, config) {
     rules: (config.rules ?? []).map((rule) => ({ ...rule })),
   };
 
+  if (normalized.type === 'threshold' && !validThresholdRanges(normalized.domain, normalized.range)) {
+    throw new RangeError('Range boundaries must be finite and strictly increasing, with one more output than boundary.');
+  }
   if (name === 'shape') {
     if (normalized.type === 'constant') normalized.value = validateNodeShape(normalized.value);
-    if (normalized.type === 'categorical') {
+    if (normalized.type === 'categorical' || normalized.type === 'threshold') {
       const fixedShape = (value) => {
         const shape = validateNodeShape(value);
         if (shape === 'by-id') throw new RangeError('A category needs a fixed node shape.');
@@ -558,6 +581,17 @@ function normalizeChannelConfig(name, config) {
       };
       normalized.range = (normalized.range ?? []).map(fixedShape);
       normalized.defaultValue = fixedShape(normalized.defaultValue ?? 'circle');
+    }
+  }
+
+  if (name === 'decoration') {
+    if (normalized.type === 'constant') validateEdgeDecoration(normalized.value);
+    if (normalized.type === 'passthrough') normalized.attributes ??= VISUAL_ATTRIBUTE_NAMES.EDGE_STATE_ATTRIBUTE;
+    if (normalized.type === 'categorical' || normalized.type === 'threshold') {
+      normalized.defaultValue ??= 'solid';
+      for (const value of [...(normalized.range ?? []), normalized.defaultValue]) {
+        if (!EDGE_DECORATIONS.includes(value)) throw new RangeError(`Unknown mapped edge decoration: ${value}`);
+      }
     }
   }
 
@@ -731,6 +765,20 @@ class ChannelBuilder {
 
   linear(domain, range) {
     this.config.type = 'linear';
+    this.config.domain = domain;
+    this.config.range = range;
+    return this;
+  }
+
+  /**
+   * Assign outputs to adjacent numeric intervals. Values equal to a boundary
+   * take the output on its right. Missing and nonfinite inputs use .default().
+   * @param {number[]} domain Strictly increasing finite boundaries.
+   * @param {Array} range One output per interval, including both open ends.
+   * @returns {ChannelBuilder} This channel builder.
+   */
+  threshold(domain, range) {
+    this.config.type = 'threshold';
     this.config.domain = domain;
     this.config.range = range;
     return this;
@@ -1232,12 +1280,13 @@ export class MapperCollection {
 
   /**
    * Returns a ChannelBuilder bound to the default mapper. Calling `.done()`
-   * will mark the collection dirty. The node `shape` channel accepts a constant
-   * NodeShape or a categorical mapping from attribute values to fixed shapes.
-   * Category attributes use their numeric dictionary codes as the domain.
+   * will mark the collection dirty. Map node shape to fixed contour names with
+   * a constant, categorical, or threshold channel. For edge decoration, map category codes to
+   * 'solid', 'dashed', 'arrow', or 'dashed-arrow'. A passthrough with no source
+   * reads bits 28 (dash) and 29 (arrow) of the existing edge state attribute.
    * @example
-   * helios.nodeMapper.channel('shape').from('group')
-   *   .categorical([0, 1], ['diamond', 'star']).default('circle').done();
+   * helios.edgeMapper.channel('decoration').from('relationship')
+   *   .categorical([1, 2], ['dashed', 'arrow']).default('solid').done();
   */
   channel(name) {
     const builder = this.defaultMapper.channel(name);
@@ -1245,7 +1294,7 @@ export class MapperCollection {
     builder.done = () => {
       const result = originalDone();
       this.debug?.log('mapper', `Updated ${this.mode} channel "${name}"`);
-      this.touch();
+      this.touch({ mode: this.mode, channel: name });
       return result;
     };
     return builder;
@@ -1330,7 +1379,7 @@ export class MapperCollection {
     return combined;
   }
 
-  touch() {
-    this.onChange?.();
+  touch(change = undefined) {
+    this.onChange?.(change);
   }
 }

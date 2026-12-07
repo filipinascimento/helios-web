@@ -692,6 +692,7 @@ export const InteractionPolicy = Object.freeze({
  * @remarks
  * - `MapperType.Constant` = `'constant'`
  * - `MapperType.Linear` = `'linear'`
+ * - `MapperType.Threshold` = `'threshold'` for numeric intervals
  * - `MapperType.Categorical` = `'categorical'`
  * - `MapperType.Colormap` = `'colormap'`
  * - `MapperType.Passthrough` = `'passthrough'`
@@ -701,6 +702,7 @@ export const InteractionPolicy = Object.freeze({
 export const MapperType = Object.freeze({
   Constant: 'constant',
   Linear: 'linear',
+  Threshold: 'threshold',
   Categorical: 'categorical',
   Colormap: 'colormap',
   Passthrough: 'passthrough',

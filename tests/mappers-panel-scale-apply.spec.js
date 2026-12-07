@@ -154,6 +154,7 @@ test.describe('mappers panel', () => {
       await helios.ready;
       const network = helios.network;
       network.defineNodeAttribute('group', 0, 1);
+      network.defineNodeAttribute('score', network.getNodeAttributeInfo('_helios_visuals_position').type, 1);
       for (let id = 0; id < network.nodeCount; id += 1) {
         network.setNodeStringAttribute('group', id, id % 2 ? 'Alpha' : 'Beta');
       }
@@ -169,11 +170,19 @@ test.describe('mappers panel', () => {
     await expect.poll(() => page.evaluate(() => window.__helios.renderer.graphLayer.renderNodeShape)).toBe('triangle');
     const source = panel.locator('.helios-ui-row').filter({ has: page.getByText('Attribute', { exact: true }) });
     await source.locator('select').first().selectOption('group');
+    await expect(panel.getByRole('table', { name: 'Category assignments' })).toBeVisible();
     await panel.getByRole('combobox', { name: 'Alpha', exact: true }).selectOption('star');
     await panel.getByRole('combobox', { name: 'Beta', exact: true }).selectOption('square');
     await apply.click();
     const config = await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'));
     expect(config.attributes).toBe('group');
     expect(config.range).toEqual(expect.arrayContaining(['star', 'square']));
+    await source.locator('select').first().selectOption('score');
+    const ranges = panel.getByRole('table', { name: 'Range assignments' });
+    await ranges.getByLabel('Upper bound for range 1').fill('3');
+    await ranges.getByLabel('Shape for range 2').selectOption('star');
+    await apply.click();
+    const threshold = await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'));
+    expect(threshold).toMatchObject({ type: 'threshold', domain: [3], range: ['circle', 'star'] });
   });
 });
