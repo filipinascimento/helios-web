@@ -974,7 +974,7 @@ export class GraphLayerWebGL extends GraphLayer {
     const nodeCfg = visualConfig?.node ?? null;
     if (!nodeCfg) {
       return {
-        shape: this.nodeShape,
+        shape: this.renderNodeShape,
         cameraMode: is2D ? '2d' : '3d',
         colorBuffer: true,
         sizeBuffer: true,
@@ -984,7 +984,7 @@ export class GraphLayerWebGL extends GraphLayer {
       };
     }
     return {
-      shape: this.nodeShape,
+      shape: this.renderNodeShape,
       cameraMode: is2D ? '2d' : '3d',
       colorBuffer: nodeCfg?.color?.mode !== 'uniform',
       sizeBuffer: nodeCfg?.size?.mode !== 'uniform',
@@ -1454,7 +1454,7 @@ export class GraphLayerWebGL extends GraphLayer {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
-        targetShape: this.nodeShape,
+        targetShape: this.renderNodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -1489,7 +1489,7 @@ export class GraphLayerWebGL extends GraphLayer {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
-      targetShape: this.nodeShape,
+      targetShape: this.renderNodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -2195,6 +2195,7 @@ export class GraphLayerWebGL extends GraphLayer {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema?.visualConfig ?? null;
+    this.nodeShapeMapping = visualConfig?.node?.shape;
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const nodeConfig = visualConfig?.node ?? null;
     const edgeConfig = visualConfig?.edge ?? null;

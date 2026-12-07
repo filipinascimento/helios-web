@@ -367,11 +367,14 @@ export class VisualAttributes {
 
     const color = get('color');
     const size = get('size');
+    const shape = get('shape');
     const outline = get('outline');
     const outlineColor = get('outlineColor');
 
     return {
       color: color?.type === 'constant' ? { mode: 'uniform', value: normalizeRgba(color.value) } : { mode: 'buffer' },
+      shape: !shape ? null : (shape.type === 'constant' && !shape.rules?.length
+        ? { mode: 'uniform', value: shape.value } : { mode: 'buffer' }),
       size: size?.type === 'constant' ? { mode: 'uniform', value: normalizeNumber(size.value) } : { mode: 'buffer' },
       outline: outline?.type === 'constant' ? { mode: 'uniform', value: normalizeNumber(outline.value) } : { mode: 'buffer' },
       outlineColor: outlineColor?.type === 'constant'

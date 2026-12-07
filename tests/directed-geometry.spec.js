@@ -58,20 +58,18 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
   });
 }
 
-test('appearance control saves and restores the mixed node palette', async ({ page }) => {
+test('legacy appearance snapshots still restore the mixed node palette', async ({ page }) => {
   await page.goto('/?session=0&layout=none&mode=2d&renderer=webgl&nodes=32');
-  const select = page.getByRole('combobox', { name: 'Node Shape', exact: true, includeHidden: true });
-  await expect(select).toHaveCount(1);
-  // Exercise the real control even when the user's Nodes section starts collapsed.
-  await select.selectOption('by-id', { force: true });
+  await page.waitForFunction(() => Boolean(window.__helios?.behavior?.appearance));
+  await expect(page.getByRole('combobox', { name: 'Node Shape', exact: true, includeHidden: true })).toHaveCount(0);
   const restored = await page.evaluate(() => {
     const h = window.__helios;
     const behavior = h.behavior.appearance;
+    h.nodeShape('by-id');
     const saved = behavior.serialize();
     h.nodeShape('square');
     behavior.restore(JSON.parse(JSON.stringify(saved)));
     return { shape: h.nodeShape(), stored: saved.options.nodeStyle.shape };
   });
   expect(restored).toEqual({ shape: 'by-id', stored: 'by-id' });
-  await expect(select).toHaveValue('by-id');
 });

@@ -1,5 +1,5 @@
 import { edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
   const nodeOptions = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -68,7 +68,7 @@ struct VertexInput {
   @location(0) corner : vec2<f32>,
   @location(1) position : vec3<f32>,
   ${useNodeSizeBuffer ? '@location(2) size : f32,' : ''}
-  ${nodeOptions.shape === 'by-id' ? '@location(5) nodeId : u32,' : ''}
+  ${usesShapeIndex(nodeOptions.shape) ? '@location(5) nodeId : u32,' : ''}
   ${NODE_ENCODED_INPUT_DECL}
   ${useNodeOutlineBuffer ? '@location(4) outline : f32,' : ''}
 };
@@ -146,7 +146,7 @@ ${NODE_VERTEX_INPUT}
 
 struct VertexOutput {
   @builtin(position) position : vec4<f32>,
-  ${nodeOptions.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
+  ${usesShapeIndex(nodeOptions.shape) ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(0) local : vec2<f32>,
   @location(1) centerWorld : vec3<f32>,
   @location(2) rightWorld : vec3<f32>,
@@ -547,7 +547,7 @@ struct NodeVertexInput {
 
 struct NodeVertexOutput {
   @builtin(position) position : vec4<f32>,
-  ${node.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
+  ${usesShapeIndex(node.shape) ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(0) local : vec2<f32>,
   @location(1) centerWorld : vec3<f32>,
   @location(2) rightWorld : vec3<f32>,

@@ -119,7 +119,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     const base = super.resolveNodeVariant(visualConfig);
     return {
       ...base,
-      shape: this.nodeShape,
+      shape: this.renderNodeShape,
       cameraMode: is2D ? '2d' : '3d',
       stateBuffer: this.hasActiveNodeStateStyling(),
       positionInterpolation: this.getPositionInterpolationState?.()?.enabled === true,
@@ -459,7 +459,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
-        targetShape: this.nodeShape,
+        targetShape: this.renderNodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -496,7 +496,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
-      targetShape: this.nodeShape,
+      targetShape: this.renderNodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -1572,6 +1572,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema.visualConfig;
+    this.nodeShapeMapping = visualConfig?.node?.shape;
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const edgeVariant = this.resolveEdgeVariant(visualConfig, { fastPath: fastEdges, is2D });
 

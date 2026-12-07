@@ -473,6 +473,7 @@ export const MAPPERS_PANEL_SCHEMA = Object.freeze({
         { type: 'custom', id: 'node-mapper-editor', keyPrefix: 'mappers.node' },
         { key: 'mappers.node.color', label: 'Node Color' },
         { key: 'mappers.node.size', label: 'Node Size' },
+        { key: 'mappers.node.shape', label: 'Node Shape' },
         { key: 'mappers.node.opacity', label: 'Node Opacity' },
         { key: 'mappers.node.outline', label: 'Node Outline' },
         { key: 'mappers.node.outlineColor', label: 'Node Outline Color' },

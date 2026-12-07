@@ -1,4 +1,3 @@
-import { NODE_SHAPES } from '../rendering/engine/shaders/nodeContour.js';
 import { AttributeType } from 'helios-network';
 import { PanelManager } from './panels/PanelManager.js';
 import { UIAttribute } from './state/UIAttribute.js';
@@ -68,7 +67,6 @@ const STATE_ACCESSOR_PATHS = Object.freeze({
   clearColor: 'appearance.background',
   edgeTransparencyMode: 'appearance.edgeTransparencyMode',
   supersampling: 'appearance.supersampling',
-  nodeShape: 'appearance.nodeStyle.shape',
   edgeDecoration: 'appearance.edgeStyle.decoration',
   edgeArrowHead: 'appearance.edgeStyle.arrowHead',
   edgeArrowScale: 'appearance.edgeStyle.arrowScale',
@@ -4491,11 +4489,6 @@ export class HeliosUI {
       };
       const nodeAppearanceBindings = { source: appearanceAccessorSource, bind: bindAppearanceAccessor };
       const nodeContent = createRows(['nodeSizeScale', 'nodeOpacityScale', 'nodeOutlineWidthScale'], nodeAppearanceBindings);
-      const shapeRow = createSelectRow('nodeShape', [...NODE_SHAPES, 'by-id'].map((value) => ({
-        value,
-        label: value === 'by-id' ? 'Mixed (by node ID)' : value === 'wye' ? 'Y' : humanizeControlLabel(value),
-      })), nodeAppearanceBindings);
-      if (shapeRow) nodeContent.prepend(shapeRow);
       nodeEdgeStack.add({
         id: 'node-appearance',
         title: 'Nodes',

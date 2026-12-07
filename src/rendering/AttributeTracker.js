@@ -1,5 +1,5 @@
 import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
-import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
+import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
@@ -209,7 +209,7 @@ uniform vec4 u_nodeNoStateScale;
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 
 out vec4 v_encoded;
-${shape === 'by-id' ? 'flat out highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 
 uvec4 encodeTrackedNode(uint nodeId) {
@@ -296,7 +296,7 @@ precision highp float;
 
 in vec4 v_encoded;
 ${nodeContourFunction(shape, 'glsl')}
-${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(shape) ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
@@ -309,7 +309,7 @@ const WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT = (shape) => /* glsl */ `#ver
 precision highp float;
 
 ${nodeContourFunction(shape, 'glsl')}
-${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(shape) ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
@@ -323,7 +323,7 @@ precision highp float;
 ${PACK_DEPTH_GLSL}
 
 ${nodeContourFunction(shape, 'glsl')}
-${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(shape) ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
@@ -1147,7 +1147,7 @@ export class WebGLAttributeRenderer {
 
   initializeNodePrograms() {
     const device = this.device;
-    const shape = this.graphLayer?.nodeShape ?? 'circle';
+    const shape = this.graphLayer?.renderNodeShape ?? 'circle';
     for (const key of ['node', 'nodeOcclusion', 'nodeDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
@@ -1213,7 +1213,7 @@ export class WebGLAttributeRenderer {
     const device = this.device;
     const resolveUniforms = (program, names) => this.resolveUniforms(program, names);
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
-    const shape = this.graphLayer?.nodeShape ?? 'circle';
+    const shape = this.graphLayer?.renderNodeShape ?? 'circle';
     this.edgeProgramStyle = style === 'solid' ? style : style + '/' + shape;
     for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
@@ -2069,11 +2069,11 @@ export class WebGLAttributeRenderer {
       && (!this.programs.node || !this.uniforms.node || !this.uniforms.nodeOcclusion || !this.uniforms.nodeDepth)
     ) {
       this.initializePrograms();
-    } else if (this.device?.createProgram && (this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.nodeShape ?? 'circle')) {
+    } else if (this.device?.createProgram && (this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.renderNodeShape ?? 'circle')) {
       this.initializeNodePrograms();
     }
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
-    const key = style === 'solid' ? style : style + '/' + this.graphLayer.nodeShape;
+    const key = style === 'solid' ? style : style + '/' + this.graphLayer.renderNodeShape;
     if (this.device?.createProgram && (this.edgeProgramStyle ?? 'solid') !== key) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
@@ -3130,7 +3130,7 @@ export class WebGPUAttributeRenderer {
     if (!gpu) return null;
 
     const key = [
-      this.graphLayer?.nodeShape ?? 'circle',
+      this.graphLayer?.renderNodeShape ?? 'circle',
       nodeSizeUniform ? 'nSizeU' : 'nSizeB',
       nodeOutlineUniform ? 'nOutU' : 'nOutB',
       edgeWidthUniform ? 'eWidthU' : 'eWidthB',
@@ -3147,7 +3147,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUSources({
       node: {
-        shape: this.graphLayer?.nodeShape,
+        shape: this.graphLayer?.renderNodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         indexEncodedRaw: nodeIndexEncodedRaw,
@@ -3166,7 +3166,7 @@ export class WebGPUAttributeRenderer {
 
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
-    const mixedShapes = this.graphLayer?.nodeShape === 'by-id';
+    const mixedShapes = usesShapeIndex(this.graphLayer?.renderNodeShape);
     const nodeVertexBuffers = [
       { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
       { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
@@ -3354,7 +3354,7 @@ export class WebGPUAttributeRenderer {
       edgeStateBuffer,
     });
     const key = [
-      this.graphLayer?.nodeShape ?? 'circle',
+      this.graphLayer?.renderNodeShape ?? 'circle',
       this.graphLayer?.edgeDecoration ?? 'solid',
       this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
       nodeBindingInfo?.key ?? this.composeNodeIndirectVariantKey({
@@ -3382,7 +3382,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUTrackSources({
       node: {
-        shape: this.graphLayer?.nodeShape,
+        shape: this.graphLayer?.renderNodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         trackedMode: nodeTrackedMode,
@@ -3546,7 +3546,7 @@ export class WebGPUAttributeRenderer {
     if (!gpu) return null;
 
     const key = [
-      this.graphLayer?.nodeShape ?? 'circle',
+      this.graphLayer?.renderNodeShape ?? 'circle',
       'nodeOcc',
       nodeSizeUniform ? 'nSizeU' : 'nSizeB',
       nodeOutlineUniform ? 'nOutU' : 'nOutB',
@@ -3560,7 +3560,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUSources({
       node: {
-        shape: this.graphLayer?.nodeShape,
+        shape: this.graphLayer?.renderNodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         encoded: 'none',
@@ -3576,7 +3576,7 @@ export class WebGPUAttributeRenderer {
     const nodeModule = gpu.createShaderModule({ code: sources.nodeWGSL });
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
-    const mixedShapes = this.graphLayer?.nodeShape === 'by-id';
+    const mixedShapes = usesShapeIndex(this.graphLayer?.renderNodeShape);
     const nodeVertexBuffers = [
       { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
       { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
@@ -4291,7 +4291,7 @@ export class WebGPUAttributeRenderer {
     // Prepared draws can compact sparse IDs or reorder instances. Bind the
     // original index stream already used by the graph layer for the by-ID palette.
     let nodeIdBuffer = null;
-    if (this.graphLayer.nodeShape === 'by-id' && geometry.nodes.count) {
+    if (usesShapeIndex(this.graphLayer.renderNodeShape) && geometry.nodes.count) {
       const ids = sharedCandidates?.nodeIndices;
       nodeIdBuffer = encoded.nodeEncoded?.rawIndex && nodeEncodedBuffer
         ? nodeEncodedBuffer
@@ -5309,6 +5309,7 @@ export class AttributeTracker {
   _computeSignature(frame, size, options) {
     const network = frame?.network;
     if (!network || !this.graphLayer) return null;
+    this.graphLayer.nodeShapeMapping = network.__heliosVisualConfig?.node?.shape;
     const camera = frame?.camera ?? this.renderer?.camera ?? null;
     const scale = options.resolutionScale ?? 1;
     const pixelRatio = (size?.devicePixelRatio ?? 1);
@@ -5382,7 +5383,7 @@ export class AttributeTracker {
       mode,
       projection,
       camHash,
-      graphLayer?.nodeShape ?? 'circle',
+      graphLayer?.renderNodeShape ?? 'circle',
       graphLayer?.edgeDecoration ?? 'solid',
       graphLayer?.edgeArrowHead ?? 'triangle',
       graphLayer?.edgeArrowScale ?? 1,

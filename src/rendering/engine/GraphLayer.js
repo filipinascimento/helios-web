@@ -90,6 +90,10 @@ export class GraphLayer extends Layer {
   static FORCE_VISIBILITY_BOOST = 1000.0;
   static MAX_SPARSE_RENDERED_POSITION_IDS = 4096;
 
+  get renderNodeShape() {
+    return this.nodeShapeMapping?.mode === 'uniform' ? this.nodeShapeMapping.value : this.nodeShape;
+  }
+
   isSupportedTransparencyMode(mode) {
     switch (mode) {
       case 'alpha':

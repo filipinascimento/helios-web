@@ -8,7 +8,7 @@
 
 - Draw solid or dashed straight edges with optional target arrows. Set a global triangle, diamond, or bar head and adjust its scale separately from shaft width. The opt-in state-bit palette mixes all four styles in the same graph and reuses its edge-state resource. Request Safari’s vertex-specific WebGPU limit when the adapter supports ten storage bindings.
 
-- Choose a circle, square, diamond, triangle, cross, star or Y for nodes in the appearance panel or with `helios.nodeShape()`. Choose **Mixed (by node ID)** to use all seven shapes in one network. Picking, depth and figure export use the same contours.
+- Set node shape in **Mappers → Nodes → Shape**. Choose one contour or assign shapes to the categories of a node attribute.
 
 - Hover follows nodes and edges moving under a stationary pointer. After a mouse drag or trackpad zoom, hover resumes at the resting pointer.
 

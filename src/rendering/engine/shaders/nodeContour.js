@@ -5,10 +5,18 @@ import { NodeShape } from '../../../apiValues.js';
 /** Ordered list of the seven fixed node contours used by the by-id shape cycle. */
 export const NODE_SHAPES = Object.freeze(Object.values(NodeShape).filter(shape => shape !== NodeShape.ById));
 
+export function usesShapeIndex(shape) {
+  return shape === 'by-id' || shape === 'mapped';
+}
+
+function shapeIndexExpression(shape, nodeId) {
+  return shape === 'mapped' ? `mappedNodeShape(${nodeId})` : `${nodeId} % ${NODE_SHAPES.length}u`;
+}
+
 // Compute this once per vertex. The flat varying keeps the fragment and
 // picking passes independent of draw order and of the tracked attribute.
 export function assignNodeShapeIndex(shape, target, nodeId) {
-  return shape === 'by-id' ? `${target} = ${nodeId} % ${NODE_SHAPES.length}u;` : '';
+  return usesShapeIndex(shape) ? `${target} = ${shapeIndexExpression(shape, nodeId)};` : '';
 }
 
 export function validateNodeShape(shape) {
@@ -21,6 +29,7 @@ export function validateNodeShape(shape) {
 // Selecting it when building the shader avoids a per-fragment style switch.
 export function nodeContourDistance(shape, p, shapeIndex) {
   switch (shape) {
+    case 'mapped':
     case 'by-id': return `mixedContour(${p}, ${shapeIndex})`;
     case 'square': return `max(abs(${p}.x), abs(${p}.y))`;
     case 'diamond': return `(0.5 + 0.86602540378 * abs(${p}.x) + 0.5 * abs(${p}.y))`;
@@ -52,7 +61,7 @@ const POLYGONS = {
 };
 
 export function nodeContourFunction(shape, language) {
-  if (shape === 'by-id') {
+  if (usesShapeIndex(shape)) {
     const wgsl = language === 'wgsl';
     const helpers = Object.keys(POLYGONS).map((glyph) => nodeContourFunction(glyph, language));
     const signature = wgsl
@@ -135,10 +144,10 @@ export function nodeRayFunction(shape, wgsl) {
     };
     return `${signatures(name)} { return ${expr[glyph]}; }`;
   }
-  if (shape !== 'by-id') return radial(shape ?? 'circle', 'nodeRay');
+  if (!usesShapeIndex(shape)) return radial(shape ?? 'circle', 'nodeRay');
   return NODE_SHAPES.map((glyph) => radial(glyph, glyph + 'Ray')).join('\n') +
     `\n${signatures('nodeRay')} {
-      switch (id % ${NODE_SHAPES.length}u) {
+      switch (${shapeIndexExpression(shape, 'id')}) {
         ${NODE_SHAPES.slice(1).map((glyph, i) => `case ${i + 1}u: { return ${glyph}Ray(d, id); }`).join('\n')}
         default: { return 1.0; }
       }

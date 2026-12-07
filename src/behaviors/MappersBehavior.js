@@ -34,6 +34,7 @@ const MAPPER_CHANNEL_ENTRIES = Object.freeze({
   node: Object.freeze({
     color: 'Node Color',
     size: 'Node Size',
+    shape: 'Node Shape',
     opacity: 'Node Opacity',
     outline: 'Node Outline',
     outlineColor: 'Node Outline Color',

@@ -1,4 +1,4 @@
-import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
@@ -259,7 +259,7 @@ struct VertexInput {
 struct VertexOutput {
   @builtin(position) position : vec4<f32>,
   @location(0) color : vec4<f32>,
-  ${nodeOptions.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
+  ${usesShapeIndex(nodeOptions.shape) ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(1) local : vec2<f32>,
   @location(2) outlineColor : vec4<f32>,
   @location(3) outlineThreshold : f32,

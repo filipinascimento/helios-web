@@ -1,5 +1,5 @@
 import { edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 function resolveNodeOptions(options = {}) {
   const node = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -631,7 +631,7 @@ uniform vec4 u_nodeStateColorMul[${stateSlots}];
 uniform vec4 u_nodeStateColorAdd[${stateSlots}];
 
 out vec4 v_color;
-${node.shape === 'by-id' ? 'flat out highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(node.shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 out vec4 v_outlineColor;
 out float v_outlineThreshold;
@@ -759,7 +759,7 @@ precision highp int;
 
 in vec4 v_color;
 ${nodeContourFunction(node.shape, 'glsl')}
-${node.shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(node.shape) ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 in vec4 v_outlineColor;
 in float v_outlineThreshold;
@@ -812,7 +812,7 @@ precision highp int;
 ${PACK_DEPTH_GLSL}
 
 ${nodeContourFunction(node.shape, 'glsl')}
-${node.shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
+${usesShapeIndex(node.shape) ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 ${nodeIs2D ? '' : `in vec3 v_centerWorld;
 in vec3 v_rightWorld;

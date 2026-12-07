@@ -411,15 +411,21 @@ the corresponding split event.
 
 ## Node shapes
 
-In the appearance panel, open **Nodes** and choose **Node Shape**. You can also set the shape from JavaScript.
+Open **Mappers → Nodes → Shape**. Choose **Constant** to use one shape throughout the graph. Choose a categorical node attribute to give each category its own shape, then click **Apply**.
+
+For example, if the `group` attribute has category codes 0 and 1, this mapping draws diamonds for the first group and stars for the second. Other codes get circles.
 
 ```js
-helios.nodeShape('diamond');
+helios.nodeMapper.channel('shape')
+  .from('group')
+  .categorical([0, 1], ['diamond', 'star'])
+  .default('circle')
+  .done();
 ```
 
-The fixed choices are `circle` (the default), `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). Node size spans the glyph’s bounding square. The setting is saved with appearance settings. Size, fill, outline and selection styling still apply. In 3D the circle keeps its sphere depth. The other shapes are flat and face the camera. Picking and figure export follow the same contour.
+The available shapes are `circle`, `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). The default is a circle. Node size spans the glyph’s bounding square. In 3D, circles keep their sphere depth and other shapes face the camera.
 
-Choose **Mixed (by node ID)** or call `helios.nodeShape('by-id')` to see all seven shapes in one network. Node 0 is a circle, node 1 is a square, and the sequence repeats every seven IDs. Each glyph faces the camera. Filtering or selecting a node preserves its shape.
+For a quick preview of all seven shapes, choose **Constant → Cycle by node ID**. Existing calls to `helios.nodeShape('by-id')` still set the appearance used when there is no shape mapper.
 
 [Open the mixed-shape example](https://dev.heliosweb.io/app/?session=0&nodeShape=by-id&nodes=21&mode=2d&seed=17&neighborLevel=2&rewiring=0.25)
 

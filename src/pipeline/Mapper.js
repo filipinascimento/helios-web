@@ -1,3 +1,4 @@
+import { validateNodeShape } from '../rendering/engine/shaders/nodeContour.js';
 import { AttributeType } from 'helios-network';
 import { DEFAULT_NODE_COLORMAP, createColormapScale } from '../colors/colormaps.js';
 import { VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
@@ -546,6 +547,19 @@ function normalizeChannelConfig(name, config) {
     defaultValue: config.defaultValue,
     rules: (config.rules ?? []).map((rule) => ({ ...rule })),
   };
+
+  if (name === 'shape') {
+    if (normalized.type === 'constant') normalized.value = validateNodeShape(normalized.value);
+    if (normalized.type === 'categorical') {
+      const fixedShape = (value) => {
+        const shape = validateNodeShape(value);
+        if (shape === 'by-id') throw new RangeError('A category needs a fixed node shape.');
+        return shape;
+      };
+      normalized.range = (normalized.range ?? []).map(fixedShape);
+      normalized.defaultValue = fixedShape(normalized.defaultValue ?? 'circle');
+    }
+  }
 
   if ((normalized.type === 'colormap' || normalized.colormap) && normalized.defaultValue === undefined) {
     const clamp = normalized.clamp;
@@ -1218,7 +1232,12 @@ export class MapperCollection {
 
   /**
    * Returns a ChannelBuilder bound to the default mapper. Calling `.done()`
-   * will mark the collection dirty.
+   * will mark the collection dirty. The node `shape` channel accepts a constant
+   * NodeShape or a categorical mapping from attribute values to fixed shapes.
+   * Category attributes use their numeric dictionary codes as the domain.
+   * @example
+   * helios.nodeMapper.channel('shape').from('group')
+   *   .categorical([0, 1], ['diamond', 'star']).default('circle').done();
   */
   channel(name) {
     const builder = this.defaultMapper.channel(name);

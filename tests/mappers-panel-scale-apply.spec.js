@@ -145,4 +145,35 @@ test.describe('mappers panel', () => {
     await expect(typeSelect).toHaveValue('categorical');
     await expect(panel.getByText('Others')).toBeVisible();
   });
+
+  test('maps category labels to node shapes from the Mappers panel', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=8&mappers=1');
+    await waitForHelios(page);
+    await page.evaluate(async () => {
+      const helios = window.__helios;
+      await helios.ready;
+      const network = helios.network;
+      network.defineNodeAttribute('group', 0, 1);
+      for (let id = 0; id < network.nodeCount; id += 1) {
+        network.setNodeStringAttribute('group', id, id % 2 ? 'Alpha' : 'Beta');
+      }
+      network.categorizeNodeAttribute('group');
+    });
+    const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
+    await panel.locator('select').first().selectOption({ label: 'Shape' });
+    const fixedShape = panel.getByRole('combobox', { name: 'Node shape', exact: true });
+    await expect(fixedShape).toHaveValue('circle');
+    await fixedShape.selectOption('triangle');
+    const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
+    await apply.click();
+    await expect.poll(() => page.evaluate(() => window.__helios.renderer.graphLayer.renderNodeShape)).toBe('triangle');
+    const source = panel.locator('.helios-ui-row').filter({ has: page.getByText('Attribute', { exact: true }) });
+    await source.locator('select').first().selectOption('group');
+    await panel.getByRole('combobox', { name: 'Alpha', exact: true }).selectOption('star');
+    await panel.getByRole('combobox', { name: 'Beta', exact: true }).selectOption('square');
+    await apply.click();
+    const config = await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'));
+    expect(config.attributes).toBe('group');
+    expect(config.range).toEqual(expect.arrayContaining(['star', 'square']));
+  });
 });
