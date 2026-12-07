@@ -10438,10 +10438,10 @@ export class Helios extends EventTarget {
   }
 
   /**
-   * Read or set the fixed node contour. Noncircular glyphs face the camera.
+   * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
    * @public
    * @apiSection Appearance
-   * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'} [value]
+   * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]
    * @returns {string|Helios}
    */
   nodeShape(value) {

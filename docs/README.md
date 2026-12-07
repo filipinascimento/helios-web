@@ -423,7 +423,11 @@ In the appearance panel, open **Nodes** and choose **Node Shape**. You can also 
 helios.nodeShape('diamond');
 ```
 
-The fixed choices are `circle` (the default), `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). Node size spans the glyph’s bounding square. The setting applies to all nodes and is saved with appearance settings. Size, fill, outline and selection styling still apply. In 3D the circle keeps its sphere depth. The other shapes are flat and face the camera. Picking and figure export follow the same contour.
+The fixed choices are `circle` (the default), `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). Node size spans the glyph’s bounding square. The setting is saved with appearance settings. Size, fill, outline and selection styling still apply. In 3D the circle keeps its sphere depth. The other shapes are flat and face the camera. Picking and figure export follow the same contour.
+
+Choose **Mixed (by node ID)** or call `helios.nodeShape('by-id')` to see all seven shapes in one network. Node 0 is a circle, node 1 is a square, and the sequence repeats every seven IDs. Each glyph faces the camera. Filtering or selecting a node preserves its shape.
+
+[Open the mixed-shape example](https://dev.heliosweb.io/app/?session=0&nodeShape=by-id&nodes=21&mode=2d&seed=17&neighborLevel=2&rewiring=0.25)
 
 ## Renderer Convenience Accessors
 

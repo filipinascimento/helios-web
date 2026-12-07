@@ -1,4 +1,4 @@
-import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 function resolveNodeOptions(options = {}) {
   const node = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -625,6 +625,7 @@ uniform vec4 u_nodeStateColorMul[${stateSlots}];
 uniform vec4 u_nodeStateColorAdd[${stateSlots}];
 
 out vec4 v_color;
+${node.shape === 'by-id' ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 out vec4 v_outlineColor;
 out float v_outlineThreshold;
@@ -735,6 +736,7 @@ void main() {
   float outlineAlpha = clamp(u_nodeOpacityBase + u_nodeOpacityScale * outlineColorIn.a, 0.0, 1.0) * opacityMul;
   v_outlineColor = vec4(outlineColorIn.rgb, forceMaxAlpha ? 1.0 : clamp(outlineAlpha, 0.0, 1.0));
   v_outlineThreshold = semanticOutlineWidth / max(fullSize, 1e-5);
+  ${assignNodeShapeIndex(node.shape, 'v_shapeIndex', 'a_nodeId')}
   v_local = a_corner;
   ${nodeIs2D ? '' : `v_centerWorld = position;
   v_rightWorld = right;
@@ -751,6 +753,7 @@ precision highp int;
 
 in vec4 v_color;
 ${nodeContourFunction(node.shape, 'glsl')}
+${node.shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 in vec4 v_outlineColor;
 in float v_outlineThreshold;
@@ -772,7 +775,7 @@ void main() {
   if (v_discardFlag != 0u) {
     discard;
   }
-  float dist = ${nodeContourDistance(node.shape, 'v_local')};
+  float dist = ${nodeContourDistance(node.shape, 'v_local', 'v_shapeIndex')};
   ${billboard ? 'float aa = max(fwidth(dist), 1e-5);' : ''}
   if (dist > 1.0) {
     discard;
@@ -803,6 +806,7 @@ precision highp int;
 ${PACK_DEPTH_GLSL}
 
 ${nodeContourFunction(node.shape, 'glsl')}
+${node.shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 ${nodeIs2D ? '' : `in vec3 v_centerWorld;
 in vec3 v_rightWorld;
@@ -820,7 +824,7 @@ void main() {
   if (v_discardFlag != 0u) {
     discard;
   }
-  float dist = ${nodeContourDistance(node.shape, 'v_local')};
+  float dist = ${nodeContourDistance(node.shape, 'v_local', 'v_shapeIndex')};
   if (dist > 1.0) {
     discard;
   }

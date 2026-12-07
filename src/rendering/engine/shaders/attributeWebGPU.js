@@ -1,4 +1,4 @@
-import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
   const nodeOptions = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -67,6 +67,7 @@ struct VertexInput {
   @location(0) corner : vec2<f32>,
   @location(1) position : vec3<f32>,
   ${useNodeSizeBuffer ? '@location(2) size : f32,' : ''}
+  ${nodeOptions.shape === 'by-id' ? '@location(5) nodeId : u32,' : ''}
   ${NODE_ENCODED_INPUT_DECL}
   ${useNodeOutlineBuffer ? '@location(4) outline : f32,' : ''}
 };
@@ -144,6 +145,7 @@ ${NODE_VERTEX_INPUT}
 
 struct VertexOutput {
   @builtin(position) position : vec4<f32>,
+  ${nodeOptions.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(0) local : vec2<f32>,
   @location(1) centerWorld : vec3<f32>,
   @location(2) rightWorld : vec3<f32>,
@@ -190,6 +192,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let offset = right * input.corner.x + up * input.corner.y;
   var output : VertexOutput;
   output.position = camera.viewProjection * vec4<f32>(input.position + offset * radius, 1.0);
+  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex', 'input.nodeId')}
   output.local = input.corner;
   output.centerWorld = input.position;
   output.rightWorld = right;
@@ -221,7 +224,7 @@ fn packDepthToRGBA(v : f32) -> vec4<f32> {
 @fragment
 fn nodeFragment(input : VertexOutput) -> FragmentOutput {
   var output : FragmentOutput;
-  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }
@@ -246,7 +249,7 @@ fn nodeFragment(input : VertexOutput) -> FragmentOutput {
 @fragment
 fn nodeDepthFragment(input : VertexOutput) -> DepthFragmentOutput {
   var output : DepthFragmentOutput;
-  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }
@@ -543,6 +546,7 @@ struct NodeVertexInput {
 
 struct NodeVertexOutput {
   @builtin(position) position : vec4<f32>,
+  ${node.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(0) local : vec2<f32>,
   @location(1) centerWorld : vec3<f32>,
   @location(2) rightWorld : vec3<f32>,
@@ -632,6 +636,7 @@ fn nodeVertex(input : NodeVertexInput) -> NodeVertexOutput {
   let offset = right * input.corner.x + up * input.corner.y;
   var output : NodeVertexOutput;
   output.position = camera.viewProjection * vec4<f32>(position + offset * radius, 1.0);
+  ${assignNodeShapeIndex(node.shape, 'output.shapeIndex', 'nodeId')}
   output.local = input.corner;
   output.centerWorld = position;
   output.rightWorld = right;
@@ -655,7 +660,7 @@ struct NodeDepthFragmentOutput {
 @fragment
 fn nodeFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
-  let dist = ${nodeContourDistance(node.shape, 'input.local')};
+  let dist = ${nodeContourDistance(node.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }
@@ -680,7 +685,7 @@ fn nodeFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
 @fragment
 fn nodeOcclusionFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
-  let dist = ${nodeContourDistance(node.shape, 'input.local')};
+  let dist = ${nodeContourDistance(node.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }
@@ -704,7 +709,7 @@ fn nodeOcclusionFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
 @fragment
 fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
   var output : NodeDepthFragmentOutput;
-  let dist = ${nodeContourDistance(node.shape, 'input.local')};
+  let dist = ${nodeContourDistance(node.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }

@@ -23,7 +23,7 @@ if (options.help) {
   --renderer webgpu|webgl           default webgpu; no fallback
   --repetitions 3 --frames 120 --warmup 30
   --experiment none|discard-vertex|edge-frames|label-atomics
-  --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye --profile true
+  --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye|by-id --profile true
   --settleLabels true               Require idle, stable labels before the final screenshot
   --discardOracle true              Same-input WebGPU shader/candidate oracle after timing
   --gpuTiming true                   Benchmark-only weighted, node/main, and AO GPU pass timers

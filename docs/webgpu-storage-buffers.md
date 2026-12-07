@@ -19,7 +19,7 @@ This file tracks the current WebGPU storage-buffer usage and WebGL texture-backe
 
 Total storages: min `2`, max `8`.
 
-Fixed node contours specialize the color, depth and picking shaders on both backends. They reuse the node quad and its local coordinates. Switching contours needs no per-node storage, data texture, upload or readback.
+Fixed node contours specialize the color, depth and picking shaders on both backends. They reuse the node quad and its local coordinates. The mixed palette computes the contour index from the existing node ID at the vertex and passes it flat to the fragment. Prepared WebGPU picking binds the original active ID stream as an instance attribute so a reordered draw selects the same glyph. Neither mode needs a per-node shape buffer or data texture.
 
 ## Graph Rendering: Edges
 

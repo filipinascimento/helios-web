@@ -100,7 +100,7 @@ export function parseOptions(args) {
     } else options[key] = numeric.has(key) ? Number(value) : value;
   }
   if (!['none', 'discard-vertex', 'edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('Unknown experiment');
-  if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
+  if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'by-id'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
   if (!['line', 'quad'].includes(options.edgeGeometry)) throw new Error('Invalid edgeGeometry');
   if (options.renderer !== 'webgpu' && ['edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('This experiment requires WebGPU');
   if (options.discardOracle && (options.renderer !== 'webgpu' || options.experiment !== 'discard-vertex')) throw new Error('Discard oracle requires the WebGPU discard-vertex experiment');

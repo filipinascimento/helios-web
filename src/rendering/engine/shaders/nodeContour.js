@@ -2,22 +2,29 @@
 // preserve the existing circle shader and its outline threshold exactly.
 export const NODE_SHAPES = Object.freeze(['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye']);
 
+// Compute this once per vertex. The flat varying keeps the fragment and
+// picking passes independent of draw order and of the tracked attribute.
+export function assignNodeShapeIndex(shape, target, nodeId) {
+  return shape === 'by-id' ? `${target} = ${nodeId} % ${NODE_SHAPES.length}u;` : '';
+}
+
 export function validateNodeShape(shape) {
   if (shape === 'y') return 'wye';
-  if (!NODE_SHAPES.includes(shape)) throw new RangeError(`Unknown node shape: ${shape}`);
+  if (shape !== 'by-id' && !NODE_SHAPES.includes(shape)) throw new RangeError(`Unknown node shape: ${shape}`);
   return shape;
 }
 
 // This expression uses only scalar operations shared by WGSL and GLSL.
 // Selecting it when building the shader avoids a per-fragment style switch.
-export function nodeContourDistance(shape, p) {
+export function nodeContourDistance(shape, p, shapeIndex) {
   switch (shape) {
+    case 'by-id': return `mixedContour(${p}, ${shapeIndex})`;
     case 'square': return `max(abs(${p}.x), abs(${p}.y))`;
     case 'diamond': return `(0.5 + 0.86602540378 * abs(${p}.x) + 0.5 * abs(${p}.y))`;
     case 'triangle': return `(0.5 + max(-${p}.y, 0.86602540378 * abs(${p}.x) + 0.5 * ${p}.y))`;
     case 'cross':
     case 'star':
-    case 'wye': return `(1.0 + glyphSignedDistance(${p}))`;
+    case 'wye': return `(1.0 + ${shape}SignedDistance(${p}))`;
     default: return `length(${p})`;
   }
 }
@@ -42,6 +49,22 @@ const POLYGONS = {
 };
 
 export function nodeContourFunction(shape, language) {
+  if (shape === 'by-id') {
+    const wgsl = language === 'wgsl';
+    const helpers = Object.keys(POLYGONS).map((glyph) => nodeContourFunction(glyph, language));
+    const signature = wgsl
+      ? 'fn mixedContour(p: vec2<f32>, shapeIndex: u32) -> f32'
+      : 'float mixedContour(vec2 p, highp uint shapeIndex)';
+    const cases = NODE_SHAPES.slice(1).map((glyph, i) =>
+      `case ${i + 1}u: { return ${nodeContourDistance(glyph, 'p')}; }`);
+    return `${helpers.join('\n')}
+${signature} {
+  switch (shapeIndex) {
+    ${cases.join('\n    ')}
+    default: { return length(p); }
+  }
+}`;
+  }
   const points = POLYGONS[shape];
   if (!points) return '';
   const wgsl = language === 'wgsl';
@@ -52,18 +75,18 @@ export function nodeContourFunction(shape, language) {
   // Use the same winding test and closest point on each segment for both
   // renderers. All contour vertices are shader constants.
   return `
-${wgsl ? `const glyph = array<vec2<f32>, ${count}>(${vertices});
-fn glyphSignedDistance(p: vec2<f32>) -> f32 {
+${wgsl ? `const ${shape}Vertices = array<vec2<f32>, ${count}>(${vertices});
+fn ${shape}SignedDistance(p: vec2<f32>) -> f32 {
   var closest = 16.0;
   var sign = 1.0;
-  var a = glyph[${count - 1}];
-  for (var i = 0; i < ${count}; i++) {` : `const vec2 glyph[${count}] = vec2[${count}](${vertices});
-float glyphSignedDistance(vec2 p) {
+  var a = ${shape}Vertices[${count - 1}];
+  for (var i = 0; i < ${count}; i++) {` : `const vec2 ${shape}Vertices[${count}] = vec2[${count}](${vertices});
+float ${shape}SignedDistance(vec2 p) {
   float closest = 16.0;
   float sign = 1.0;
-  vec2 a = glyph[${count - 1}];
+  vec2 a = ${shape}Vertices[${count - 1}];
   for (int i = 0; i < ${count}; i++) {`}
-    ${declare} b = glyph[i];
+    ${declare} b = ${shape}Vertices[i];
     ${declare} edge = b - a;
     ${declare} delta = p - a;
     ${declare} offset = delta - edge * clamp(dot(delta, edge) / dot(edge, edge), 0.0, 1.0);

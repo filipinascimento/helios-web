@@ -4478,9 +4478,9 @@ export class HeliosUI {
       };
       const nodeAppearanceBindings = { source: appearanceAccessorSource, bind: bindAppearanceAccessor };
       const nodeContent = createRows(['nodeSizeScale', 'nodeOpacityScale', 'nodeOutlineWidthScale'], nodeAppearanceBindings);
-      const shapeRow = createSelectRow('nodeShape', NODE_SHAPES.map((value) => ({
+      const shapeRow = createSelectRow('nodeShape', [...NODE_SHAPES, 'by-id'].map((value) => ({
         value,
-        label: value === 'wye' ? 'Y' : humanizeControlLabel(value),
+        label: value === 'by-id' ? 'Mixed (by node ID)' : value === 'wye' ? 'Y' : humanizeControlLabel(value),
       })), nodeAppearanceBindings);
       if (shapeRow) nodeContent.prepend(shapeRow);
       nodeEdgeStack.add({

@@ -41,15 +41,29 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
       if (shape === 'square') expect(corner).toBe(a);
       else expect(corner, shape).not.toBe(a);
     }
+    // Both IDs are in the same draw. A keeps a round corner and B a square
+    // corner, including when the picker uses the separate depth pass in 3D.
+    const mixed = await page.evaluate(async (ids) => {
+      const { probeNodeContours } = await import('/tests/fixtures/node-contour-probes.js');
+      const samples = [];
+      for (const id of ids) {
+        const { probes } = await probeNodeContours(id, ['by-id']);
+        samples.push(probes['by-id']);
+      }
+      return samples;
+    }, [a, b]);
+    expect(mixed.map(({ center }) => center)).toEqual([a, b]);
+    expect(mixed.map(({ corner }) => corner)).toEqual([-1, b]);
+    expect(mixed.map(({ cornerAlpha }) => cornerAlpha)).toEqual([0, 255]);
   });
 }
 
-test('appearance control saves and restores the fixed node shape', async ({ page }) => {
+test('appearance control saves and restores the mixed node palette', async ({ page }) => {
   await page.goto('/?session=0&layout=none&mode=2d&renderer=webgl&nodes=32');
   const select = page.getByRole('combobox', { name: 'Node Shape', exact: true, includeHidden: true });
   await expect(select).toHaveCount(1);
   // Exercise the real control even when the user's Nodes section starts collapsed.
-  await select.selectOption('wye', { force: true });
+  await select.selectOption('by-id', { force: true });
   const restored = await page.evaluate(() => {
     const h = window.__helios;
     const behavior = h.behavior.appearance;
@@ -58,6 +72,6 @@ test('appearance control saves and restores the fixed node shape', async ({ page
     behavior.restore(JSON.parse(JSON.stringify(saved)));
     return { shape: h.nodeShape(), stored: saved.options.nodeStyle.shape };
   });
-  expect(restored).toEqual({ shape: 'wye', stored: 'wye' });
-  await expect(select).toHaveValue('wye');
+  expect(restored).toEqual({ shape: 'by-id', stored: 'by-id' });
+  await expect(select).toHaveValue('by-id');
 });

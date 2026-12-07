@@ -1,4 +1,4 @@
-export async function probeNodeContours(id) {
+export async function probeNodeContours(id, shapes = ['square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'circle']) {
   const h = window.__helios;
   h.stopCameraTransition();
   h.nodeSizeBase(60);
@@ -17,7 +17,7 @@ export async function probeNodeContours(id) {
   while (radius < 120 && await pick(radius, 0) === id) radius += 2;
   const inset = Math.floor(radius * 0.78);
   const probes = {};
-  for (const shape of ['square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'circle']) {
+  for (const shape of shapes) {
     h.nodeShape(shape);
     await h.renderAttributeTracking();
     const rect = document.querySelector('canvas').getBoundingClientRect();

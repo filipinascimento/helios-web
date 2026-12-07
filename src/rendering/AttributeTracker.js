@@ -1,4 +1,4 @@
-import { nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
+import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
@@ -162,7 +162,7 @@ ivec2 textureCoord(isampler2D tex, uint index) {
   return ivec2(i % width, i / width);
 }`;
 
-const WEBGL_INDIRECT_TRACK_NODE_VERTEX = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_NODE_VERTEX = (shape) => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -208,6 +208,7 @@ uniform vec4 u_nodeNoStateScale;
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 
 out vec4 v_encoded;
+${shape === 'by-id' ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 
 uvec4 encodeTrackedNode(uint nodeId) {
@@ -285,6 +286,7 @@ void main() {
   gl_Position = u_viewProjection * vec4(world, 1.0);
   uvec4 encoded = encodeTrackedNode(nodeId);
   v_encoded = vec4(encoded) / 255.0;
+  ${assignNodeShapeIndex(shape, 'v_shapeIndex', 'nodeId')}
   v_local = a_corner;
 }`;
 
@@ -293,11 +295,12 @@ precision highp float;
 
 in vec4 v_encoded;
 ${nodeContourFunction(shape, 'glsl')}
+${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local', 'v_shapeIndex')} > 1.0) discard;
   fragColor = v_encoded;
 }`;
 
@@ -305,11 +308,12 @@ const WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT = (shape) => /* glsl */ `#ver
 precision highp float;
 
 ${nodeContourFunction(shape, 'glsl')}
+${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local', 'v_shapeIndex')} > 1.0) discard;
   fragColor = vec4(0.0);
 }`;
 
@@ -318,11 +322,12 @@ precision highp float;
 ${PACK_DEPTH_GLSL}
 
 ${nodeContourFunction(shape, 'glsl')}
+${shape === 'by-id' ? 'flat in highp uint v_shapeIndex;' : ''}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local', 'v_shapeIndex')} > 1.0) discard;
   fragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
@@ -1131,15 +1136,15 @@ export class WebGLAttributeRenderer {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
     this.programs.node = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX,
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
       WEBGL_INDIRECT_TRACK_NODE_FRAGMENT(shape),
     );
     this.programs.nodeOcclusion = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX,
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
       WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT(shape),
     );
     this.programs.nodeDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX,
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
       WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT(shape),
     );
     const nodeUniformNames = [
@@ -3137,6 +3142,7 @@ export class WebGPUAttributeRenderer {
 
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
+    const mixedShapes = this.graphLayer?.nodeShape === 'by-id';
     const nodeVertexBuffers = [
       { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
       { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
@@ -3144,12 +3150,16 @@ export class WebGPUAttributeRenderer {
       { arrayStride: 4, attributes: [{ shaderLocation: 3, offset: 0, format: this.targetFormat === 'r32uint' ? 'uint32' : 'uint8x4' }], stepMode: 'instance' },
       ...(!nodeOutlineUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
     ];
+    if (mixedShapes) {
+      nodeVertexBuffers.push({ arrayStride: 4, attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }], stepMode: 'instance' });
+    }
     const nodeSlots = [
       'corner',
       'position',
       ...(!nodeSizeUniform ? ['size'] : []),
       'encoded',
       ...(!nodeOutlineUniform ? ['outline'] : []),
+      ...(mixedShapes ? ['nodeId'] : []),
     ];
 
     const edgeLineVertexBuffers = [
@@ -3538,17 +3548,22 @@ export class WebGPUAttributeRenderer {
     const nodeModule = gpu.createShaderModule({ code: sources.nodeWGSL });
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
+    const mixedShapes = this.graphLayer?.nodeShape === 'by-id';
     const nodeVertexBuffers = [
       { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
       { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
       ...(!nodeSizeUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
       ...(!nodeOutlineUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
     ];
+    if (mixedShapes) {
+      nodeVertexBuffers.push({ arrayStride: 4, attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }], stepMode: 'instance' });
+    }
     const nodeSlots = [
       'corner',
       'position',
       ...(!nodeSizeUniform ? ['size'] : []),
       ...(!nodeOutlineUniform ? ['outline'] : []),
+      ...(mixedShapes ? ['nodeId'] : []),
     ];
 
     const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.nodeBindGroupLayout] });
@@ -3856,6 +3871,7 @@ export class WebGPUAttributeRenderer {
 
     const geometry = {
       nodes: {
+        indices: nodeIndices,
         positions: nodePositions,
         sizes: nodeSizes,
         outlineWidths: nodeOutlineWidths,
@@ -3936,7 +3952,7 @@ export class WebGPUAttributeRenderer {
           byteLength: nodeOutlineWidths?.byteLength ?? 0,
         }
         : null,
-      nodeIndices: nodeEncodedRawIndex
+      nodeIndices: nodeIndices
         ? {
           key: 'indirect:node:indices',
           version: sparse?.nodes?.versions?.indices ?? nodeTopologyVersion,
@@ -4243,7 +4259,20 @@ export class WebGPUAttributeRenderer {
       )
       : null;
 
+    // Prepared draws can compact sparse IDs or reorder instances. Bind the
+    // original index stream already used by the graph layer for the by-ID palette.
+    let nodeIdBuffer = null;
+    if (this.graphLayer.nodeShape === 'by-id' && geometry.nodes.count) {
+      const ids = sharedCandidates?.nodeIndices;
+      nodeIdBuffer = encoded.nodeEncoded?.rawIndex && nodeEncodedBuffer
+        ? nodeEncodedBuffer
+        : this.resolveSharedWebGPUBuffer(sharedResources, ids, () => resourceCache?.uploadBuffer(
+          gpu, gpu.queue, 'indirect:node:indices', geometry.nodes.indices,
+          { ...ids, trackViewIdentity: true }, vertexUsage | GPUBufferUsage.STORAGE,
+        ));
+    }
     const nodeBuffersBySlot = {
+      nodeId: nodeIdBuffer,
       corner: this.cornerBuffer,
       position: nodePositionBuffer,
       size: nodeSizeBuffer,
@@ -4307,6 +4336,7 @@ export class WebGPUAttributeRenderer {
     if (canBindEdge) {
       passes.push(() => {
         const occlusionNodeBuffers = {
+          nodeId: nodeIdBuffer,
           corner: this.cornerBuffer,
           position: nodePositionBuffer,
           size: nodeSizeBuffer,
@@ -4401,6 +4431,7 @@ export class WebGPUAttributeRenderer {
         passes.push(() => {
           const useQuad = (this.graphLayer.getEffectiveEdgeRenderingMode?.() ?? this.graphLayer.edgeRenderingMode) === 'quad';
           const occlusionNodeBuffers = {
+            nodeId: nodeIdBuffer,
             corner: this.cornerBuffer,
             position: nodePositionBuffer,
             size: nodeSizeBuffer,

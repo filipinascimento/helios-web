@@ -925,6 +925,9 @@ async function bootstrap() {
 
   console.log("Waiting for helios to be ready...");
   await helios.ready;
+  if (new URLSearchParams(window.location.search).get('nodeShape') === 'by-id') {
+    helios.nodeShape('by-id');
+  }
   window.__snapshotDelegatePositions = () => helios.snapshotDelegatePositions();
   window.__syncDelegatePositionsToNetwork = () => helios.syncDelegatePositionsToNetwork();
 

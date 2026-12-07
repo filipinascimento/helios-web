@@ -1,4 +1,4 @@
-import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
@@ -259,6 +259,7 @@ struct VertexInput {
 struct VertexOutput {
   @builtin(position) position : vec4<f32>,
   @location(0) color : vec4<f32>,
+  ${nodeOptions.shape === 'by-id' ? '@location(10) @interpolate(flat) shapeIndex : u32,' : ''}
   @location(1) local : vec2<f32>,
   @location(2) outlineColor : vec4<f32>,
   @location(3) outlineThreshold : f32,
@@ -387,6 +388,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let alpha = clamp(globals.nodeOpacity.x + globals.nodeOpacity.y * baseColor.a, 0.0, 1.0) * opacityMul;
   let rgb = clamp(baseColor.rgb * rgbMul + rgbAdd, vec3<f32>(0.0), vec3<f32>(1.0));
   output.color = vec4<f32>(rgb, select(clamp(alpha, 0.0, 1.0), 1.0, forceMaxAlpha));
+  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex', 'index')}
   output.local = input.corner;
   ${NODE_OUTLINE_BASE_COLOR_EXPR}
   let outlineAlpha = clamp(globals.nodeOpacity.x + globals.nodeOpacity.y * outlineBaseColor.a, 0.0, 1.0) * opacityMul;
@@ -410,11 +412,12 @@ ${NODE_SHADING_HELPER}
 @fragment
 fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
-  ${billboard ? `let coverageWidth = max(fwidth(${nodeContourDistance(nodeOptions.shape, 'input.local')}), 1e-5);` : ''}
+  ${billboard ? `let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local', 'input.shapeIndex')};
+  let coverageWidth = max(fwidth(dist), 1e-5);` : ''}
   if (input.discardFlag == 1u) {
     discard;
   }
-  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
+  ${billboard ? '' : 'let dist = length(input.local);'}
   if (dist > 1.0) {
     discard;
   }
@@ -445,7 +448,7 @@ fn nodeDepthFragment(input : VertexOutput) -> @builtin(frag_depth) f32 {
   if (input.discardFlag == 1u) {
     discard;
   }
-  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local', 'input.shapeIndex')};
   if (dist > 1.0) {
     discard;
   }
