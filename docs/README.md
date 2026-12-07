@@ -415,6 +415,16 @@ The matching event strings are `node:hover:in`, `node:hover:out`,
 `out`. Every actual hover transition emits both the existing combined event and
 the corresponding split event.
 
+## Node shapes
+
+In the appearance panel, open **Nodes** and choose **Node Shape**. You can also set the shape from JavaScript.
+
+```js
+helios.nodeShape('diamond');
+```
+
+The fixed choices are `circle` (the default), `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). Node size spans the glyph’s bounding square. The setting applies to all nodes and is saved with appearance settings. Size, fill, outline and selection styling still apply. In 3D the circle keeps its sphere depth. The other shapes are flat and face the camera. Picking and figure export follow the same contour.
+
 ## Renderer Convenience Accessors
 
 Some common renderer/graph-layer “global” knobs are available directly on `Helios` as D3-style accessors:

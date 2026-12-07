@@ -1,3 +1,4 @@
+import { validateNodeShape } from './shaders/nodeContour.js';
 import { Layer } from './Layer.js';
 import {
   AMBIENT_OCCLUSION_QUALITY_DEFAULT,
@@ -144,6 +145,7 @@ export class GraphLayer extends Layer {
     this.nodeOutlineWidthBase = 0;
     this.nodeOutlineWidthScale = 0;
     this.nodeOutlineColor = options.nodeOutlineColor ?? [0, 0, 0, 1];
+    this.nodeShape = validateNodeShape(options.nodeShape ?? 'circle');
     this.nodeOutlineUseAttributes = options.nodeOutlineUseAttributes === true;
     this.edgeOpacityBase = 0;
     this.edgeOpacityScale = 0.5;

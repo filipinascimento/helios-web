@@ -1,3 +1,4 @@
+import { nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
@@ -287,38 +288,41 @@ void main() {
   v_local = a_corner;
 }`;
 
-const WEBGL_INDIRECT_TRACK_NODE_FRAGMENT = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_NODE_FRAGMENT = (shape) => /* glsl */ `#version 300 es
 precision highp float;
 
 in vec4 v_encoded;
+${nodeContourFunction(shape, 'glsl')}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (dot(v_local, v_local) > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
   fragColor = v_encoded;
 }`;
 
-const WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT = (shape) => /* glsl */ `#version 300 es
 precision highp float;
 
+${nodeContourFunction(shape, 'glsl')}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (dot(v_local, v_local) > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
   fragColor = vec4(0.0);
 }`;
 
-const WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT = (shape) => /* glsl */ `#version 300 es
 precision highp float;
 ${PACK_DEPTH_GLSL}
 
+${nodeContourFunction(shape, 'glsl')}
 in vec2 v_local;
 out vec4 fragColor;
 
 void main() {
-  if (dot(v_local, v_local) > 1.0) discard;
+  if (${shape === 'circle' ? 'dot(v_local, v_local)' : nodeContourDistance(shape, 'v_local')} > 1.0) discard;
   fragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
@@ -1116,43 +1120,28 @@ export class WebGLAttributeRenderer {
     this.initializeTextures();
   }
 
-  initializePrograms() {
-    const { gl, device } = this;
-    const resolveUniforms = (program, names) => {
-      const out = {};
-      for (const name of names) out[name] = gl.getUniformLocation(program, name);
-      return out;
-    };
+  resolveUniforms(program, names) {
+    return Object.fromEntries(names.map((name) => [name, this.gl.getUniformLocation(program, name)]));
+  }
 
+  initializeNodePrograms() {
+    const device = this.device;
+    const shape = this.graphLayer?.nodeShape ?? 'circle';
+    for (const key of ['node', 'nodeOcclusion', 'nodeDepth']) {
+      if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
+    }
     this.programs.node = device.createProgram(
       WEBGL_INDIRECT_TRACK_NODE_VERTEX,
-      WEBGL_INDIRECT_TRACK_NODE_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_NODE_FRAGMENT(shape),
     );
     this.programs.nodeOcclusion = device.createProgram(
       WEBGL_INDIRECT_TRACK_NODE_VERTEX,
-      WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT(shape),
     );
     this.programs.nodeDepth = device.createProgram(
       WEBGL_INDIRECT_TRACK_NODE_VERTEX,
-      WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT(shape),
     );
-    this.programs.edge = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
-    );
-    this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
-    );
-    this.programs.edgeDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
-    );
-    this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
-    );
-
     const nodeUniformNames = [
       'u_viewProjection',
       'u_nodePositions',
@@ -1188,9 +1177,33 @@ export class WebGLAttributeRenderer {
       'u_nodeNoStateScale',
       'u_nodeStateScale[0]',
     ];
-    this.uniforms.node = resolveUniforms(this.programs.node, nodeUniformNames);
-    this.uniforms.nodeOcclusion = resolveUniforms(this.programs.nodeOcclusion, nodeUniformNames);
-    this.uniforms.nodeDepth = resolveUniforms(this.programs.nodeDepth, nodeUniformNames);
+    this.uniforms.node = this.resolveUniforms(this.programs.node, nodeUniformNames);
+    this.uniforms.nodeOcclusion = this.resolveUniforms(this.programs.nodeOcclusion, nodeUniformNames);
+    this.uniforms.nodeDepth = this.resolveUniforms(this.programs.nodeDepth, nodeUniformNames);
+    this.nodeProgramShape = shape;
+  }
+
+  initializePrograms() {
+    const { device } = this;
+    const resolveUniforms = (program, names) => this.resolveUniforms(program, names);
+    this.initializeNodePrograms();
+    this.programs.edge = device.createProgram(
+      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
+      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
+    );
+    this.programs.edgeQuad = device.createProgram(
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
+      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
+    );
+    this.programs.edgeDepth = device.createProgram(
+      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
+      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
+    );
+    this.programs.edgeQuadDepth = device.createProgram(
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
+      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
+    );
+
     this.uniforms.edge = resolveUniforms(this.programs.edge, [
       'u_viewProjection',
       'u_nodePositions',
@@ -2025,6 +2038,8 @@ export class WebGLAttributeRenderer {
       && (!this.programs.node || !this.uniforms.node || !this.uniforms.nodeOcclusion || !this.uniforms.nodeDepth)
     ) {
       this.initializePrograms();
+    } else if (this.device?.createProgram && (this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.nodeShape ?? 'circle')) {
+      this.initializeNodePrograms();
     }
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
@@ -3086,6 +3101,7 @@ export class WebGPUAttributeRenderer {
     if (!gpu) return null;
 
     const key = [
+      this.graphLayer?.nodeShape ?? 'circle',
       nodeSizeUniform ? 'nSizeU' : 'nSizeB',
       nodeOutlineUniform ? 'nOutU' : 'nOutB',
       edgeWidthUniform ? 'eWidthU' : 'eWidthB',
@@ -3102,6 +3118,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUSources({
       node: {
+        shape: this.graphLayer?.nodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         indexEncodedRaw: nodeIndexEncodedRaw,
@@ -3303,6 +3320,7 @@ export class WebGPUAttributeRenderer {
       edgeStateBuffer,
     });
     const key = [
+      this.graphLayer?.nodeShape ?? 'circle',
       nodeBindingInfo?.key ?? this.composeNodeIndirectVariantKey({
         nodeSizeUniform,
         nodeOutlineUniform,
@@ -3328,6 +3346,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUTrackSources({
       node: {
+        shape: this.graphLayer?.nodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         trackedMode: nodeTrackedMode,
@@ -3489,6 +3508,7 @@ export class WebGPUAttributeRenderer {
     if (!gpu) return null;
 
     const key = [
+      this.graphLayer?.nodeShape ?? 'circle',
       'nodeOcc',
       nodeSizeUniform ? 'nSizeU' : 'nSizeB',
       nodeOutlineUniform ? 'nOutU' : 'nOutB',
@@ -3502,6 +3522,7 @@ export class WebGPUAttributeRenderer {
 
     const sources = createAttributeWebGPUSources({
       node: {
+        shape: this.graphLayer?.nodeShape,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         encoded: 'none',
@@ -5299,6 +5320,7 @@ export class AttributeTracker {
       mode,
       projection,
       camHash,
+      graphLayer?.nodeShape ?? 'circle',
       edgeMode,
       interpolationEnabled,
       interpolationFactor,

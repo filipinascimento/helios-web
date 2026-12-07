@@ -15,6 +15,8 @@ export {
 export { PositionDelegate } from './delegates/PositionDelegate.js';
 export { GpuForcePositionDelegate } from './delegates/GpuForcePositionDelegate.js';
 
+export { NODE_SHAPES } from './rendering/engine/shaders/nodeContour.js';
+
 // Mapper and visual configuration.
 export { Mapper, createDefaultMappers, VISUAL_ATTRIBUTES } from './pipeline/Mapper.js';
 export { MapperCollection } from './pipeline/Mapper.js';

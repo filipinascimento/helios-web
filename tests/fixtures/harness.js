@@ -59,6 +59,7 @@ function resolveMappersUi(params) {
 
 function resolveDataset(params) {
   const dataset = params.get('dataset');
+  if (dataset === 'directed') return dataset;
   if (typeof dataset === 'string' && dataset.trim().toLowerCase() === 'umap') return 'umap';
   return 'ring';
 }
@@ -274,19 +275,20 @@ export async function bootstrapDemoFixture() {
   try {
     const params = new URLSearchParams(window.location.search);
     const mode = resolveMode(params);
-    const layoutType = resolveLayoutType(params);
-    const nodeCount = resolveNodeCount(params);
+    const dataset = resolveDataset(params);
+    const directed = dataset === 'directed';
+    const layoutType = directed ? 'none' : resolveLayoutType(params);
+    const nodeCount = directed ? 2 : resolveNodeCount(params);
     const seed = resolveSeed(params);
     const random = seededRandom(seed);
     const pickTest = resolvePickTestMode(params);
     const mappersUi = resolveMappersUi(params);
-    const dataset = resolveDataset(params);
     const rendererPreference = resolveRendererPreference(params);
     const fileDrop = params.get('fileDrop') === '1';
     const labelExperimentHarness = resolveLabelExperimentHarness(params);
 
     const container = document.getElementById('app');
-    const network = await HeliosNetwork.create({ directed: false, initialNodes: 0 });
+    const network = await HeliosNetwork.create({ directed, initialNodes: 0 });
 
     // Define key visuals attributes upfront so tests relying on them behave consistently.
     network.defineNodeAttribute('_helios_visuals_size', AttributeType.Float, 1);
@@ -295,13 +297,16 @@ export async function bootstrapDemoFixture() {
     network.defineEdgeAttribute('_helios_visuals_edge_width', AttributeType.Float, 2);
 
     const nodes = network.addNodes(nodeCount);
-    const fixture = dataset === 'umap'
+    const [a, b] = nodes;
+    const fixture = directed
+      ? { edgeIds: network.addEdges([[a, b], [b, a], [a, b], [a, a], [a, a]]) }
+      : dataset === 'umap'
       ? buildSyntheticUmapFixture(network, nodes, random)
       : { edgeIds: connectRing(network, nodes), clusters: null };
     const edgeIds = fixture.edgeIds;
     window.__HELIOS_SYNTHETIC_DATASET__ = fixture.clusters
       ? { name: dataset, clusters: fixture.clusters }
-      : { name: dataset };
+      : directed ? { name: dataset, nodes: [a, b], edges: Array.from(edgeIds) } : { name: dataset };
 
     network.withBufferAccess(() => {
       const size = network.getNodeAttributeBuffer('_helios_visuals_size').view;
@@ -330,7 +335,17 @@ export async function bootstrapDemoFixture() {
       }
     });
 
-    if (layoutType === 'none') {
+    if (directed) {
+      network.defineNodeAttribute('label', AttributeType.String);
+      network.setNodeStringAttribute('label', a, 'A');
+      network.setNodeStringAttribute('label', b, 'B');
+      network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
+      network.withBufferAccess(() => {
+        const positions = network.getNodeAttributeBuffer('_helios_visuals_position').view;
+        positions.set([-80, 0, mode === '3d' ? -30 : 0], a * 3);
+        positions.set([80, 0, mode === '3d' ? 30 : 0], b * 3);
+      });
+    } else if (layoutType === 'none') {
       seedGridPositions(network, nodeCount, mode);
     } else {
       seedRandomPositions(network, nodeCount, mode, random);
@@ -402,6 +417,17 @@ export async function bootstrapDemoFixture() {
     const helios = new Helios(network, heliosOptions);
     window.__helios = helios;
     await helios.ready;
+
+    if (directed) {
+      helios.stopCameraTransition();
+      const camera = helios.renderer.camera;
+      camera.zoom = 1;
+      camera.distance = 650;
+      camera.setTarget([0, 0, 0]);
+      helios.labels({ mode: 'auto', source: 'label', maxVisible: 2, minScreenRadiusPx: 0 });
+      helios.nodeSizeBase(20);
+      helios.nodeOutlineWidthBase(2);
+    }
 
     if (mappersUi) {
       const heliosUI = helios.ui ?? new HeliosUI({ helios, theme: 'dark', allowDrag: false, layerName: 'mappers-ui' });

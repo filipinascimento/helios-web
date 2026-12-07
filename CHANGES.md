@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose a circle, square, diamond, triangle, cross, star or Y for nodes in the appearance panel or with `helios.nodeShape()`. Picking, depth and figure export use the chosen contour.
+
 - Hover follows nodes and edges moving under a stationary pointer. After a mouse drag or trackpad zoom, hover resumes at the resting pointer.
 
 ## 0.11.1
@@ -290,6 +292,8 @@
 
 
 ## Unreleased
+
+- Choose a circle, square, diamond, triangle, cross, star or Y for nodes in the appearance panel or with `helios.nodeShape()`. Picking, depth and figure export use the chosen contour.
 
 - Remove the remaining motion/render-driven membership shortcuts from the label system. A fresh challenger can no longer inherit an incumbent's age, no action may commit before its own elapsed eligibility deadline, and every replacement must satisfy challenger dwell plus incumbent minimum lifetime. Render/layout frames only update positions, invalidate/reset stale spatial evidence, or report hard disappearance; they cannot authorize soft target-shortfall exits, bypass dwell during a large gesture, or make a different identity visible to repair overlap. Persistent conflicts now request identity-preserving one-shot reflow only. Finite material deadlines remain scheduled even when a challenger is recorded as hysteresis-held, while a genuinely immaterial fixed-margin mismatch becomes explicitly stable; Scheduler time—not a later pointer or frame—resumes real pending work. Balanced ordinary handoffs use the same six-band material margin as Stable. A proven material endpoint waits for its youngest challenger deadline, then uses the already collision-solved exact target as geometry authority and commits replacements plus true-surplus exits in one transaction. Strengthen the real-WS gates with premature-eligibility and time-cohort audits plus exact continuous-rotation/layout-rotation flicker bounds. The reproduced 12-second WebGPU failure fell from 1,029 membership changes and 301 flicker cycles to seven vacancy fills, zero replacements, and zero flicker cycles; active layout-plus-rotation membership churn fell to zero, and the 94-edge double-click-fit endpoint now commits at one Scheduler timestamp.
 - Keep a native 72 CSS-pixel whole-WS wheel zoom inside ordinary per-identity spatial hysteresis instead of treating roughly 10% apparent-scale movement as a full-field endpoint transaction. Material canonical adoption now requires 180 CSS pixels of accumulated scale displacement; a settled sub-material endpoint rebases its spatial anchor so repeated fine adjustments cannot accumulate toward a surprise release swap. A no-deadline target/display mismatch is explicitly quiescent until new spatial evidence arrives. All timing remains on the Helios Scheduler, with no tick count, FIFO, or global action rate. Add the exact WebGPU/fallback release regression and retain large zoom/double-click endpoint convergence.

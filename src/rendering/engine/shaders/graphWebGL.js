@@ -1,7 +1,10 @@
+import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+
 function resolveNodeOptions(options = {}) {
   const node = options?.node && typeof options.node === 'object' ? options.node : {};
   const mode = (value) => (value === 'uniform' ? 'uniform' : 'buffer');
   return {
+    shape: node.shape ?? 'circle',
     color: mode(node.color),
     size: mode(node.size),
     outline: mode(node.outline),
@@ -77,6 +80,7 @@ export function createGraphWebGLSources(options = {}) {
     ? 1
     : (edge.endpointSize.endpoints === 'destination' ? 2 : 0);
   const fastEdgePath = edge.fastPath === true;
+  const billboard = node.shape !== 'circle';
   const nodeShadingEnabled = node.shading === true;
   const edgeShadingEnabled = !fastEdgePath && edge.shading === true;
   const edgeCameraMode = edge.cameraMode;
@@ -740,11 +744,13 @@ void main() {
 }
 `;
 
+  const shadeLocal = billboard ? 'vec2(0.0)' : 'v_local';
   const NODE_FRAGMENT_SOURCE = `#version 300 es
 precision highp float;
 precision highp int;
 
 in vec4 v_color;
+${nodeContourFunction(node.shape, 'glsl')}
 in vec2 v_local;
 in vec4 v_outlineColor;
 in float v_outlineThreshold;
@@ -766,16 +772,18 @@ void main() {
   if (v_discardFlag != 0u) {
     discard;
   }
-  float dist = length(v_local);
+  float dist = ${nodeContourDistance(node.shape, 'v_local')};
+  ${billboard ? 'float aa = max(fwidth(dist), 1e-5);' : ''}
   if (dist > 1.0) {
     discard;
   }
   if (v_outlineThreshold > 0.0 && dist > (1.0 - v_outlineThreshold)) {
     fragColor = v_outlineColor;
   } else {
-    fragColor = ${nodeShadingEnabled ? 'vec4(applyNodeShading(v_color.rgb, v_local), v_color.a)' : 'v_color'};
+    fragColor = ${nodeShadingEnabled ? `vec4(applyNodeShading(v_color.rgb, ${shadeLocal}), v_color.a)` : 'v_color'};
   }
-  ${nodeIs2D ? '' : `if (u_is2D == 0) {
+  ${billboard ? 'fragColor.a *= clamp(0.5 + (1.0 - dist) / aa, 0.0, 1.0);' : ''}
+  ${nodeIs2D || billboard ? '' : `if (u_is2D == 0) {
     float radius = v_radius;
     float xyLenSq = dot(v_local * radius, v_local * radius);
     float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
@@ -794,6 +802,7 @@ precision highp float;
 precision highp int;
 ${PACK_DEPTH_GLSL}
 
+${nodeContourFunction(node.shape, 'glsl')}
 in vec2 v_local;
 ${nodeIs2D ? '' : `in vec3 v_centerWorld;
 in vec3 v_rightWorld;
@@ -811,11 +820,11 @@ void main() {
   if (v_discardFlag != 0u) {
     discard;
   }
-  float dist = length(v_local);
+  float dist = ${nodeContourDistance(node.shape, 'v_local')};
   if (dist > 1.0) {
     discard;
   }
-  ${nodeIs2D ? 'fragColor = packDepthToRGBA(gl_FragCoord.z);' : `if (u_is2D == 0) {
+  ${nodeIs2D || billboard ? 'fragColor = packDepthToRGBA(gl_FragCoord.z);' : `if (u_is2D == 0) {
     float radius = v_radius;
     float xyLenSq = dot(v_local * radius, v_local * radius);
     float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));

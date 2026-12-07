@@ -118,6 +118,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     const base = super.resolveNodeVariant(visualConfig);
     return {
       ...base,
+      shape: this.nodeShape,
       cameraMode: is2D ? '2d' : '3d',
       stateBuffer: this.hasActiveNodeStateStyling(),
       positionInterpolation: this.getPositionInterpolationState?.()?.enabled === true,
@@ -166,7 +167,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
   }
 
   getNodeVariantKey(useIndices, variant) {
-    return this.composeNodeVariantKey(useIndices, variant);
+    const bindingsKey = this.composeNodeVariantKey(useIndices, variant);
+    return variant?.shape && variant.shape !== 'circle' ? `${bindingsKey}|${variant.shape}` : bindingsKey;
   }
 
   getNodeModule(useIndices, variant) {
@@ -180,6 +182,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       useEdgeIndices: true,
       bindings: bindingInfo?.bindings ?? null,
       node: {
+        shape: variant?.shape,
         cameraMode: variant?.cameraMode ?? 'dynamic',
         color: variant?.colorBuffer ? 'buffer' : 'uniform',
         size: variant?.sizeBuffer ? 'buffer' : 'uniform',

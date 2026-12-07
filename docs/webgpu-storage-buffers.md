@@ -19,6 +19,8 @@ This file tracks the current WebGPU storage-buffer usage and WebGL texture-backe
 
 Total storages: min `2`, max `8`.
 
+Fixed node contours specialize the color, depth and picking shaders on both backends. They reuse the node quad and its local coordinates. Switching contours needs no per-node storage, data texture, upload or readback.
+
 ## Graph Rendering: Edges
 
 | Storage | What | Core | Activates When |

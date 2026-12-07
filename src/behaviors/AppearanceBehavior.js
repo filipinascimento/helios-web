@@ -6,6 +6,7 @@ const ACCESSOR_NAMES = Object.freeze([
   'edgeTransparencyMode',
   'nodeSizeScale',
   'nodeSizeBase',
+  'nodeShape',
   'nodeOpacityScale',
   'nodeOpacityBase',
   'nodeOutlineWidthScale',
@@ -69,6 +70,7 @@ const LEGACY_APPEARANCE_PATHS = Object.freeze({
   supersampling: 'appearance.supersampling',
   nodeSizeScale: 'appearance.nodeStyle.sizeScale',
   nodeSizeBase: 'appearance.nodeStyle.sizeBase',
+  nodeShape: 'appearance.nodeStyle.shape',
   nodeOpacityScale: 'appearance.nodeStyle.opacityScale',
   nodeOpacityBase: 'appearance.nodeStyle.opacityBase',
   nodeOutlineWidthScale: 'appearance.nodeStyle.outlineWidthScale',
@@ -186,6 +188,7 @@ const APPEARANCE_CONTROL_LABELS = Object.freeze({
   ambientOcclusionQuality: 'Quality',
   nodeSizeScale: 'Node Size Scale',
   nodeSizeBase: 'Node Size Base',
+  nodeShape: 'Node Shape',
   nodeOpacityScale: 'Node Opacity Scale',
   nodeOpacityBase: 'Node Opacity Base',
   nodeOutlineWidthScale: 'Outline Width Scale',
@@ -241,6 +244,7 @@ function appearanceValueFromState(key, state = {}) {
     supersampling: state.supersampling,
     nodeSizeScale: nodeStyle.sizeScale,
     nodeSizeBase: nodeStyle.sizeBase,
+    nodeShape: nodeStyle.shape,
     nodeOpacityScale: nodeStyle.opacityScale,
     nodeOpacityBase: nodeStyle.opacityBase,
     nodeOutlineWidthScale: nodeStyle.outlineWidthScale,
@@ -318,6 +322,7 @@ function normalizeAppearancePatch(options = {}) {
   if (nodeStyle && typeof nodeStyle === 'object') {
     if (Object.prototype.hasOwnProperty.call(nodeStyle, 'sizeScale')) next.nodeSizeScale = cloneSerializable(nodeStyle.sizeScale);
     if (Object.prototype.hasOwnProperty.call(nodeStyle, 'sizeBase')) next.nodeSizeBase = cloneSerializable(nodeStyle.sizeBase);
+    if (Object.prototype.hasOwnProperty.call(nodeStyle, 'shape')) next.nodeShape = cloneSerializable(nodeStyle.shape);
     if (Object.prototype.hasOwnProperty.call(nodeStyle, 'opacityScale')) next.nodeOpacityScale = cloneSerializable(nodeStyle.opacityScale);
     if (Object.prototype.hasOwnProperty.call(nodeStyle, 'opacityBase')) next.nodeOpacityBase = cloneSerializable(nodeStyle.opacityBase);
     if (Object.prototype.hasOwnProperty.call(nodeStyle, 'outlineWidthScale')) next.nodeOutlineWidthScale = cloneSerializable(nodeStyle.outlineWidthScale);
@@ -400,6 +405,7 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
     nodeStyle: {
       sizeScale: read('nodeSizeScale', 1),
       sizeBase: read('nodeSizeBase', 0),
+      shape: read('nodeShape', 'circle'),
       opacityScale: read('nodeOpacityScale', 1),
       opacityBase: read('nodeOpacityBase', 0),
       outlineWidthScale: read('nodeOutlineWidthScale', 1),
@@ -497,7 +503,11 @@ export class AppearanceBehavior extends Behavior {
     if (!Object.keys(patch).length) return this;
     this._pendingPatch = { ...this._pendingPatch, ...patch };
     this._applyPatch(patch, { silent: true });
-    this.emitChange('options', { source: 'default', trackOverride: false });
+    this.emitChange('options', {
+      source: 'default',
+      trackOverride: false,
+      storageKeys: Object.keys(patch).map((key) => LEGACY_APPEARANCE_PATHS[key]).filter(Boolean),
+    });
     return this;
   }
 

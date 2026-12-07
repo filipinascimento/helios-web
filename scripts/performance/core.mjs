@@ -84,7 +84,7 @@ export function summarize(values) {
 export function parseOptions(args) {
   const options = { baseline: CHECKPOINT, candidate: 'WORKTREE', suite: 'smoke', renderer: 'webgpu',
     repetitions: 3, frames: 120, warmup: 30, width: 1280, height: 720, dpr: 1, seed: 1212501065,
-    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, profile: false, settleLabels: false, discardOracle: false, experiment: 'none', edgeGeometry: 'quad', output: null };
+    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, profile: false, settleLabels: false, discardOracle: false, experiment: 'none', edgeGeometry: 'quad', nodeShape: 'circle', output: null };
   const boolean = new Set(['headed', 'diagnostics', 'gpuTiming', 'profile', 'settleLabels', 'discardOracle']);
   const numeric = new Set(['repetitions', 'frames', 'warmup', 'width', 'height', 'dpr', 'seed', 'timeout']);
   const known = new Set([...Object.keys(options), 'nodes', 'cases', 'help']);
@@ -100,6 +100,7 @@ export function parseOptions(args) {
     } else options[key] = numeric.has(key) ? Number(value) : value;
   }
   if (!['none', 'discard-vertex', 'edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('Unknown experiment');
+  if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
   if (!['line', 'quad'].includes(options.edgeGeometry)) throw new Error('Invalid edgeGeometry');
   if (options.renderer !== 'webgpu' && ['edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('This experiment requires WebGPU');
   if (options.discardOracle && (options.renderer !== 'webgpu' || options.experiment !== 'discard-vertex')) throw new Error('Discard oracle requires the WebGPU discard-vertex experiment');

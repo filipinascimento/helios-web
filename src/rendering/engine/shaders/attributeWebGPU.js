@@ -1,3 +1,5 @@
+import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+
 export function createAttributeWebGPUSources(options = {}) {
   const nodeOptions = options?.node && typeof options.node === 'object' ? options.node : {};
   const edgeOptions = options?.edge && typeof options.edge === 'object' ? options.edge : {};
@@ -97,6 +99,7 @@ struct EdgeQuadVertexInput {
   const EDGE_ENDPOINT_SIZE_PAIR_EXPR = useEdgeEndpointSizeBuffer ? 'input.endpointSize' : 'globals.edgeEndpointSizeRaw';
 
   const NODE_WGSL = /* wgsl */ `
+${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 struct Camera {
   viewProjection: mat4x4<f32>,
   view: mat4x4<f32>,
@@ -218,11 +221,11 @@ fn packDepthToRGBA(v : f32) -> vec4<f32> {
 @fragment
 fn nodeFragment(input : VertexOutput) -> FragmentOutput {
   var output : FragmentOutput;
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let is2D = camera.position.w > 0.5;
+  ${(nodeOptions.shape ?? 'circle') === 'circle' ? `let is2D = camera.position.w > 0.5;
   if (!is2D) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -235,7 +238,7 @@ fn nodeFragment(input : VertexOutput) -> FragmentOutput {
     output.depth = depth * 0.5 + 0.5;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }` : 'output.depth = input.position.z;'}
   ${NODE_FRAGMENT_ENCODED_EXPR}
   return output;
 }
@@ -243,11 +246,11 @@ fn nodeFragment(input : VertexOutput) -> FragmentOutput {
 @fragment
 fn nodeDepthFragment(input : VertexOutput) -> DepthFragmentOutput {
   var output : DepthFragmentOutput;
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let is2D = camera.position.w > 0.5;
+  ${(nodeOptions.shape ?? 'circle') === 'circle' ? `let is2D = camera.position.w > 0.5;
   if (!is2D) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -260,7 +263,7 @@ fn nodeDepthFragment(input : VertexOutput) -> DepthFragmentOutput {
     output.depth = depth * 0.5 + 0.5;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }` : 'output.depth = input.position.z;'}
   output.color = packDepthToRGBA(output.depth);
   return output;
 }
@@ -530,6 +533,7 @@ fn semanticZoomScale(camera : Camera, globals : Globals) -> f32 {
 `;
 
   const nodeWGSL = /* wgsl */ `
+${nodeContourFunction(node.shape, 'wgsl')}
 ${COMMON}
 
 struct NodeVertexInput {
@@ -651,11 +655,11 @@ struct NodeDepthFragmentOutput {
 @fragment
 fn nodeFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(node.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let is2D = camera.position.w > 0.5;
+  ${(node.shape ?? 'circle') === 'circle' ? `let is2D = camera.position.w > 0.5;
   if (!is2D) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -667,7 +671,7 @@ fn nodeFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
     output.depth = clip.z / clip.w * 0.5 + 0.5;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }` : 'output.depth = input.position.z;'}
   let encoded = input.encoded;
   ${useUintTarget ? 'output.color = encoded;' : 'output.color = vec4<f32>(f32(encoded & 255u), f32((encoded >> 8u) & 255u), f32((encoded >> 16u) & 255u), f32((encoded >> 24u) & 255u)) / vec4<f32>(255.0);'}
   return output;
@@ -676,11 +680,11 @@ fn nodeFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
 @fragment
 fn nodeOcclusionFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(node.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let is2D = camera.position.w > 0.5;
+  ${(node.shape ?? 'circle') === 'circle' ? `let is2D = camera.position.w > 0.5;
   if (!is2D) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -692,7 +696,7 @@ fn nodeOcclusionFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
     output.depth = clip.z / clip.w * 0.5 + 0.5;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }` : 'output.depth = input.position.z;'}
   ${useUintTarget ? 'output.color = 0u;' : 'output.color = vec4<f32>(0.0, 0.0, 0.0, 0.0);'}
   return output;
 }
@@ -700,11 +704,11 @@ fn nodeOcclusionFragment(input : NodeVertexOutput) -> NodeFragmentOutput {
 @fragment
 fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
   var output : NodeDepthFragmentOutput;
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(node.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let is2D = camera.position.w > 0.5;
+  ${(node.shape ?? 'circle') === 'circle' ? `let is2D = camera.position.w > 0.5;
   if (!is2D) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -716,7 +720,7 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
     output.depth = clip.z / clip.w * 0.5 + 0.5;
   } else {
     output.depth = input.position.z / input.position.w;
-  }
+  }` : 'output.depth = input.position.z;'}
   output.color = packDepthToRGBA(output.depth);
   return output;
 }

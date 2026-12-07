@@ -1,3 +1,5 @@
+import { nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
   const FORCE_VISIBILITY_BOOST = 1000.0;
@@ -14,6 +16,7 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
     if (nodeOptions.outlineColor == null) nodeOptions.outlineColor = 'buffer';
   }
 
+  const billboard = (nodeOptions.shape ?? 'circle') !== 'circle';
   const nodeIs2D = nodeOptions.cameraMode === '2d';
   const useNodeColorBuffer = nodeOptions.color !== 'uniform';
   const useNodeSizeBuffer = nodeOptions.size !== 'uniform';
@@ -103,12 +106,14 @@ fn applyNodeShading(baseColor: vec3<f32>, local: vec2<f32>) -> vec3<f32> {
   return clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));
 }`
     : '';
+  const shadeLocal = billboard ? 'vec2<f32>(0.0)' : 'input.local';
   const NODE_FILL_COLOR_EXPR = useNodeShading
-    ? 'vec4<f32>(applyNodeShading(input.color.rgb, input.local), input.color.a)'
+    ? `vec4<f32>(applyNodeShading(input.color.rgb, ${shadeLocal}), input.color.a)`
     : 'input.color';
   const EDGE_TARGET_BINDING = '';
 
   const NODE_WGSL = /* wgsl */ `
+${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 const USE_NODE_INDICES : bool = ${useNodeIndices ? 'true' : 'false'};
 const USE_NODE_COLOR_BUFFER : bool = ${useNodeColorBuffer ? 'true' : 'false'};
 const USE_NODE_SIZE_BUFFER : bool = ${useNodeSizeBuffer ? 'true' : 'false'};
@@ -405,10 +410,11 @@ ${NODE_SHADING_HELPER}
 @fragment
 fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
   var output : NodeFragmentOutput;
+  ${billboard ? `let coverageWidth = max(fwidth(${nodeContourDistance(nodeOptions.shape, 'input.local')}), 1e-5);` : ''}
   if (input.discardFlag == 1u) {
     discard;
   }
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
@@ -417,7 +423,8 @@ fn nodeFragment(input : VertexOutput) -> NodeFragmentOutput {
   } else {
     output.color = ${NODE_FILL_COLOR_EXPR};
   }
-  ${nodeIs2D ? '' : `// Depth as a sphere in 3D; retain default depth in 2D (where depth test is disabled).
+  ${billboard ? 'output.color.a *= clamp(0.5 + (1.0 - dist) / coverageWidth, 0.0, 1.0);' : ''}
+  ${nodeIs2D ? '' : billboard ? 'output.depth = input.position.z;' : `// Depth as a sphere in 3D; retain default depth in 2D (where depth test is disabled).
   if (camera.position.w < 0.5) {
     let radius = input.radius;
     let xyLenSq = dot(input.local * radius, input.local * radius);
@@ -438,18 +445,18 @@ fn nodeDepthFragment(input : VertexOutput) -> @builtin(frag_depth) f32 {
   if (input.discardFlag == 1u) {
     discard;
   }
-  let dist = length(input.local);
+  let dist = ${nodeContourDistance(nodeOptions.shape, 'input.local')};
   if (dist > 1.0) {
     discard;
   }
-  let radius = input.radius;
+  ${billboard ? 'return input.position.z;' : `let radius = input.radius;
   let xyLenSq = dot(input.local * radius, input.local * radius);
   let zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
   let worldPos = input.centerWorld
     + (input.rightWorld * input.local.x + input.upWorld * input.local.y) * radius
     + normalize(input.viewDir) * zOffset;
   let clip = camera.viewProjection * vec4<f32>(worldPos, 1.0);
-  return clip.z / clip.w;
+  return clip.z / clip.w;`}
 }`}`;
 
   const EDGE_WGSL = /* wgsl */ `

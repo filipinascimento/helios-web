@@ -116,6 +116,7 @@ function effectiveContract(helios, config, scenario) {
     ? helios.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend
     : null;
   const contract = {
+    nodeShape: helios.nodeShape?.() ?? 'circle',
     nodes: helios.network.nodeCount, edges: helios.network.edgeCount, seed: config.seed,
     labelKernel: scenario.labelKernel === true, hiddenFraction: scenario.hiddenFraction ?? 0, labelStates: scenario.labelStates === true,
     labelKernelTiming: scenario.labelKernel ? 'queue drained before request; includes bounded readback and decode' : null,
@@ -251,6 +252,9 @@ window.runBenchmark = async (config) => {
   helios.cameraControls({ autoFit: false, orbit: false, followTarget: false });
   helios.edgeAdaptiveQualityEnabled(false);
   helios.edgeFastRendering(false);
+  // Earlier revisions support circles only. Requiring the accessor for any
+  // other contour prevents an older snapshot from silently timing circles.
+  if (config.nodeShape && config.nodeShape !== 'circle') helios.nodeShape(config.nodeShape);
   helios.nodeSizeBase(0);
   helios.nodeSizeScale(1);
   helios.nodeOpacityBase(0);

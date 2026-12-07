@@ -1,3 +1,4 @@
+import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
 import { AttributeType } from 'helios-network';
@@ -2472,6 +2473,12 @@ export class Helios extends EventTarget {
       domain: { min: 0, max: 1 },
       recommendedRange: { min: 0.0, max: 1.0 },
       step: 0.01,
+    },
+    nodeShape: {
+      type: 'string',
+      label: 'Node Shape',
+      description: 'Contour used for all nodes.',
+      defaultValue: 'circle',
     },
     nodeSizeScale: {
       type: 'number',
@@ -10428,6 +10435,18 @@ export class Helios extends EventTarget {
     this._pendingRendererProps.set(name, value);
     this._emitUIBindingChange(name, value, detail);
     return this;
+  }
+
+  /**
+   * Read or set the fixed node contour. Noncircular glyphs face the camera.
+   * @public
+   * @apiSection Appearance
+   * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'} [value]
+   * @returns {string|Helios}
+   */
+  nodeShape(value) {
+    if (arguments.length === 0) return this._getGraphLayerProp('nodeShape') ?? 'circle';
+    return this._setGraphLayerProp('nodeShape', validateNodeShape(value));
   }
 
   /**

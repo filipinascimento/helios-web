@@ -960,7 +960,7 @@ export class GraphLayerWebGL extends GraphLayer {
     if (!geometries.length || !this.edgeCount || !this.shouldRenderEdges()) return Promise.resolve();
     const node = this._prewarmNodeVariant, edge = this._prewarmEdgeVariant;
     const weighted = this._prewarmWeighted, ao = this._prewarmAO, gl = this.gl, generation = this._pipelineGeneration;
-    const key = [this.getNodeVariantKey(node), this.getEdgeVariantKey(edge), weighted, ao, generation].join('|');
+    const key = [this.getNodeVariantKey(node), node?.shape, this.getEdgeVariantKey(edge), weighted, ao, generation].join('|');
     return prewarmShaderJob(this, geometries, key, (geometry) => {
       if (!this._prewarmEdgeVariant || this.gl !== gl || generation !== this._pipelineGeneration) throw new Error('Shader prewarm invalidated by renderer disposal.');
       this.getEdgeProgram(geometry, node, edge, weighted);
@@ -972,6 +972,7 @@ export class GraphLayerWebGL extends GraphLayer {
     const nodeCfg = visualConfig?.node ?? null;
     if (!nodeCfg) {
       return {
+        shape: this.nodeShape,
         cameraMode: is2D ? '2d' : '3d',
         colorBuffer: true,
         sizeBuffer: true,
@@ -981,6 +982,7 @@ export class GraphLayerWebGL extends GraphLayer {
       };
     }
     return {
+      shape: this.nodeShape,
       cameraMode: is2D ? '2d' : '3d',
       colorBuffer: nodeCfg?.color?.mode !== 'uniform',
       sizeBuffer: nodeCfg?.size?.mode !== 'uniform',
@@ -1040,6 +1042,7 @@ export class GraphLayerWebGL extends GraphLayer {
     return {
       stateSlots: this.stateSlotCount,
       node: {
+        shape: nodeVariant?.shape,
         cameraMode: nodeVariant?.cameraMode ?? 'dynamic',
         color: nodeVariant?.colorBuffer ? 'buffer' : 'uniform',
         size: nodeVariant?.sizeBuffer ? 'buffer' : 'uniform',
@@ -1083,7 +1086,7 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   getNodeProgram(nodeVariant) {
-    const key = `node|${this.getNodeVariantKey(nodeVariant)}`;
+    const key = `node|${this.getNodeVariantKey(nodeVariant)}|${nodeVariant?.shape ?? 'circle'}`;
     return this.getProgramEntry(
       this.nodeProgramCache,
       key,
@@ -1096,7 +1099,7 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   getNodeDepthProgram(nodeVariant) {
-    const key = `node-depth|${this.getNodeVariantKey(nodeVariant)}`;
+    const key = `node-depth|${this.getNodeVariantKey(nodeVariant)}|${nodeVariant?.shape ?? 'circle'}`;
     return this.getProgramEntry(
       this.nodeDepthProgramCache,
       key,

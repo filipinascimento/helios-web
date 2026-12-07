@@ -1,3 +1,4 @@
+import { NODE_SHAPES } from '../rendering/engine/shaders/nodeContour.js';
 import { AttributeType } from 'helios-network';
 import { PanelManager } from './panels/PanelManager.js';
 import { UIAttribute } from './state/UIAttribute.js';
@@ -67,6 +68,7 @@ const STATE_ACCESSOR_PATHS = Object.freeze({
   clearColor: 'appearance.background',
   edgeTransparencyMode: 'appearance.edgeTransparencyMode',
   supersampling: 'appearance.supersampling',
+  nodeShape: 'appearance.nodeStyle.shape',
   nodeSizeScale: 'appearance.nodeStyle.sizeScale',
   nodeSizeBase: 'appearance.nodeStyle.sizeBase',
   nodeOpacityScale: 'appearance.nodeStyle.opacityScale',
@@ -4474,13 +4476,17 @@ export class HeliosUI {
 
         return container;
       };
+      const nodeAppearanceBindings = { source: appearanceAccessorSource, bind: bindAppearanceAccessor };
+      const nodeContent = createRows(['nodeSizeScale', 'nodeOpacityScale', 'nodeOutlineWidthScale'], nodeAppearanceBindings);
+      const shapeRow = createSelectRow('nodeShape', NODE_SHAPES.map((value) => ({
+        value,
+        label: value === 'wye' ? 'Y' : humanizeControlLabel(value),
+      })), nodeAppearanceBindings);
+      if (shapeRow) nodeContent.prepend(shapeRow);
       nodeEdgeStack.add({
         id: 'node-appearance',
         title: 'Nodes',
-        content: createRows(['nodeSizeScale', 'nodeOpacityScale', 'nodeOutlineWidthScale'], {
-          source: appearanceAccessorSource,
-          bind: bindAppearanceAccessor,
-        }),
+        content: nodeContent,
       });
       nodeEdgeStack.add({
         id: 'edge-appearance',
