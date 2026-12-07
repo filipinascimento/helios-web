@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 
 import * as heliosWeb from '../src/index.js';
 import packageJson from '../package.json' with { type: 'json' };
@@ -50,46 +49,11 @@ test('package metadata points at the public declaration entrypoint', () => {
   assert.equal(packageJson.exports['.'].types, './src/index.d.ts');
 });
 
-test('public declaration file covers Phase 1 behavior, storage, and camera surface', async () => {
-  const declarations = await readFile(new URL('../src/index.d.ts', import.meta.url), 'utf8');
-  for (const token of [
-    'export interface HeliosOptions',
-    'powerPreference?:',
-    'webglContextAttributes?:',
-    'webgpuAdapterOptions?:',
-    'webgpuDeviceDescriptor?:',
-    'webgpuCanvasConfiguration?:',
-    'export interface HeliosQuickControlsOptions',
-    'quickControls?:',
-    'export interface CameraControlsOptions',
-    'export interface HeliosVisualizationStatePayload',
-    'export interface HeliosSessionPayload',
-    'export interface HeliosBehaviorNamespace',
-    'export interface BehaviorConfigObject',
-    'export class InterfaceBehavior',
-    'export class HeliosStorageManager',
-    'export class BrowserStorageManager',
-    'export class RemoteStorageManager',
-    'workspaceId?:',
-    'positionPersistence?:',
-    "'gml'",
-    'fileDrop?:',
-    'getResumeSessions',
-    'getResumePrompt',
-    'HeliosSessionSummary',
-    'nickname?:',
-    'startNewSession',
-    'setSessionNickname',
-    'resumeSession',
-    'restoreActiveSession',
-  ]) {
-    assert.ok(declarations.includes(token), `Expected declaration token: ${token}`);
-  }
-  for (const removed of [
-    'export class HeliosPersistenceService',
-    'export class PersistenceRegistry',
-    'export class CustomPersistenceBackend',
-  ]) {
-    assert.equal(declarations.includes(removed), false, `Removed declaration still present: ${removed}`);
-  }
+test('named option values are immutable, and the existing shape lists retain their order', () => {
+  const { EdgeArrowHead, NodeShape, EdgeDecoration, BehaviorId } = heliosWeb;
+  assert.deepEqual(Object.values(EdgeArrowHead), heliosWeb.EDGE_ARROW_HEADS);
+  assert.deepEqual(Object.values(NodeShape).filter(value => value !== NodeShape.ById), heliosWeb.NODE_SHAPES);
+  assert.deepEqual(Object.values(EdgeDecoration).slice(0, 4), heliosWeb.EDGE_DECORATIONS);
+  assert.deepEqual(Object.values(BehaviorId).sort(), [...heliosWeb.BEHAVIOR_IDS].sort());
+  assert.throws(() => { EdgeArrowHead.Diamond = 'triangle'; }, TypeError);
 });

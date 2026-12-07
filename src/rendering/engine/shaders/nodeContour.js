@@ -1,6 +1,8 @@
+import { NodeShape } from '../../../apiValues.js';
+
 // All distances are in billboard-radius units. The boundary is at one to
 // preserve the existing circle shader and its outline threshold exactly.
-export const NODE_SHAPES = Object.freeze(['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye']);
+export const NODE_SHAPES = Object.freeze(Object.values(NodeShape).filter(shape => shape !== NodeShape.ById));
 
 // Compute this once per vertex. The flat varying keeps the fragment and
 // picking passes independent of draw order and of the tracked attribute.

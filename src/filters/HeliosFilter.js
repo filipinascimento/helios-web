@@ -1,14 +1,16 @@
+import { FilterRuleType, StringFilterOperator } from '../apiValues.js';
+
 const FILTER_SCOPE_NODE = 'node';
 const FILTER_SCOPE_EDGE = 'edge';
 const GRAPH_FILTER_SCOPE_RENDER = 'render';
 const GRAPH_FILTER_SCOPE_RENDER_LAYOUT = 'render+layout';
 
-const FILTER_TYPE_NUMERIC = 'numeric';
-const FILTER_TYPE_STRING = 'string';
-const FILTER_TYPE_CATEGORICAL = 'categorical';
-const FILTER_TYPE_QUERY = 'query';
+const FILTER_TYPE_NUMERIC = FilterRuleType.Numeric;
+const FILTER_TYPE_STRING = FilterRuleType.String;
+const FILTER_TYPE_CATEGORICAL = FilterRuleType.Categorical;
+const FILTER_TYPE_QUERY = FilterRuleType.Query;
 
-const STRING_OPERATORS = new Set(['contains', 'starts_with', 'ends_with', 'regex']);
+const STRING_OPERATORS = new Set(Object.values(StringFilterOperator));
 const FILTER_TYPES = new Set([
   FILTER_TYPE_NUMERIC,
   FILTER_TYPE_STRING,

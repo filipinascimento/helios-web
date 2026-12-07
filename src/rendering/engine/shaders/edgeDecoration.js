@@ -1,14 +1,15 @@
+import { EdgeArrowHead, EdgeDecoration } from '../../../apiValues.js';
 import { nodeRayFunction } from './nodeContour.js';
 
 // Bits 0 and 1 mean dashed shaft and target arrow, respectively. All four
 // cases use one strip per original edge and keep the original pick identity.
-export const EDGE_DECORATIONS = Object.freeze(['solid', 'dashed', 'arrow', 'dashed-arrow']);
+export const EDGE_DECORATIONS = Object.freeze([EdgeDecoration.Solid, EdgeDecoration.Dashed, EdgeDecoration.Arrow, EdgeDecoration.DashedArrow]);
 
 // These two custom state bits are interpreted as style only when callers
 // explicitly select the state-bits palette. Built-in interaction bits are low.
 export const EDGE_DECORATION_FLAGS = Object.freeze({ DASHED: 0x10000000, ARROW: 0x20000000 });
 
-export const EDGE_ARROW_HEADS = Object.freeze(['triangle', 'diamond', 'bar']);
+export const EDGE_ARROW_HEADS = Object.freeze(Object.values(EdgeArrowHead));
 
 export function validateEdgeArrowHead(value) {
   if (!EDGE_ARROW_HEADS.includes(value)) throw new RangeError(`Unknown arrowhead: ${value}`);

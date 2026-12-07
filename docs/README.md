@@ -373,12 +373,6 @@ presets shown above. `helios.labels(options)` is the only Helios-level label
 configuration facade; the former `setLabels`, `enabled`, and `selectionMode`
 aliases are intentionally removed.
 
-Source JSDoc reflects this breaking surface, but this package currently has no
-declaration-generation script. `src/index.d.ts` is therefore not hand-edited;
-its legacy label-option aliases, new state-style options, and split hover-event
-constants remain a declaration-generation tooling gap until that workflow is
-restored.
-
 String sources are persisted by name. If a function-valued source can change
 its output without changing function identity, pass an incremented
 `sourceVersion` in a subsequent `helios.labels(...)` call so the canonical input
@@ -436,8 +430,14 @@ Choose **Appearance → Edges → Edge Style**. For a single style, call `helios
 Use **Arrowhead** and **Arrowhead Scale** in the same panel to change every arrow in the view. Choose a triangle (the default), a diamond, or a flat bar. Scale `1` uses the default size and `0` hides the head. Short edges cap the head size so there is still room for the shaft.
 
 ```js
-helios.edgeArrowHead('diamond').edgeArrowScale(1.5);
+import { EdgeArrowHead } from 'helios-web';
+
+helios.edgeArrowHead(EdgeArrowHead.Diamond).edgeArrowScale(1.5);
 ```
+
+The string `'diamond'` works too. To build a menu, iterate over `EDGE_ARROW_HEADS`. Other settings follow the same convention. See [named option values](./option-values.md).
+
+[Open the four-edge test network](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&arrowHead=diamond&arrowScale=2) or [download its BXNET file](./examples/networks/mixed-edges.bxnet). From top to bottom the edges are solid, dashed, arrow, and dashed arrow. Change the head shape or scale to compare the bottom two rows.
 
 For different styles in the same graph, enable `state-bits` and assign flags to edge IDs. Adding and removing a flag updates the existing edge state attribute. Selection and highlighting use separate bits.
 

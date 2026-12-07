@@ -40,6 +40,8 @@ Most applications also create or load graph data with `helios-network`:
 npm install helios-web helios-network
 ```
 
+The npm package includes TypeScript declarations for editor completion and type checking. Settings accept strings and their [named constants](./docs/option-values.md).
+
 ## Basic Usage
 
 Create an element for the renderer:

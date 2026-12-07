@@ -24,17 +24,22 @@
     "calibration:generate": "node scripts/layout-calibration/generate-layout-calibration.mjs",
     "calibration:run": "node scripts/layout-calibration/run-layout-calibration.mjs",
     "calibration:fit": "node scripts/layout-calibration/fit-layout-model.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "types:generate": "node scripts/generate-types.mjs",
+    "types:check": "node scripts/generate-types.mjs --check && tsc -p tests/types",
+    "prebuild": "npm run types:generate",
+    "pretest": "npm run types:check"
   },
   "dependencies": {
+    "@webgpu/types": "^0.1.74",
     "d3-force-3d": "github:filipinascimento/d3-force-3d",
     "d3-scale-chromatic": "^3.1.0",
     "helios-network": "^0.11.0"
   },
   "devDependencies": {
     "@playwright/test": "~1.61.1",
-    "@webgpu/types": "^0.1.49",
     "pngjs": "^7.0.0",
+    "typescript": "5.9.3",
     "vite": "^6.4.6"
   },
   "main": "./dist/helios-web.umd.cjs",
@@ -42,6 +47,7 @@
   "types": "./src/index.d.ts",
   "exports": {
     ".": {
+      "types@<6.0": "./src/types/webgpu-compat.d.ts",
       "types": "./src/index.d.ts",
       "import": "./dist/helios-web.es.js",
       "require": "./dist/helios-web.umd.cjs"
@@ -58,5 +64,12 @@
     "type": "git",
     "url": "git+https://github.com/filipinascimento/helios-web.git"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "typesVersions": {
+    "<6.0": {
+      "src/index.d.ts": [
+        "src/types/webgpu-compat.d.ts"
+      ]
+    }
+  }
 }

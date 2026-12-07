@@ -7178,7 +7178,7 @@ export class Helios extends EventTarget {
    * @public
    * @apiSection Camera And View
    * @param {object} [options] - Camera fit options.
-   * @param {Array<number>|TypedArray} [options.nodeIndices] - Node indices to frame.
+   * @param {ArrayLike<number>} [options.nodeIndices] - Node indices to frame.
    * @param {boolean} [options.animate=false] - Animate the transition.
    * @param {number} [options.paddingRatio] - Extra viewport padding ratio.
    * @returns {boolean} True when a camera pose was applied.
@@ -10457,6 +10457,8 @@ export class Helios extends EventTarget {
     return this;
   }
 
+  /** @overload @returns {import('./apiValues.js').NodeShape} */
+  /** @overload @param {import('./apiValues.js').NodeShape|'y'} value @returns {this} */
   /**
    * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
    * @public
@@ -10469,6 +10471,8 @@ export class Helios extends EventTarget {
     return this._setGraphLayerProp('nodeShape', validateNodeShape(value));
   }
 
+  /** @overload @returns {import('./apiValues.js').EdgeDecoration} */
+  /** @overload @param {import('./apiValues.js').EdgeDecoration} value @returns {this} */
   /** Read or set straight-edge decoration. The by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
@@ -10480,6 +10484,8 @@ export class Helios extends EventTarget {
     return this._setGraphLayerProp('edgeDecoration', validateEdgeDecoration(value));
   }
 
+  /** @overload @returns {import('./apiValues.js').EdgeArrowHead} */
+  /** @overload @param {import('./apiValues.js').EdgeArrowHead} value @returns {this} */
   /** Set the global target arrowhead shape.
    * @public
    * @apiSection Appearance
@@ -10491,6 +10497,8 @@ export class Helios extends EventTarget {
     return this._setGraphLayerProp('edgeArrowHead', validateEdgeArrowHead(value));
   }
 
+  /** @overload @returns {number} */
+  /** @overload @param {number} value @returns {this} */
   /** Scale all target arrowheads independently of shaft width.
    * @public
    * @apiSection Appearance
@@ -11460,7 +11468,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Camera And View
-   * @param {Array<number>|TypedArray} [nodeIndices] - Node indices to target. Omit to read the current target list.
+   * @param {ArrayLike<number>} [nodeIndices] - Node indices to target. Omit to read the current target list.
    * @param {object} [options] - Focus, zoom, animation, and follow options.
    * @returns {Array<number>|Helios} Current target list when called without arguments; otherwise this Helios instance.
    */
@@ -11520,7 +11528,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Camera And View
-   * @param {Array<number>|TypedArray} [nodeIndices] - Node indices to follow. Pass an empty list to disable following.
+   * @param {ArrayLike<number>} [nodeIndices] - Node indices to follow. Pass an empty list to disable following.
    * @param {object} [options] - Follow interval, framing, zoom, and animation options.
    * @returns {Array<number>|Helios} Current followed node list when called without arguments; otherwise this Helios instance.
    */
@@ -12885,7 +12893,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Network And Persistence
-   * @param {Array<Array<number>>|TypedArray} edges - Edge pairs to insert.
+   * @param {Array<Array<number>>|ArrayLike<number>} edges - Edge pairs to insert.
    * @param {Function} [initializer] - Optional callback receiving created edge ids and the visual attribute manager.
    * @returns {Uint32Array} Created edge indices.
    */
@@ -13032,7 +13040,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Interaction
-   * @param {Array<number>|TypedArray|number} indices - Node indices to update.
+   * @param {ArrayLike<number>|number} indices - Node indices to update.
    * @param {number|string|Array<string>} mask - State bitmask or named state such as `SELECTED` or `HIGHLIGHTED`.
    * @param {object} [options] - State update options.
    * @param {'replace'|'add'|'remove'|'toggle'} [options.mode='replace'] - How to combine the mask with the existing state.
@@ -13118,7 +13126,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Interaction
-   * @param {Array<number>|TypedArray|number} indices - Edge indices to update.
+   * @param {ArrayLike<number>|number} indices - Edge indices to update.
    * @param {number|string|Array<string>} mask - State bitmask or named state such as `SELECTED` or `HIGHLIGHTED`.
    * @param {object} [options] - State update options.
    * @param {'replace'|'add'|'remove'|'toggle'} [options.mode='replace'] - How to combine the mask with the existing state.
@@ -13968,7 +13976,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Layout And Positions
-   * @param {Array<number>|TypedArray|number} nodeIds - Node indices to read.
+   * @param {ArrayLike<number>|number} nodeIds - Node indices to read.
    * @param {object} [options] - Readback options.
    * @param {Float32Array} [options.out] - Optional output buffer.
    * @param {PositionDelegate} [options.delegate] - Delegate override.
@@ -14088,7 +14096,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Layout And Positions
-   * @param {Array<number>|TypedArray|number} nodeIds - Node indices to include.
+   * @param {ArrayLike<number>|number} nodeIds - Node indices to include.
    * @param {object} [options] - Readback options.
    * @param {Float32Array} [options.out] - Optional output buffer with length at least three.
    * @returns {Promise<object>} Centroid result with centroid, count, version, and source.
@@ -14370,7 +14378,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Interaction
-   * @param {Array<number>|TypedArray|number} indices - Node indices.
+   * @param {ArrayLike<number>|number} indices - Node indices.
    * @param {number|string|Array<string>} mask - State mask.
    * @param {object} [options] - State options.
    * @returns {Helios} This Helios instance.
@@ -14381,7 +14389,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Interaction
-   * @param {Array<number>|TypedArray|number} indices - Edge indices.
+   * @param {ArrayLike<number>|number} indices - Edge indices.
    * @param {number|string|Array<string>} mask - State mask.
    * @param {object} [options] - State options.
    * @returns {Helios} This Helios instance.

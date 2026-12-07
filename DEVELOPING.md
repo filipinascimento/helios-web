@@ -34,8 +34,6 @@ npm run build
 
 ### Public type declarations
 
-The repository does not currently provide a command to regenerate `src/index.d.ts`
-from the public JSDoc. The JavaScript development build includes `nodeShape()`,
-`edgeDecoration()`, `edgeArrowHead()`, and `edgeArrowScale()`, along with their
-shape lists and decoration flags. Their TypeScript declarations are pending the
-generation workflow.
+`npm run types:generate` rebuilds `src/index.d.ts` from the package exports, JSDoc, and the explicit overloads and interfaces in `src/types/public-api.d.ts`. The library build runs the generator automatically. `npm run types:check` checks for drift and compiles a strict consumer against the package entry. It also runs before the unit suite.
+
+For a new option set, export a frozen string-valued object and a same-name JSDoc value union in `src/apiValues.js`, and re-export it from `src/index.js`. Use JSDoc `@overload` on a fluent method when getting and setting have different return types. The website API reference reads the implementation JSDoc directly.

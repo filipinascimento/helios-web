@@ -51,10 +51,11 @@ for (const renderer of ['webgl', 'webgpu']) {
       return window.__HELIOS_DIAGNOSTICS__?.ready && !h._pendingFrameNetwork
         && h.layers.canvas.getBoundingClientRect().width === h.renderer.camera.getUniforms().viewport.width;
     });
-    const appearance = await page.evaluate(() => {
+    const appearance = await page.evaluate(async () => {
+      const { EdgeArrowHead } = await import('/src/index.js');
       const h = window.__helios;
       const behavior = h.behavior.appearance;
-      behavior.update({ edgeStyle: { arrowHead: 'diamond', arrowScale: 1.5 } });
+      behavior.update({ edgeStyle: { arrowHead: EdgeArrowHead.Diamond, arrowScale: 1.5 } });
       const { arrowHead, arrowScale } = behavior.serialize().options.edgeStyle;
       return { arrowHead, arrowScale, active: [h.edgeArrowHead(), h.edgeArrowScale()] };
     });
