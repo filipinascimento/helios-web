@@ -1147,7 +1147,7 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   const previousSessionId = `interface-session-tab-old-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-session-tab-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(previousSessionId, 180, workspaceId));
+  await page.goto(sessionUrl(previousSessionId, 180, workspaceId) + '&dataset=grid');
   await waitForHelios(page);
   await page.evaluate(async () => {
     await window.__helios.storage.flush({
@@ -1333,7 +1333,7 @@ test('generated URL session autosync restores first-run camera and appearance ch
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-generated-autosync-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&mode=2d&nodes=800&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&mode=2d&nodes=800&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
   await waitForHelios(page);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(sessionId).toBeTruthy();
