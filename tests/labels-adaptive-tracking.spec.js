@@ -7,6 +7,7 @@ for (const mode of ['2d', '3d']) {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/?session=0&nodes=1000&renderer=webgpu');
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
     expect(await page.evaluate(() => window.__helios.renderer.device.type)).toBe('webgpu');
     expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');
     await page.evaluate(async mode => {

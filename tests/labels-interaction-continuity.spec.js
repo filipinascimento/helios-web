@@ -990,6 +990,7 @@ async function settleAfterRelease(page, releasedAt, label) {
 async function initializeStaticScenario(page, mode = '3d') {
   await page.goto(DEFAULT_URL);
   await waitForHelios(page);
+  await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
   const defaults = await page.evaluate(async (mode) => {
     const helios = window.__helios;
     const labels = helios.labels();
@@ -3318,6 +3319,7 @@ test.describe('label interaction continuity on the default app', () => {
     test.setTimeout(600_000);
     await page.goto(DEFAULT_URL);
     await waitForHelios(page);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
     const defaults = await page.evaluate(async () => {
       const helios = window.__helios;
       if (helios.mode() !== '3d') await helios.setMode('3d', { animate: false });
@@ -4027,6 +4029,7 @@ test.describe('label interaction continuity on the default app', () => {
     test.setTimeout(600_000);
     await page.goto(DEFAULT_URL);
     await waitForHelios(page);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
     await page.evaluate(async () => {
       if (window.__helios.mode() !== '3d') {
         await window.__helios.setMode('3d', { animate: false });

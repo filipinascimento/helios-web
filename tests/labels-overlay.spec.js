@@ -232,6 +232,7 @@ async function runDefaultAutoLabelMotion(page, testInfo, {
     const startedAt = Date.now();
     await page.goto(DEFAULT_URL);
     await waitForHelios(page);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
 
     const defaults = await page.evaluate(async () => {
       const helios = window.__helios;
@@ -421,11 +422,11 @@ test.describe('fresh modular SVG label system', () => {
   // Sustained interaction metrics require an uncontended browser/GPU cadence.
   test.describe.configure({ mode: 'serial' });
 
-  test('default auto labels turn over progressively during slow 3D rotation, settle, and stay quiescent', async ({ page }, testInfo) => {
+  test('automatic labels turn over progressively during slow 3D rotation, settle, and stay quiescent', async ({ page }, testInfo) => {
     await runDefaultAutoLabelMotion(page, testInfo);
   });
 
-  test('default WebGPU labels progress through a six-second rotation and quiesce @webgpu', async ({ page }, testInfo) => {
+  test('automatic WebGPU labels progress through a six-second rotation and quiesce @webgpu', async ({ page }, testInfo) => {
     await runDefaultAutoLabelMotion(page, testInfo, {
       motionSteps: 60,
       motionStepMs: 100,
@@ -433,7 +434,7 @@ test.describe('fresh modular SVG label system', () => {
     });
   });
 
-  test('default WebGPU labels progress through a six-second pan and quiesce @webgpu', async ({ page }, testInfo) => {
+  test('automatic WebGPU labels progress through a six-second pan and quiesce @webgpu', async ({ page }, testInfo) => {
     await runDefaultAutoLabelMotion(page, testInfo, {
       motionSteps: 60,
       motionStepMs: 100,
@@ -446,6 +447,7 @@ test.describe('fresh modular SVG label system', () => {
     test.setTimeout(120_000);
     await page.goto(DEFAULT_URL);
     await waitForHelios(page);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
     await page.evaluate(() => {
       window.__helios.stopLayout('labels-small-oscillation-test');
       window.__helios.requestRender();

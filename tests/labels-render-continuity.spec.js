@@ -58,6 +58,7 @@ for (const mode of ['3d', '2d']) {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0');
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
     await page.evaluate(async mode => { await window.__helios.setMode(mode, { animate: false }); }, mode);
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');

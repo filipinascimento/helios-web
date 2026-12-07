@@ -16,6 +16,7 @@ test('running WS rotation repairs crowded labels and adopts the current field @w
   await page.setViewportSize({ width: 1700, height: 1000 });
   await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0&nodes=10000');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
   expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');
   if (process.env.HELIOS_REQUIRE_WEBGPU === '1') {
     expect(await page.evaluate(() => window.__helios.renderer.device.type)).toBe('webgpu');

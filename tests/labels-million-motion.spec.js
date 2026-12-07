@@ -12,6 +12,7 @@ test(`million-node labels retain visible coverage after zoom and rotation, layou
   await page.setViewportSize({ width: 1700, height: 1000 });
   await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0&nodes=1000000&seed=1');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready, null, { timeout: 120_000 });
+  await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
   expect(await page.evaluate(() => window.__helios.renderer.device.type)).toBe('webgpu');
   await page.evaluate(() => {
     const h = window.__helios;
