@@ -1,3 +1,5 @@
+import { createCategoryAssignments, createRangeAssignments, suggestRangeBoundary } from '../controls/DiscreteAssignmentTable.js';
+import { validThresholdRanges } from '../../pipeline/Mapper.js';
 import { AttributeType } from 'helios-network';
 import { PanelStack } from './PanelStack.js';
 import { createAlignedRowEl } from '../controls/createAlignedRowEl.js';
@@ -416,6 +418,7 @@ export class MappersPanel {
       linear: 'Scale',
       colormap: 'Colormap',
       categorical: 'Categorical',
+      threshold: 'Ranges',
     };
 
     const nodeChannels = ['color', 'size', 'outline', 'outlineColor', 'position'];
@@ -470,7 +473,7 @@ export class MappersPanel {
       if (type === 'passthrough') return true;
       if (type === 'linear') return true;
       if (type === 'nodeAttribute') return true;
-      if (type === 'categorical') return true;
+      if (type === 'categorical' || type === 'threshold') return true;
 
       if (type === 'colormap' || config.colormap) {
         // Only support selecting named colormaps in the editor for now.
@@ -564,6 +567,7 @@ export class MappersPanel {
       if (channel === 'decoration') {
         if (scope !== 'edge' || name === '$index' || name.startsWith('@node.')) return false;
         if (name === EDGE_STATE_ATTRIBUTE) return mapperType === 'passthrough';
+        if (mapperType === 'threshold') return info.dimension === 1 && isNumericAttributeType(info.type) && info.type !== AttributeType.Boolean;
         if (mapperType === 'passthrough') return info.dimension === 1 && isNumericAttributeType(info.type)
           && !isCategoricalAttributeType(info.type);
       }
@@ -813,6 +817,7 @@ export class MappersPanel {
       if (info && (isCategoricalAttributeType(info.type) || isStringAttributeType(info.type)) && allowedTypes.includes('categorical')) {
         return 'categorical';
       }
+      if (allowedTypes.includes('threshold') && (info?.type === AttributeType.Float || info?.type === AttributeType.Double)) return 'threshold';
       if (isColor && allowedTypes.includes('colormap')) return 'colormap';
       if (isScalar && allowedTypes.includes('linear')) return 'linear';
       if (allowedTypes.includes('passthrough')) return 'passthrough';
@@ -1387,6 +1392,10 @@ export class MappersPanel {
           return true;
         }
 
+        if (type === 'threshold') {
+          return Boolean(state.pending.attributes) && validThresholdRanges(state.pending.domain, state.pending.range)
+            && state.pending.range.every((value) => EDGE_DECORATIONS.includes(value));
+        }
         if (type === 'categorical') {
           if (!(typeof state.pending.attributes === 'string' && state.pending.attributes.length > 0)) return false;
           const info = getAttributeInfo(mode, state.pending.attributes);
@@ -1419,7 +1428,7 @@ export class MappersPanel {
       };
 
       const resolveAllowedTypes = (channel) => {
-        if (mode === 'edge' && channel === 'decoration') return ['constant', 'categorical', 'passthrough'];
+        if (mode === 'edge' && channel === 'decoration') return ['constant', 'categorical', 'threshold', 'passthrough'];
         if (mode === 'node' && channel === 'position') return ['layout', 'constant', 'passthrough'];
         const isColor = channel === 'color' || channel === 'outlineColor';
         const isScalar =
@@ -1720,6 +1729,18 @@ export class MappersPanel {
             base.clamp = prev.clamp ?? live?.clamp ?? true;
             markDomainAuto(base, !hasDomain);
           }
+          if (nextType === 'threshold') {
+            const saved = [prev, live].find(config => config?.type === 'threshold' && config.attributes === source);
+            if (saved) {
+              base.domain = [...saved.domain];
+              base.range = [...saved.range];
+            } else {
+              const [min, max] = suggestDomainForAttribute(mode, source);
+              base.domain = [suggestRangeBoundary(min, max)];
+              base.range = ['solid', 'arrow'];
+            }
+            base.defaultValue = saved?.defaultValue ?? 'solid';
+          }
           if (nextType === 'categorical') {
             base.attributes = typeof base.attributes === 'string'
               ? base.attributes
@@ -1821,6 +1842,15 @@ export class MappersPanel {
           state.channel === 'opacity';
         const isPosition = mode === 'node' && state.channel === 'position';
 
+        if (state.channel === 'decoration' && pendingType === 'threshold') {
+          editorBody.appendChild(createRangeAssignments({
+            bounds: state.pending.domain, range: state.pending.range, title: 'Decoration',
+            createSelect: createDecorationSelect, onChange: () => setDirty(true),
+            getExtent: () => suggestDomainForAttribute(mode, selectedSource),
+          }));
+          syncApplyEnabled();
+          return;
+        }
         if (state.channel === 'decoration' && pendingType === 'constant') {
           const select = createDecorationSelect('Edge decoration', state.pending.value, (value) => {
             state.pending.value = value;
@@ -2903,14 +2933,12 @@ export class MappersPanel {
             if (state.channel === 'decoration') {
               const previous = new Map((state.pending.domain ?? []).map((id, i) => [id, state.pending.range?.[i]]));
               state.pending.domain = entriesRaw.map(({ id }) => id);
-              state.pending.range = entriesRaw.map(({ id }, i) => previous.get(id) ?? EDGE_DECORATIONS[i % EDGE_DECORATIONS.length]);
-              for (const [i, entry] of entriesRaw.entries()) {
-                const control = createDecorationSelect(entry.label, state.pending.range[i], (style) => {
-                  state.pending.range[i] = style;
-                  setDirty(true);
-                });
-                editorBody.appendChild(createAlignedRow({ title: entry.label, controls: control }).row);
-              }
+              state.pending.range = entriesRaw.map(({ id }, i) => previous.get(id)
+                ?? (previous.size ? state.pending.defaultValue ?? 'solid' : EDGE_DECORATIONS[i % EDGE_DECORATIONS.length]));
+              editorBody.appendChild(createCategoryAssignments({
+                entries: entriesRaw, range: state.pending.range, title: 'Decoration',
+                createSelect: createDecorationSelect, onChange: () => setDirty(true),
+              }));
               syncApplyEnabled();
               return;
             }

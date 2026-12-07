@@ -640,6 +640,7 @@ export type MapperType = (typeof MapperType)[keyof typeof MapperType];
  * @remarks
  * - `MapperType.Constant` = `'constant'`
  * - `MapperType.Linear` = `'linear'`
+ * - `MapperType.Threshold` = `'threshold'` for numeric intervals
  * - `MapperType.Categorical` = `'categorical'`
  * - `MapperType.Colormap` = `'colormap'`
  * - `MapperType.Passthrough` = `'passthrough'`
@@ -649,6 +650,7 @@ export type MapperType = (typeof MapperType)[keyof typeof MapperType];
 export const MapperType: Readonly<{
     Constant: "constant";
     Linear: "linear";
+    Threshold: "threshold";
     Categorical: "categorical";
     Colormap: "colormap";
     Passthrough: "passthrough";

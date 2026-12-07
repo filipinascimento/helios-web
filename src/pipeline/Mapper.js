@@ -237,6 +237,24 @@ function linearScale(value, domain, range) {
   return lerp(r0, r1, t);
 }
 
+// The first upper bound strictly greater than the input selects the interval.
+function thresholdScale(value, bounds, outputs) {
+  if (!Number.isFinite(value) && typeof value !== 'bigint') return undefined;
+  let lo = 0;
+  let hi = bounds.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (value < bounds[mid]) hi = mid;
+    else lo = mid + 1;
+  }
+  return outputs[lo];
+}
+
+export function validThresholdRanges(bounds, outputs) {
+  return Array.isArray(bounds) && Array.isArray(outputs) && outputs.length === bounds.length + 1
+    && bounds.every((bound, i) => Number.isFinite(bound) && (i === 0 || bounds[i - 1] < bound));
+}
+
 function categoricalScale(value, domain = [], range = []) {
   const index = domain.findIndex((entry) => entry === value);
   if (index === -1) return undefined;
@@ -357,6 +375,7 @@ function applyScale(config, value, inputs, item, context) {
     const domain = transformDomainIfNeeded(config, config.domain);
     return linearScale(value, domain, config.range);
   }
+  if (config.type === 'threshold') return thresholdScale(value, config.domain, config.range);
   if (config.type === 'categorical') {
     return categoricalScale(value, config.domain, config.range);
   }
@@ -548,10 +567,13 @@ function normalizeChannelConfig(name, config) {
     rules: (config.rules ?? []).map((rule) => ({ ...rule })),
   };
 
+  if (normalized.type === 'threshold' && !validThresholdRanges(normalized.domain, normalized.range)) {
+    throw new RangeError('Range boundaries must be finite and strictly increasing, with one more output than boundary.');
+  }
   if (name === 'decoration') {
     if (normalized.type === 'constant') validateEdgeDecoration(normalized.value);
     if (normalized.type === 'passthrough') normalized.attributes ??= VISUAL_ATTRIBUTE_NAMES.EDGE_STATE_ATTRIBUTE;
-    if (normalized.type === 'categorical') {
+    if (normalized.type === 'categorical' || normalized.type === 'threshold') {
       normalized.defaultValue ??= 'solid';
       for (const value of [...(normalized.range ?? []), normalized.defaultValue]) {
         if (!EDGE_DECORATIONS.includes(value)) throw new RangeError(`Unknown mapped edge decoration: ${value}`);
@@ -729,6 +751,20 @@ class ChannelBuilder {
 
   linear(domain, range) {
     this.config.type = 'linear';
+    this.config.domain = domain;
+    this.config.range = range;
+    return this;
+  }
+
+  /**
+   * Assign outputs to adjacent numeric intervals. Values equal to a boundary
+   * take the output on its right. Missing and nonfinite inputs use .default().
+   * @param {number[]} domain Strictly increasing finite boundaries.
+   * @param {Array} range One output per interval, including both open ends.
+   * @returns {ChannelBuilder} This channel builder.
+   */
+  threshold(domain, range) {
+    this.config.type = 'threshold';
     this.config.domain = domain;
     this.config.range = range;
     return this;

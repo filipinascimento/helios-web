@@ -717,6 +717,46 @@ export const defaultStylesText = `
   white-space: nowrap;
 }
 
+.helios-ui-assignments {
+  max-height: 224px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--helios-ui-border);
+  border-radius: 6px;
+  margin-block: 5px;
+}
+.helios-ui-assignments table { width: 100%; table-layout: fixed; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.helios-ui-assignments th, .helios-ui-assignments td {
+  box-sizing: border-box;
+  padding: 2px 5px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.helios-ui-assignments th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--helios-ui-bg-solid);
+  border-bottom: 1px solid var(--helios-ui-border);
+  color: var(--helios-ui-muted);
+  font-weight: 600;
+}
+.helios-ui-assignments td { height: var(--assignment-row-size, 32px); border-bottom: 1px solid var(--helios-ui-border); }
+.helios-ui-assignments .helios-ui-assignments-spacer td { padding: 0; border: 0; }
+.helios-ui-assignments select, .helios-ui-assignments input { box-sizing: border-box; min-width: 0; width: 100%; max-width: none; }
+.helios-ui-assignments input, .helios-ui-assignment-search {
+  border: 1px solid var(--helios-ui-border);
+  border-radius: 5px;
+  background: var(--helios-ui-control-bg);
+  color: inherit;
+  font: inherit;
+  padding: 3px 4px;
+}
+.helios-ui-assignment-search { box-sizing: border-box; width: 100%; }
+.helios-ui-assignment-footer { display: flex; gap: 6px; align-items: center; }
+.helios-ui-assignment-remove { border: 0; background: transparent; padding: 2px; color: inherit; cursor: pointer; font-size: 16px; }
 .helios-ui-select--compact {
   width: auto;
   max-width: 140px;

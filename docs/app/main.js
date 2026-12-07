@@ -395,6 +395,11 @@ async function createEdgeStyleExample() {
     network.setEdgeStringAttribute('relationship', edges[row], label);
   });
   network.categorizeEdgeAttribute('relationship');
+  network.defineEdgeAttribute('weight', AttributeType.Float, 1);
+  network.withBufferAccess(() => {
+    const weights = network.getEdgeAttributeBuffer('weight').view;
+    for (const [row, id] of network.edgeIndices.entries()) weights[id] = (row + 1) / 5;
+  });
   network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
   network.withBufferAccess(() => {
     const ids = network.nodeIndices;

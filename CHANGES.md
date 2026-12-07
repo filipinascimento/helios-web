@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit categorical edge decorations in a scrollable assignment table. Use ranges to assign decorations to numeric attributes.
+
 - Map edge decoration to a relationship category or numeric style code in **Mappers → Edges → Decoration**. The mapper reuses the edge state bits for dashed shafts and arrowheads.
 
 - Export named string constants for API choices, including arrowheads, node shapes, layouts and label modes. Generate and check the TypeScript entry from the public API during development.

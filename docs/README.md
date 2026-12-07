@@ -446,6 +446,17 @@ helios.edgeMapper.channel('decoration').from('relationship')
   .categorical([1, 2], ['dashed', 'arrow']).default('solid').done();
 ```
 
+The category table scrolls independently. For a long list, use **Find a category** to edit one assignment without losing the others.
+
+To use a numeric attribute, choose **weight** in the four-edge example and select **Ranges**. Enter an upper bound in **Below**, choose the decoration for each row, then click **Apply**. Each boundary starts the next range. For example, a cutoff of `0.5` puts `0.5` in the second row. **Add range** splits the last interval. The × button removes a boundary.
+
+```js
+helios.edgeMapper.channel('decoration').from('weight')
+  .threshold([0.3, 0.65], ['dashed', 'arrow', 'dashed-arrow']).done();
+```
+
+Missing and nonfinite values use the mapper’s default, which is solid for decoration.
+
 For an attribute that already contains style codes, use `.from('styleCode').passthrough().done()`. The codes are 0 for solid, 1 for dashed, 2 for arrow and 3 for dashed arrow. Other codes draw solid edges.
 
 Both mappings store their result in two bits of `_helios_visuals_edge_state` (`VISUAL_ATTRIBUTES.edgeState`). Bit 28 adds dashes and bit 29 adds an arrowhead. Selection and hover can change independently. To manage those two bits yourself, choose **Edge state flags** in the mapper or omit the passthrough source.
