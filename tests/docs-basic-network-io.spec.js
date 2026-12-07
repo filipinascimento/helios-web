@@ -27,7 +27,7 @@ async function countNonBackground(page) {
 
 test.describe('docs main app network io', () => {
   test('load button confirms before replacing an unsynced session', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&session=1');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(async () => {
@@ -67,7 +67,7 @@ test.describe('docs main app network io', () => {
   });
 
   test('dropped network confirms before replacing an unsynced session', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&fileDrop=1');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&fileDrop=1&session=1');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(async () => {

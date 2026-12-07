@@ -174,7 +174,7 @@ test.describe('docs main app metrics panel', () => {
   });
 
   test('renders new metric interfaces and runs available measurements', async ({ page }, testInfo) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=180');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(() => Boolean(window.__heliosUI));
