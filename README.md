@@ -82,6 +82,7 @@ The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:
 - Examples: <https://heliosweb.io/docs/examples/>
 - API reference: <https://heliosweb.io/docs/api/>
 - Persistence: <https://heliosweb.io/docs/guides/persistence/>
+- [Mapping edge styles](docs/README.md#straight-edge-styles)
 - [Renderer settings](docs/README.md#renderer-convenience-accessors)
 - [Release notes](CHANGES.md)
 

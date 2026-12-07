@@ -1425,7 +1425,7 @@ declare module "./types/public-api.js" {
    * helios.nodeShape(NodeShape.Diamond);
    */
     nodeShape(value: NodeShape | "y"): this;
-/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+/** Read or set the fallback straight-edge style. An active decoration mapper takes precedence. The legacy by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
@@ -1434,7 +1434,7 @@ declare module "./types/public-api.js" {
    * helios.edgeDecoration(EdgeDecoration.DashedArrow);
    */
     edgeDecoration(): EdgeDecoration;
-/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+/** Read or set the fallback straight-edge style. An active decoration mapper takes precedence. The legacy by-id option cycles the four styles.
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]

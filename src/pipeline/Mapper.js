@@ -1,3 +1,4 @@
+import { EDGE_DECORATIONS, validateEdgeDecoration } from '../rendering/engine/shaders/edgeDecoration.js';
 import { AttributeType } from 'helios-network';
 import { DEFAULT_NODE_COLORMAP, createColormapScale } from '../colors/colormaps.js';
 import { VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
@@ -546,6 +547,17 @@ function normalizeChannelConfig(name, config) {
     defaultValue: config.defaultValue,
     rules: (config.rules ?? []).map((rule) => ({ ...rule })),
   };
+
+  if (name === 'decoration') {
+    if (normalized.type === 'constant') validateEdgeDecoration(normalized.value);
+    if (normalized.type === 'passthrough') normalized.attributes ??= VISUAL_ATTRIBUTE_NAMES.EDGE_STATE_ATTRIBUTE;
+    if (normalized.type === 'categorical') {
+      normalized.defaultValue ??= 'solid';
+      for (const value of [...(normalized.range ?? []), normalized.defaultValue]) {
+        if (!EDGE_DECORATIONS.includes(value)) throw new RangeError(`Unknown mapped edge decoration: ${value}`);
+      }
+    }
+  }
 
   if ((normalized.type === 'colormap' || normalized.colormap) && normalized.defaultValue === undefined) {
     const clamp = normalized.clamp;
@@ -1218,7 +1230,12 @@ export class MapperCollection {
 
   /**
    * Returns a ChannelBuilder bound to the default mapper. Calling `.done()`
-   * will mark the collection dirty.
+   * will mark the collection dirty. For edge decoration, map category codes to
+   * 'solid', 'dashed', 'arrow', or 'dashed-arrow'. A passthrough with no source
+   * reads bits 28 (dash) and 29 (arrow) of the existing edge state attribute.
+   * @example
+   * helios.edgeMapper.channel('decoration').from('relationship')
+   *   .categorical([1, 2], ['dashed', 'arrow']).default('solid').done();
   */
   channel(name) {
     const builder = this.defaultMapper.channel(name);
@@ -1226,7 +1243,7 @@ export class MapperCollection {
     builder.done = () => {
       const result = originalDone();
       this.debug?.log('mapper', `Updated ${this.mode} channel "${name}"`);
-      this.touch();
+      this.touch({ mode: this.mode, channel: name });
       return result;
     };
     return builder;
@@ -1311,7 +1328,7 @@ export class MapperCollection {
     return combined;
   }
 
-  touch() {
-    this.onChange?.();
+  touch(change = undefined) {
+    this.onChange?.(change);
   }
 }

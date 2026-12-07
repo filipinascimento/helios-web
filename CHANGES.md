@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Map edge decoration to a relationship category or numeric style code in **Mappers → Edges → Decoration**. The mapper reuses the edge state bits for dashed shafts and arrowheads.
+
 - Export named string constants for API choices, including arrowheads, node shapes, layouts and label modes. Generate and check the TypeScript entry from the public API during development.
 
 - The standalone app opens a browser session by default. Embedded Helios views opt in to sessions. Only an active session with unsaved changes can ask for confirmation when leaving the page.

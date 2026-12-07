@@ -9,12 +9,35 @@ import { TwoHandleRange } from '../controls/TwoHandleRange.js';
 import { LogSliderControls } from '../controls/LogSliderControls.js';
 import { ColormapPickerControl } from '../controls/ColormapPickerControl.js';
 import { colormaps, resolveColormap, colormapToScheme } from '../../colors/colormaps.js';
-import { VISUAL_ATTRIBUTE_MAP } from '../../pipeline/constants.js';
+import { EDGE_DECORATIONS } from '../../rendering/engine/shaders/edgeDecoration.js';
+import { EDGE_STATE_ATTRIBUTE, VISUAL_ATTRIBUTE_MAP } from '../../pipeline/constants.js';
 import { clampNumber } from '../utils/numbers.js';
 import { toHex8 } from '../utils/colors.js';
 import { isPublicAttributeName } from '../utils/attributes.js';
 import { shallowCloneChannelConfig } from '../utils/channelConfig.js';
 import { MAPPERS_PANEL_SCHEMA } from './panelSchema.js';
+
+function createDecorationSelect(label, value, onChange) {
+  const select = document.createElement('select');
+  select.className = 'helios-ui-select';
+  select.setAttribute('aria-label', label);
+  for (const style of EDGE_DECORATIONS) {
+    const option = document.createElement('option');
+    option.value = style;
+    option.textContent = style.charAt(0).toUpperCase() + style.slice(1).replace('-', ' ');
+    select.appendChild(option);
+  }
+  if (value === 'by-id') {
+    const legacy = document.createElement('option');
+    legacy.value = value;
+    legacy.textContent = 'Legacy ID cycle';
+    legacy.disabled = true;
+    select.appendChild(legacy);
+  }
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  return select;
+}
 
 const DIVERGING_D3_COLORMAPS = new Set([
   'interpolateBrBG',
@@ -379,6 +402,7 @@ export class MappersPanel {
       outlineColor: 'Outline Color',
       position: 'Position',
       width: 'Width',
+      decoration: 'Decoration',
       opacity: 'Opacity',
       endpointSize: 'Endpoint Size',
     };
@@ -396,7 +420,7 @@ export class MappersPanel {
 
     const nodeChannels = ['color', 'size', 'outline', 'outlineColor', 'position'];
     // Edge endpoint channels are node-derived and intentionally not exposed in the UI.
-    const edgeChannels = ['color', 'width', 'opacity'];
+    const edgeChannels = ['color', 'width', 'opacity', 'decoration'];
 
     const colormapCatalog = buildColormapCatalog();
     const categoricalPaletteCatalog = buildCategoricalPaletteCatalog();
@@ -537,6 +561,12 @@ export class MappersPanel {
     const isCompatibleAttribute = (scope, channel, mapperType, name, { targetMode } = {}) => {
       const info = getAttributeInfo(scope, name);
       if (!info) return false;
+      if (channel === 'decoration') {
+        if (scope !== 'edge' || name === '$index' || name.startsWith('@node.')) return false;
+        if (name === EDGE_STATE_ATTRIBUTE) return mapperType === 'passthrough';
+        if (mapperType === 'passthrough') return info.dimension === 1 && isNumericAttributeType(info.type)
+          && !isCategoricalAttributeType(info.type);
+      }
       const dim = info.dimension ?? 1;
       if (mapperType === 'categorical') {
         if (scope === 'edge' && typeof name === 'string' && /^@nodes?\./.test(name)) return false;
@@ -650,6 +680,7 @@ export class MappersPanel {
     const resolveSourceLabel = (name) => {
       if (name === CONSTANT_SOURCE) return 'Fixed value';
       if (name === LAYOUT_SOURCE) return 'Layout positions';
+      if (name === EDGE_STATE_ATTRIBUTE) return 'Edge state flags';
       if (name === '$index') return 'Index';
       if (typeof name === 'string' && name.startsWith('@node.')) return `Node: ${name.slice('@node.'.length)}`;
       return name;
@@ -691,6 +722,7 @@ export class MappersPanel {
     const listMapperSources = (mode, channel) => {
       const network = net();
       const out = [CONSTANT_SOURCE];
+      if (mode === 'edge' && channel === 'decoration') out.push(EDGE_STATE_ATTRIBUTE);
       if (mode === 'node' && channel === 'position') out.push(LAYOUT_SOURCE);
 
       out.push(...listAttributeNames(mode, { channel }));
@@ -1191,13 +1223,15 @@ export class MappersPanel {
     };
 
     const resolveLiveConfig = (mode, channel) => {
-      if (mappersBehavior?.getChannelConfig) {
-        return mappersBehavior.getChannelConfig(mode, channel);
+      const config = mappersBehavior?.getChannelConfig
+        ? mappersBehavior.getChannelConfig(mode, channel)
+        : shallowCloneChannelConfig(resolveCollection(mode)?.defaultMapper?.getChannel?.(channel));
+      if (!config && mode === 'edge' && channel === 'decoration') {
+        const value = helios.edgeDecoration();
+        if (value === 'state-bits') return { name: channel, type: 'passthrough', attributes: EDGE_STATE_ATTRIBUTE };
+        return { name: channel, type: 'constant', value };
       }
-      const collection = resolveCollection(mode);
-      const mapper = collection?.defaultMapper ?? null;
-      if (!mapper || typeof mapper.getChannel !== 'function') return null;
-      return shallowCloneChannelConfig(mapper.getChannel(channel));
+      return config;
     };
 
     const applyConfig = (mode, channel, config) => {
@@ -1308,6 +1342,7 @@ export class MappersPanel {
 
         if (type === 'constant') {
           const v = state.pending.value;
+          if (state.channel === 'decoration') return EDGE_DECORATIONS.includes(v);
           const isArrayLike = Array.isArray(v) || ArrayBuffer.isView(v);
           if (mode === 'node' && state.channel === 'position') {
             return isArrayLike && v.length === 3 && Array.from(v).every((x) => Number.isFinite(x));
@@ -1360,6 +1395,7 @@ export class MappersPanel {
           const range = state.pending.range;
           if (!Array.isArray(domain) || !Array.isArray(range)) return false;
           if (domain.length === 0 || domain.length !== range.length) return false;
+          if (state.channel === 'decoration') return range.every((value) => EDGE_DECORATIONS.includes(value));
           const isColorChannel = state.channel === 'color' || state.channel === 'outlineColor';
           return isColorChannel
             ? range.every((value) => typeof value === 'string' && isHexColorString(value))
@@ -1383,6 +1419,7 @@ export class MappersPanel {
       };
 
       const resolveAllowedTypes = (channel) => {
+        if (mode === 'edge' && channel === 'decoration') return ['constant', 'categorical', 'passthrough'];
         if (mode === 'node' && channel === 'position') return ['layout', 'constant', 'passthrough'];
         const isColor = channel === 'color' || channel === 'outlineColor';
         const isScalar =
@@ -1640,6 +1677,7 @@ export class MappersPanel {
           }
           if (nextType === 'constant') {
             base.value = prev.value ?? live?.value;
+            if (state.channel === 'decoration') base.value ??= 'solid';
             if (base.value == null && (state.channel === 'opacity' || state.channel === 'width')) {
               base.value = 1;
             }
@@ -1692,7 +1730,7 @@ export class MappersPanel {
             base.range = !sourceChanged && Array.isArray(prev.range)
               ? prev.range
               : (!sourceChanged && Array.isArray(live?.range) ? live.range : []);
-            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? '#888888ff';
+            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? (state.channel === 'decoration' ? 'solid' : '#888888ff');
             const meta = { ...(prev.meta && typeof prev.meta === 'object' ? prev.meta : null), ...(live?.meta && typeof live.meta === 'object' ? live.meta : null) };
             const nextMeta = meta && typeof meta === 'object' ? { ...meta } : {};
             const categorical = nextMeta.categorical && typeof nextMeta.categorical === 'object'
@@ -1782,6 +1820,25 @@ export class MappersPanel {
           state.channel === 'width' ||
           state.channel === 'opacity';
         const isPosition = mode === 'node' && state.channel === 'position';
+
+        if (state.channel === 'decoration' && pendingType === 'constant') {
+          const select = createDecorationSelect('Edge decoration', state.pending.value, (value) => {
+            state.pending.value = value;
+            setDirty(true);
+          });
+          editorBody.appendChild(createAlignedRow({ title: 'Decoration', controls: select }).row);
+          syncApplyEnabled();
+          return;
+        }
+        if (state.channel === 'decoration' && pendingType === 'passthrough') {
+          const note = document.createElement('div');
+          note.textContent = selectedSource === EDGE_STATE_ATTRIBUTE
+            ? 'Bit 28 adds dashes. Bit 29 adds an arrowhead.'
+            : '0 = solid, 1 = dashed, 2 = arrow, 3 = dashed arrow.';
+          editorBody.appendChild(note);
+          syncApplyEnabled();
+          return;
+        }
 
         if (pendingType === 'layout') {
           const note = document.createElement('div');
@@ -2839,6 +2896,21 @@ export class MappersPanel {
               note.style.color = 'var(--helios-ui-muted)';
               note.textContent = 'No categories found for this attribute.';
               editorBody.appendChild(note);
+              syncApplyEnabled();
+              return;
+            }
+
+            if (state.channel === 'decoration') {
+              const previous = new Map((state.pending.domain ?? []).map((id, i) => [id, state.pending.range?.[i]]));
+              state.pending.domain = entriesRaw.map(({ id }) => id);
+              state.pending.range = entriesRaw.map(({ id }, i) => previous.get(id) ?? EDGE_DECORATIONS[i % EDGE_DECORATIONS.length]);
+              for (const [i, entry] of entriesRaw.entries()) {
+                const control = createDecorationSelect(entry.label, state.pending.range[i], (style) => {
+                  state.pending.range[i] = style;
+                  setDirty(true);
+                });
+                editorBody.appendChild(createAlignedRow({ title: entry.label, controls: control }).row);
+              }
               syncApplyEnabled();
               return;
             }

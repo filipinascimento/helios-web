@@ -29,16 +29,22 @@ for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d
       const resource = () => layer.edgeBuffersGpu?.states?.buffer ?? layer.edgeTextures?.states;
       const before = resource();
       const { DASHED } = h.constructor.EDGE_DECORATION_FLAGS;
-      h.edgeState(1, 'SELECTED', { mode: 'add' });
+      h.edgeState(1, 'SELECTED', { mode: 'replace' });
+      const state = () => h.network.withBufferAccess(() => h.network.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[1]);
+      const keptDash = Boolean(state() & DASHED);
+      // Reading the existing flags transfers control of these bits back to the caller.
+      h.edgeMapper.channel('decoration').passthrough().done();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
       h.edgeState(1, DASHED, { mode: 'remove' });
       h.requestRender();
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const { probeEdgeDecorations } = await import('/tests/fixtures/edge-decoration-probes.js');
       const rows = await probeEdgeDecorations();
       const mask = h.network.withBufferAccess(() => h.network.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[1]);
-      return { reused: Boolean(before) && before === resource(), selected: (mask & 2) !== 0, changed: rows[1] };
+      return { keptDash, reused: Boolean(before) && before === resource(), selected: (mask & 2) !== 0, changed: rows[1] };
     });
-    expect(update).toMatchObject({ reused: true, selected: true, changed: { hits: [1], misses: [] } });
+    expect(update).toMatchObject({ keptDash: true, reused: true, selected: true, changed: { hits: [1], misses: [] } });
   });
 }
 
@@ -76,3 +82,51 @@ for (const renderer of ['webgl', 'webgpu']) {
     }
   });
 }
+
+
+test('edit a relationship category and switch to existing flags in the edge mapper', async ({ page }) => {
+  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.evaluate(() => {
+    const controls = window.__helios.behavior.interface;
+    controls.openControlsSurface();
+    controls.activateControl('helios-ui-mappers');
+  });
+  const panel = page.locator('[data-panel-id="helios-ui-mappers"]').first();
+  await panel.getByRole('button', { name: 'Edges', exact: true }).click();
+  const channel = panel.locator('select:visible').filter({ has: page.locator('option[value="decoration"]') });
+  await channel.selectOption('decoration');
+  const category = panel.getByRole('combobox', { name: 'tentative', exact: true });
+  await expect(category).toHaveValue('dashed');
+  await category.selectOption('arrow');
+  const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
+  await apply.click();
+  const flags = () => page.evaluate(() => {
+    const net = window.__helios.network;
+    return net.withBufferAccess(() => net.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[1] >>> 28 & 3);
+  });
+  await expect.poll(flags).toBe(2);
+  const source = panel.locator('select:visible').filter({ has: page.locator('option[value="_helios_visuals_edge_state"]') });
+  await source.selectOption('_helios_visuals_edge_state');
+  await apply.click();
+  await expect.poll(() => page.evaluate(() => window.__helios.network.__heliosVisualConfig.edge.decoration.writesState)).toBe(false);
+  expect(await flags()).toBe(2);
+});
+
+
+test('portable network restores the attribute mapping into a fresh view', async ({ page }) => {
+  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl');
+  await page.waitForFunction(() => window.__helios?.network?.__heliosVisualConfig?.edge?.decoration?.writesState);
+  const bytes = await page.evaluate(async () => Array.from(await window.__helios.savePortableNetwork('bxnet', {
+    output: 'uint8array', includeVisualization: true,
+  })));
+  await page.goto('/?nodes=8&mode=2d&layout=none&session=0&renderer=webgl');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.evaluate(async (data) => {
+    await window.__helios.loadNetwork(new File([new Uint8Array(data)], 'relationships.bxnet'));
+  }, bytes);
+  await expect.poll(() => page.evaluate(() => {
+    const h = window.__helios;
+    return [h.behavior.mappers.getChannelConfig('edge', 'decoration')?.attributes, h.renderer.graphLayer.edgeDecoration];
+  })).toEqual(['relationship', 'state-bits']);
+});

@@ -90,6 +90,14 @@ export class GraphLayer extends Layer {
   static FORCE_VISIBILITY_BOOST = 1000.0;
   static MAX_SPARSE_RENDERED_POSITION_IDS = 4096;
 
+  get edgeDecoration() {
+    return this.getMappedEdgeDecoration?.() ?? this.baseEdgeDecoration;
+  }
+
+  set edgeDecoration(value) {
+    this.baseEdgeDecoration = value;
+  }
+
   isSupportedTransparencyMode(mode) {
     switch (mode) {
       case 'alpha':

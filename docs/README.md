@@ -425,9 +425,9 @@ Choose **Mixed (by node ID)** or call `helios.nodeShape('by-id')` to see all sev
 
 ## Straight-edge styles
 
-Choose **Appearance → Edges → Edge Style**. For a single style, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker.
+Open **Mappers → Edges → Decoration** and choose **Fixed value** for one style throughout the network. To set the fallback style in JavaScript, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker.
 
-Use **Arrowhead** and **Arrowhead Scale** in the same panel to change every arrow in the view. Choose a triangle (the default), a diamond, or a flat bar. Scale `1` uses the default size and `0` hides the head. Short edges cap the head size so there is still room for the shaft.
+Use **Arrowhead** and **Arrowhead Scale** in **Appearance → Edges** to change every arrow in the view. Choose a triangle (the default), a diamond, or a flat bar. Scale `1` uses the default size and `0` hides the head. Short edges cap the head size so there is still room for the shaft.
 
 ```js
 import { EdgeArrowHead } from 'helios-web';
@@ -439,16 +439,22 @@ The string `'diamond'` works too. To build a menu, iterate over `EDGE_ARROW_HEAD
 
 [Open the four-edge test network](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&arrowHead=diamond&arrowScale=2) or [download its BXNET file](./examples/networks/mixed-edges.bxnet). From top to bottom the edges are solid, dashed, arrow, and dashed arrow. Change the head shape or scale to compare the bottom two rows.
 
-For different styles in the same graph, enable `state-bits` and assign flags to edge IDs. Adding and removing a flag updates the existing edge state attribute. Selection and highlighting use separate bits.
+To style edges by a relationship, choose the categorical edge attribute in **Mappers → Edges → Decoration**. Pick a style beside each category and click **Apply**. The four-edge example uses its `relationship` attribute this way. In JavaScript the domain contains the attribute’s category codes.
 
 ```js
-const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
-helios.edgeDecoration('state-bits');
-helios.edgeState(dashedEdges, DASHED, { mode: 'add' });
-helios.edgeState(directedEdges, ARROW, { mode: 'add' });
+helios.edgeMapper.channel('decoration').from('relationship')
+  .categorical([1, 2], ['dashed', 'arrow']).default('solid').done();
 ```
 
-Edges in both groups get a dashed shaft and a solid head. Remove a flag with `mode: 'remove'`. The `state-bits` option assigns bits 28 and 29 to these flags, so choose it when your application has those two custom bits available. Replacing the entire state word replaces its decoration bits too.
+For an attribute that already contains style codes, use `.from('styleCode').passthrough().done()`. The codes are 0 for solid, 1 for dashed, 2 for arrow and 3 for dashed arrow. Other codes draw solid edges.
+
+Both mappings store their result in two bits of `_helios_visuals_edge_state` (`VISUAL_ATTRIBUTES.edgeState`). Bit 28 adds dashes and bit 29 adds an arrowhead. Selection and hover can change independently. To manage those two bits yourself, choose **Edge state flags** in the mapper or omit the passthrough source.
+
+```js
+helios.edgeMapper.channel('decoration').passthrough().done();
+helios.edgeState(dashedEdges, Helios.EDGE_DECORATION_FLAGS.DASHED, { mode: 'add' });
+helios.edgeState(directedEdges, Helios.EDGE_DECORATION_FLAGS.ARROW, { mode: 'add' });
+```
 
 [Explore the four edge styles](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d) · [Try larger diamond heads](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&arrowHead=diamond&arrowScale=2)
 

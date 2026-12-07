@@ -1,3 +1,4 @@
+import { decorationBits, EDGE_DECORATION_MASK } from '../rendering/engine/shaders/edgeDecoration.js';
 import { recordAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
 import { AttributeType } from 'helios-network';
 import { VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
@@ -335,10 +336,12 @@ export class VisualAttributes {
         ? resolveEdgeMapperForNodeConstants(edgeMapper, nodeMapper, { network: this.network, debug: this.debug })
         : edgeMapper;
     const visualConfig = this.buildVisualConstantConfig({ nodeMapper, edgeMapper: resolvedEdgeMapper });
+    const releaseDecorationBits = this.network?.__heliosVisualConfig?.edge?.decoration?.writesState === true
+      && visualConfig.edge.decoration?.value !== 'state-bits';
     this.ensureVisualAttributesForConfig({ nodeMapper, edgeMapper: resolvedEdgeMapper, visualConfig });
     this.setNetworkVisualConfig(visualConfig);
     if (nodeMapper) this.applyNodeMapper(nodeMapper, visualConfig);
-    if (resolvedEdgeMapper) this.applyEdgeMapper(resolvedEdgeMapper, visualConfig);
+    if (resolvedEdgeMapper || releaseDecorationBits) this.applyEdgeMapper(resolvedEdgeMapper, visualConfig, releaseDecorationBits);
     this.debug?.log('mapper', 'Finished applying mappers');
   }
 
@@ -399,6 +402,10 @@ export class VisualAttributes {
     const width = get('width');
     const opacity = get('opacity');
     const endpointSize = get('endpointSize');
+    const decoration = get('decoration');
+    const directFlags = decoration?.type === 'passthrough' && decoration.attributes === EDGE_STATE_ATTRIBUTE
+      && !decoration.rules?.length && !decoration.transform && !decoration.scale;
+    const fixedDecoration = decoration?.type === 'constant' && !decoration.rules?.length;
     const nodeSizeFallback = nodeConfig?.size?.mode === 'uniform'
       ? normalizePair(nodeConfig?.size?.value)
       : undefined;
@@ -420,6 +427,12 @@ export class VisualAttributes {
             ? { mode: 'buffer', source: 'node', nodeAttribute: NODE_SIZE_ATTRIBUTE, endpoints: 'both', doubleWidth: true }
             : { mode: 'buffer' })),
     };
+    if (decoration) {
+      config.decoration = {
+        value: fixedDecoration ? decoration.value : 'state-bits',
+        writesState: !fixedDecoration && !directFlags,
+      };
+    }
     return this.augmentEdgeSourceConfig(config, mapper);
   }
 
@@ -563,8 +576,17 @@ export class VisualAttributes {
     this.debug?.log('mapper', 'Node mapper applied', { nodes: nodeCount });
   }
 
-  applyEdgeMapper(mapper, visualConfig) {
-    if (!mapper?.channels?.size) return;
+  applyEdgeMapper(mapper, visualConfig, releaseDecorationBits = false) {
+    if (!mapper?.channels?.size) {
+      if (releaseDecorationBits) this.withBufferAccess(() => {
+        const view = this.network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE).view;
+        for (const id of this.network.edgeIndices) {
+          view[id] &= typeof view[id] === 'bigint' ? ~BigInt(EDGE_DECORATION_MASK) : ~EDGE_DECORATION_MASK;
+        }
+        this.bumpEdgeAttributes(EDGE_STATE_ATTRIBUTE);
+      });
+      return;
+    }
     const edgeCount = this.network?.edgeCount ?? 0;
     const edgeChannels = [...mapper.channels.keys()];
     const attributes = this.collectAttributeNames(mapper, 'edge');
@@ -576,6 +598,7 @@ export class VisualAttributes {
     const preparedEdgeBuffers = this.prepareEdgeAttributeLookups(attributes.edge, { allowMissing: true });
     const preparedNodeBuffers = this.prepareNodeAttributeLookups(attributes.node, { allowMissing: true });
     const preparedEdgeVisualBuffers = this.prepareEdgeAttributeLookups([
+      ...((visualConfig?.edge?.decoration?.writesState || releaseDecorationBits) ? [EDGE_STATE_ATTRIBUTE] : []),
       ...(skipColor || visualConfig?.edge?.color?.mode === 'uniform' ? [] : [EDGE_COLOR_ATTRIBUTE]),
       ...(skipOpacity || visualConfig?.edge?.opacity?.mode === 'uniform' ? [] : [EDGE_OPACITY_ATTRIBUTE]),
       ...(visualConfig?.edge?.width?.mode === 'uniform' ? [] : [EDGE_WIDTH_ATTRIBUTE]),
@@ -602,6 +625,9 @@ export class VisualAttributes {
         width: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_WIDTH_ATTRIBUTE),
         endpointSize: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_ENDPOINTS_SIZE_ATTRIBUTE),
       };
+      const states = this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_STATE_ATTRIBUTE);
+      let firstChanged = Infinity;
+      let lastChanged = -1;
       const edgesView = this.network?.edgesView;
       if (!edgeIndices?.length) return;
       for (let i = 0; i < edgeIndices.length; i += 1) {
@@ -616,8 +642,21 @@ export class VisualAttributes {
           { index: edgeId },
         );
         this.writeEdgeVisuals(edgeId, mapped, visuals);
+        if (states) {
+          const current = states[edgeId];
+          const bits = releaseDecorationBits ? 0 : decorationBits(mapped.decoration);
+          const next = typeof current === 'bigint'
+            ? (current & ~BigInt(EDGE_DECORATION_MASK)) | BigInt(bits)
+            : ((current & ~EDGE_DECORATION_MASK) | bits) >>> 0;
+          if (next !== current) {
+            states[edgeId] = next;
+            firstChanged = Math.min(firstChanged, edgeId);
+            lastChanged = Math.max(lastChanged, edgeId);
+          }
+        }
       }
 
+      if (lastChanged >= 0) this._bumpAttributeRange('edge', EDGE_STATE_ATTRIBUTE, firstChanged, lastChanged + 1);
       const bumpEdge = [];
       if (visuals.color) bumpEdge.push(EDGE_COLOR_ATTRIBUTE);
       if (visuals.opacity) bumpEdge.push(EDGE_OPACITY_ATTRIBUTE);
