@@ -117,6 +117,7 @@ function effectiveContract(helios, config, scenario) {
     : null;
   const contract = {
     nodeShape: helios.nodeShape?.() ?? 'circle',
+    edgeDecoration: helios.edgeDecoration?.() ?? 'solid',
     nodes: helios.network.nodeCount, edges: helios.network.edgeCount, seed: config.seed,
     labelKernel: scenario.labelKernel === true, hiddenFraction: scenario.hiddenFraction ?? 0, labelStates: scenario.labelStates === true,
     labelKernelTiming: scenario.labelKernel ? 'queue drained before request; includes bounded readback and decode' : null,
@@ -311,6 +312,20 @@ window.runBenchmark = async (config) => {
     });
     helios.visuals.bumpNodeAttributes('_helios_visuals_state');
     helios.visuals.bumpEdgeAttributes('_helios_visuals_edge_state');
+  }
+  if (config.edgeDecoration && config.edgeDecoration !== 'solid') {
+    helios.edgeDecoration(config.edgeDecoration);
+    if (config.edgeDecoration === 'state-bits') {
+      // Assign styles once in the fixture's existing WASM state words, outside timing.
+      const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
+      network.withBufferAccess(() => {
+        const states = network.getEdgeAttributeBuffer('_helios_visuals_edge_state').view;
+        for (let id = 0; id < edgeCount; id++) {
+          states[id] |= (id & 1 ? DASHED : 0) | (id & 2 ? ARROW : 0);
+        }
+      });
+      helios.visuals.bumpEdgeAttributes('_helios_visuals_edge_state');
+    }
   }
   helios.scheduler.requestGeometry();
   helios.density({ enabled: scenario.density, property: 'benchmark_weight', qualityScale: 1 });

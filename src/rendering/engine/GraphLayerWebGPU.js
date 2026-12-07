@@ -1,3 +1,4 @@
+import { edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange } from '../resources/AttributeUploadRanges.js';
 import { GraphLayerWebGPUBase } from './GraphLayerWebGPUBase.js';
@@ -248,6 +249,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   composeEdgeVariantKey(useIndices, variant) {
     return [
+      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration, variant.targetShape] : []),
       useIndices ? 'idx' : 'id',
       `f:${variant?.fastPath ? 1 : 0}`,
       `cm:${variant?.cameraMode ?? '3d'}`,
@@ -287,7 +289,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   normalizeEdgeVariantForBudget(useIndices, variant) {
     if (!variant || typeof variant !== 'object') return variant;
-    const limit = this.device?.device?.limits?.maxStorageBuffersPerShaderStage ?? Infinity;
+    const limits = this.device?.device?.limits;
+    const limit = Math.min(limits?.maxStorageBuffersPerShaderStage ?? Infinity, limits?.maxStorageBuffersInVertexStage ?? Infinity);
     if (!Number.isFinite(limit)) return variant;
     const currentCount = this.countEdgeVariantVertexStorageBindings(useIndices, variant);
     if (currentCount <= limit) return variant;
@@ -455,6 +458,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         shading: false,
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
+        decoration: this.edgeDecoration,
+        targetShape: this.nodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -490,6 +495,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       shading: this.isEdgeShadingEnabled(),
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
+      decoration: this.edgeDecoration,
+      targetShape: this.nodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -520,6 +527,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         fastPath: effectiveVariant?.fastPath === true,
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
+        decoration: effectiveVariant?.decoration,
+        targetShape: effectiveVariant?.targetShape,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -572,6 +581,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         fastPath: effectiveVariant?.fastPath === true,
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
+        decoration: effectiveVariant?.decoration,
+        targetShape: effectiveVariant?.targetShape,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -1721,7 +1732,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         passEncoder.setPipeline(edgePipelines.quad);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
         passEncoder.setVertexBuffer(0, this.edgeQuadBufferGpu);
-        passEncoder.draw(4, effectiveEdgeCount, 0, 0);
+        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration), effectiveEdgeCount, 0, 0);
       } else if (edgePipelines?.line) {
         passEncoder.setPipeline(edgePipelines.line);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
@@ -1742,7 +1753,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         passEncoder.setPipeline(ambientOcclusionEdgePipelines.quad);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
         passEncoder.setVertexBuffer(0, this.edgeQuadBufferGpu);
-        passEncoder.draw(4, effectiveEdgeCount, 0, 0);
+        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration), effectiveEdgeCount, 0, 0);
       } else if (ambientOcclusionEdgePipelines?.line) {
         passEncoder.setPipeline(ambientOcclusionEdgePipelines.line);
         passEncoder.setBindGroup(0, this.edgeBindGroup);

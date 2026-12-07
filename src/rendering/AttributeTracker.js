@@ -1,3 +1,4 @@
+import { EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
 import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
@@ -384,7 +385,7 @@ void main() {
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, shape) => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -533,6 +534,8 @@ uvec4 encodeTrackedEdge(uint edgeId) {
   return packUintToRGBA(edgeId + 1u);
 }
 
+
+${style !== 'solid' ? edgeQuadFunction(false, shape) + '\nout highp vec4 v_decoLocal; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
 void main() {
   uint edgeId = (u_useEdgeIdBuffer == 1) ? a_edgeId : uint(gl_InstanceID);
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, edgeId), 0).xy;
@@ -579,6 +582,7 @@ void main() {
   vec3 endPos = targetPos - dirN * trimEnd;
 
   uint state = fetchEdgeState(edgeId);
+  ${splitEdgeStyleBits(style, false)}
   if (u_hoverEdgeIsVirtual == 0u && u_hoverEdgeIndex != 4294967295u && edgeId == u_hoverEdgeIndex) {
     state |= u_hoverEdgeState;
   }
@@ -615,29 +619,41 @@ void main() {
   vec2 offsetNdc = perp * halfWidth * pixelToNdc;
   vec4 clipPos = mix(clipStart, clipEnd, segmentMix);
   clipPos.xy += offsetNdc * a_corner.y * 1.5;
-  gl_Position = clipPos;
+  ${style !== 'solid' ? `uint styleCode = ${edgeStyleExpression(style,'edgeId')};
+  vec2 radii = vec2(startRadius, endRadius) * u_decoSemanticScale;
+  vec2 trims = radii * vec2(u_edgeEndpointTrim, (styleCode & 2u) != 0u ? 1.0 : u_edgeEndpointTrim);
+  vec2 widths = max(vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair, vec2(0.0)) * widthMul * u_decoSemanticScale;
+  if (u_decoClamp) widths = min(widths, 2.0 * radii);
+  DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
+    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, styleCode);
+  gl_Position = quad.clip;
+  v_decoLocal = quad.local;` : 'gl_Position = clipPos;'}
 
   uvec4 encoded = encodeTrackedEdge(edgeId);
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT = (style) => /* glsl */ `#version 300 es
 precision highp float;
 
 in vec4 v_encoded;
+${style !== 'solid' ? edgeCoverageFunction(false) + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
+  ${style !== 'solid' ? 'if (!edgeCovered(v_decoLocal)) discard;' : ''}
   fragColor = v_encoded;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT = /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT = (style) => /* glsl */ `#version 300 es
 precision highp float;
 ${PACK_DEPTH_GLSL}
 
+${style !== 'solid' ? edgeCoverageFunction(false) + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
+  ${style !== 'solid' ? 'if (!edgeCovered(v_decoLocal)) discard;' : ''}
   fragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
@@ -1189,24 +1205,34 @@ export class WebGLAttributeRenderer {
   }
 
   initializePrograms() {
-    const { device } = this;
-    const resolveUniforms = (program, names) => this.resolveUniforms(program, names);
     this.initializeNodePrograms();
+    this.initializeEdgePrograms();
+  }
+
+  initializeEdgePrograms() {
+    const device = this.device;
+    const resolveUniforms = (program, names) => this.resolveUniforms(program, names);
+    const style = this.graphLayer?.edgeDecoration ?? 'solid';
+    const shape = this.graphLayer?.nodeShape ?? 'circle';
+    this.edgeProgramStyle = style === 'solid' ? style : style + '/' + shape;
+    for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
+      if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
+    }
     this.programs.edge = device.createProgram(
       WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT('solid'),
     );
     this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, shape),
+      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style),
     );
     this.programs.edgeDepth = device.createProgram(
       WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT('solid'),
     );
     this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX,
-      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT,
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, shape),
+      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style),
     );
 
     this.uniforms.edge = resolveUniforms(this.programs.edge, [
@@ -1234,6 +1260,7 @@ export class WebGLAttributeRenderer {
       'u_trackedEdgeValueMode',
     ]);
     const edgeQuadUniformNames = [
+      'u_decoCameraUp', 'u_decoSemanticScale', 'u_decoClamp',
       'u_viewProjection',
       'u_viewport',
       'u_nodePositions',
@@ -1322,12 +1349,7 @@ export class WebGLAttributeRenderer {
     gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 4, 0);
     gl.vertexAttribDivisor(0, 1);
 
-    const edgeQuadCorners = new Float32Array([
-      0, 1,
-      0, -1,
-      1, 1,
-      1, -1,
-    ]);
+    const edgeQuadCorners = EDGE_STRIP_CORNERS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeQuadBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, edgeQuadCorners, gl.STATIC_DRAW);
 
@@ -1954,15 +1976,18 @@ export class WebGLAttributeRenderer {
     const semanticZoomExponent = Number.isFinite(this.graphLayer?.semanticZoomExponent)
       ? this.graphLayer.semanticZoomExponent
       : 0;
-    const edgeWidthFactor = is2D ? (zoom2D / EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL) : 1.0;
-    const globalEdgeWidthBase = (this.graphLayer.edgeWidthBase ?? 0)
-      * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL
-      * edgeWidthFactor;
-    const globalEdgeWidthScale = (this.graphLayer.edgeWidthScale ?? 1)
-      * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL
-      * edgeWidthFactor;
+    // Decorated quads project world-space widths just like the visible pass.
+    const widthScale = uniforms.u_decoCameraUp ? 1 : (is2D ? zoom2D : EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL);
+    const globalEdgeWidthBase = (this.graphLayer.edgeWidthBase ?? 0) * widthScale;
+    const globalEdgeWidthScale = (this.graphLayer.edgeWidthScale ?? 1) * widthScale;
     gl.uniformMatrix4fv(uniforms.u_viewProjection, false, cameraUniforms.viewProjection);
-    gl.uniform2f(uniforms.u_viewport, this.size.width, this.size.height);
+    if (uniforms.u_decoCameraUp) {
+      gl.uniform3fv(uniforms.u_decoCameraUp, cameraUniforms.up.subarray ? cameraUniforms.up.subarray(0, 3) : cameraUniforms.up.slice(0, 3));
+      gl.uniform1f(uniforms.u_decoSemanticScale, is2D && semanticZoomExponent > 0 ? 1 / zoom2D ** semanticZoomExponent : 1);
+      gl.uniform1i(uniforms.u_decoClamp, this.graphLayer.hasEdgeWidthClampToNodeDiameter({ is2D }) ? 1 : 0);
+    }
+    const viewport = uniforms.u_decoCameraUp ? cameraUniforms.viewport : this.size;
+    gl.uniform2f(uniforms.u_viewport, viewport.width, viewport.height);
     gl.uniform1i(uniforms.u_nodePositions, 0);
     gl.uniform1i(uniforms.u_edgeEndpoints, 3);
     gl.uniform1i(uniforms.u_edgeEncoded, 4);
@@ -2046,6 +2071,9 @@ export class WebGLAttributeRenderer {
     } else if (this.device?.createProgram && (this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.nodeShape ?? 'circle')) {
       this.initializeNodePrograms();
     }
+    const style = this.graphLayer?.edgeDecoration ?? 'solid';
+    const key = style === 'solid' ? style : style + '/' + this.graphLayer.nodeShape;
+    if (this.device?.createProgram && (this.edgeProgramStyle ?? 'solid') !== key) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
     }
@@ -2551,7 +2579,7 @@ export class WebGLAttributeRenderer {
             this.bindTexture(13, drawTextures.edgeStates);
             this.bindTexture(14, drawTextures.nodeStates);
             gl.bindVertexArray(this.edgeQuadVao);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drawEdgeCount);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.graphLayer.edgeDecoration), drawEdgeCount);
           } else {
             gl.bindVertexArray(this.edgeVao);
             gl.drawArraysInstanced(gl.LINES, 0, 2, drawEdgeCount);
@@ -2850,19 +2878,14 @@ export class WebGPUAttributeRenderer {
       this.cornerBuffer.unmap();
     }
 
-    const edgeQuad = new Float32Array([
-      0, 1,
-      0, -1,
-      1, 1,
-      1, -1,
-    ]);
+    const edgeQuad = EDGE_STRIP_CORNERS;
     if (cache) {
       cache.ensureBuffer(device.device, 'attr:webgpu:edgeCorner', edgeQuad.byteLength, cornerUsage, 'AttributeTracker edge corner buffer');
       cache.uploadBuffer(device.device, device.device.queue, 'attr:webgpu:edgeCorner', edgeQuad, {
         label: 'AttributeTracker edge corner buffer',
         version: 1,
         topologyVersion: 0,
-        count: 4,
+        count: edgeQuad.length / 2,
         trackViewIdentity: true,
       }, cornerUsage);
       this.edgeCornerBuffer = cache.buffers.get('attr:webgpu:edgeCorner')?.buffer ?? null;
@@ -3331,6 +3354,8 @@ export class WebGPUAttributeRenderer {
     });
     const key = [
       this.graphLayer?.nodeShape ?? 'circle',
+      this.graphLayer?.edgeDecoration ?? 'solid',
+      this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
       nodeBindingInfo?.key ?? this.composeNodeIndirectVariantKey({
         nodeSizeUniform,
         nodeOutlineUniform,
@@ -3363,6 +3388,8 @@ export class WebGPUAttributeRenderer {
         stateBuffer: nodeStateBuffer,
       },
       edge: {
+        decoration: this.graphLayer?.edgeDecoration,
+        widthClamp: this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
         width: edgeWidthUniform ? 'uniform' : 'buffer',
         endpointSize: edgeEndpointSizeUniform ? 'uniform' : 'buffer',
         widthSource: edgeWidthSource,
@@ -4052,6 +4079,7 @@ export class WebGPUAttributeRenderer {
     const pixelRatio = cameraUniforms.viewport?.devicePixelRatio ?? size.devicePixelRatio ?? 1;
     const drawWidth = viewportWidth * pixelRatio;
     const drawHeight = viewportHeight * pixelRatio;
+    cameraArray[39] = pixelRatio;
     cameraArray[44] = drawWidth;
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
@@ -4555,9 +4583,10 @@ export class WebGPUAttributeRenderer {
     const semanticZoomExponent = Number.isFinite(this.graphLayer?.semanticZoomExponent)
       ? this.graphLayer.semanticZoomExponent
       : 0;
-    const edgeWidthFactor = is2D ? (zoom2D / EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL) : 1.0;
-    const edgeWidthBase = this.graphLayer.edgeWidthBase * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
-    const edgeWidthScale = this.graphLayer.edgeWidthScale * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
+    const decorated = (this.graphLayer?.edgeDecoration ?? 'solid') !== 'solid';
+    const widthScale = decorated ? 1 : (is2D ? zoom2D : EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL);
+    const edgeWidthBase = this.graphLayer.edgeWidthBase * widthScale;
+    const edgeWidthScale = this.graphLayer.edgeWidthScale * widthScale;
 
     const cameraUniform = this.ensureUniform('camera', 48 * 4);
     const cameraBuffer = cameraUniform.buffer;
@@ -4573,6 +4602,7 @@ export class WebGPUAttributeRenderer {
     const pixelRatio = cameraUniforms.viewport?.devicePixelRatio ?? size.devicePixelRatio ?? 1;
     const drawWidth = viewportWidth * pixelRatio;
     const drawHeight = viewportHeight * pixelRatio;
+    cameraArray[39] = pixelRatio;
     cameraArray[44] = drawWidth;
     cameraArray[45] = drawHeight;
     cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
@@ -4999,7 +5029,7 @@ export class WebGPUAttributeRenderer {
           pass.setPipeline(pipelines.edgeQuadPipeline);
           pass.setBindGroup(0, edgeBindGroup);
           pass.setVertexBuffer(0, this.edgeCornerBuffer);
-          pass.draw(4, edgeCount, 0, 0);
+          pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration), edgeCount, 0, 0);
         } else {
           pass.setPipeline(pipelines.edgePipeline);
           pass.setBindGroup(0, edgeBindGroup);
@@ -5066,7 +5096,7 @@ export class WebGPUAttributeRenderer {
             pass.setPipeline(pipelines.edgeQuadDepthPipeline);
             pass.setBindGroup(0, edgeBindGroup);
             pass.setVertexBuffer(0, this.edgeCornerBuffer);
-            pass.draw(4, edgeCount, 0, 0);
+            pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration), edgeCount, 0, 0);
           } else {
             pass.setPipeline(pipelines.edgeDepthPipeline);
             pass.setBindGroup(0, edgeBindGroup);
@@ -5352,6 +5382,7 @@ export class AttributeTracker {
       projection,
       camHash,
       graphLayer?.nodeShape ?? 'circle',
+      graphLayer?.edgeDecoration ?? 'solid',
       edgeMode,
       interpolationEnabled,
       interpolationFactor,

@@ -1,3 +1,4 @@
+import { EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange, attributeUploadRanges } from '../resources/AttributeUploadRanges.js';
 import {
@@ -998,6 +999,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
   getEdgeVariantKey(variant) {
     return [
+      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration, variant.targetShape] : []),
       `f:${variant?.fastPath ? 1 : 0}`,
       `cm:${variant?.cameraMode ?? '3d'}`,
       `sz:${variant?.semanticZoom ? 1 : 0}`,
@@ -1074,6 +1076,8 @@ export class GraphLayerWebGL extends GraphLayer {
         fastPath: edgeVariant?.fastPath === true,
         cameraMode: edgeVariant?.cameraMode ?? '3d',
         semanticZoom: edgeVariant?.semanticZoom === true,
+        decoration: edgeVariant?.decoration,
+        targetShape: edgeVariant?.targetShape,
         trim: edgeVariant?.trim === true,
         widthClampToNodeDiameter: edgeVariant?.widthClampToNodeDiameter === true,
         edgeState: edgeVariant?.edgeState === true,
@@ -1318,12 +1322,7 @@ export class GraphLayerWebGL extends GraphLayer {
     gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 4, 0);
     gl.vertexAttribDivisor(0, 1);
 
-    const edgeQuadCorners = new Float32Array([
-      0, 1,
-      0, -1,
-      1, 1,
-      1, -1,
-    ]);
+    const edgeQuadCorners = EDGE_STRIP_CORNERS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeQuadBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, edgeQuadCorners, gl.STATIC_DRAW);
 
@@ -1453,6 +1452,8 @@ export class GraphLayerWebGL extends GraphLayer {
         shading: false,
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
+        decoration: this.edgeDecoration,
+        targetShape: this.nodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -1486,6 +1487,8 @@ export class GraphLayerWebGL extends GraphLayer {
       shading: this.isEdgeShadingEnabled(),
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
+      decoration: this.edgeDecoration,
+      targetShape: this.nodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -2779,7 +2782,12 @@ export class GraphLayerWebGL extends GraphLayer {
               cameraUniforms.right?.[2] ?? 0,
             );
             set1i(uniforms, 'u_is2D', cameraUniforms?.mode === '2d' ? 1 : 0);
-            set2f(uniforms, 'u_viewport', passViewportWidth, passViewportHeight);
+            if (edgeVariant.decoration && edgeVariant.decoration !== 'solid') {
+              const ratio = logicalViewport ? exportPixelRatio : this.size.devicePixelRatio ?? 1;
+              set2f(uniforms, 'u_viewport', passViewportWidth / ratio, passViewportHeight / ratio);
+            } else {
+              set2f(uniforms, 'u_viewport', passViewportWidth, passViewportHeight);
+            }
             set1i(uniforms, 'u_nodePositions', 0);
             set1i(uniforms, 'u_nodePositionsFrom', 12);
             set1f(uniforms, 'u_nodeInterpolationFactor', interpolationFactor);
@@ -2930,7 +2938,7 @@ export class GraphLayerWebGL extends GraphLayer {
             this.bindTexture(15, this.edgeTextures.states);
             this.bindTexture(16, this.nodeTextures.states);
             gl.bindVertexArray(this.edgeQuadVao);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.edgeCount);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.edgeDecoration), this.edgeCount);
             return;
           }
 

@@ -69,6 +69,7 @@ const STATE_ACCESSOR_PATHS = Object.freeze({
   edgeTransparencyMode: 'appearance.edgeTransparencyMode',
   supersampling: 'appearance.supersampling',
   nodeShape: 'appearance.nodeStyle.shape',
+  edgeDecoration: 'appearance.edgeStyle.decoration',
   nodeSizeScale: 'appearance.nodeStyle.sizeScale',
   nodeSizeBase: 'appearance.nodeStyle.sizeBase',
   nodeOpacityScale: 'appearance.nodeStyle.opacityScale',
@@ -4430,6 +4431,12 @@ export class HeliosUI {
           source: appearanceAccessorSource,
           bind: bindAppearanceAccessor,
         }));
+        const decorationRow = createSelectRow('edgeDecoration', [
+          { value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' },
+          { value: 'arrow', label: 'Arrow' }, { value: 'dashed-arrow', label: 'Dashed arrow' },
+          { value: 'by-id', label: 'Mixed (by edge ID)' }, { value: 'state-bits', label: 'Mapped state bits' },
+        ], { source: appearanceAccessorSource, bind: bindAppearanceAccessor });
+        if (decorationRow) container.prepend(decorationRow);
         const edgeFastRow = createToggleRow('edgeFastRendering', {
           source: appearanceAccessorSource,
           bind: bindAppearanceAccessor,

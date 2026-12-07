@@ -31,19 +31,19 @@ function resolveDebugPanelEnabled() {
 
 function resolveSessionOptions() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('session') === '0') return false;
   const sessionAlias = params.get('session');
   const normalizedSessionAlias = String(sessionAlias ?? '').trim().toLowerCase();
+  if (normalizedSessionAlias === '0' || normalizedSessionAlias === 'false') return false;
   const sessionId = params.get('sessionId')
     || params.get('heliosSessionId')
     || (
       normalizedSessionAlias
       && normalizedSessionAlias !== '1'
       && normalizedSessionAlias !== 'true'
-      && normalizedSessionAlias !== 'false'
         ? sessionAlias
         : undefined
     );
+  if (!sessionId && !normalizedSessionAlias) return false;
   const maxSessions = params.has('maxSessions') ? Number(params.get('maxSessions')) : NaN;
   const maxSessionBytes = params.has('maxSessionBytes') ? Number(params.get('maxSessionBytes')) : NaN;
   return {
@@ -374,12 +374,30 @@ function resolveDataset() {
   const params = new URLSearchParams(window.location.search);
   const dataset = params.get('dataset')?.trim().toLowerCase();
   if (!dataset) return 'small-world';
+  if (dataset === 'edge-styles') return dataset;
   if (dataset === 'ws' || dataset === 'small-world' || dataset === 'watts-strogatz') return 'small-world';
   if (dataset === 'grid' || dataset === 'lattice' || dataset === 'lattice2d' || dataset === 'grid2d') return 'grid';
   if (dataset === 'grid3d' || dataset === 'lattice3d') return 'grid3d';
   if (dataset === 'umap') return 'umap-export';
   if (dataset === 'umap-export' || dataset === 'umap-real' || dataset === 'umap-exported') return 'umap-export';
   return 'small-world';
+}
+
+async function createEdgeStyleExample() {
+  const network = await HeliosNetwork.create({ directed: true });
+  const nodes = network.addNodes(8);
+  network.addEdges([[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
+  network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
+  network.withBufferAccess(() => {
+    const ids = network.nodeIndices;
+    const positions = network.getNodeAttributeBuffer('_helios_visuals_position').view;
+    for (let row = 0; row < 4; row++) {
+      const y = 60 - 40 * row;
+      positions.set([-100, y, 0], ids[2 * row] * 3);
+      positions.set([100, y, 0], ids[2 * row + 1] * 3);
+    }
+  }, { nodeIndices: true });
+  return network;
 }
 
 function resolveSmallWorldOptions() {
@@ -604,15 +622,16 @@ async function bootstrap() {
   window.__HELIOS_DIAGNOSTICS__ = diagnostics;
   window.__HELIOS_SYNTHETIC_DATASET__ = null;
   window.__HELIOS_DATASET_INFO__ = null;
-  const nodeCount = resolveNodeCount();
   const dataset = resolveDataset();
+  const edgeExample = dataset === 'edge-styles';
+  const nodeCount = edgeExample ? 8 : resolveNodeCount();
   const usingExportedUmapDataset = dataset === 'umap-export';
   const usingGridDataset = dataset === 'grid' || dataset === 'grid3d';
   let exportedUmapCase = null;
   console.log("Creating Helios network...");
   const smallWorldOptions = resolveSmallWorldOptions();
   const gridOptions = resolveGridOptions(nodeCount, dataset);
-  const network = usingExportedUmapDataset
+  const network = edgeExample ? await createEdgeStyleExample() : usingExportedUmapDataset
     ? (({ network: loadedNetwork, selectedCase }) => {
         exportedUmapCase = selectedCase;
         return loadedNetwork;
@@ -750,16 +769,16 @@ async function bootstrap() {
       ? (exportedUmapCase?.label ?? null)
       : usingGridDataset
         ? `${dataset === 'grid3d' ? 'Grid3D' : 'Grid'} ${network.nodeCount}`
-        : `WS ${nodeCount}`,
+        : edgeExample ? 'Four edge styles' : `WS ${nodeCount}`,
   };
   let syntheticDataset = null;
 
   if (!usingExportedUmapDataset) {
     syntheticDataset = {
       name: dataset,
-      model: usingGridDataset ? dataset : 'watts-strogatz',
-      ...(usingGridDataset ? gridOptions : smallWorldOptions),
-      summary: usingGridDataset
+      model: edgeExample || usingGridDataset ? dataset : 'watts-strogatz',
+      ...(edgeExample ? {} : usingGridDataset ? gridOptions : smallWorldOptions),
+      summary: edgeExample ? { nodeCount: 8, edgeCount: 4 } : usingGridDataset
         ? {
             nodeCount: network.nodeCount,
             edgeCount: network.edgeCount,
@@ -792,7 +811,7 @@ async function bootstrap() {
   console.log("Defining helios options...");
   const target = document.getElementById('app');
   const mode = resolveMode();
-  const layoutType = resolveLayoutType();
+  const layoutType = edgeExample ? 'none' : resolveLayoutType();
   const usingUmapDataset = usingExportedUmapDataset;
   const startupOptions = resolveStartupOptions();
   const cameraOptions = resolveCameraOptions();
@@ -893,6 +912,7 @@ async function bootstrap() {
     // Warm up mapper application so first render is quick on large graphs.
     // prewarm: true,
   };
+  if (edgeExample) heliosOptions.cameraControls = { autoFit: false };
   if (startupOptions !== undefined) {
     heliosOptions.startup = startupOptions;
   }
@@ -909,11 +929,9 @@ async function bootstrap() {
   if (rendererPreference) {
     heliosOptions.renderer = rendererPreference;
   }
-  if (sessionOptions !== undefined) {
-    heliosOptions.session = sessionOptions;
-  }
+  heliosOptions.session = sessionOptions;
 
-  if (layoutType === 'none' && !usingExportedUmapDataset) {
+  if (layoutType === 'none' && !usingExportedUmapDataset && !edgeExample) {
     console.log("No layout selected, seeding grid positions...");
     seedGridPositions();
   }
@@ -925,6 +943,16 @@ async function bootstrap() {
 
   console.log("Waiting for helios to be ready...");
   await helios.ready;
+  if (edgeExample) {
+    // Each row selects a different pair of flags in the existing edge state.
+    helios.edgeDecoration('state-bits').nodeShape('by-id');
+    const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
+    helios.edgeState([1, 3], DASHED, { mode: 'add' });
+    helios.edgeState([2, 3], ARROW, { mode: 'add' });
+    helios.enableEdgePicking({ resolutionScale: 1 });
+    helios.nodeSizeBase(12).nodeSizeScale(0).edgeWidthBase(2).edgeWidthScale(0);
+    helios.requestFrameNetwork({ paddingPx: 70, animate: false });
+  }
   if (new URLSearchParams(window.location.search).get('nodeShape') === 'by-id') {
     helios.nodeShape('by-id');
   }

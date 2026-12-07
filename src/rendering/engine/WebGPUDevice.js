@@ -103,6 +103,13 @@ export class WebGPUDevice {
       ...requiredLimits,
       ...objectOption(descriptor.requiredLimits),
     };
+    // Some devices expose a separate vertex-stage cap. Requesting the
+    // per-stage cap alone can leave vertex validation at its default of eight.
+    const vertexLimit = this.adapter.limits?.maxStorageBuffersInVertexStage;
+    if (vertexLimit > 8 && requestedLimits.maxStorageBuffersPerShaderStage > 8
+      && requestedLimits.maxStorageBuffersInVertexStage == null) {
+      requestedLimits.maxStorageBuffersInVertexStage = Math.min(vertexLimit, requestedLimits.maxStorageBuffersPerShaderStage);
+    }
     this.requestedLimits = Object.keys(requestedLimits).length ? requestedLimits : null;
     if (this.requestedLimits) {
       descriptor.requiredLimits = this.requestedLimits;

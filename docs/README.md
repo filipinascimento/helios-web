@@ -429,6 +429,23 @@ Choose **Mixed (by node ID)** or call `helios.nodeShape('by-id')` to see all sev
 
 [Open the mixed-shape example](https://dev.heliosweb.io/app/?session=0&nodeShape=by-id&nodes=21&mode=2d&seed=17&neighborLevel=2&rewiring=0.25)
 
+## Straight-edge styles
+
+Choose **Appearance → Edges → Edge Style**. For a single style, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker.
+
+For different styles in the same graph, enable `state-bits` and assign flags to edge IDs. Adding and removing a flag updates the existing edge state attribute. Selection and highlighting use separate bits.
+
+```js
+const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
+helios.edgeDecoration('state-bits');
+helios.edgeState(dashedEdges, DASHED, { mode: 'add' });
+helios.edgeState(directedEdges, ARROW, { mode: 'add' });
+```
+
+Edges in both groups get a dashed shaft and a solid head. Remove a flag with `mode: 'remove'`. The `state-bits` option assigns bits 28 and 29 to these flags, so choose it when your application has those two custom bits available. Replacing the entire state word replaces its decoration bits too.
+
+[Explore the four edge styles](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&session=0)
+
 ## Renderer Convenience Accessors
 
 Some common renderer/graph-layer “global” knobs are available directly on `Helios` as D3-style accessors:

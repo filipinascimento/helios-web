@@ -1,3 +1,4 @@
+import { validateEdgeDecoration, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
 import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
@@ -2325,7 +2326,7 @@ export const EVENTS = Object.freeze({
  * @param {boolean|object} [options.storage] - Storage backend configuration.
  * Pass `false` to disable persistent sessions, `true` for browser storage, or
  * an object accepted by `createHeliosStorageManager`.
- * @param {boolean|object|string} [options.session] - Session persistence
+ * @param {boolean|object|string} [options.session=false] - Session persistence
  * controls or explicit session id used by browser/native storage backends.
  * @param {string} [options.workspaceId='default'] - Workspace namespace for
  * persisted preferences and sessions.
@@ -2473,6 +2474,12 @@ export class Helios extends EventTarget {
       domain: { min: 0, max: 1 },
       recommendedRange: { min: 0.0, max: 1.0 },
       step: 0.01,
+    },
+    edgeDecoration: {
+      type: 'string',
+      label: 'Edge Style',
+      description: 'Stroke and target arrow for straight edges.',
+      defaultValue: 'solid',
     },
     nodeShape: {
       type: 'string',
@@ -3403,10 +3410,9 @@ export class Helios extends EventTarget {
       overrideTrackingReady: false,
     });
     this._beforeUnloadUnsavedChangesCleanup = null;
-    this._installUnsavedSessionBeforeUnloadWarning(options);
     this._registerCoreStateEntries();
     const sessionOptions = storageEnabled ? normalizeSessionPersistenceOptions(options) : false;
-    this._sessionPersistenceOptions = sessionOptions || (storageSessionId ? { sessionId: storageSessionId } : false);
+    this._sessionPersistenceOptions = sessionOptions || (options.session !== false && storageSessionId ? { sessionId: storageSessionId } : false);
     this._initializeDefaultBehaviors(options.behaviors);
     this._initializeBehaviors(options.behaviors);
     this._setupAutoThemeDefaults();
@@ -8765,6 +8771,7 @@ export class Helios extends EventTarget {
         deferRestore: true,
       });
       storageSessionsActive = configured != null && this.storage?.capabilities?.sessions === true;
+      if (storageSessionsActive && !this._destroyed) this._installUnsavedSessionBeforeUnloadWarning(this.options);
     }
     await this._initializeOptionalUI();
     if (storageSessionsActive) {
@@ -10448,6 +10455,20 @@ export class Helios extends EventTarget {
     if (arguments.length === 0) return this._getGraphLayerProp('nodeShape') ?? 'circle';
     return this._setGraphLayerProp('nodeShape', validateNodeShape(value));
   }
+
+  /** Read or set straight-edge decoration. The by-id option cycles the four styles.
+   * @public
+   * @apiSection Appearance
+   * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
+   * @returns {string|Helios}
+   */
+  edgeDecoration(value) {
+    if (arguments.length === 0) return this._getGraphLayerProp('edgeDecoration') ?? 'solid';
+    return this._setGraphLayerProp('edgeDecoration', validateEdgeDecoration(value));
+  }
+
+  /** Flags for the opt-in state-bits edge decoration palette. */
+  static get EDGE_DECORATION_FLAGS() { return EDGE_DECORATION_FLAGS; }
 
   /**
    * Read or set the multiplier applied to edge width attributes.

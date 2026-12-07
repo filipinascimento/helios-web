@@ -1,3 +1,4 @@
+import { EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import {
   createGraphWebGPUSources,
   EDGE_WEIGHTED_RESOLVE_WGSL,
@@ -173,12 +174,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     });
     new Float32Array(this.nodeQuadBufferGpu.getMappedRange()).set(quad);
     this.nodeQuadBufferGpu.unmap();
-    const edgeQuad = new Float32Array([
-      0, 1,
-      0, -1,
-      1, 1,
-      1, -1,
-    ]);
+    const edgeQuad = EDGE_STRIP_CORNERS;
     this.edgeQuadBufferGpu = device.device.createBuffer({
       size: edgeQuad.byteLength,
       usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -539,7 +535,6 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.cameraArray[36] = source.up?.[0] ?? 0;
     this.cameraArray[37] = source.up?.[1] ?? 1;
     this.cameraArray[38] = source.up?.[2] ?? 0;
-    this.cameraArray[39] = 0;
     this.cameraArray[40] = source.right?.[0] ?? 1;
     this.cameraArray[41] = source.right?.[1] ?? 0;
     this.cameraArray[42] = source.right?.[2] ?? 0;
@@ -549,6 +544,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     const pixelRatio = source.viewport?.devicePixelRatio ?? this.size?.devicePixelRatio ?? 1;
     const drawWidth = viewportWidth * pixelRatio;
     const drawHeight = viewportHeight * pixelRatio;
+    this.cameraArray[39] = pixelRatio; // camera.up.w: raster pixels per logical pixel
     this.cameraArray[44] = drawWidth;
     this.cameraArray[45] = drawHeight;
     this.cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
@@ -1061,7 +1057,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       accumulatePass.setBindGroup(0, this.edgeBindGroup);
       if (edgeVertexBuffer) {
         accumulatePass.setVertexBuffer(0, edgeVertexBuffer);
-        accumulatePass.draw(4, geometry.edges.count, 0, 0);
+        accumulatePass.draw(edgeStripVertexCount(this.edgeDecoration), geometry.edges.count, 0, 0);
       } else {
         accumulatePass.draw(geometry.edges.count * 2, 1, 0, 0);
       }

@@ -99,3 +99,45 @@ float ${shape}SignedDistance(vec2 p) {
   return sign * sqrt(closest);
 }`;
 }
+
+// Distance from the center to the outermost intersection with a ray. The
+// projected direction is in billboard coordinates (positive y points up).
+export function nodeRayFunction(shape, wgsl) {
+  const v = wgsl ? 'vec2<f32>' : 'vec2';
+  const signatures = (name) => wgsl
+    ? `fn ${name}(d: vec2<f32>, id: u32) -> f32` : `float ${name}(vec2 d, highp uint id)`;
+  function radial(glyph, name) {
+    const points = POLYGONS[glyph];
+    if (points) {
+      const coords = points.map(([x, y]) => `${v}(${x.toFixed(8)}, ${y.toFixed(8)})`).join(', ');
+      return `${signatures(name)} {
+        ${wgsl ? `let points = array<${v}, ${points.length}>(${coords}); var radius = 0.0;` : `const vec2 points[${points.length}] = vec2[${points.length}](${coords}); float radius = 0.0;`}
+        ${wgsl ? 'var' : 'vec2'} a = points[${points.length - 1}];
+        for (${wgsl ? 'var' : 'int'} i = 0; i < ${points.length}; i++) {
+          ${wgsl ? 'let' : 'vec2'} edge = points[i] - a;
+          ${wgsl ? 'let' : 'float'} det = d.x * edge.y - d.y * edge.x;
+          if (abs(det) > 1e-6) {
+            ${wgsl ? 'let' : 'float'} t = (a.x * d.y - a.y * d.x) / det;
+            if (t >= 0.0 && t <= 1.0) { radius = max(radius, (a.x * edge.y - a.y * edge.x) / det); }
+          }
+          a = points[i];
+        }
+        return radius;
+      }`;
+    }
+    const expr = {
+      circle: '1.0', square: '1.0 / max(max(abs(d.x), abs(d.y)), 1e-6)',
+      diamond: '0.5 / max(0.86602540378 * abs(d.x) + 0.5 * abs(d.y), 1e-6)',
+      triangle: '0.5 / max(max(-d.y, 0.86602540378 * abs(d.x) + 0.5 * d.y), 1e-6)',
+    };
+    return `${signatures(name)} { return ${expr[glyph]}; }`;
+  }
+  if (shape !== 'by-id') return radial(shape ?? 'circle', 'nodeRay');
+  return NODE_SHAPES.map((glyph) => radial(glyph, glyph + 'Ray')).join('\n') +
+    `\n${signatures('nodeRay')} {
+      switch (id % ${NODE_SHAPES.length}u) {
+        ${NODE_SHAPES.slice(1).map((glyph, i) => `case ${i + 1}u: { return ${glyph}Ray(d, id); }`).join('\n')}
+        default: { return 1.0; }
+      }
+    }`;
+}

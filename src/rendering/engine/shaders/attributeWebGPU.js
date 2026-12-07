@@ -1,3 +1,4 @@
+import { edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
@@ -731,10 +732,13 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
 }
 `;
 
+  const decorated = edge.decoration && edge.decoration !== 'solid';
   const edgeWGSL = /* wgsl */ `
 ${COMMON}
 
+${decorated ? edgeQuadFunction(true, node.shape) + edgeCoverageFunction(true) : ''}
 struct EdgeLineVertexOutput {
+  ${decorated ? '@location(1) decoLocal: vec4<f32>,' : ''}
   @builtin(position) position : vec4<f32>,
   @location(0) @interpolate(flat) encoded : u32,
 };
@@ -873,6 +877,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   if (track.stateMeta.y == 1u) {
     state = edgeStates.data[edgeId];
   }` : ''}
+  ${splitEdgeStyleBits(edge.decoration, true)}
   if (track.stateMeta.w == 0u && track.hoverEdge.x != 0xffffffffu && edgeId == track.hoverEdge.x) {
     state = state | track.hoverEdge.y;
   }
@@ -909,19 +914,28 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   var clipPos = mix(clipStart, clipEnd, segmentMix);
   clipPos = vec4<f32>(clipPos.xy + offsetNdc * input.corner.y * 1.5, clipPos.z, clipPos.w);
   var output : EdgeLineVertexOutput;
-  output.position = clipPos;
+  ${decorated ? `let style = ${edgeStyleExpression(edge.decoration, 'edgeId')};
+  let trims = vec2<f32>(startRadius * globals.edgeTrim, select(endRadius * globals.edgeTrim, endRadius, (style & 2u) != 0u));
+  var widths = max(vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * widthPair, vec2<f32>(0.0)) * widthMul * semanticScale;
+  ${edge.widthClamp ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
+  let quad = decoratedQuad(camera.viewProjection * vec4<f32>(sourcePos, 1.0), camera.viewProjection * vec4<f32>(targetPos, 1.0),
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style);
+  output.position = quad.clip;
+  output.decoLocal = quad.local;` : 'output.position = clipPos;'}
   output.encoded = edgeEncoded(edgeId);
   return output;
 }
 
 @fragment
 fn edgeFragment(input : EdgeLineVertexOutput) -> @location(0) ${EDGE_COLOR_TYPE} {
+  ${decorated ? 'if (!edgeCovered(input.decoLocal)) { discard; }' : ''}
   let encoded = input.encoded;
   ${ENCODE_OUT_FN}
 }
 
 @fragment
 fn edgeDepthFragment(input : EdgeLineVertexOutput) -> @location(0) vec4<f32> {
+  ${decorated ? 'if (!edgeCovered(input.decoLocal)) { discard; }' : ''}
   return packDepthToRGBA(input.position.z / input.position.w);
 }
 `;

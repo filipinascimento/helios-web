@@ -388,7 +388,11 @@ Storage methods:
 
 ## Sessions
 
-Sessions are also opt-in and are controlled through the top-level `session`
+The web app starts without a session. Open `/app/?session=1` to start one or
+`/app/?sessionId=<id>` to reopen a saved session. An active session can warn
+when you leave with unsaved edits.
+
+Library sessions are opt-in and are controlled through the top-level `session`
 constructor option plus `helios.storage` at runtime. There is no separate
 `helios.session` API. Local browser sessions can use URL routing:
 

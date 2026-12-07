@@ -45,6 +45,12 @@ If you’re using `HeliosUI`, the Mappers panel includes a searchable colormap p
 
 Note: mapper configs that rely on arbitrary JavaScript functions (for example `.transform((v) => ...)` or `.scale((v) => ...)`) are not safely serializable. Persistence stores declarative mappings (`constant`, `passthrough`, `linear`, `categorical`, `colormap`, `nodeAttribute`, and `nodeToEdge`) plus built-in transforms through `transformType`/`transformPower`. Fully custom function channels are marked as unsupported in the serialized snapshot and restore to the existing/default channel instead of being replayed as a partial mapper.
 
+## Edge opacity and line style
+
+RGBA colors already carry alpha. To vary transparency through the color mapping alone, set the edge opacity channel to a constant of 1. Helios then omits the mapped opacity binding. An independent opacity mapping multiplies color alpha and can use a different source at each end of the edge.
+
+Solid, dashed and arrow styles can share the existing edge state word. Apply the decoration flags to your groups of edge IDs as shown in [Straight-edge styles](README.md#straight-edge-styles).
+
 ## Categorical mapping
 
 Categorical channels map discrete attribute values to a fixed palette.

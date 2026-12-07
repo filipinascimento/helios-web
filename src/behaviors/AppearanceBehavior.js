@@ -12,6 +12,7 @@ const ACCESSOR_NAMES = Object.freeze([
   'nodeOutlineWidthScale',
   'nodeOutlineWidthBase',
   'semanticZoomExponent',
+  'edgeDecoration',
   'edgeWidthScale',
   'edgeWidthBase',
   'edgeOpacityScale',
@@ -77,6 +78,7 @@ const LEGACY_APPEARANCE_PATHS = Object.freeze({
   nodeOutlineWidthBase: 'appearance.nodeStyle.outlineWidthBase',
   semanticZoomExponent: 'appearance.nodeStyle.semanticZoomExponent',
   nodeBlendWithEdges: 'appearance.nodeStyle.blendWithEdges',
+  edgeDecoration: 'appearance.edgeStyle.decoration',
   edgeWidthScale: 'appearance.edgeStyle.widthScale',
   edgeWidthBase: 'appearance.edgeStyle.widthBase',
   edgeOpacityScale: 'appearance.edgeStyle.opacityScale',
@@ -251,6 +253,7 @@ function appearanceValueFromState(key, state = {}) {
     nodeOutlineWidthBase: nodeStyle.outlineWidthBase,
     semanticZoomExponent: nodeStyle.semanticZoomExponent,
     nodeBlendWithEdges: nodeStyle.blendWithEdges,
+    edgeDecoration: edgeStyle.decoration,
     edgeWidthScale: edgeStyle.widthScale,
     edgeWidthBase: edgeStyle.widthBase,
     edgeOpacityScale: edgeStyle.opacityScale,
@@ -333,6 +336,7 @@ function normalizeAppearancePatch(options = {}) {
 
   const edgeStyle = options.edgeStyle;
   if (edgeStyle && typeof edgeStyle === 'object') {
+    if (Object.prototype.hasOwnProperty.call(edgeStyle, 'decoration')) next.edgeDecoration = edgeStyle.decoration;
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthScale')) next.edgeWidthScale = cloneSerializable(edgeStyle.widthScale);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthBase')) next.edgeWidthBase = cloneSerializable(edgeStyle.widthBase);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'opacityScale')) next.edgeOpacityScale = cloneSerializable(edgeStyle.opacityScale);
@@ -414,6 +418,7 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
       blendWithEdges: read('nodeBlendWithEdges', false),
     },
     edgeStyle: {
+      decoration: read('edgeDecoration', 'solid'),
       widthScale: read('edgeWidthScale', 1),
       widthBase: read('edgeWidthBase', 0),
       opacityScale: read('edgeOpacityScale', 1),

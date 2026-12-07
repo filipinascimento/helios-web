@@ -96,6 +96,48 @@ test('node size slider updates live state without synchronous storage snapshot f
   expect(count(afterDebounce, 'helios.savePortableNetwork')).toBe(0);
 });
 
+for (const query of ['', '&session=0&sessionId=ignored', '&session=false']) {
+  test(`sessionless navigation after graph edits (${query || 'default'})`, async ({ page }) => {
+    const prompts = [];
+    page.on('dialog', async (dialog) => {
+      prompts.push(dialog.type());
+      await dialog.accept();
+    });
+    await page.goto(`/?renderer=webgl&layout=none&nodes=32${query}`);
+    await waitForHelios(page);
+    await page.locator('canvas').first().click({ position: { x: 5, y: 5 }, force: true });
+    const status = await page.evaluate(() => {
+      const h = window.__helios;
+      h.nodeSizeScale(1.5);
+      h.storage.markNetworkDirty('navigation-test');
+      return {
+        sessions: h.storage.capabilities.sessions,
+        warned: !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        hasListener: Boolean(h._beforeUnloadUnsavedChangesCleanup),
+      };
+    });
+    expect(status).toEqual({ sessions: false, warned: false, hasListener: false });
+    if (!query.includes('sessionId')) expect(new URL(page.url()).searchParams.has('sessionId')).toBe(false);
+    await page.goto('about:blank');
+    expect(prompts).toEqual([]);
+  });
+}
+
+test('an explicitly opened session warns about unsaved graph edits', async ({ page }) => {
+  await page.goto('/?renderer=webgl&layout=none&nodes=32&session=1&networkAutosave=0&autosave=0');
+  await waitForHelios(page);
+  const status = await page.evaluate(() => {
+    const h = window.__helios;
+    h.storage.markNetworkDirty('navigation-test');
+    return {
+      sessions: h.storage.capabilities.sessions,
+      warned: !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    };
+  });
+  expect(status).toEqual({ sessions: true, warned: true });
+  expect(new URL(page.url()).searchParams.get('sessionId')).toBeTruthy();
+});
+
 test('session=0 node size slider updates live state immediately without storage writes', async ({ page }) => {
   await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=0&restoreNetwork=0');
   await waitForHelios(page);

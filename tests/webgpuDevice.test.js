@@ -30,6 +30,7 @@ test('WebGPUDevice.initialize forwards adapter, device, and canvas options', asy
       maxStorageBufferBindingSize: 512 * 1024 * 1024,
       maxBufferSize: 1024 * 1024 * 1024,
       maxStorageBuffersPerShaderStage: 12,
+      maxStorageBuffersInVertexStage: 12,
     },
     async requestDevice(descriptor) {
       calls.deviceDescriptor = descriptor;
@@ -93,6 +94,7 @@ test('WebGPUDevice.initialize forwards adapter, device, and canvas options', asy
     assert.equal(calls.canvasConfiguration.format, 'rgba8unorm');
     assert.equal(calls.canvasConfiguration.alphaMode, 'opaque');
     assert.equal(calls.canvasConfiguration.usage, 0x10);
+    assert.equal(calls.deviceDescriptor.requiredLimits.maxStorageBuffersInVertexStage, 10);
   } finally {
     restoreNavigator();
   }

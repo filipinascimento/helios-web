@@ -1,3 +1,4 @@
+import { edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
   const FORCE_VISIBILITY_BOOST = 1000.0;
@@ -52,6 +53,8 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
     return { mode, source, endpoints, doubleWidth };
   };
 
+  const decoration = edgeOptions.decoration ?? 'solid';
+  const decorated = decoration !== 'solid';
   const color = normalizeEdgeOption(edgeOptions.color, 'edge');
   const width = normalizeEdgeOption(edgeOptions.width, 'edge');
   const opacity = normalizeEdgeOption(edgeOptions.opacity, 'edge');
@@ -138,6 +141,7 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const edgeStateSnippet = edgeStateEnabled
     ? `
   var state = edgeStates.data[edgeId];
+  ${splitEdgeStyleBits(decoration, true)}
   let endpointStatePair = ${endpointStateEnabled ? 'vec2<u32>(nodeStates.data[sourceId], nodeStates.data[targetId])' : 'vec2<u32>(0u, 0u)'};
   if (hover.edgeIndex != 0xffffffffu && edgeId == hover.edgeIndex) {
     if (hover.edgeVirtual == 0u) {
@@ -641,7 +645,9 @@ fn applyEdgeShading(baseColor: vec3<f32>, edgeYInput: f32, shadeBasis: vec2<f32>
 }`
     : ''}
 
+${decorated ? edgeQuadFunction(true, edgeOptions.targetShape) + edgeCoverageFunction(true) : ''}
 struct EdgeVertexOutput {
+  ${decorated ? '@location(6) decoLocal: vec4<f32>,' : ''}
   @builtin(position) position : vec4<f32>,
   @location(0) color : vec4<f32>,
   @location(1) weight : f32,
@@ -750,6 +756,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   ${edgeStateSnippet}
   if (discardFlag != 0u) { var rejected: EdgeVertexOutput; rejected.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return rejected; }
 
+  ${decorated ? 'let originalStart = startPos; let originalEnd = endPos;' : ''}
   ${edgeGeometrySetupSnippet}
   ${edgeEndpointGeometrySnippet}
 
@@ -786,9 +793,16 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   let clipPos = camera.viewProjection * vec4<f32>(worldPos, 1.0);
 
   var output : EdgeVertexOutput;
-  output.position = clipPos;
-  let blended = mix(colorStart, colorEnd, cornerT);
-  let blendedOpacity = mix(opacityPair.x, opacityPair.y, cornerT);
+  ${decorated ? `let style = ${edgeStyleExpression(decoration, 'edgeId')};
+  let trims = vec2<f32>(startRadius * globals.edgeTrim.x, select(endRadius * globals.edgeTrim.x, endRadius, (style & 2u) != 0u));
+  var widths = max((vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * endpointWidth) * widthMul, vec2<f32>(0.0)) * semanticScale;
+  ${widthClampToNodeDiameter ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
+  let quad = decoratedQuad(camera.viewProjection * vec4<f32>(originalStart, 1.0), camera.viewProjection * vec4<f32>(originalEnd, 1.0),
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style);
+  output.position = quad.clip;
+  output.decoLocal = quad.local;` : 'output.position = clipPos;'}
+  let blended = mix(colorStart, colorEnd, ${decorated ? 'quad.fraction' : 'cornerT'});
+  let blendedOpacity = mix(opacityPair.x, opacityPair.y, ${decorated ? 'quad.fraction' : 'cornerT'});
   let opacity = clamp(globals.edgeOpacity.x + globals.edgeOpacity.y * blendedOpacity, 0.0, 1.0) * opacityMul;
   let weight = max(opacity * blended.a, 0.0);
   let alpha = clamp(weight, 0.0, 1.0);
@@ -802,14 +816,14 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
 
 @fragment
 fn edgeDepthFragment(input : EdgeVertexOutput) {
-  if (input.discardFlag == 1u) {
+  if (input.discardFlag == 1u${decorated ? ' || !edgeCovered(input.decoLocal)' : ''}) {
     discard;
   }
 }
 
 @fragment
 fn edgeFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
-  if (input.discardFlag == 1u) {
+  if (input.discardFlag == 1u${decorated ? ' || !edgeCovered(input.decoLocal)' : ''}) {
     discard;
   }
   let rgb = ${useEdgeShading
@@ -820,7 +834,7 @@ fn edgeFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
 
 @fragment
 fn edgePremulFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
-  if (input.discardFlag == 1u) {
+  if (input.discardFlag == 1u${decorated ? ' || !edgeCovered(input.decoLocal)' : ''}) {
     discard;
   }
   let rgb = ${useEdgeShading
@@ -835,7 +849,7 @@ ${EDGE_WGSL}
 
 @fragment
 fn edgeWeightedFragment(input : EdgeVertexOutput) -> @location(0) vec4<f32> {
-  if (input.discardFlag == 1u) {
+  if (input.discardFlag == 1u${decorated ? ' || !edgeCovered(input.decoLocal)' : ''}) {
     discard;
   }
   let rgb = ${useEdgeShading

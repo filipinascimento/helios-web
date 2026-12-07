@@ -1,3 +1,4 @@
+import { validateEdgeDecoration } from './shaders/edgeDecoration.js';
 import { validateNodeShape } from './shaders/nodeContour.js';
 import { Layer } from './Layer.js';
 import {
@@ -145,6 +146,7 @@ export class GraphLayer extends Layer {
     this.nodeOutlineWidthBase = 0;
     this.nodeOutlineWidthScale = 0;
     this.nodeOutlineColor = options.nodeOutlineColor ?? [0, 0, 0, 1];
+    this.edgeDecoration = validateEdgeDecoration(options.edgeDecoration ?? 'solid');
     this.nodeShape = validateNodeShape(options.nodeShape ?? 'circle');
     this.nodeOutlineUseAttributes = options.nodeOutlineUseAttributes === true;
     this.edgeOpacityBase = 0;
@@ -1111,7 +1113,7 @@ export class GraphLayer extends Layer {
 
   resolveEdgeSpecialization(options = {}) {
     const is2D = options.is2D === true;
-    const trim = options.fastPath === true ? false : this.hasEdgeTrim();
+    const trim = options.fastPath !== true && (this.hasEdgeTrim() || (this.edgeDecoration ?? 'solid') !== 'solid');
     const widthClampToNodeDiameter = this.hasEdgeWidthClampToNodeDiameter(options);
     const propagateHoveredNodeToEdges = options.fastPath === true
       ? false
@@ -1121,7 +1123,7 @@ export class GraphLayer extends Layer {
       : this.propagateSelectedNodesToEdges === true;
     const edgeState = options.fastPath === true
       ? false
-      : (this.hasActiveEdgeStateStyling() || propagateHoveredNodeToEdges || propagateSelectedNodesToEdges);
+      : (this.edgeDecoration === 'state-bits' || this.hasActiveEdgeStateStyling() || propagateHoveredNodeToEdges || propagateSelectedNodesToEdges);
     const endpointState = options.fastPath === true
       ? false
       : (((trim || widthClampToNodeDiameter) && this.hasActiveEndpointStateStyling()) || propagateSelectedNodesToEdges);
@@ -1377,6 +1379,7 @@ export class GraphLayer extends Layer {
   }
 
   getEffectiveEdgeRenderingMode() {
+    if ((this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
     return this.isFastEdgeRenderingActive() ? 'line' : this.edgeRenderingMode;
   }
 
@@ -1389,7 +1392,7 @@ export class GraphLayer extends Layer {
   }
 
   isFastEdgeRenderingActive() {
-    return this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true;
+    return (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
   }
 
   setEdgeTransparencyMode(mode) {

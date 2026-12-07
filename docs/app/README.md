@@ -8,14 +8,13 @@ by `https://heliosweb.io/app/`:
 3. Mutates buffers directly to assign random values.
 4. Boots a `Helios` renderer with the GPU force layout.
 5. Boots the standard Helios UI panels.
-6. Opts into browser storage and URL-routed sessions for the app run.
+6. Enables browser storage for explicitly requested sessions.
 7. Enables network file drag/drop on the visualization surface.
 
 The source lives in [`docs/app/main.js`](./main.js). Start the Vite dev server
 and visit `http://localhost:5173` to see it in action.
 
-For general runtime debugging, reproduce on that default URL. Add only
-`?session=0` when a sessionless run is needed. Renderer, layout, dimension,
+For general runtime debugging, use that default URL. Renderer, layout, dimension,
 dataset, and node-count parameters should be added only when the behavior under
 test specifically requires that override.
 
@@ -59,22 +58,22 @@ app-specific setup.
   - Delegate positions are automatic for GPU-force (no manual position-source toggle).
 - In DevTools, use `await window.__snapshotDelegatePositions()` for full delegate inspection, `await window.__helios.snapshotNodeCentroid([0, 1, 2])` for narrow readback, and `await window.__syncDelegatePositionsToNetwork()` to copy delegate positions into network buffers.
 - The app runs in 3D by default. Pass `?mode=2d` to use the 2D view.
-- The app opts into browser storage explicitly by passing top-level
+- When you enable sessions, the app opts into browser storage by passing top-level
   `workspaceId`, `session`, `networkPersistence`, and `positionPersistence`
   options. Plain library use keeps durable storage off unless the developer
   enables it. Pass `?workspaceId=...` to isolate browser persistence for a demo
   run.
 - Pass `?networkPersistence=0` or `?positionPersistence=0` to disable those
   persistence paths independently.
-- Network and position autosave are enabled by default. Pass
+- Within a session, network and position autosave are enabled by default. Pass
   `?networkAutosave=0` or `?positionAutosave=0` to disable either path.
-- Browser sessions are enabled by default. The app appends `sessionId` to
+- Browser sessions are off by default. Pass `?session=1` to start one. The app then appends `sessionId` to
   the URL, accepts either `?sessionId=<id>` or `?session=<id>` for direct
   restore, and offers previous sessions from the resume prompt when no valid
   session is provided. Pass `?session=0` to disable this. Session network
   payloads default to `zxnet`; pass
   `?networkFormat=xnet` or another supported format to override this.
-- Loading or dropping a network file starts a new session named after that
+- In a session, loading or dropping a network file starts a new session named after that
   network, so the previously open network remains available from the resume
   picker instead of being overwritten.
 - The Network tab can load `.xnet`, `.zxnet`, `.bxnet`, `.gml`, `.gt`, and `.gt.zst`
