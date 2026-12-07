@@ -67,12 +67,13 @@ app-specific setup.
   persistence paths independently.
 - Within a session, network and position autosave are enabled by default. Pass
   `?networkAutosave=0` or `?positionAutosave=0` to disable either path.
-- Browser sessions are off by default. Pass `?session=1` to start one. The app then appends `sessionId` to
-  the URL, accepts either `?sessionId=<id>` or `?session=<id>` for direct
-  restore, and offers previous sessions from the resume prompt when no valid
-  session is provided. Pass `?session=0` to disable this. Session network
-  payloads default to `zxnet`; pass
-  `?networkFormat=xnet` or another supported format to override this.
+- Opening the app starts a browser session and adds its `sessionId` to the URL.
+  Reopen that URL in the same browser to resume. Opening the app without an ID
+  offers previous sessions when available. Both `?sessionId=<id>` and
+  `?session=<id>` accept a saved ID. Use `?session=0` or `?session=false`
+  to disable sessions, even when the URL contains an ID.
+  Session networks are saved as `zxnet` by default. Use `?networkFormat=xnet`
+  to choose another supported format.
 - In a session, loading or dropping a network file starts a new session named after that
   network, so the previously open network remains available from the resume
   picker instead of being overwritten.

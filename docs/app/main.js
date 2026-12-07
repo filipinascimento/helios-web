@@ -29,6 +29,10 @@ function resolveDebugPanelEnabled() {
   return normalized !== '0' && normalized !== 'false' && normalized !== 'off';
 }
 
+/**
+ * The standalone app starts a browser session unless the URL contains
+ * `session=0` or `session=false`. An explicit opt-out also overrides a saved ID.
+ */
 function resolveSessionOptions() {
   const params = new URLSearchParams(window.location.search);
   const sessionAlias = params.get('session');
@@ -43,7 +47,6 @@ function resolveSessionOptions() {
         ? sessionAlias
         : undefined
     );
-  if (!sessionId && !normalizedSessionAlias) return false;
   const maxSessions = params.has('maxSessions') ? Number(params.get('maxSessions')) : NaN;
   const maxSessionBytes = params.has('maxSessionBytes') ? Number(params.get('maxSessionBytes')) : NaN;
   return {

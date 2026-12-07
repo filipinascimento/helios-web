@@ -96,8 +96,8 @@ test('node size slider updates live state without synchronous storage snapshot f
   expect(count(afterDebounce, 'helios.savePortableNetwork')).toBe(0);
 });
 
-for (const query of ['', '&session=0&sessionId=ignored', '&session=false']) {
-  test(`sessionless navigation after graph edits (${query || 'default'})`, async ({ page }) => {
+for (const query of ['&session=0', '&session=0&sessionId=ignored', '&session=false']) {
+  test(`sessionless navigation after graph edits (${query})`, async ({ page }) => {
     const prompts = [];
     page.on('dialog', async (dialog) => {
       prompts.push(dialog.type());
@@ -123,8 +123,8 @@ for (const query of ['', '&session=0&sessionId=ignored', '&session=false']) {
   });
 }
 
-test('an explicitly opened session warns about unsaved graph edits', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&nodes=32&session=1&networkAutosave=0&autosave=0');
+test('the standalone app starts a session and warns about unsaved graph edits by default', async ({ page }) => {
+  await page.goto('/?renderer=webgl&layout=none&nodes=32&networkAutosave=0&autosave=0');
   await waitForHelios(page);
   const status = await page.evaluate(() => {
     const h = window.__helios;

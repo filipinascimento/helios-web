@@ -4,7 +4,7 @@
 
 - Export named string constants for API choices, including arrowheads, node shapes, layouts and label modes. Generate and check the TypeScript entry from the public API during development.
 
-- Browser sessions are opt-in. Only an active session with unsaved changes can ask for confirmation when leaving the page.
+- The standalone app opens a browser session by default. Embedded Helios views opt in to sessions. Only an active session with unsaved changes can ask for confirmation when leaving the page.
 
 - Draw solid or dashed straight edges with optional target arrows. Set a global triangle, diamond, or bar head and adjust its scale separately from shaft width. The opt-in state-bit palette mixes all four styles in the same graph and reuses its edge-state resource. Request Safari’s vertex-specific WebGPU limit when the adapter supports ten storage bindings.
 

@@ -388,9 +388,10 @@ Storage methods:
 
 ## Sessions
 
-The web app starts without a session. Open `/app/?session=1` to start one or
-`/app/?sessionId=<id>` to reopen a saved session. An active session can warn
-when you leave with unsaved edits.
+Opening `/app/` starts a browser session and adds its ID to the URL. Reopen
+that URL in the same browser to resume the saved session. Use `/app/?session=0`
+for a sessionless view. Only an active session with unsaved edits can ask
+for confirmation when you leave.
 
 Library sessions are opt-in and are controlled through the top-level `session`
 constructor option plus `helios.storage` at runtime. There is no separate
