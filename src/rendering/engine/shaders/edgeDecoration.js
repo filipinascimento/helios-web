@@ -8,6 +8,18 @@ export const EDGE_DECORATIONS = Object.freeze(['solid', 'dashed', 'arrow', 'dash
 // explicitly select the state-bits palette. Built-in interaction bits are low.
 export const EDGE_DECORATION_FLAGS = Object.freeze({ DASHED: 0x10000000, ARROW: 0x20000000 });
 
+export const EDGE_ARROW_HEADS = Object.freeze(['triangle', 'diamond', 'bar']);
+
+export function validateEdgeArrowHead(value) {
+  if (!EDGE_ARROW_HEADS.includes(value)) throw new RangeError(`Unknown arrowhead: ${value}`);
+  return value;
+}
+
+export function validateEdgeArrowScale(value) {
+  if (!Number.isFinite(value) || value < 0) throw new RangeError('Arrowhead scale must be a finite nonnegative number');
+  return value;
+}
+
 export function splitEdgeStyleBits(style, wgsl) {
   if (style !== 'state-bits') return '';
   const shift = Math.log2(EDGE_DECORATION_FLAGS.DASHED);
@@ -28,12 +40,13 @@ export function edgeStyleExpression(style, id) {
   return style === 'by-id' ? `(${id} & 3u)` : `${EDGE_DECORATIONS.indexOf(style)}u`;
 }
 
-// The first four vertices are the original shaft quad. The last three form
+// The first four vertices are the original shaft quad. The remaining vertices form
 // the head in the same strip, with two zero-area triangles at its base.
-export const EDGE_STRIP_CORNERS = new Float32Array([0, 1, 0, -1, 1, 1, 1, -1, 2, 1, 2, -1, 3, 0]);
+export const EDGE_STRIP_CORNERS = new Float32Array([0, 1, 0, -1, 1, 1, 1, -1, 2, 1, 2, -1, 3, 1, 3, -1]);
 
-export function edgeStripVertexCount(style) {
-  return !style || style === 'solid' || style === 'dashed' ? 4 : 7;
+export function edgeStripVertexCount(style, head) {
+  if (!style || style === 'solid' || style === 'dashed') return 4;
+  return head === 'bar' ? 8 : 7;
 }
 
 export function edgeCoverageFunction(wgsl) {
@@ -57,10 +70,10 @@ export function edgeQuadFunction(wgsl, shape = 'circle') {
   const signature = wgsl ? `
 struct DecoratedVertex { clip: vec4<f32>, local: vec4<f32>, fraction: f32 };
 fn decoratedQuad(a: vec4<f32>, b: vec4<f32>, up: vec4<f32>, viewport: vec2<f32>,
-                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, source: u32, targetId: u32, style: u32) -> DecoratedVertex` : `
+                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, source: u32, targetId: u32, style: u32, arrowConfig: vec2<f32>) -> DecoratedVertex` : `
 struct DecoratedVertex { vec4 clip; vec4 local; float fraction; };
 DecoratedVertex decoratedQuad(vec4 a, vec4 b, vec4 up, vec2 viewport,
-                             vec2 corner, vec2 widths, vec2 trims, uint source, uint targetId, uint style)`;
+                             vec2 corner, vec2 widths, vec2 trims, uint source, uint targetId, uint style, vec2 arrowConfig)`;
   return `${nodeRayFunction(shape, wgsl)}
 ${signature} {
     ${wgsl ? 'var result: DecoratedVertex;' : 'DecoratedVertex result;'}
@@ -82,20 +95,25 @@ ${signature} {
       return result;
     }
     ${f} arrow = ${wgsl ? 'f32' : 'float'}((style >> 1u) & 1u);
-    ${f} headWidth = min(max(3.5, widths.y * pxB * 1.6), shaft * 0.16) * arrow;
-    ${f} headLength = min(headWidth * 2.4, shaft * 0.40);
+    // arrowConfig contains the global scale and head index (triangle, diamond, bar).
+    ${f} headWidth = min(max(3.5, widths.y * pxB * 1.6) * arrowConfig.x, shaft * 0.16) * arrow;
+    ${f} aspect = ${wgsl ? 'select(2.4, 0.45, arrowConfig.y == 2.0)' : '(arrowConfig.y == 2.0 ? 0.45 : 2.4)'};
+    ${f} headLength = min(headWidth * aspect, shaft * 0.40);
     ${f} headBase = shaft - headLength;
     ${f} distanceAlong = ${wgsl ? 'select(min(corner.x, 1.0) * headBase, shaft, corner.x == 3.0)' : '(corner.x == 3.0 ? shaft : min(corner.x, 1.0) * headBase)'};
-    ${f} fraction = distanceAlong / shaft;
+    ${f} diamondOffset = ${wgsl ? 'select(0.0, 0.5 * headLength, corner.x == 2.0 && arrowConfig.y == 1.0)' : '(corner.x == 2.0 && arrowConfig.y == 1.0 ? 0.5 * headLength : 0.0)'};
+    ${f} along = distanceAlong + diamondOffset;
+    ${f} fraction = along / shaft;
     ${f} halfWidth = 0.5 * mix(widths.x * pxA, widths.y * pxB, fraction);
     ${f} envelope = ${wgsl ? 'select(halfWidth, headWidth, corner.x >= 2.0)' : '(corner.x >= 2.0 ? headWidth : halfWidth)'};
-    ${f} t = (inset.x + distanceAlong) / span;
+    ${f} halfSpan = ${wgsl ? 'select(envelope, 0.0, corner.x == 3.0 && arrowConfig.y != 2.0)' : '(corner.x == 3.0 && arrowConfig.y != 2.0 ? 0.0 : envelope)'};
+    ${f} t = (inset.x + along) / span;
     // Convert the screen fraction back into the segment's homogeneous parameter.
     ${f} worldT = (t * a.w) / max(mix(b.w, a.w, t), 1e-6);
     ${let4} center = mix(a, b, worldT);
-    ${let2} xy = center.xy + normal * (corner.y * envelope) * center.w / halfViewport;
+    ${let2} xy = center.xy + normal * (corner.y * halfSpan) * center.w / halfViewport;
     result.clip = ${v4}(xy, center.z, center.w);
-    result.local = ${v4}(distanceAlong, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), 1.0) * center.w;
+    result.local = ${v4}(along, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), 1.0) * center.w;
     result.fraction = fraction;
     return result;
   }`;

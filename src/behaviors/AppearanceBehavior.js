@@ -13,6 +13,8 @@ const ACCESSOR_NAMES = Object.freeze([
   'nodeOutlineWidthBase',
   'semanticZoomExponent',
   'edgeDecoration',
+  'edgeArrowScale',
+  'edgeArrowHead',
   'edgeWidthScale',
   'edgeWidthBase',
   'edgeOpacityScale',
@@ -79,6 +81,8 @@ const LEGACY_APPEARANCE_PATHS = Object.freeze({
   semanticZoomExponent: 'appearance.nodeStyle.semanticZoomExponent',
   nodeBlendWithEdges: 'appearance.nodeStyle.blendWithEdges',
   edgeDecoration: 'appearance.edgeStyle.decoration',
+  edgeArrowScale: 'appearance.edgeStyle.arrowScale',
+  edgeArrowHead: 'appearance.edgeStyle.arrowHead',
   edgeWidthScale: 'appearance.edgeStyle.widthScale',
   edgeWidthBase: 'appearance.edgeStyle.widthBase',
   edgeOpacityScale: 'appearance.edgeStyle.opacityScale',
@@ -254,6 +258,8 @@ function appearanceValueFromState(key, state = {}) {
     semanticZoomExponent: nodeStyle.semanticZoomExponent,
     nodeBlendWithEdges: nodeStyle.blendWithEdges,
     edgeDecoration: edgeStyle.decoration,
+    edgeArrowScale: edgeStyle.arrowScale,
+    edgeArrowHead: edgeStyle.arrowHead,
     edgeWidthScale: edgeStyle.widthScale,
     edgeWidthBase: edgeStyle.widthBase,
     edgeOpacityScale: edgeStyle.opacityScale,
@@ -337,6 +343,8 @@ function normalizeAppearancePatch(options = {}) {
   const edgeStyle = options.edgeStyle;
   if (edgeStyle && typeof edgeStyle === 'object') {
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'decoration')) next.edgeDecoration = edgeStyle.decoration;
+    if (Object.prototype.hasOwnProperty.call(edgeStyle, 'arrowScale')) next.edgeArrowScale = edgeStyle.arrowScale;
+    if (Object.prototype.hasOwnProperty.call(edgeStyle, 'arrowHead')) next.edgeArrowHead = edgeStyle.arrowHead;
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthScale')) next.edgeWidthScale = cloneSerializable(edgeStyle.widthScale);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthBase')) next.edgeWidthBase = cloneSerializable(edgeStyle.widthBase);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'opacityScale')) next.edgeOpacityScale = cloneSerializable(edgeStyle.opacityScale);
@@ -419,6 +427,8 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
     },
     edgeStyle: {
       decoration: read('edgeDecoration', 'solid'),
+      arrowScale: read('edgeArrowScale', 1),
+      arrowHead: read('edgeArrowHead', 'triangle'),
       widthScale: read('edgeWidthScale', 1),
       widthBase: read('edgeWidthBase', 0),
       opacityScale: read('edgeOpacityScale', 1),

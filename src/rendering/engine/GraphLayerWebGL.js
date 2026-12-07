@@ -1,4 +1,4 @@
-import { EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
+import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange, attributeUploadRanges } from '../resources/AttributeUploadRanges.js';
 import {
@@ -307,6 +307,7 @@ const EDGE_QUAD_UNIFORM_NAMES = [
   'u_nodeSizeBase',
   'u_nodeSizeScale',
   'u_edgeEndpointTrim',
+  'u_edgeArrowConfig',
   'u_zoom2D',
   'u_semanticZoomExponent',
   'u_hoverNodeIndex',
@@ -2921,6 +2922,9 @@ export class GraphLayerWebGL extends GraphLayer {
             set1f(uniforms, 'u_nodeSizeBase', this.nodeSizeBase);
             set1f(uniforms, 'u_nodeSizeScale', this.nodeSizeScale);
             set1f(uniforms, 'u_edgeEndpointTrim', this.edgeEndpointTrim);
+            if (uniforms.u_edgeArrowConfig) {
+              set2f(uniforms, 'u_edgeArrowConfig', this.edgeArrowScale, EDGE_ARROW_HEADS.indexOf(this.edgeArrowHead));
+            }
             set1f(uniforms, 'u_zoom2D', zoom2D);
             set1f(uniforms, 'u_semanticZoomExponent', semanticZoomExponent);
             if (!depthOnly) setShadingUniforms(uniforms);
@@ -2938,7 +2942,7 @@ export class GraphLayerWebGL extends GraphLayer {
             this.bindTexture(15, this.edgeTextures.states);
             this.bindTexture(16, this.nodeTextures.states);
             gl.bindVertexArray(this.edgeQuadVao);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.edgeDecoration), this.edgeCount);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.edgeDecoration, this.edgeArrowHead), this.edgeCount);
             return;
           }
 

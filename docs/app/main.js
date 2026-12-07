@@ -946,6 +946,11 @@ async function bootstrap() {
   if (edgeExample) {
     // Each row selects a different pair of flags in the existing edge state.
     helios.edgeDecoration('state-bits').nodeShape('by-id');
+    const params = new URLSearchParams(window.location.search);
+    const head = params.get('arrowHead');
+    if (Helios.EDGE_ARROW_HEADS.includes(head)) helios.edgeArrowHead(head);
+    const scale = params.get('arrowScale');
+    if (scale?.trim() && Number.isFinite(Number(scale)) && Number(scale) >= 0) helios.edgeArrowScale(Number(scale));
     const { DASHED, ARROW } = Helios.EDGE_DECORATION_FLAGS;
     helios.edgeState([1, 3], DASHED, { mode: 'add' });
     helios.edgeState([2, 3], ARROW, { mode: 'add' });

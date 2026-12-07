@@ -1039,7 +1039,7 @@ ${edgeFetchWidth}
 ${edgeFetchOpacity}
 ${edgeFetchEndpointSize}
 
-${decorated ? edgeQuadFunction(false, edge.targetShape) + '\nout highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeQuadFunction(false, edge.targetShape) + '\nuniform vec2 u_edgeArrowConfig; out highp vec4 v_decoLocal;' : ''}
 void main() {
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, a_edgeId), 0).xy;
   uint sourceId = endpoints.x;
@@ -1080,7 +1080,7 @@ ${edgeQuadWidthDirBlock}
   vec2 widths = max((vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair) * widthMul, vec2(0.0)) * semanticScale;
   ${edgeWidthClampToNodeDiameter ? 'widths = min(widths, vec2(startRadius, endRadius) * 2.0);' : ''}
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, style);
+    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, style, u_edgeArrowConfig);
   gl_Position = quad.clip;
   v_decoLocal = quad.local;
   segmentMix = quad.fraction;` : 'gl_Position = u_viewProjection * vec4(worldPos, 1.0);'}

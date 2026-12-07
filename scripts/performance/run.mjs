@@ -23,6 +23,7 @@ if (options.help) {
   --renderer webgpu|webgl           default webgpu; no fallback
   --repetitions 3 --frames 120 --warmup 30
   --experiment none|discard-vertex|edge-frames|label-atomics
+  --edgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
   --candidateEdgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
   --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye|by-id --profile true
   --settleLabels true               Require idle, stable labels before the final screenshot
@@ -166,7 +167,7 @@ async function runOne(side, server, caseName, nodes, repetition) {
       await page.goto(`http://127.0.0.1:${address.port}/scripts/performance/page.html`);
       await page.waitForFunction(() => typeof window.runBenchmark === 'function');
       const result = await page.evaluate((config) => window.runBenchmark(config), {
-        ...options, case: caseName, nodes, edgeDecoration: side === 'candidate' ? options.candidateEdgeDecoration : 'solid',
+        ...options, case: caseName, nodes, edgeDecoration: (side === 'candidate' ? options.candidateEdgeDecoration : null) ?? options.edgeDecoration,
       });
       Object.assign(record, result);
       if (record.status === 'ok') {

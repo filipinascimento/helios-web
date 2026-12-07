@@ -1,4 +1,4 @@
-import { validateEdgeDecoration, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
+import { EDGE_ARROW_HEADS, validateEdgeArrowHead, validateEdgeArrowScale, validateEdgeDecoration, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
 import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
@@ -2474,6 +2474,16 @@ export class Helios extends EventTarget {
       domain: { min: 0, max: 1 },
       recommendedRange: { min: 0.0, max: 1.0 },
       step: 0.01,
+    },
+    edgeArrowHead: {
+      type: 'string', label: 'Arrowhead', defaultValue: 'triangle',
+      description: 'Shape of every target arrowhead.',
+    },
+    edgeArrowScale: {
+      type: 'number', label: 'Arrowhead Scale', defaultValue: 1,
+      description: 'Scales arrowheads independently of shaft width.',
+      domain: { min: 0, max: 20 }, recommendedRange: { min: 0, max: 4 }, step: 0.05,
+      meta: { inputMin: 0, inputMax: null },
     },
     edgeDecoration: {
       type: 'string',
@@ -10469,6 +10479,31 @@ export class Helios extends EventTarget {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeDecoration') ?? 'solid';
     return this._setGraphLayerProp('edgeDecoration', validateEdgeDecoration(value));
   }
+
+  /** Set the global target arrowhead shape.
+   * @public
+   * @apiSection Appearance
+   * @param {'triangle'|'diamond'|'bar'} [value]
+   * @returns {string|Helios}
+   */
+  edgeArrowHead(value) {
+    if (arguments.length === 0) return this._getGraphLayerProp('edgeArrowHead') ?? 'triangle';
+    return this._setGraphLayerProp('edgeArrowHead', validateEdgeArrowHead(value));
+  }
+
+  /** Scale all target arrowheads independently of shaft width.
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value]
+   * @returns {number|Helios}
+   */
+  edgeArrowScale(value) {
+    if (arguments.length === 0) return this._getGraphLayerProp('edgeArrowScale') ?? 1;
+    return this._setGraphLayerProp('edgeArrowScale', validateEdgeArrowScale(value));
+  }
+
+  /** Global target arrowhead shapes accepted by edgeArrowHead(). */
+  static get EDGE_ARROW_HEADS() { return EDGE_ARROW_HEADS; }
 
   /** Flags for the opt-in state-bits edge decoration palette. */
   static get EDGE_DECORATION_FLAGS() { return EDGE_DECORATION_FLAGS; }

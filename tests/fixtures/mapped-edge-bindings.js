@@ -31,7 +31,12 @@ export async function drawFullyMappedEdges(layer) {
   const color = texture(layer.device.format);
   const depth = texture(layer.device.depthFormat);
   const counts = [];
+  const oldHead = layer.edgeArrowHead;
+  const oldScale = layer.edgeArrowScale;
   try {
+    layer.edgeArrowHead = 'bar';
+    layer.edgeArrowScale = 2;
+    layer.updateGlobalsGpu(device, {});
     layer.setPositionInterpolationState({ enabled: true, sourceView: floats(-45, 0, 0, 45, 0, 0), sourceCount: 2 });
     layer.updateNodeBuffersGpuIndirect(nodes, device, limit, node, {}, sources);
     const count = (info) => info.specs.filter((s) => s.type === 'read-only-storage' && (s.visibility & GPUShaderStage.VERTEX)).length;
@@ -58,13 +63,15 @@ export async function drawFullyMappedEdges(layer) {
       pass.setPipeline(layer.getEdgePipelinesForMode('alpha', device, true, edge, 1, null, 'quad').quad);
       pass.setBindGroup(0, layer.edgeBindGroup);
       pass.setVertexBuffer(0, layer.edgeQuadBufferGpu);
-      pass.draw(7, 1);
+      pass.draw(8, 1);
       pass.end();
       device.queue.submit([encoder.finish()]);
     }
     await device.queue.onSubmittedWorkDone();
     return { nodeCount, counts, limit: Math.min(device.limits.maxStorageBuffersPerShaderStage, device.limits.maxStorageBuffersInVertexStage ?? Infinity) };
   } finally {
+    layer.edgeArrowHead = oldHead;
+    layer.edgeArrowScale = oldScale;
     color.destroy();
     depth.destroy();
     const error = await device.popErrorScope();
@@ -77,7 +84,7 @@ export async function drawFullyMappedWebGLEdges(h) {
   const { AttributeType } = await import('helios-network');
   const { network } = h;
   const gl = h.renderer.device.gl;
-  h.edgeDecoration('state-bits');
+  h.edgeDecoration('state-bits').edgeArrowHead('bar').edgeArrowScale(2);
   const scalar = '_helios_visuals_size', rgba = '_helios_visuals_color';
   const nodeChannels = { color: rgba, width: scalar, opacity: scalar, endpointSize: scalar };
   const edgeAttributes = [

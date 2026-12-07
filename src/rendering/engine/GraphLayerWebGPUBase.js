@@ -1,4 +1,4 @@
-import { EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
+import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import {
   createGraphWebGPUSources,
   EDGE_WEIGHTED_RESOLVE_WGSL,
@@ -647,10 +647,10 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.globalsArray[offset++] = 0;
     this.globalsArray[offset++] = 0;
 
-    // edgeTrim + padding
+    // The edge trim slot also carries global arrowhead scale and shape.
     this.globalsArray[offset++] = this.edgeEndpointTrim;
-    this.globalsArray[offset++] = 0;
-    this.globalsArray[offset++] = 0;
+    this.globalsArray[offset++] = this.edgeArrowScale ?? 1;
+    this.globalsArray[offset++] = EDGE_ARROW_HEADS.indexOf(this.edgeArrowHead ?? 'triangle');
     this.globalsArray[offset++] = 0;
 
     const slots = this.stateSlotCount;
@@ -1057,7 +1057,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
       accumulatePass.setBindGroup(0, this.edgeBindGroup);
       if (edgeVertexBuffer) {
         accumulatePass.setVertexBuffer(0, edgeVertexBuffer);
-        accumulatePass.draw(edgeStripVertexCount(this.edgeDecoration), geometry.edges.count, 0, 0);
+        accumulatePass.draw(edgeStripVertexCount(this.edgeDecoration, this.edgeArrowHead), geometry.edges.count, 0, 0);
       } else {
         accumulatePass.draw(geometry.edges.count * 2, 1, 0, 0);
       }

@@ -1,4 +1,4 @@
-import { EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
+import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
 import { assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
@@ -535,7 +535,7 @@ uvec4 encodeTrackedEdge(uint edgeId) {
 }
 
 
-${style !== 'solid' ? edgeQuadFunction(false, shape) + '\nout highp vec4 v_decoLocal; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
+${style !== 'solid' ? edgeQuadFunction(false, shape) + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
 void main() {
   uint edgeId = (u_useEdgeIdBuffer == 1) ? a_edgeId : uint(gl_InstanceID);
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, edgeId), 0).xy;
@@ -625,7 +625,7 @@ void main() {
   vec2 widths = max(vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair, vec2(0.0)) * widthMul * u_decoSemanticScale;
   if (u_decoClamp) widths = min(widths, 2.0 * radii);
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, styleCode);
+    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, styleCode, u_edgeArrowConfig);
   gl_Position = quad.clip;
   v_decoLocal = quad.local;` : 'gl_Position = clipPos;'}
 
@@ -1260,7 +1260,7 @@ export class WebGLAttributeRenderer {
       'u_trackedEdgeValueMode',
     ]);
     const edgeQuadUniformNames = [
-      'u_decoCameraUp', 'u_decoSemanticScale', 'u_decoClamp',
+      'u_edgeArrowConfig', 'u_decoCameraUp', 'u_decoSemanticScale', 'u_decoClamp',
       'u_viewProjection',
       'u_viewport',
       'u_nodePositions',
@@ -1982,6 +1982,7 @@ export class WebGLAttributeRenderer {
     const globalEdgeWidthScale = (this.graphLayer.edgeWidthScale ?? 1) * widthScale;
     gl.uniformMatrix4fv(uniforms.u_viewProjection, false, cameraUniforms.viewProjection);
     if (uniforms.u_decoCameraUp) {
+      gl.uniform2f(uniforms.u_edgeArrowConfig, this.graphLayer.edgeArrowScale, EDGE_ARROW_HEADS.indexOf(this.graphLayer.edgeArrowHead));
       gl.uniform3fv(uniforms.u_decoCameraUp, cameraUniforms.up.subarray ? cameraUniforms.up.subarray(0, 3) : cameraUniforms.up.slice(0, 3));
       gl.uniform1f(uniforms.u_decoSemanticScale, is2D && semanticZoomExponent > 0 ? 1 / zoom2D ** semanticZoomExponent : 1);
       gl.uniform1i(uniforms.u_decoClamp, this.graphLayer.hasEdgeWidthClampToNodeDiameter({ is2D }) ? 1 : 0);
@@ -2579,7 +2580,7 @@ export class WebGLAttributeRenderer {
             this.bindTexture(13, drawTextures.edgeStates);
             this.bindTexture(14, drawTextures.nodeStates);
             gl.bindVertexArray(this.edgeQuadVao);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.graphLayer.edgeDecoration), drawEdgeCount);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.graphLayer.edgeDecoration, this.graphLayer.edgeArrowHead), drawEdgeCount);
           } else {
             gl.bindVertexArray(this.edgeVao);
             gl.drawArraysInstanced(gl.LINES, 0, 2, drawEdgeCount);
@@ -4112,8 +4113,8 @@ export class WebGPUAttributeRenderer {
     const edgeEndpointPair = edgeCfg?.endpointSize?.value;
     globalsArray[20] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[0] ?? 1) : 1;
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
-    globalsArray[22] = 0;
-    globalsArray[23] = 0;
+    globalsArray[22] = this.graphLayer.edgeArrowScale ?? 1;
+    globalsArray[23] = EDGE_ARROW_HEADS.indexOf(this.graphLayer.edgeArrowHead ?? 'triangle');
 
     const uniformBindings = { camera: 0, globals: 1 };
     const uniformSources = { camera: cameraBuffer, globals: globalsBuffer };
@@ -4635,8 +4636,8 @@ export class WebGPUAttributeRenderer {
     const edgeEndpointPair = edgeCfg?.endpointSize?.value;
     globalsArray[20] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[0] ?? 1) : 1;
     globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
-    globalsArray[22] = 0;
-    globalsArray[23] = 0;
+    globalsArray[22] = this.graphLayer.edgeArrowScale ?? 1;
+    globalsArray[23] = EDGE_ARROW_HEADS.indexOf(this.graphLayer.edgeArrowHead ?? 'triangle');
 
     const resourceCache = this.device?.resourceCache?.webgpu;
     const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.VERTEX;
@@ -5029,7 +5030,7 @@ export class WebGPUAttributeRenderer {
           pass.setPipeline(pipelines.edgeQuadPipeline);
           pass.setBindGroup(0, edgeBindGroup);
           pass.setVertexBuffer(0, this.edgeCornerBuffer);
-          pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration), edgeCount, 0, 0);
+          pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration, this.graphLayer.edgeArrowHead), edgeCount, 0, 0);
         } else {
           pass.setPipeline(pipelines.edgePipeline);
           pass.setBindGroup(0, edgeBindGroup);
@@ -5096,7 +5097,7 @@ export class WebGPUAttributeRenderer {
             pass.setPipeline(pipelines.edgeQuadDepthPipeline);
             pass.setBindGroup(0, edgeBindGroup);
             pass.setVertexBuffer(0, this.edgeCornerBuffer);
-            pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration), edgeCount, 0, 0);
+            pass.draw(edgeStripVertexCount(this.graphLayer.edgeDecoration, this.graphLayer.edgeArrowHead), edgeCount, 0, 0);
           } else {
             pass.setPipeline(pipelines.edgeDepthPipeline);
             pass.setBindGroup(0, edgeBindGroup);
@@ -5383,6 +5384,8 @@ export class AttributeTracker {
       camHash,
       graphLayer?.nodeShape ?? 'circle',
       graphLayer?.edgeDecoration ?? 'solid',
+      graphLayer?.edgeArrowHead ?? 'triangle',
+      graphLayer?.edgeArrowScale ?? 1,
       edgeMode,
       interpolationEnabled,
       interpolationFactor,

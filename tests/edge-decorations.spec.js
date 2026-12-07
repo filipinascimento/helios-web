@@ -41,3 +41,37 @@ for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d
     expect(update).toMatchObject({ reused: true, selected: true, changed: { hits: [1], misses: [] } });
   });
 }
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}global arrowhead shape and scale update all arrows and their pick masks`, async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto(`/?dataset=edge-styles&mode=2d&renderer=${renderer}`);
+    await page.waitForFunction(() => {
+      const h = window.__helios;
+      return window.__HELIOS_DIAGNOSTICS__?.ready && !h._pendingFrameNetwork
+        && h.layers.canvas.getBoundingClientRect().width === h.renderer.camera.getUniforms().viewport.width;
+    });
+    const appearance = await page.evaluate(() => {
+      const h = window.__helios;
+      const behavior = h.behavior.appearance;
+      behavior.update({ edgeStyle: { arrowHead: 'diamond', arrowScale: 1.5 } });
+      const { arrowHead, arrowScale } = behavior.serialize().options.edgeStyle;
+      return { arrowHead, arrowScale, active: [h.edgeArrowHead(), h.edgeArrowScale()] };
+    });
+    expect(appearance).toEqual({ arrowHead: 'diamond', arrowScale: 1.5, active: ['diamond', 1.5] });
+    const { rows, reused } = await page.evaluate(async () => {
+      const { probeGlobalArrowheads } = await import('/tests/fixtures/edge-decoration-probes.js');
+      return probeGlobalArrowheads();
+    });
+    expect(reused).toBe(true);
+    for (const row of rows) for (const head of row.heads) expect(head.mismatches).toEqual([]);
+    for (let i = 0; i < 2; i++) {
+      const [small, triangle, diamond, bar, hidden] = rows.map((r) => r.heads[i]);
+      expect(triangle.halfWidth).toBeGreaterThan(small.halfWidth + 3);
+      expect(triangle.peakOffset).toBeGreaterThan(diamond.peakOffset + 3);
+      expect(diamond.wideColumns).toBeGreaterThan(bar.wideColumns + 4);
+      expect(bar.wideColumns).toBeGreaterThan(0);
+      expect(hidden.wideColumns).toBe(0);
+    }
+  });
+}

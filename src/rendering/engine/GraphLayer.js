@@ -1,4 +1,4 @@
-import { validateEdgeDecoration } from './shaders/edgeDecoration.js';
+import { validateEdgeDecoration, validateEdgeArrowHead, validateEdgeArrowScale } from './shaders/edgeDecoration.js';
 import { validateNodeShape } from './shaders/nodeContour.js';
 import { Layer } from './Layer.js';
 import {
@@ -147,6 +147,8 @@ export class GraphLayer extends Layer {
     this.nodeOutlineWidthScale = 0;
     this.nodeOutlineColor = options.nodeOutlineColor ?? [0, 0, 0, 1];
     this.edgeDecoration = validateEdgeDecoration(options.edgeDecoration ?? 'solid');
+    this.edgeArrowHead = validateEdgeArrowHead(options.edgeArrowHead ?? 'triangle');
+    this.edgeArrowScale = validateEdgeArrowScale(options.edgeArrowScale ?? 1);
     this.nodeShape = validateNodeShape(options.nodeShape ?? 'circle');
     this.nodeOutlineUseAttributes = options.nodeOutlineUseAttributes === true;
     this.edgeOpacityBase = 0;

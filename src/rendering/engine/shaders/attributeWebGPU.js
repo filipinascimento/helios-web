@@ -123,7 +123,7 @@ struct Globals {
   _pad0: f32,
   edgeWidthRaw: vec2<f32>,
   edgeEndpointSizeRaw: vec2<f32>,
-  _pad1: vec2<f32>,
+  arrowConfig: vec2<f32>,
 };
 
 fn semanticZoomScale(camera : Camera, globals : Globals) -> f32 {
@@ -295,7 +295,7 @@ struct Globals {
   _pad0: f32,
   edgeWidthRaw: vec2<f32>,
   edgeEndpointSizeRaw: vec2<f32>,
-  _pad1: vec2<f32>,
+  arrowConfig: vec2<f32>,
 };
 
 fn semanticZoomScale(camera : Camera, globals : Globals) -> f32 {
@@ -482,7 +482,7 @@ struct Globals {
   _pad0: f32,
   edgeWidthRaw: vec2<f32>,
   edgeEndpointSizeRaw: vec2<f32>,
-  _pad1: vec2<f32>,
+  arrowConfig: vec2<f32>,
 };
 
 struct TrackConfig {
@@ -919,7 +919,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   var widths = max(vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * widthPair, vec2<f32>(0.0)) * widthMul * semanticScale;
   ${edge.widthClamp ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(sourcePos, 1.0), camera.viewProjection * vec4<f32>(targetPos, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style);
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style, globals.arrowConfig);
   output.position = quad.clip;
   output.decoLocal = quad.local;` : 'output.position = clipPos;'}
   output.encoded = edgeEncoded(edgeId);

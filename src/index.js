@@ -15,7 +15,7 @@ export {
 export { PositionDelegate } from './delegates/PositionDelegate.js';
 export { GpuForcePositionDelegate } from './delegates/GpuForcePositionDelegate.js';
 
-export { EDGE_DECORATIONS, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
+export { EDGE_ARROW_HEADS, EDGE_DECORATIONS, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
 export { NODE_SHAPES } from './rendering/engine/shaders/nodeContour.js';
 
 // Mapper and visual configuration.

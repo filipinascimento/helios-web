@@ -1732,7 +1732,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         passEncoder.setPipeline(edgePipelines.quad);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
         passEncoder.setVertexBuffer(0, this.edgeQuadBufferGpu);
-        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration), effectiveEdgeCount, 0, 0);
+        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration, this.edgeArrowHead), effectiveEdgeCount, 0, 0);
       } else if (edgePipelines?.line) {
         passEncoder.setPipeline(edgePipelines.line);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
@@ -1753,7 +1753,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         passEncoder.setPipeline(ambientOcclusionEdgePipelines.quad);
         passEncoder.setBindGroup(0, this.edgeBindGroup);
         passEncoder.setVertexBuffer(0, this.edgeQuadBufferGpu);
-        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration), effectiveEdgeCount, 0, 0);
+        passEncoder.draw(edgeStripVertexCount(this.edgeDecoration, this.edgeArrowHead), effectiveEdgeCount, 0, 0);
       } else if (ambientOcclusionEdgePipelines?.line) {
         passEncoder.setPipeline(ambientOcclusionEdgePipelines.line);
         passEncoder.setBindGroup(0, this.edgeBindGroup);

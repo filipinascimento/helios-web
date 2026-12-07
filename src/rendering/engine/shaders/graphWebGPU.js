@@ -483,7 +483,7 @@ struct Globals {
   edgeOpacityRaw: vec2<f32>,
   edgeEndpointSizeRaw: vec2<f32>,
   _pad2: vec2<f32>,
-  edgeTrim: vec4<f32>, // edgeTrim.x used, rest padding
+  edgeTrim: vec4<f32>, // x = trim, yz = arrow scale and shape
   nodeNoStateScale: vec4<f32>, // x=sizeMul y=opacityMul z=outlineMul w=discard(>0.5)
   nodeNoStateColorMul: vec4<f32>,
   nodeNoStateColorAdd: vec4<f32>,
@@ -798,7 +798,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   var widths = max((vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * endpointWidth) * widthMul, vec2<f32>(0.0)) * semanticScale;
   ${widthClampToNodeDiameter ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(originalStart, 1.0), camera.viewProjection * vec4<f32>(originalEnd, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style);
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style, globals.edgeTrim.yz);
   output.position = quad.clip;
   output.decoLocal = quad.local;` : 'output.position = clipPos;'}
   let blended = mix(colorStart, colorEnd, ${decorated ? 'quad.fraction' : 'cornerT'});

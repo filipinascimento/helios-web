@@ -433,6 +433,12 @@ Choose **Mixed (by node ID)** or call `helios.nodeShape('by-id')` to see all sev
 
 Choose **Appearance → Edges → Edge Style**. For a single style, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker.
 
+Use **Arrowhead** and **Arrowhead Scale** in the same panel to change every arrow in the view. Choose a triangle (the default), a diamond, or a flat bar. Scale `1` uses the default size and `0` hides the head. Short edges cap the head size so there is still room for the shaft.
+
+```js
+helios.edgeArrowHead('diamond').edgeArrowScale(1.5);
+```
+
 For different styles in the same graph, enable `state-bits` and assign flags to edge IDs. Adding and removing a flag updates the existing edge state attribute. Selection and highlighting use separate bits.
 
 ```js
@@ -444,7 +450,7 @@ helios.edgeState(directedEdges, ARROW, { mode: 'add' });
 
 Edges in both groups get a dashed shaft and a solid head. Remove a flag with `mode: 'remove'`. The `state-bits` option assigns bits 28 and 29 to these flags, so choose it when your application has those two custom bits available. Replacing the entire state word replaces its decoration bits too.
 
-[Explore the four edge styles](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&session=0)
+[Explore the four edge styles](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d) · [Try larger diamond heads](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&arrowHead=diamond&arrowScale=2)
 
 ## Renderer Convenience Accessors
 

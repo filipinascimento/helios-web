@@ -63,3 +63,67 @@ export async function probeEdgeDecorations() {
   }
   return rows;
 }
+
+// Measure both arrow rows with zero-radius nodes so the tip remains visible.
+export async function probeGlobalArrowheads() {
+  const h = window.__helios;
+  h.cameraControls({ autoFit: false });
+  h.stopCameraTransition();
+  h.nodeSizeBase(0).nodeSizeScale(0).edgeWidthBase(4).edgeWidthScale(0).edgeWidthClampToNodeDiameter(false);
+  const camera = h.renderer.camera;
+  camera.rotation.set([0, 0, 0, 1]);
+  camera.zoom = 1;
+  camera.distance = 600;
+  camera.setTarget([0, 0, 0]);
+  h.enableAttributeTracking('$index', '$index', { resolutionScale: 1 });
+  const { width, height } = h.layers.canvas.getBoundingClientRect();
+  const m = camera.getUniforms().viewProjection;
+  const targetPixel = (y) => {
+    const w = 100 * m[3] + y * m[7] + m[15];
+    return [Math.floor(width * (1 + (100 * m[0] + y * m[4] + m[12]) / w) / 2),
+      Math.floor(height * (1 - (100 * m[1] + y * m[5] + m[13]) / w) / 2)];
+  };
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const rows = [];
+  const layer = h.renderer.graphLayer;
+  const stateBuffer = () => layer.edgeBuffersGpu?.states?.buffer ?? layer.edgeTextures?.states;
+  const original = stateBuffer();
+  for (const [head, scale] of [['triangle', 1], ['triangle', 2], ['diamond', 2], ['bar', 2], ['triangle', 0]]) {
+    h.edgeArrowHead(head).edgeArrowScale(scale);
+    const blob = await h.exportFigureBlob({ format: 'png', preset: 'custom', width, height,
+      transparentBackground: true, supersampling: 1, includeLabels: false, includeLegends: false });
+    const bitmap = await createImageBitmap(blob);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+    const visible = (x, y) => rgba[(y * width + x) * 4 + 3] > 70;
+    await h.renderAttributeTracking();
+    const heads = [];
+    for (const id of [2, 3]) {
+      const [tipX, cy] = targetPixel(60 - 40 * id);
+      const profile = [];
+      const mismatches = [];
+      for (let offset = 1; offset <= 40; offset++) {
+        const x = tipX - offset;
+        let half = 0;
+        while (half < 30 && visible(x, cy + half)) half++;
+        profile.push(half);
+        const y = cy + 5;
+        // Exclude antialiasing boundaries when comparing the ID and color passes.
+        const inside = visible(x, y);
+        if (offset % 2 === 0 && [[1, 0], [-1, 0], [0, -1], [0, 1]].every(([dx, dy]) => visible(x + dx, y + dy) === inside)) {
+          const { edge } = await h.attributeTracker.pick(x + 0.5, y + 0.5);
+          if (edge !== (inside ? id : -1)) mismatches.push(offset);
+        }
+      }
+      const halfWidth = Math.max(...profile);
+      heads.push({ halfWidth, peakOffset: profile.indexOf(halfWidth), wideColumns: profile.filter((n) => n > 4).length, mismatches });
+    }
+    rows.push({ head, scale, heads });
+  }
+  return { rows, reused: Boolean(original) && original === stateBuffer() };
+}
