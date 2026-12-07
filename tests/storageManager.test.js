@@ -17,6 +17,7 @@ import {
   SessionStore,
   createPersistenceEnvelope,
   createMemoryStorage,
+  createHeliosStorageManager,
   humanizeControlLabel,
   panelSchemaKeys,
   panelSchemaSectionKeys,
@@ -63,6 +64,21 @@ function positionRuntimeState(values, extra = {}) {
     },
   };
 }
+
+test('storage sessions activate explicitly and notify once across switches', async () => {
+  let activations = 0;
+  const storage = createHeliosStorageManager({ type: 'browser', id: 'saved', indexedDB: false }, {
+    session: false,
+    onSessionActivated: () => { activations++; },
+  });
+  assert.equal(storage.sessionId, null);
+  assert.equal(activations, 0);
+  storage.configureSession({ id: 'first' });
+  assert.equal(activations, 1);
+  await storage.startNewSession({ id: 'second', flushPrevious: false, saveInitialSession: false });
+  assert.equal(storage.sessionId, 'second');
+  assert.equal(activations, 1);
+});
 
 test('Helios beforeunload warning reflects dirty storage status', () => {
   const previousWindow = globalThis.window;

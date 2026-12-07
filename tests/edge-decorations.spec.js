@@ -8,6 +8,12 @@ for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d
     // The dock resizes the graph after the UI is mounted; wait for the
     // camera viewport and the canvas to agree before taking pixel samples.
     await page.waitForFunction(() => {
+      const h = window.__helios;
+      const rect = h.layers.canvas.getBoundingClientRect();
+      return !h._pendingFrameNetwork && rect.left > 0 && rect.width === h.size.width
+        && rect.width === h.renderer.camera.getUniforms().viewport.width;
+    });
+    const rows = await page.evaluate(async () => {
       const { probeEdgeDecorations } = await import('/tests/fixtures/edge-decoration-probes.js');
       return probeEdgeDecorations();
     });

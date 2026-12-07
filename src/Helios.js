@@ -3393,7 +3393,7 @@ export class Helios extends EventTarget {
     const storageConfig = hasOwnOption(options, 'storage')
       ? options.storage
       : (storageEnabled ? { type: 'browser' } : false);
-    const storageSessionId = normalizeStorageSessionId(options);
+    const storageSessionId = options.session === false ? null : normalizeStorageSessionId(options);
     this.states = new HeliosStateManager({
       now: options.now,
     });
@@ -3403,6 +3403,8 @@ export class Helios extends EventTarget {
       states: this.states,
       workspaceId: options.workspaceId ?? 'default',
       sessionId: storageSessionId,
+      session: options.session === false ? false : undefined,
+      onSessionActivated: () => this._installUnsavedSessionBeforeUnloadWarning(options),
       persistNetwork: options.persistNetwork === true,
       networkPersistence: options.networkPersistence,
       positionPersistence: options.positionPersistence,
@@ -3412,7 +3414,7 @@ export class Helios extends EventTarget {
     this._beforeUnloadUnsavedChangesCleanup = null;
     this._registerCoreStateEntries();
     const sessionOptions = storageEnabled ? normalizeSessionPersistenceOptions(options) : false;
-    this._sessionPersistenceOptions = sessionOptions || (options.session !== false && storageSessionId ? { sessionId: storageSessionId } : false);
+    this._sessionPersistenceOptions = sessionOptions || (storageSessionId ? { sessionId: storageSessionId } : false);
     this._initializeDefaultBehaviors(options.behaviors);
     this._initializeBehaviors(options.behaviors);
     this._setupAutoThemeDefaults();
@@ -3816,6 +3818,7 @@ export class Helios extends EventTarget {
   }
 
   _installUnsavedSessionBeforeUnloadWarning(options = {}) {
+    if (this._destroyed || this._beforeUnloadUnsavedChangesCleanup) return;
     if (options.warnOnUnsavedSessionChanges === false || options.session?.warnOnUnsavedChanges === false) return;
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     const handler = (event) => {

@@ -783,6 +783,7 @@ export class HeliosStorageManager extends EventTarget {
     this.type = options.type ?? 'custom';
     this.workspaceId = options.workspaceId ?? 'default';
     this.sessionId = options.sessionId ? String(options.sessionId) : null;
+    this.onSessionActivated = options.onSessionActivated;
     this.requestedSessionId = this.sessionId;
     this.explicitSessionInvalid = false;
     this.persistNetwork = options.persistNetwork === true;
@@ -2758,7 +2759,7 @@ export class HeliosStorageManager extends EventTarget {
     };
     const shouldActivate = options.activate === true || (this.sessionId != null && String(id) === String(this.sessionId));
     if (shouldActivate) {
-      this.sessionId = String(id);
+      this._activateSession(String(id));
       this.explicitSessionInvalid = false;
     }
     await this._timeSessionSyncAsync(timing, 'set-unfinished-session-id', {
@@ -2816,7 +2817,7 @@ export class HeliosStorageManager extends EventTarget {
         reason: options.reason ?? 'session-restore',
       });
     }
-    this.sessionId = String(payload.session.id);
+    this._activateSession(String(payload.session.id));
     this.explicitSessionInvalid = false;
     this.sessionSavedAt = Number(payload.session.updatedAt) || Date.now();
     this.sessionSaveError = null;
@@ -2980,7 +2981,7 @@ export class HeliosStorageManager extends EventTarget {
     }
     this.explicitSessionInvalid = false;
     this.sessionRestoreError = null;
-    this.sessionId = String(sessionId);
+    this._activateSession(String(sessionId));
     const restored = await this.restoreSessionSnapshot(record, { replaceUrlSession: true });
     if (this.requestedSessionId != null && String(sessionId) === String(this.requestedSessionId)) {
       this.helios?.behavior?.interface?.dismissResumePrompt?.();
@@ -2990,6 +2991,12 @@ export class HeliosStorageManager extends EventTarget {
       }
     }
     return restored;
+  }
+
+  _activateSession(id) {
+    const wasActive = this.sessionId != null;
+    this.sessionId = id;
+    if (!wasActive && this.capabilities.sessions) this.onSessionActivated?.();
   }
 
   configureSession(options = {}) {
@@ -3022,10 +3029,10 @@ export class HeliosStorageManager extends EventTarget {
     const explicitId = options.id ?? options.sessionId ?? this.sessionId ?? this.requestedSessionId ?? null;
     this.urlRouting = normalizeUrlSessionRouting(options);
     if (explicitId != null && explicitId !== '') {
-      this.sessionId = String(explicitId);
+      this._activateSession(String(explicitId));
       this.requestedSessionId = String(explicitId);
     } else if (!this.sessionId) {
-      this.sessionId = String(this.idFactory());
+      this._activateSession(String(this.idFactory()));
       this.requestedSessionId = null;
     }
     ensureSessionIdInUrl(this.sessionId, this.urlRouting);
@@ -3088,7 +3095,7 @@ export class HeliosStorageManager extends EventTarget {
     }
     const id = typeof options.id === 'string' && options.id.trim() ? options.id.trim() : String(this.idFactory());
     const nickname = normalizeSessionNickname(options.nickname ?? options.name ?? options.label);
-    this.sessionId = id;
+    this._activateSession(id);
     this.requestedSessionId = null;
     this.explicitSessionInvalid = false;
     ensureSessionIdInUrl(id, {
@@ -3560,7 +3567,7 @@ export function createHeliosStorageManager(config = undefined, context = {}) {
   const merged = {
     ...context,
     ...options,
-    sessionId: options.sessionId ?? options.id ?? context.sessionId ?? null,
+    sessionId: context.session === false ? null : (options.sessionId ?? options.id ?? context.sessionId ?? null),
   };
   if (type === 'remote' || options.client) return new RemoteStorageManager(merged);
   if (type === 'dummy' || type === 'memory') return new DummyStorageManager(merged);
