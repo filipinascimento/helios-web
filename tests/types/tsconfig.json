@@ -4,7 +4,7 @@
     "module": "NodeNext",
     "strict": true,
     "allowJs": true,
-    "checkJs": true,
+    "preserveSymlinks": true,
     "noEmit": true,
     "types": []
   },
