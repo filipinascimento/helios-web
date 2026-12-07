@@ -159,6 +159,9 @@ function appearanceEventTargetsEntry(detail = {}, entryKey = '', storagePath = '
 }
 
 const APPEARANCE_CONTROL_LABELS = Object.freeze({
+  edgeDecoration: 'Edge Style',
+  edgeArrowHead: 'Arrowhead',
+  edgeArrowScale: 'Arrowhead Scale',
   edgeAdaptiveQuality: 'Adaptive Edge Quality',
   edgeAdaptiveQualityEnabled: 'Adaptive Edges',
   edgeAdaptiveQualitySlowFrameThresholdMs: 'Slow Frame Threshold',
