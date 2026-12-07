@@ -14,6 +14,8 @@ It is designed for large, dynamic network visualization in real applications:
 the hosted app, custom browser tools, documentation examples, notebooks, and
 desktop or CLI-driven workflows all use the same renderer package.
 
+Fresh views label selected nodes and show names on hover. Set `labels: { mode: 'auto' }` when you also want labels across the graph.
+
 Helios Web is the successor to
 [Networks 3D](https://github.com/filipinascimento/Networks3D/) and
 [Networks Web](https://github.com/filipinascimento/networks/).

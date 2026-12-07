@@ -178,7 +178,7 @@ test('behavior manager registers and reuses built-in behaviors by name', () => {
     .register('probe', ProbeBehavior);
   const manager = new BehaviorManager(helios, registry);
 
-  const labels = manager.use('labels', { enabled: true, maxVisible: 42 });
+  const labels = manager.use('labels', { mode: 'auto', maxVisible: 42 });
   const mappers = manager.use('mappers');
   const filters = manager.use('filters');
   const selection = manager.use('selection', { nodeClick: false });
@@ -202,7 +202,7 @@ test('Helios default behavior initialization attaches built-ins and applies opti
   const helios = new MockHelios();
   Object.assign(helios, {
     options: {
-      labels: { enabled: true, source: 'label' },
+      labels: { source: 'label' },
     },
     behaviors: new BehaviorManager(helios, createDefaultBehaviorRegistry()),
     useBehavior: Helios.prototype.useBehavior,
@@ -221,7 +221,7 @@ test('Helios default behavior initialization attaches built-ins and applies opti
       assert.equal(attached.has(id), true, `${id} should be attached by default`);
     }
   }
-  assert.equal(helios.behaviors.get('labels').state.mode, 'auto');
+  assert.equal(helios.behaviors.get('labels').state.mode, 'selected-only');
   assert.equal(helios.behaviors.get('labels').state.source, 'label');
   assert.equal(helios.behaviors.get('hover').state.edgeHover, true);
 });
@@ -608,7 +608,7 @@ test('behavior manager serializes and restores attached behavior state', () => {
   const appearance = manager.use('appearance', { background: '#112233ff', shaded: { enabled: true } });
   const mappers = manager.use('mappers');
   const filters = manager.use('filters');
-  const labels = manager.use('labels', { enabled: true, maxVisible: 18 });
+  const labels = manager.use('labels', { mode: 'auto', maxVisible: 18 });
   const selection = manager.use('selection', { nodeClick: false });
   const hover = manager.use('hover', { hoverLabel: false });
   mappers.setChannelConfig('node', 'color', {
@@ -934,7 +934,7 @@ test('constructor-style behavior config object can be initialized through _initi
     layout: { positionAttribute: 'embedding2d' },
     selection: { nodeClick: false },
     hover: { hoverLabel: true },
-    labels: { enabled: true, source: 'label' },
+    labels: { source: 'label' },
     legends: { enabled: true, scale: 2 },
   });
 

@@ -30,6 +30,7 @@ test('labels UI exposes product presets and behavior-owned limits', async ({ pag
   await expect(scenePanel.getByText('Motion Hysteresis', { exact: true })).toHaveCount(0);
   await expect(scenePanel.getByText('Transition Pool Factor', { exact: true })).toHaveCount(0);
 
+  await expect(mode).toHaveValue('selected-only');
   await mode.selectOption('auto');
   await stability.selectOption('stable');
   await responsiveness.selectOption('responsive');

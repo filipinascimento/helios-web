@@ -78,7 +78,7 @@ test('LabelsBehavior owns the modular runtime and product-level configuration', 
   assert.ok(labels._host, 'behavior must own the Helios adapter');
   assert.ok(labels._system, 'behavior must own the runtime pipeline');
   assert.equal(labels._host.helios, helios);
-  assert.equal(labels.mode(), 'auto');
+  assert.equal(labels.mode(), 'selected-only');
 
   labels.labels({
     mode: 'selected-only',
@@ -191,13 +191,13 @@ test('selection and hover behaviors do not mutate base label policy', () => {
   selection.attach(context);
   hover.attach(context);
 
-  assert.equal(labels.mode(), 'auto');
+  assert.equal(labels.mode(), 'selected-only');
   applyHoverLabelConfig(context);
   assert.equal(labels._hoverPolicy.enabled, true);
   assert.equal(typeof labels._hoverPolicy.source, 'function');
   assert.equal(Object.hasOwn(labels.getPublicState(), 'hoveredNodeEnabled'), false);
   assert.equal(Object.hasOwn(labels.getPublicState(), 'hoveredNodeSource'), false);
-  assert.equal(labels.mode(), 'auto', 'hover policy must not change base membership mode');
+  assert.equal(labels.mode(), 'selected-only', 'hover policy must not change base membership mode');
 
   helios._picking.pointer = { inside: true, x: 44, y: 55 };
   helios.dispatchEvent(new CustomEvent('node:hover', {
@@ -209,7 +209,7 @@ test('selection and hover behaviors do not mutate base label policy', () => {
   applyHoverLabelConfig(context);
   assert.equal(labels._hoverPolicy.enabled, false);
   assert.equal(labels._system._hoverTarget, null);
-  assert.equal(labels.mode(), 'auto');
+  assert.equal(labels.mode(), 'selected-only');
 
   hover.update({ hoverLabel: true });
   assert.equal(labels._hoverPolicy.enabled, true);

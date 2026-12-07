@@ -46,7 +46,7 @@ export function patchInteractionStyle(previous, patch, helios) {
 }
 
 export const DEFAULT_NODE_SELECTED_STYLE = contrastStyle(0.44, {
-  sizeMul: 2,
+  sizeMul: 1.2,
   opacityMul: 1,
   outlineMul: 2,
   discard: false,
@@ -54,7 +54,7 @@ export const DEFAULT_NODE_SELECTED_STYLE = contrastStyle(0.44, {
 });
 
 export const DEFAULT_NODE_HIGHLIGHT_STYLE = contrastStyle(0.30, {
-  sizeMul: 1.5,
+  sizeMul: 1.1,
   opacityMul: 1,
   outlineMul: 1.25,
   discard: false,
@@ -62,7 +62,7 @@ export const DEFAULT_NODE_HIGHLIGHT_STYLE = contrastStyle(0.30, {
 });
 
 export const DEFAULT_NODE_HOVER_STYLE = contrastStyle(0.14, {
-  sizeMul: 1.35,
+  sizeMul: 1.05,
   opacityMul: 1,
   outlineMul: 1.1,
   discard: false,

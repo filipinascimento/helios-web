@@ -17,6 +17,7 @@ for (const mode of ['2d', '3d']) {
     }
     await page.evaluate(async mode => {
       const h = window.__helios;
+      h.labels({ mode: 'auto' });
       h.stopLayout('state-priority-test');
       h.cameraControls({ autoFit: false, orbit: false, followTarget: false });
       await h.setMode(mode, { animate: false });

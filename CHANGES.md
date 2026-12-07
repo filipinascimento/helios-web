@@ -1,5 +1,10 @@
 # Changes
 
+## 0.11.1
+
+- Fresh views show regular labels for selected nodes. Hover labels work independently, and an explicit `auto` setting still labels nearby nodes.
+- Selected nodes now grow by 20%, highlighted nodes by 10% and hovered nodes by 5%. Custom styles continue to take precedence.
+
 ## 0.11.0
 
 - Mac trackpad pinch zoom works in 2D and 3D. Hover picks stay responsive during continuous pointer motion. Default selection colors adapt to the canvas background.

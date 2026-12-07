@@ -6,7 +6,7 @@ import { DEFAULT_HOVER_LABEL_STYLE, DEFAULT_SELECTED_LABEL_STYLE, DEFAULT_HIGHLI
   normalizeLabelStyle, normalizeLabelFontWeight } from '../labels/labelStyles.js';
 
 const DEFAULT_LABEL_CONFIG = Object.freeze({
-  mode: 'auto',
+  mode: 'selected-only',
   source: null,
   sourceVersion: 0,
   maxVisible: 120,

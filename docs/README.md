@@ -363,6 +363,8 @@ freshness, and resource bounds. The
 `.helios-label-layer` SVG group mirrors a bounded numeric/string subset as
 `data-label-*` attributes for browser tests and live inspection.
 
+A fresh view shows regular labels for selected nodes. Hovering can still reveal a name. To label nearby unselected nodes too, use `helios.labels({ mode: 'auto' })`. Selected, highlighted and hovered nodes use size multipliers of 1.2, 1.1 and 1.05 respectively.
+
 ### Breaking migration
 
 This label redesign intentionally does not preserve the rejected controller API

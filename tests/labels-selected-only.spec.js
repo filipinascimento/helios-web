@@ -18,6 +18,7 @@ for (const mode of ['2d', '3d']) {
     }
     await page.evaluate(async mode => {
       const h = window.__helios;
+      h.labels({ mode: 'auto' });
       h.stopLayout('selected-only-test');
       h.cameraControls({ autoFit: false });
       await h.setMode(mode, { animate: false });

@@ -14,6 +14,7 @@ for (const mode of ['2d', '3d']) {
     else if (process.env.HELIOS_LABEL_TEST_URL?.includes('renderer=webgl')) expect(await page.evaluate(() => window.__helios.renderer.device.type)).toBe('webgl2');
     await page.evaluate(async mode => {
       const h = window.__helios;
+      h.labels({ mode: 'auto' });
       h.stopLayout('multiline-test');
       h.cameraControls({ autoFit: false });
       await h.setMode(mode, { animate: false });

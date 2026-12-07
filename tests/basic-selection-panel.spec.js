@@ -354,7 +354,7 @@ test.describe('main app selection panel', () => {
       highlightConnectedEdges: false,
       hoverAffectsOtherElements: false,
       selectedConnectedEdges: true,
-      labelsMode: 'auto',
+      labelsMode: 'selected-only',
       maxVisible: 120,
       otherSelectedNodeTone: { enabled: true, amount: 0.4 },
       otherSelectedEdgeTone: { enabled: true, amount: 0.4 },
@@ -414,9 +414,9 @@ test.describe('main app selection panel', () => {
     expect(styles.selectedNode.sizeMul).toBeGreaterThan(styles.highlightedNode.sizeMul);
     expect(styles.selectedNode.outlineMul).toBeGreaterThan(styles.highlightedNode.outlineMul);
     expect(styles.selectedEdge.widthMul).toBeGreaterThan(styles.highlightedEdge.widthMul);
-    expect(styles.selectedNode.sizeMul).toBeCloseTo(2, 3);
+    expect(styles.selectedNode.sizeMul).toBeCloseTo(1.2, 3);
     expect(styles.selectedNode.outlineMul).toBeCloseTo(2, 3);
-    expect(styles.highlightedNode.sizeMul).toBeCloseTo(1.5, 3);
+    expect(styles.highlightedNode.sizeMul).toBeCloseTo(1.1, 3);
     expect(styles.highlightedNode.outlineMul).toBeCloseTo(1.25, 3);
     expect(styles.selectedEdge.widthMul).toBeCloseTo(1.5, 1);
     expect(styles.highlightedEdge.opacityMul).toBeCloseTo(50, 3);
@@ -473,7 +473,10 @@ test.describe('main app selection panel', () => {
     const secondNode = secondNodeHits.find((entry) => entry.index !== nodeHits[0].index) ?? nodeHits[1];
     await dispatchCanvasEvent(page, { type: 'click', x: secondNode.x, y: secondNode.y, shiftKey: true });
     await expect.poll(async () => countSelected(page, 'node')).toBe(2);
-    await dispatchCanvasEvent(page, { type: 'pointermove', x: nodeHits[0].x, y: nodeHits[0].y });
+    // Selection changes the picking footprint and the overlap order.
+    const firstSelectedHit = (await findNodeHits(page, 180)).find(hit => hit.index === nodeHits[0].index);
+    expect(firstSelectedHit).toBeDefined();
+    await dispatchCanvasEvent(page, { type: 'pointermove', x: firstSelectedHit.x, y: firstSelectedHit.y });
     await expect.poll(async () => page.evaluate(() => window.__heliosSelectionPanel?.hoverState?.hoveredNode ?? -1)).toBe(nodeHits[0].index);
 
     await expect.poll(async () => page.evaluate(() => {
@@ -484,7 +487,7 @@ test.describe('main app selection panel', () => {
         maxVisible: config?.maxVisible ?? null,
       };
     })).toEqual({
-      mode: 'auto',
+      mode: 'selected-only',
       hoverLabel: true,
       maxVisible: 120,
     });
