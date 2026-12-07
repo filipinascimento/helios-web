@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
+import * as optionSets from '../src/apiValues.js';
 import * as heliosWeb from '../src/index.js';
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -56,4 +59,19 @@ test('named option values are immutable, and the existing shape lists retain the
   assert.deepEqual(Object.values(EdgeDecoration).slice(0, 4), heliosWeb.EDGE_DECORATIONS);
   assert.deepEqual(Object.values(BehaviorId).sort(), [...heliosWeb.BEHAVIOR_IDS].sort());
   assert.throws(() => { EdgeArrowHead.Diamond = 'triangle'; }, TypeError);
+});
+
+test('every named option and its string appear in the public source documentation', async () => {
+  const text = await readFile(new URL('../src/apiValues.js', import.meta.url), 'utf8');
+  const source = ts.createSourceFile('apiValues.js', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const statements = source.statements.filter(ts.isVariableStatement);
+  for (const [name, values] of Object.entries(optionSets)) {
+    const statement = statements.find(s => s.declarationList.declarations[0].name.text === name);
+    const doc = statement?.jsDoc?.at(-1);
+    assert.ok(doc?.comment, name + ' needs a source summary');
+    const notes = doc.tags.find(tag => tag.tagName.text === 'remarks')?.comment ?? '';
+    for (const [member, value] of Object.entries(values)) {
+      assert.ok(notes.includes("`" + name + "." + member + "` = `'" + value + "'`"), name + '.' + member);
+    }
+  }
 });

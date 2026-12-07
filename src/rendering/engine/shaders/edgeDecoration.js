@@ -3,12 +3,15 @@ import { nodeRayFunction } from './nodeContour.js';
 
 // Bits 0 and 1 mean dashed shaft and target arrow, respectively. All four
 // cases use one strip per original edge and keep the original pick identity.
+/** Ordered fixed edge styles for menus. For per-edge styles use EdgeDecoration.StateBits. */
 export const EDGE_DECORATIONS = Object.freeze([EdgeDecoration.Solid, EdgeDecoration.Dashed, EdgeDecoration.Arrow, EdgeDecoration.DashedArrow]);
 
 // These two custom state bits are interpreted as style only when callers
 // explicitly select the state-bits palette. Built-in interaction bits are low.
+/** Per-edge bits for dashed shafts and arrowheads. Combine DASHED and ARROW with bitwise OR. */
 export const EDGE_DECORATION_FLAGS = Object.freeze({ DASHED: 0x10000000, ARROW: 0x20000000 });
 
+/** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS = Object.freeze(Object.values(EdgeArrowHead));
 
 export function validateEdgeArrowHead(value) {

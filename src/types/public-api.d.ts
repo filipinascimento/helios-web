@@ -1,5 +1,5 @@
 // Explicit public contracts for overloads, generics and option objects.
-import type { NodeShape, EdgeDecoration, EdgeArrowHead, LabelMode, LabelPreset, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelStyleOverride, HeliosUIPanelName } from '../index.js';
+import type { NodeShape, EdgeDecoration, EdgeArrowHead, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
 
 export type SerializablePrimitive = string | number | boolean | null;
@@ -405,33 +405,6 @@ export class HoverBehavior extends Behavior<HoverBehaviorOptions, HoverBehaviorS
   static id: 'hover';
   state: HoverBehaviorState;
   getPublicState(): HoverBehaviorState;
-}
-
-export interface LabelsBehaviorOptions {
-  mode?: LabelMode;
-  source?: string | ((node: number, network: HeliosNetwork) => unknown) | null;
-  sourceVersion?: number;
-  fallbackSources?: string[];
-  maxVisible?: number;
-  minScreenRadiusPx?: number;
-  stability?: LabelPreset;
-  responsiveness?: LabelPreset;
-  fontSizeScale?: number;
-  fontWeight?: string | number;
-  fontFamily?: string;
-  hoverStyle?: LabelStyleOverride | null;
-  selectedStyle?: LabelStyleOverride | null;
-  highlightedStyle?: LabelStyleOverride | null;
-  fill?: string;
-  outlineColor?: string;
-  outlineWidth?: number;
-  offsetPx?: number;
-  maxChars?: number;
-  maxRows?: number;
-}
-
-export interface LabelsBehaviorState extends LabelsBehaviorOptions {
-  mode: LabelMode;
 }
 
 export class LabelsBehavior extends Behavior<LabelsBehaviorOptions, LabelsBehaviorState> {
@@ -929,8 +902,6 @@ export class Helios extends EventTarget {
   behaviors: BehaviorManager;
   storage: HeliosStorageManager;
   states: HeliosStateManager;
-  labels(): LabelsBehaviorState;
-  labels(options: LabelsBehaviorOptions | null): this;
   network: HeliosNetwork | null;
   ui: HeliosUI | null;
   ready: Promise<this>;

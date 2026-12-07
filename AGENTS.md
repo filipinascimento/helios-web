@@ -52,5 +52,6 @@ Helios Web is a Vite-built library + app that wires `helios-network` (WASM graph
 
 - This repo is ESM (`"type": "module"`). Keep new files ESM and avoid CommonJS-only patterns.
 - No lint/format script is configured; follow the local style of the file you touch and avoid drive-by reformatting.
-- If you change the public surface area, update `src/index.js` exports.
+- Keep the implementation, examples and tooling in JavaScript. Document every new public export, option, accepted value and method in its implementation JSDoc. Include parameter and return semantics for getters/setters. The website reference and editor declarations consume this source.
+- If you change the public surface area, update `src/index.js` exports, run `npm run types:generate`, and check `npm run types:check`.
 - Do **not** hand-edit `src/index.d.ts`. It is a generated declaration surface derived from source annotations/JSDoc/type metadata. Update source annotations first and run the declaration-generation workflow; if that workflow is missing or broken, document the tooling gap instead of manually patching `src/index.d.ts`.

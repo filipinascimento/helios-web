@@ -1,3 +1,11 @@
+/**
+ * Attach text tooltips to controls. The returned manager owns their event listeners.
+ * @public
+ * @apiSection Interface
+ * @param {object} [options] - Tooltip configuration.
+ * @param {object} [options.scheduler] - Optional timer scheduler for delayed hiding.
+ * @returns {{attachTooltip: (element: HTMLElement, hint: string) => (() => void), destroy: () => void}} Attaching a tooltip returns its cleanup function. Destroy removes all tooltips.
+ */
 export function createTooltipManager(options = {}) {
   const scheduler = options.scheduler ?? null;
   const cleanups = new Set();

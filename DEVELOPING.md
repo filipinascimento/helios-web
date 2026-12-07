@@ -36,4 +36,4 @@ npm run build
 
 `npm run types:generate` rebuilds `src/index.d.ts` from the package exports, JSDoc, and the explicit overloads and interfaces in `src/types/public-api.d.ts`. The library build runs the generator automatically. `npm run types:check` checks for drift and compiles a strict consumer against the package entry. It also runs before the unit suite.
 
-For a new option set, export a frozen string-valued object and a same-name JSDoc value union in `src/apiValues.js`, and re-export it from `src/index.js`. Use JSDoc `@overload` on a fluent method when getting and setting have different return types. The website API reference reads the implementation JSDoc directly.
+For a new option set, export a frozen string-valued object and a same-name JSDoc value union in `src/apiValues.js`, and re-export it from `src/index.js`. Document each named value and its string in the constant’s JSDoc so the website can display both. Use JSDoc `@overload` on a fluent method when getting and setting have different return types. The website API reference reads the implementation JSDoc directly.

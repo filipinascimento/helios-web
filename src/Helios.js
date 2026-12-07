@@ -10464,7 +10464,9 @@ export class Helios extends EventTarget {
    * @public
    * @apiSection Appearance
    * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]
-   * @returns {string|Helios}
+   * @returns {string|Helios} The current contour when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.nodeShape(NodeShape.Diamond);
    */
   nodeShape(value) {
     if (arguments.length === 0) return this._getGraphLayerProp('nodeShape') ?? 'circle';
@@ -10477,7 +10479,9 @@ export class Helios extends EventTarget {
    * @public
    * @apiSection Appearance
    * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
-   * @returns {string|Helios}
+   * @returns {string|Helios} The current style when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeDecoration(EdgeDecoration.DashedArrow);
    */
   edgeDecoration(value) {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeDecoration') ?? 'solid';
@@ -10490,7 +10494,9 @@ export class Helios extends EventTarget {
    * @public
    * @apiSection Appearance
    * @param {'triangle'|'diamond'|'bar'} [value]
-   * @returns {string|Helios}
+   * @returns {string|Helios} The current arrowhead when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeArrowHead(EdgeArrowHead.Diamond);
    */
   edgeArrowHead(value) {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeArrowHead') ?? 'triangle';
@@ -10503,7 +10509,9 @@ export class Helios extends EventTarget {
    * @public
    * @apiSection Appearance
    * @param {number} [value]
-   * @returns {number|Helios}
+   * @returns {number|Helios} The current scale when called without a value, or this Helios instance after setting it. The default is 1. Zero hides the head.
+   * @example
+   * helios.edgeArrowScale(1.5);
    */
   edgeArrowScale(value) {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeArrowScale') ?? 1;
@@ -12193,16 +12201,31 @@ export class Helios extends EventTarget {
     return this._setGraphLayerProp('edgeTransparencyMode', next);
   }
 
+  /** @overload @returns {import('./labels/labelStyles.js').LabelsBehaviorState} */
+  /** @overload @param {import('./labels/labelStyles.js').LabelsBehaviorOptions|null} options @returns {this} */
   /**
    * Read or update label rendering options.
    *
    * @public
    * @apiSection Density And Labels
-   * @param {object|null} [options] - Product-level label options, or `null` to disable labels.
+   * @param {object|null} [options] - Label settings, or `null` to disable labels.
    * @param {'off'|'auto'|'selected-only'} [options.mode] - Label selection policy.
    * @param {number} [options.maxVisible] - Maximum number of labels to render.
    * @param {string|Function} [options.source] - Attribute name or callback used for label text.
    * @param {number} [options.sourceVersion] - Explicit revision for mutable callback output.
+   * @param {string[]} [options.fallbackSources] - Text attributes to try when the source is empty.
+   * @param {string} [options.fontFamily] - CSS font family.
+   * @param {number} [options.fontSizeScale] - Multiplier for the base font size.
+   * @param {string|number} [options.fontWeight] - CSS font weight.
+   * @param {object|null} [options.hoverStyle] - Hovered label style. Null clears the override.
+   * @param {object|null} [options.selectedStyle] - Selected label style.
+   * @param {object|null} [options.highlightedStyle] - Highlighted label style.
+   * @param {string} [options.fill] - Text color.
+   * @param {string} [options.outlineColor] - Text outline color.
+   * @param {number} [options.outlineWidth] - Text outline width in CSS pixels.
+   * @param {number} [options.offsetPx] - Label offset from the node in CSS pixels.
+   * @param {number} [options.maxChars] - Text length limit.
+   * @param {number} [options.maxRows] - Maximum number of text rows.
    * @param {number} [options.minScreenRadiusPx] - Minimum rendered node radius for admission.
    * @param {'stable'|'balanced'|'responsive'} [options.stability] - Continuity preset.
    * @param {'stable'|'balanced'|'responsive'} [options.responsiveness] - Convergence preset.

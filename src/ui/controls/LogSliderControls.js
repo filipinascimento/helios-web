@@ -30,7 +30,27 @@ function clampFinite(value, min, max, fallback) {
   return clamp(numeric, min, max);
 }
 
+/**
+ * A logarithmic slider paired with a numeric input. Append `element` to a panel and call `destroy()` when removing the control.
+ * @public
+ * @apiSection Interface
+ */
 export class LogSliderControls {
+  /**
+   * @param {object} options - Slider, input and formatting options.
+   * @param {number} options.value - Initial value in ordinary units.
+   * @param {number} options.minExp - Lower exponent for the slider.
+   * @param {number} options.maxExp - Upper exponent for the slider.
+   * @param {number} [options.stepExp] - Step in exponent space.
+   * @param {number|null} [options.minValue] - Smallest slider value.
+   * @param {number|null} [options.maxValue] - Largest slider value.
+   * @param {number|null} [options.inputMin] - Smallest value allowed in the numeric input.
+   * @param {number|null} [options.inputMax] - Largest value allowed in the numeric input.
+   * @param {number} [options.digits] - Decimal precision for the default formatter.
+   * @param {((value: number) => string)|null} [options.format] - Custom display formatter.
+   * @param {((value: number) => void)|null} [options.onCommit] - Receives the committed value.
+   * @param {object|null} [options.scheduler] - Optional timer scheduler.
+   */
   constructor({
     value,
     minExp,

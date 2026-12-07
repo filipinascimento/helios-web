@@ -5,20 +5,47 @@ export * from "./types/public-api.js";
 export { default } from "./types/public-api.js";
 
 export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
+/** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS: readonly ("triangle" | "diamond" | "bar")[];
+/** Ordered fixed edge styles for menus. For per-edge styles use EdgeDecoration.StateBits. */
 export const EDGE_DECORATIONS: readonly ("solid" | "dashed" | "arrow" | "dashed-arrow")[];
+/** Per-edge bits for dashed shafts and arrowheads. Combine DASHED and ARROW with bitwise OR. */
 export const EDGE_DECORATION_FLAGS: Readonly<{
     DASHED: 268435456;
     ARROW: 536870912;
 }>;
+/** Ordered list of the seven fixed node contours used by the by-id shape cycle. */
 export const NODE_SHAPES: readonly ("triangle" | "diamond" | "circle" | "square" | "cross" | "star" | "wye")[];
 export type EdgeArrowHead = (typeof EdgeArrowHead)[keyof typeof EdgeArrowHead];
+/**
+ * Shape at the target end of every arrow. Set it with `helios.edgeArrowHead()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `EdgeArrowHead.Triangle` = `'triangle'`
+ * - `EdgeArrowHead.Diamond` = `'diamond'`
+ * - `EdgeArrowHead.Bar` = `'bar'`
+ */
 export const EdgeArrowHead: Readonly<{
     Triangle: "triangle";
     Diamond: "diamond";
     Bar: "bar";
 }>;
 export type NodeShape = (typeof NodeShape)[keyof typeof NodeShape];
+/**
+ * Contour for rendered nodes. Use `ById` to cycle through the seven shapes by node ID.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `NodeShape.Circle` = `'circle'`
+ * - `NodeShape.Square` = `'square'`
+ * - `NodeShape.Diamond` = `'diamond'`
+ * - `NodeShape.Triangle` = `'triangle'`
+ * - `NodeShape.Cross` = `'cross'`
+ * - `NodeShape.Star` = `'star'`
+ * - `NodeShape.Wye` = `'wye'`
+ * - `NodeShape.ById` = `'by-id'`
+ */
 export const NodeShape: Readonly<{
     Circle: "circle";
     Square: "square";
@@ -30,6 +57,18 @@ export const NodeShape: Readonly<{
     ById: "by-id";
 }>;
 export type EdgeDecoration = (typeof EdgeDecoration)[keyof typeof EdgeDecoration];
+/**
+ * Shaft and arrow style for straight edges. Use `ById` to cycle styles, or `StateBits` to assign dashed and arrow flags per edge.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `EdgeDecoration.Solid` = `'solid'`
+ * - `EdgeDecoration.Dashed` = `'dashed'`
+ * - `EdgeDecoration.Arrow` = `'arrow'`
+ * - `EdgeDecoration.DashedArrow` = `'dashed-arrow'`
+ * - `EdgeDecoration.ById` = `'by-id'`
+ * - `EdgeDecoration.StateBits` = `'state-bits'`
+ */
 export const EdgeDecoration: Readonly<{
     Solid: "solid";
     Dashed: "dashed";
@@ -39,11 +78,33 @@ export const EdgeDecoration: Readonly<{
     StateBits: "state-bits";
 }>;
 export type EdgeGeometry = (typeof EdgeGeometry)[keyof typeof EdgeGeometry];
+/**
+ * Edge geometry to prepare with `helios.prewarm({ edgeGeometries })`. Quads can carry width, dashes and heads.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `EdgeGeometry.Line` = `'line'`
+ * - `EdgeGeometry.Quad` = `'quad'`
+ */
 export const EdgeGeometry: Readonly<{
     Line: "line";
     Quad: "quad";
 }>;
 export type EdgeTransparencyMode = (typeof EdgeTransparencyMode)[keyof typeof EdgeTransparencyMode];
+/**
+ * Compositing mode for overlapping edges, selected with `helios.edgeTransparencyMode()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `EdgeTransparencyMode.Alpha` = `'alpha'`
+ * - `EdgeTransparencyMode.Weighted` = `'weighted'`
+ * - `EdgeTransparencyMode.Additive` = `'additive'`
+ * - `EdgeTransparencyMode.Screen` = `'screen'`
+ * - `EdgeTransparencyMode.Max` = `'max'`
+ * - `EdgeTransparencyMode.AdditiveNormalized` = `'additive-normalized'`
+ * - `EdgeTransparencyMode.AdditiveTonemapped` = `'additive-tonemapped'`
+ * - `EdgeTransparencyMode.AdditiveNormalizedBright` = `'additive-normalized-bright'`
+ */
 export const EdgeTransparencyMode: Readonly<{
     Alpha: "alpha";
     Weighted: "weighted";
@@ -55,39 +116,101 @@ export const EdgeTransparencyMode: Readonly<{
     AdditiveNormalizedBright: "additive-normalized-bright";
 }>;
 export type HeliosMode = (typeof HeliosMode)[keyof typeof HeliosMode];
+/**
+ * Dimension of the network view, passed as the constructor’s `mode` option or to `setMode()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `HeliosMode.TwoD` = `'2d'`
+ * - `HeliosMode.ThreeD` = `'3d'`
+ */
 export const HeliosMode: Readonly<{
     TwoD: "2d";
     ThreeD: "3d";
 }>;
 export type RendererBackend = (typeof RendererBackend)[keyof typeof RendererBackend];
+/**
+ * Rendering backend requested at construction. Auto lets Helios choose an available backend.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `RendererBackend.Auto` = `'auto'`
+ * - `RendererBackend.WebGPU` = `'webgpu'`
+ * - `RendererBackend.WebGL` = `'webgl'`
+ */
 export const RendererBackend: Readonly<{
     Auto: "auto";
     WebGPU: "webgpu";
     WebGL: "webgl";
 }>;
 export type PowerPreference = (typeof PowerPreference)[keyof typeof PowerPreference];
+/**
+ * Power preference to pass to the browser when Helios requests a graphics device.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `PowerPreference.HighPerformance` = `'high-performance'`
+ * - `PowerPreference.LowPower` = `'low-power'`
+ */
 export const PowerPreference: Readonly<{
     HighPerformance: "high-performance";
     LowPower: "low-power";
 }>;
 export type CameraProjection = (typeof CameraProjection)[keyof typeof CameraProjection];
+/**
+ * Projection for the camera pose. Orthographic preserves apparent size with distance.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `CameraProjection.Orthographic` = `'orthographic'`
+ * - `CameraProjection.Perspective` = `'perspective'`
+ */
 export const CameraProjection: Readonly<{
     Orthographic: "orthographic";
     Perspective: "perspective";
 }>;
 export type LabelMode = (typeof LabelMode)[keyof typeof LabelMode];
+/**
+ * Nodes eligible for labels. SelectedOnly labels selected nodes, Auto considers other visible nodes, and Off disables the regular labels.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelMode.Off` = `'off'`
+ * - `LabelMode.Auto` = `'auto'`
+ * - `LabelMode.SelectedOnly` = `'selected-only'`
+ */
 export const LabelMode: Readonly<{
     Off: "off";
     Auto: "auto";
     SelectedOnly: "selected-only";
 }>;
 export type LabelPreset = (typeof LabelPreset)[keyof typeof LabelPreset];
+/**
+ * Preset for label stability or responsiveness. Use it in the options passed to `helios.labels()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelPreset.Stable` = `'stable'`
+ * - `LabelPreset.Balanced` = `'balanced'`
+ * - `LabelPreset.Responsive` = `'responsive'`
+ */
 export const LabelPreset: Readonly<{
     Stable: "stable";
     Balanced: "balanced";
     Responsive: "responsive";
 }>;
 export type DensityInteractionFilter = (typeof DensityInteractionFilter)[keyof typeof DensityInteractionFilter];
+/**
+ * Interaction state used to choose which nodes contribute to a density overlay.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `DensityInteractionFilter.Auto` = `'auto'`
+ * - `DensityInteractionFilter.Off` = `'off'`
+ * - `DensityInteractionFilter.Selected` = `'selected'`
+ * - `DensityInteractionFilter.Highlighted` = `'highlighted'`
+ * - `DensityInteractionFilter.SelectedOrHighlighted` = `'selected-or-highlighted'`
+ */
 export const DensityInteractionFilter: Readonly<{
     Auto: "auto";
     Off: "off";
@@ -96,16 +219,42 @@ export const DensityInteractionFilter: Readonly<{
     SelectedOrHighlighted: "selected-or-highlighted";
 }>;
 export type DensityComparisonMode = (typeof DensityComparisonMode)[keyof typeof DensityComparisonMode];
+/**
+ * How a density field is compared with a second field.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `DensityComparisonMode.Difference` = `'difference'`
+ * - `DensityComparisonMode.LogRatio` = `'logRatio'`
+ */
 export const DensityComparisonMode: Readonly<{
     Difference: "difference";
     LogRatio: "logRatio";
 }>;
 export type AmbientOcclusionMode = (typeof AmbientOcclusionMode)[keyof typeof AmbientOcclusionMode];
+/**
+ * Screen-space ambient occlusion algorithm for shading the network.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `AmbientOcclusionMode.Fast` = `'fast'`
+ * - `AmbientOcclusionMode.Smooth` = `'smooth'`
+ */
 export const AmbientOcclusionMode: Readonly<{
     Fast: "fast";
     Smooth: "smooth";
 }>;
 export type AmbientOcclusionQuality = (typeof AmbientOcclusionQuality)[keyof typeof AmbientOcclusionQuality];
+/**
+ * Sampling quality for the ambient occlusion pass.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `AmbientOcclusionQuality.Low` = `'low'`
+ * - `AmbientOcclusionQuality.Medium` = `'medium'`
+ * - `AmbientOcclusionQuality.High` = `'high'`
+ * - `AmbientOcclusionQuality.Ultra` = `'ultra'`
+ */
 export const AmbientOcclusionQuality: Readonly<{
     Low: "low";
     Medium: "medium";
@@ -113,6 +262,17 @@ export const AmbientOcclusionQuality: Readonly<{
     Ultra: "ultra";
 }>;
 export type LayoutType = (typeof LayoutType)[keyof typeof LayoutType];
+/**
+ * Built-in layout implementation. Static keeps node coordinates fixed.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LayoutType.Static` = `'static'`
+ * - `LayoutType.GpuForce` = `'gpu-force'`
+ * - `LayoutType.D3Force3D` = `'d3force3d'`
+ * - `LayoutType.WorkerForce3D` = `'worker:force3d'`
+ * - `LayoutType.WorkerJitter` = `'worker:jitter'`
+ */
 export const LayoutType: Readonly<{
     Static: "static";
     GpuForce: "gpu-force";
@@ -121,37 +281,96 @@ export const LayoutType: Readonly<{
     WorkerJitter: "worker:jitter";
 }>;
 export type ForceModel = (typeof ForceModel)[keyof typeof ForceModel];
+/**
+ * Force model used by the GPU layout for ordinary networks or UMAP neighborhoods.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `ForceModel.Linear` = `'linear'`
+ * - `ForceModel.UMAP` = `'umap'`
+ */
 export const ForceModel: Readonly<{
     Linear: "linear";
     UMAP: "umap";
 }>;
 export type InterpolationDurationMode = (typeof InterpolationDurationMode)[keyof typeof InterpolationDurationMode];
+/**
+ * How the position interpolator chooses the duration of a transition between layout updates.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `InterpolationDurationMode.Fixed` = `'fixed'`
+ * - `InterpolationDurationMode.Adaptive` = `'adaptive'`
+ */
 export const InterpolationDurationMode: Readonly<{
     Fixed: "fixed";
     Adaptive: "adaptive";
 }>;
 export type PositionSource = (typeof PositionSource)[keyof typeof PositionSource];
+/**
+ * Where to read node positions, from the network attribute or the active position delegate.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `PositionSource.Network` = `'network'`
+ * - `PositionSource.Delegate` = `'delegate'`
+ */
 export const PositionSource: Readonly<{
     Network: "network";
     Delegate: "delegate";
 }>;
 export type ElementScope = (typeof ElementScope)[keyof typeof ElementScope];
+/**
+ * Graph element a mapper, filter or picking setting applies to.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `ElementScope.Node` = `'node'`
+ * - `ElementScope.Edge` = `'edge'`
+ */
 export const ElementScope: Readonly<{
     Node: "node";
     Edge: "edge";
 }>;
 export type FilterScope = (typeof FilterScope)[keyof typeof FilterScope];
+/**
+ * Whether a graph filter affects rendering alone or both rendering and layout.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FilterScope.Render` = `'render'`
+ * - `FilterScope.RenderAndLayout` = `'render+layout'`
+ */
 export const FilterScope: Readonly<{
     Render: "render";
     RenderAndLayout: "render+layout";
 }>;
 export type SelectionMode = (typeof SelectionMode)[keyof typeof SelectionMode];
+/**
+ * How to combine node or edge IDs with the current selection.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `SelectionMode.Replace` = `'replace'`
+ * - `SelectionMode.Add` = `'add'`
+ * - `SelectionMode.Remove` = `'remove'`
+ */
 export const SelectionMode: Readonly<{
     Replace: "replace";
     Add: "add";
     Remove: "remove";
 }>;
 export type StateUpdateMode = (typeof StateUpdateMode)[keyof typeof StateUpdateMode];
+/**
+ * How `nodeState()` and `edgeState()` combine a bit mask with existing state bits.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `StateUpdateMode.Replace` = `'replace'`
+ * - `StateUpdateMode.Add` = `'add'`
+ * - `StateUpdateMode.Remove` = `'remove'`
+ * - `StateUpdateMode.Toggle` = `'toggle'`
+ */
 export const StateUpdateMode: Readonly<{
     Replace: "replace";
     Add: "add";
@@ -159,6 +378,19 @@ export const StateUpdateMode: Readonly<{
     Toggle: "toggle";
 }>;
 export type MapperTransform = (typeof MapperTransform)[keyof typeof MapperTransform];
+/**
+ * Built-in transform for numeric mapper inputs. Percentile and Quantile use the rank of the input.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `MapperTransform.Linear` = `'linear'`
+ * - `MapperTransform.Log` = `'log'`
+ * - `MapperTransform.Log1p` = `'log1p'`
+ * - `MapperTransform.Logit` = `'logit'`
+ * - `MapperTransform.Power` = `'power'`
+ * - `MapperTransform.Percentile` = `'percentile'`
+ * - `MapperTransform.Quantile` = `'quantile'`
+ */
 export const MapperTransform: Readonly<{
     Linear: "linear";
     Log: "log";
@@ -169,11 +401,30 @@ export const MapperTransform: Readonly<{
     Quantile: "quantile";
 }>;
 export type LegendClickAction = (typeof LegendClickAction)[keyof typeof LegendClickAction];
+/**
+ * Interaction triggered by clicking a categorical legend entry.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LegendClickAction.Highlight` = `'highlight'`
+ * - `LegendClickAction.Select` = `'select'`
+ */
 export const LegendClickAction: Readonly<{
     Highlight: "highlight";
     Select: "select";
 }>;
 export type LegendChannel = (typeof LegendChannel)[keyof typeof LegendChannel];
+/**
+ * Visual channel used as a key in legend title and placement settings.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LegendChannel.NodeColor` = `'nodeColor'`
+ * - `LegendChannel.Density` = `'density'`
+ * - `LegendChannel.EdgeColor` = `'edgeColor'`
+ * - `LegendChannel.NodeSize` = `'nodeSize'`
+ * - `LegendChannel.EdgeWidth` = `'edgeWidth'`
+ */
 export const LegendChannel: Readonly<{
     NodeColor: "nodeColor";
     Density: "density";
@@ -182,6 +433,16 @@ export const LegendChannel: Readonly<{
     EdgeWidth: "edgeWidth";
 }>;
 export type FigureFormat = (typeof FigureFormat)[keyof typeof FigureFormat];
+/**
+ * Image format for figure export. SVG produces a vector figure.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FigureFormat.PNG` = `'png'`
+ * - `FigureFormat.JPEG` = `'jpeg'`
+ * - `FigureFormat.WebP` = `'webp'`
+ * - `FigureFormat.SVG` = `'svg'`
+ */
 export const FigureFormat: Readonly<{
     PNG: "png";
     JPEG: "jpeg";
@@ -189,6 +450,19 @@ export const FigureFormat: Readonly<{
     SVG: "svg";
 }>;
 export type FigurePreset = (typeof FigurePreset)[keyof typeof FigurePreset];
+/**
+ * Built-in output size for figure export. Custom uses the supplied width and height.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FigurePreset.Window` = `'window'`
+ * - `FigurePreset.Window2x` = `'window@x2'`
+ * - `FigurePreset.Window4x` = `'window@x4'`
+ * - `FigurePreset.HD1080` = `'1080p'`
+ * - `FigurePreset.UHD4K` = `'4k'`
+ * - `FigurePreset.UHD8K` = `'8k'`
+ * - `FigurePreset.Custom` = `'custom'`
+ */
 export const FigurePreset: Readonly<{
     Window: "window";
     Window2x: "window@x2";
@@ -199,11 +473,30 @@ export const FigurePreset: Readonly<{
     Custom: "custom";
 }>;
 export type AlphaMode = (typeof AlphaMode)[keyof typeof AlphaMode];
+/**
+ * How figure colors represent alpha during export.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `AlphaMode.Straight` = `'straight'`
+ * - `AlphaMode.Premultiplied` = `'premultiplied'`
+ */
 export const AlphaMode: Readonly<{
     Straight: "straight";
     Premultiplied: "premultiplied";
 }>;
 export type NetworkFormat = (typeof NetworkFormat)[keyof typeof NetworkFormat];
+/**
+ * Network file encoding accepted by the network loading API.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `NetworkFormat.BXNET` = `'bxnet'`
+ * - `NetworkFormat.ZXNET` = `'zxnet'`
+ * - `NetworkFormat.XNET` = `'xnet'`
+ * - `NetworkFormat.GML` = `'gml'`
+ * - `NetworkFormat.GT` = `'gt'`
+ */
 export const NetworkFormat: Readonly<{
     BXNET: "bxnet";
     ZXNET: "zxnet";
@@ -212,6 +505,16 @@ export const NetworkFormat: Readonly<{
     GT: "gt";
 }>;
 export type PortableNetworkOutputFormat = (typeof PortableNetworkOutputFormat)[keyof typeof PortableNetworkOutputFormat];
+/**
+ * JavaScript representation to return when saving a network.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `PortableNetworkOutputFormat.Uint8Array` = `'uint8array'`
+ * - `PortableNetworkOutputFormat.ArrayBuffer` = `'arraybuffer'`
+ * - `PortableNetworkOutputFormat.Base64` = `'base64'`
+ * - `PortableNetworkOutputFormat.Blob` = `'blob'`
+ */
 export const PortableNetworkOutputFormat: Readonly<{
     Uint8Array: "uint8array";
     ArrayBuffer: "arraybuffer";
@@ -219,12 +522,31 @@ export const PortableNetworkOutputFormat: Readonly<{
     Blob: "blob";
 }>;
 export type ExportedStateFormat = (typeof ExportedStateFormat)[keyof typeof ExportedStateFormat];
+/**
+ * Representation returned by visualization-state export.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `ExportedStateFormat.Object` = `'object'`
+ * - `ExportedStateFormat.String` = `'string'`
+ * - `ExportedStateFormat.Blob` = `'blob'`
+ */
 export const ExportedStateFormat: Readonly<{
     Object: "object";
     String: "string";
     Blob: "blob";
 }>;
 export type StorageType = (typeof StorageType)[keyof typeof StorageType];
+/**
+ * Storage backend requested in the Helios storage configuration.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `StorageType.Dummy` = `'dummy'`
+ * - `StorageType.Memory` = `'memory'`
+ * - `StorageType.Browser` = `'browser'`
+ * - `StorageType.Remote` = `'remote'`
+ */
 export const StorageType: Readonly<{
     Dummy: "dummy";
     Memory: "memory";
@@ -232,6 +554,16 @@ export const StorageType: Readonly<{
     Remote: "remote";
 }>;
 export type StorageStateScope = (typeof StorageStateScope)[keyof typeof StorageStateScope];
+/**
+ * Persistence scope for a registered state entry.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `StorageStateScope.User` = `'user'`
+ * - `StorageStateScope.Workspace` = `'workspace'`
+ * - `StorageStateScope.Network` = `'network'`
+ * - `StorageStateScope.Session` = `'session'`
+ */
 export const StorageStateScope: Readonly<{
     User: "user";
     Workspace: "workspace";
@@ -239,6 +571,18 @@ export const StorageStateScope: Readonly<{
     Session: "session";
 }>;
 export type StateValueType = (typeof StateValueType)[keyof typeof StateValueType];
+/**
+ * Value type declared by a state entry descriptor.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `StateValueType.Number` = `'number'`
+ * - `StateValueType.Boolean` = `'boolean'`
+ * - `StateValueType.String` = `'string'`
+ * - `StateValueType.Enum` = `'enum'`
+ * - `StateValueType.Object` = `'object'`
+ * - `StateValueType.Array` = `'array'`
+ */
 export const StateValueType: Readonly<{
     Number: "number";
     Boolean: "boolean";
@@ -248,22 +592,60 @@ export const StateValueType: Readonly<{
     Array: "array";
 }>;
 export type InterfaceMode = (typeof InterfaceMode)[keyof typeof InterfaceMode];
+/**
+ * Responsive mode for the Helios interface.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `InterfaceMode.Desktop` = `'desktop'`
+ * - `InterfaceMode.Compact` = `'compact'`
+ * - `InterfaceMode.Fullscreen` = `'fullscreen'`
+ */
 export const InterfaceMode: Readonly<{
     Desktop: "desktop";
     Compact: "compact";
     Fullscreen: "fullscreen";
 }>;
 export type DockSide = (typeof DockSide)[keyof typeof DockSide];
+/**
+ * Side of the view on which interface panels are docked.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `DockSide.Left` = `'left'`
+ * - `DockSide.Right` = `'right'`
+ */
 export const DockSide: Readonly<{
     Left: "left";
     Right: "right";
 }>;
 export type Theme = (typeof Theme)[keyof typeof Theme];
+/**
+ * Built-in color theme for the Helios interface.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `Theme.Dark` = `'dark'`
+ * - `Theme.Light` = `'light'`
+ */
 export const Theme: Readonly<{
     Dark: "dark";
     Light: "light";
 }>;
 export type MapperType = (typeof MapperType)[keyof typeof MapperType];
+/**
+ * Mapping rule for a visual channel, such as a constant color, a scaled attribute or a value taken from an edge endpoint.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `MapperType.Constant` = `'constant'`
+ * - `MapperType.Linear` = `'linear'`
+ * - `MapperType.Categorical` = `'categorical'`
+ * - `MapperType.Colormap` = `'colormap'`
+ * - `MapperType.Passthrough` = `'passthrough'`
+ * - `MapperType.NodeAttribute` = `'nodeAttribute'`
+ * - `MapperType.NodeToEdge` = `'nodeToEdge'`
+ */
 export const MapperType: Readonly<{
     Constant: "constant";
     Linear: "linear";
@@ -274,12 +656,31 @@ export const MapperType: Readonly<{
     NodeToEdge: "nodeToEdge";
 }>;
 export type EdgeEndpoint = (typeof EdgeEndpoint)[keyof typeof EdgeEndpoint];
+/**
+ * Endpoint supplying a node attribute to an edge mapper.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `EdgeEndpoint.Source` = `'source'`
+ * - `EdgeEndpoint.Destination` = `'destination'`
+ * - `EdgeEndpoint.Both` = `'both'`
+ */
 export const EdgeEndpoint: Readonly<{
     Source: "source";
     Destination: "destination";
     Both: "both";
 }>;
 export type FilterRuleType = (typeof FilterRuleType)[keyof typeof FilterRuleType];
+/**
+ * Kind of graph filter rule to evaluate.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FilterRuleType.Numeric` = `'numeric'`
+ * - `FilterRuleType.String` = `'string'`
+ * - `FilterRuleType.Categorical` = `'categorical'`
+ * - `FilterRuleType.Query` = `'query'`
+ */
 export const FilterRuleType: Readonly<{
     Numeric: "numeric";
     String: "string";
@@ -287,6 +688,16 @@ export const FilterRuleType: Readonly<{
     Query: "query";
 }>;
 export type StringFilterOperator = (typeof StringFilterOperator)[keyof typeof StringFilterOperator];
+/**
+ * Matching operation for a string filter. Regex treats the pattern as a regular expression.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `StringFilterOperator.Contains` = `'contains'`
+ * - `StringFilterOperator.StartsWith` = `'starts_with'`
+ * - `StringFilterOperator.EndsWith` = `'ends_with'`
+ * - `StringFilterOperator.Regex` = `'regex'`
+ */
 export const StringFilterOperator: Readonly<{
     Contains: "contains";
     StartsWith: "starts_with";
@@ -294,6 +705,24 @@ export const StringFilterOperator: Readonly<{
     Regex: "regex";
 }>;
 export type HeliosUIPanelName = (typeof HeliosUIPanelName)[keyof typeof HeliosUIPanelName];
+/**
+ * Built-in panel name accepted by the UI’s panels option.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `HeliosUIPanelName.Camera` = `'camera'`
+ * - `HeliosUIPanelName.Demo` = `'demo'`
+ * - `HeliosUIPanelName.Scene` = `'scene'`
+ * - `HeliosUIPanelName.Data` = `'data'`
+ * - `HeliosUIPanelName.Layout` = `'layout'`
+ * - `HeliosUIPanelName.Legends` = `'legends'`
+ * - `HeliosUIPanelName.Mappers` = `'mappers'`
+ * - `HeliosUIPanelName.Selection` = `'selection'`
+ * - `HeliosUIPanelName.Metrics` = `'metrics'`
+ * - `HeliosUIPanelName.Filter` = `'filter'`
+ * - `HeliosUIPanelName.Filters` = `'filters'`
+ * - `HeliosUIPanelName.Debug` = `'debug'`
+ */
 export const HeliosUIPanelName: Readonly<{
     Camera: "camera";
     Demo: "demo";
@@ -309,6 +738,22 @@ export const HeliosUIPanelName: Readonly<{
     Debug: "debug";
 }>;
 export type BehaviorId = (typeof BehaviorId)[keyof typeof BehaviorId];
+/**
+ * Built-in behavior identifier accepted by `getBehavior()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `BehaviorId.Appearance` = `'appearance'`
+ * - `BehaviorId.Exporter` = `'exporter'`
+ * - `BehaviorId.Filters` = `'filters'`
+ * - `BehaviorId.Hover` = `'hover'`
+ * - `BehaviorId.Interface` = `'interface'`
+ * - `BehaviorId.Labels` = `'labels'`
+ * - `BehaviorId.Layout` = `'layout'`
+ * - `BehaviorId.Legends` = `'legends'`
+ * - `BehaviorId.Mappers` = `'mappers'`
+ * - `BehaviorId.Selection` = `'selection'`
+ */
 export const BehaviorId: Readonly<{
     Appearance: "appearance";
     Exporter: "exporter";
@@ -322,38 +767,113 @@ export const BehaviorId: Readonly<{
     Selection: "selection";
 }>;
 export type PanelGroup = (typeof PanelGroup)[keyof typeof PanelGroup];
+/**
+ * Named panel groups accepted by the UI’s panels option. Individual panels can also be selected by name.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `PanelGroup.Default` = `'default'`
+ * - `PanelGroup.All` = `'all'`
+ */
 export const PanelGroup: Readonly<{
     Default: "default";
     All: "all";
 }>;
 export type InteractionPolicy = (typeof InteractionPolicy)[keyof typeof InteractionPolicy];
+/**
+ * Three-way switch for options that support automatic behavior or an explicit on or off setting.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `InteractionPolicy.Auto` = `'auto'`
+ * - `InteractionPolicy.On` = `'on'`
+ * - `InteractionPolicy.Off` = `'off'`
+ */
 export const InteractionPolicy: Readonly<{
     Auto: "auto";
     On: "on";
     Off: "off";
 }>;
+/**
+ * Apply sparse dotted-path overrides to a visualization state object.
+ *
+ * @public
+ * @param {object} source - Base visualization state.
+ * @param {object} [overrides] - Dotted-path override map.
+ * @returns {object} Visualization state with overrides applied.
+ */
 export function applyOverridesToVisualizationState(source: object, overrides?: object): object;
+/**
+ * Compute sparse override differences between two flattened override maps.
+ *
+ * @public
+ * @param {object} [base] - Baseline dotted-path values.
+ * @param {object} [current] - Current dotted-path values.
+ * @returns {object} Dotted paths whose values differ from the baseline.
+ */
 export function diffOverrideMaps(base?: object, current?: object): object;
+/**
+ * Flatten visualization state into sparse dotted override paths.
+ *
+ * @public
+ * @param {object} source - Visualization state to flatten.
+ * @returns {object} Dotted-path override map.
+ */
 export function flattenVisualizationOverrides(source: object): object;
-export function createFpsThrottle(callback: any, fps?: number, options?: {}): {
-    (...args: any[]): void;
-    flush(): void;
-    cancel(): void;
+/**
+ * Limit how often a control calls its handler while retaining the latest pending arguments.
+ * @public
+ * @apiSection Interface
+ * @template {any[]} Args
+ * @param {(...args: Args) => void} callback - Handler to throttle.
+ * @param {number|{fps?: number, maxFps?: number, scheduler?: object}} [fps] - Maximum updates per second or scheduling options. Zero disables throttling.
+ * @param {{scheduler?: object}} [options] - Scheduling options when fps is a number.
+ * @returns {((...args: Args) => void) & {flush: () => void, cancel: () => void}} Flush invokes the pending handler immediately. Cancel discards it.
+ */
+export function createFpsThrottle<Args extends any[]>(callback: (...args: Args) => void, fps?: number | {
+    fps?: number;
+    maxFps?: number;
+    scheduler?: object;
+}, options?: {
+    scheduler?: object;
+}): ((...args: Args) => void) & {
+    flush: () => void;
+    cancel: () => void;
 };
+/**
+ * A logarithmic slider paired with a numeric input. Append `element` to a panel and call `destroy()` when removing the control.
+ * @public
+ * @apiSection Interface
+ */
 export class LogSliderControls {
+    /**
+     * @param {object} options - Slider, input and formatting options.
+     * @param {number} options.value - Initial value in ordinary units.
+     * @param {number} options.minExp - Lower exponent for the slider.
+     * @param {number} options.maxExp - Upper exponent for the slider.
+     * @param {number} [options.stepExp] - Step in exponent space.
+     * @param {number|null} [options.minValue] - Smallest slider value.
+     * @param {number|null} [options.maxValue] - Largest slider value.
+     * @param {number|null} [options.inputMin] - Smallest value allowed in the numeric input.
+     * @param {number|null} [options.inputMax] - Largest value allowed in the numeric input.
+     * @param {number} [options.digits] - Decimal precision for the default formatter.
+     * @param {((value: number) => string)|null} [options.format] - Custom display formatter.
+     * @param {((value: number) => void)|null} [options.onCommit] - Receives the committed value.
+     * @param {object|null} [options.scheduler] - Optional timer scheduler.
+     */
     constructor({ value, minExp, maxExp, stepExp, minValue, maxValue, inputMin, inputMax, digits, format, onCommit, scheduler, }: {
-        value: any;
-        minExp: any;
-        maxExp: any;
+        value: number;
+        minExp: number;
+        maxExp: number;
         stepExp?: number | undefined;
-        minValue?: null | undefined;
-        maxValue?: null | undefined;
-        inputMin?: null | undefined;
-        inputMax?: null | undefined;
+        minValue?: number | null | undefined;
+        maxValue?: number | null | undefined;
+        inputMin?: number | null | undefined;
+        inputMax?: number | null | undefined;
         digits?: number | undefined;
-        format?: null | undefined;
-        onCommit?: null | undefined;
-        scheduler?: null | undefined;
+        format?: ((value: number) => string) | null | undefined;
+        onCommit?: ((value: number) => void) | null | undefined;
+        scheduler?: object | null;
     });
     minExp: number;
     maxExp: number;
@@ -361,15 +881,14 @@ export class LogSliderControls {
     maxValue: number;
     inputMin: number;
     inputMax: number;
-    format: (next: any) => string;
-    onCommit: any;
+    format: (value: number) => string;
+    onCommit: ((value: number) => void) | null;
     element: HTMLDivElement;
     slider: HTMLInputElement;
     input: HTMLInputElement;
-    _commitSliderValue: {
-        (...args: any[]): void;
-        flush(): void;
-        cancel(): void;
+    _commitSliderValue: ((nextValue: any) => void) & {
+        flush: () => void;
+        cancel: () => void;
     };
     _syncInputFromSlider: () => number;
     _onSliderInput: () => void;
@@ -382,16 +901,32 @@ export class LogSliderControls {
     setValue(nextValue: any): void;
     destroy(): void;
 }
+/**
+ * A slider with separate lower and upper bounds. Drag either handle, or drag the selected interval when range dragging is enabled.
+ * @public
+ * @apiSection Interface
+ */
 export class TwoHandleRange {
+    /**
+     * @param {object} options - Range, step and change handlers.
+     * @param {number} options.min - Smallest allowed value.
+     * @param {number} options.max - Largest allowed value.
+     * @param {[number,number]} [options.value] - Initial lower and upper bounds.
+     * @param {number} options.step - Increment between adjacent values.
+     * @param {((range: [number, number]) => void)} [options.onChange] - Receives the range while dragging.
+     * @param {((range: [number, number]) => void)} [options.onCommit] - Receives the final range.
+     * @param {boolean} [options.allowRangeDrag] - Allow dragging both handles together.
+     * @param {object|null} [options.scheduler] - Optional timer scheduler.
+     */
     constructor({ min, max, value, step, onChange, onCommit, allowRangeDrag, scheduler }: {
-        min: any;
-        max: any;
-        value: any;
-        step: any;
-        onChange: any;
-        onCommit: any;
+        min: number;
+        max: number;
+        value?: [number, number] | undefined;
+        step: number;
+        onChange?: ((range: [number, number]) => void) | undefined;
+        onCommit?: ((range: [number, number]) => void) | undefined;
         allowRangeDrag?: boolean | undefined;
-        scheduler?: null | undefined;
+        scheduler?: object | null;
     });
     element: HTMLDivElement;
     setVisual: (lo: any, hi: any) => void;
@@ -400,9 +935,19 @@ export class TwoHandleRange {
     bInput: HTMLInputElement;
     destroy(): void;
 }
-export function createTooltipManager(options?: {}): {
-    attachTooltip: (anchorEl: any, hint: any) => () => void;
-    destroy(): void;
+/**
+ * Attach text tooltips to controls. The returned manager owns their event listeners.
+ * @public
+ * @apiSection Interface
+ * @param {object} [options] - Tooltip configuration.
+ * @param {object} [options.scheduler] - Optional timer scheduler for delayed hiding.
+ * @returns {{attachTooltip: (element: HTMLElement, hint: string) => (() => void), destroy: () => void}} Attaching a tooltip returns its cleanup function. Destroy removes all tooltips.
+ */
+export function createTooltipManager(options?: {
+    scheduler?: object;
+}): {
+    attachTooltip: (element: HTMLElement, hint: string) => (() => void);
+    destroy: () => void;
 };
 export type LabelStyleOverride = {
     /**
@@ -438,165 +983,1709 @@ export type LabelStyleOverride = {
      */
     outlineWidth?: number | null | undefined;
 };
+export type LabelsBehaviorOptions = {
+    /**
+     * Nodes eligible for regular labels.
+     */
+    mode?: LabelMode | undefined;
+    /**
+     * Node attribute or callback that supplies the text.
+     */
+    source?: string | ((node: number, network: import("helios-network").default) => unknown) | null | undefined;
+    /**
+     * Increment after changing the output of an existing callback.
+     */
+    sourceVersion?: number | undefined;
+    /**
+     * Attribute names to try when the source has no text.
+     */
+    fallbackSources?: string[] | undefined;
+    /**
+     * Maximum number of regular labels.
+     */
+    maxVisible?: number | undefined;
+    /**
+     * Smallest node radius eligible for a label, in CSS pixels.
+     */
+    minScreenRadiusPx?: number | undefined;
+    /**
+     * How readily visible labels retain their places.
+     */
+    stability?: LabelPreset | undefined;
+    /**
+     * How quickly labels adapt after the view changes.
+     */
+    responsiveness?: LabelPreset | undefined;
+    /**
+     * Multiplier for the base font size.
+     */
+    fontSizeScale?: number | undefined;
+    /**
+     * CSS font weight.
+     */
+    fontWeight?: string | number | undefined;
+    /**
+     * CSS font family.
+     */
+    fontFamily?: string | undefined;
+    /**
+     * Style applied to a hovered label. Null clears the override.
+     */
+    hoverStyle?: LabelStyleOverride | null | undefined;
+    /**
+     * Style applied to selected labels.
+     */
+    selectedStyle?: LabelStyleOverride | null | undefined;
+    /**
+     * Style applied to highlighted labels.
+     */
+    highlightedStyle?: LabelStyleOverride | null | undefined;
+    /**
+     * Text color.
+     */
+    fill?: string | undefined;
+    /**
+     * Color of the text outline.
+     */
+    outlineColor?: string | undefined;
+    /**
+     * Text outline width in CSS pixels.
+     */
+    outlineWidth?: number | undefined;
+    /**
+     * Distance from the node contour in CSS pixels.
+     */
+    offsetPx?: number | undefined;
+    /**
+     * Text length limit.
+     */
+    maxChars?: number | undefined;
+    /**
+     * Maximum number of text rows.
+     */
+    maxRows?: number | undefined;
+};
+export type LabelsBehaviorState = LabelsBehaviorOptions & {
+    mode: LabelMode;
+};
 
 declare module "./types/public-api.js" {
   interface Helios {
+/**
+   * Return the UI control metadata registered for one Helios setting.
+   *
+   * @public
+   * @apiSection Configuration
+   * @param {string} name - UI binding name such as `nodeSizeScale` or `supersampling`.
+   * @returns {object|null} Binding descriptor, or `null` when the name is unknown.
+   */
     uiBindingInfo(name: string): object | null;
+/**
+   * Return the active graph filter state and filtered graph sizes.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @returns {object} Filter state with `enabled`, `scope`, normalized
+   * `options`, filtered/base node and edge counts, and the last filter error.
+   * @example
+   * const state = helios.getGraphFilter();
+   * if (state.enabled) console.log(state.nodeCount, state.edgeCount);
+   */
     getGraphFilter(): object;
+/**
+   * Read or replace the active graph filter.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @param {object|false|null} [options] - Filter options, `false`, or `null`.
+   * Omit the argument to read the current state.
+   * @returns {object|Helios} Current filter state when called without
+   * arguments, otherwise this Helios instance for chaining.
+   * @example
+   * helios.graphFilter({
+   *   nodeRules: [{ attribute: 'degree', operator: '>=', value: 3 }],
+   *   scope: 'render',
+   * });
+   */
     graphFilter(options?: object | false | null, ...args: any[]): object | Helios;
+/**
+   * Apply a render or render-and-layout graph filter.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @param {object|HeliosFilter} options - Filter rule set or reusable
+   * `HeliosFilter` instance.
+   * @param {Array<object>} [options.nodeRules] - Node rules to apply.
+   * @param {Array<object>} [options.edgeRules] - Edge rules to apply.
+   * @param {'render'|'render+layout'} [options.scope] - Filter scope.
+   * @returns {Helios} This Helios instance.
+   * @remarks `render` hides filtered items without changing dynamic layout
+   * forces. `render+layout` also feeds the filtered graph to the active layout.
+   * @example
+   * helios.setGraphFilter({
+   *   nodeRules: [{ attribute: 'group', operator: '==', value: 'core' }],
+   *   scope: 'render+layout',
+   * });
+   */
     setGraphFilter(options?: object | HeliosFilter): Helios;
+/**
+   * Activate a reusable `HeliosFilter` instance.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @param {HeliosFilter|null|false} filter - Filter instance to activate, or
+   * `null`/`false` to clear filtering.
+   * @returns {Helios} This Helios instance.
+   * @example
+   * const filter = new HeliosFilter({ nodeRules: [{ attribute: 'kind', value: 'paper' }] });
+   * helios.activateHeliosFilter(filter);
+   */
     activateHeliosFilter(filter: HeliosFilter | null | false): Helios;
+/**
+   * Return the reusable filter currently attached to this view.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @returns {HeliosFilter|null} Active reusable filter, if one was supplied.
+   */
     getActiveHeliosFilter(): HeliosFilter | null;
+/**
+   * Re-run the active reusable filter after its rules or source data changed.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @returns {Helios} This Helios instance.
+   */
     reapplyActiveHeliosFilter(): Helios;
+/**
+   * Remove the active graph filter and restore the base graph view.
+   *
+   * @public
+   * @apiSection Filtering And State
+   * @returns {Helios} This Helios instance.
+   * @example
+   * helios.clearGraphFilter();
+   */
     clearGraphFilter(): Helios;
+/**
+   * Replace the graph store while preserving visualization state by default.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {import('helios-network').default} nextNetwork - Replacement graph.
+   * @param {object} [options] - Replacement behavior options.
+   * @param {boolean} [options.disposeOld=true] - Dispose the previous network.
+   * @param {boolean} [options.keepCamera=true] - Preserve the current camera.
+   * @param {boolean} [options.keepMappers=true] - Preserve mapper settings.
+   * @param {boolean} [options.markNetworkDirty=true] - Mark persistence network data dirty after replacement.
+   * @returns {Promise<Helios>} This Helios instance after the renderer and
+   * layout are rebound to the new graph.
+   * @example
+   * await helios.replaceNetwork(nextNetwork, { keepCamera: false });
+   */
     replaceNetwork(nextNetwork: import("helios-network").default, options?: { disposeOld?: boolean | undefined; keepCamera?: boolean | undefined; keepMappers?: boolean | undefined; markNetworkDirty?: boolean | undefined; }): Promise<Helios>;
+/**
+   * Queue a camera fit once the renderer and graph bounds are ready.
+   *
+   * @public
+   * @apiSection Camera And View
+   * @param {object} [options] - Camera fit options.
+   * @param {number} [options.maxAttempts=25] - Maximum geometry ticks to retry.
+   * @returns {Helios} This Helios instance.
+   */
     requestFrameNetwork(options?: { maxAttempts?: number | undefined; }): Helios;
+/**
+   * Build a portable visualization-state envelope and await async layout snapshots.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [options] - Serialization options.
+   * @returns {Promise<object>} Visualization-state envelope containing UI,
+   * behavior, camera, network-source, storage, and async layout runtime state.
+   */
     serializeVisualizationStateAsync(options?: object): Promise<object>;
+/**
+   * Build a sparse visualization-state envelope from tracked state overrides.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [options] - Serialization options.
+   * @param {boolean} [options.includeLayoutRuntime=true] - Include layout runtime state.
+   * @returns {object} Sparse visualization-state envelope suitable for portable state attachment.
+   */
     serializeTrackedVisualizationState(options?: { includeLayoutRuntime?: boolean | undefined; }): object;
+/**
+   * Build a sparse visualization-state envelope and await async layout snapshots.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [options] - Serialization options.
+   * @param {boolean} [options.includeLayoutRuntime=true] - Include layout runtime state.
+   * @returns {Promise<object>} Sparse visualization-state envelope suitable for portable state attachment.
+   */
     serializeTrackedVisualizationStateAsync(options?: { includeLayoutRuntime?: boolean | undefined; }): Promise<object>;
+/**
+   * Return renderer-aware figure export limits and preset availability.
+   *
+   * @public
+   * @apiSection Figure Export
+   * @param {{supersampling?: number|string}} [options] - Supersampling request
+   * used when computing max safe output dimensions.
+   * @returns {{maxBitmapDimension:number,maxFigureDimension:number,defaultPreset:string,presets:Array<object>}}
+   * Export capability record for the current renderer and viewport.
+   * @remarks WebGL and WebGPU expose different maximum texture dimensions, so
+   * this method should be called after `await helios.ready` and whenever
+   * supersampling changes.
+   */
     getFigureExportCapabilities(options?: { supersampling?: number | string; }): { maxBitmapDimension: number; maxFigureDimension: number; defaultPreset: string; presets: Array<object>; };
+/**
+   * Capture the current visualization as a PNG or SVG `Blob`.
+   *
+   * @public
+   * @apiSection Figure Export
+   * @param {object} [options] - Figure export options including `format`,
+   * `preset`, `width`, `height`, `supersampling`, `includeLabels`,
+   * `includeLegends`, `includeInterface`, `transparentBackground`, and
+   * `legendScale`.
+   * @returns {Promise<Blob>} Image blob for the requested figure.
+   * @throws {Error} When the browser, renderer, network, camera, or requested
+   * dimensions cannot support the export.
+   * @example
+   * const blob = await helios.exportFigureBlob({
+   *   format: 'png',
+   *   width: 1920,
+   *   height: 1080,
+   *   includeLabels: true,
+   *   includeLegends: true,
+   * });
+   */
     exportFigureBlob(options?: object): Promise<Blob>;
+/**
+   * Capture a scaled PNG preview for a full-size figure export request.
+   *
+   * @public
+   * @apiSection Figure Export
+   * @param {object} [options] - Full export options that should be previewed.
+   * @param {{maxWidth?:number,maxHeight?:number,supersampling?:number|string}} [previewOptions]
+   * Preview output constraints.
+   * @returns {Promise<Blob>} PNG preview blob.
+   * @remarks Preview capture keeps the full export's framing and overlay intent
+   * while using smaller raster dimensions for UI previews.
+   */
     exportFigurePreviewBlob(options?: object, previewOptions?: { maxWidth?: number; maxHeight?: number; supersampling?: number | string; }): Promise<Blob>;
+/**
+   * Capture a small PNG thumbnail from the current interaction canvas.
+   *
+   * @public
+   * @apiSection Figure Export
+   * @param {{maxWidth?:number,maxHeight?:number,type?:string,quality?:number}} [options]
+   * Thumbnail output constraints.
+   * @returns {Promise<Blob|null>} PNG thumbnail blob, or `null` when the
+   * current runtime cannot capture the canvas.
+   * @remarks Session storage uses this method to attach compact visual
+   * thumbnails to saved session payloads without running a full figure export.
+   */
     captureSessionThumbnailBlob(options?: { maxWidth?: number; maxHeight?: number; type?: string; quality?: number; }): Promise<Blob | null>;
+/**
+   * Capture and download the current visualization.
+   *
+   * @public
+   * @apiSection Figure Export
+   * @param {string|object} [filenameOrOptions] - Download filename or figure
+   * export options.
+   * @param {object} [maybeOptions] - Figure export options when the first
+   * argument is a filename.
+   * @returns {Promise<object>} Download metadata containing `blob`, `filename`,
+   * `format`, logical dimensions, bitmap dimensions, and supersampling.
+   * @remarks In non-browser runtimes the method still creates the figure blob
+   * and returns metadata, but no download link is clicked.
+   */
     exportFigure(filenameOrOptions?: string | object, maybeOptions?: object): Promise<object>;
+/**
+   * Add an event listener and receive an unsubscribe function.
+   *
+   * @public
+   * @apiSection Events
+   * @param {string} type - Event type, usually one of the `EVENTS` constants.
+   * @param {Function} handler - Listener function.
+   * @param {object|boolean} [options] - DOM `addEventListener` options.
+   * @returns {Function} Function that removes the listener.
+   * @example
+   * const unsubscribe = helios.on(EVENTS.NODE_CLICK, (event) => {
+   *   console.log(event.detail.index);
+   * });
+   */
     on(type: string, handler: Function, options?: object | boolean): Function;
+/**
+   * Add or replace a namespaced event listener.
+   *
+   * @public
+   * @apiSection Events
+   * @param {string} typeWithNamespace - Event type, optionally followed by
+   * `.namespace` for replacement/removal.
+   * @param {Function|null} handler - Listener function, or `null` to remove.
+   * @param {object|boolean} [options] - DOM listener options.
+   * @returns {Helios} This Helios instance.
+   * @example
+   * helios.listen(`${EVENTS.NODE_HOVER}.tooltip`, ({ detail }) => {
+   *   updateTooltip(detail);
+   * });
+   */
     listen(typeWithNamespace: string, handler: Function | null, options?: object | boolean): Helios;
+/**
+   * Remove an event listener.
+   *
+   * @public
+   * @apiSection Events
+   * @param {string} type - Event type.
+   * @param {Function} handler - Listener function originally registered.
+   * @param {object|boolean} [options] - DOM listener options.
+   */
     off(type: string, handler: Function, options?: object | boolean): void;
+/**
+   * Observe every event emitted through Helios.
+   *
+   * @public
+   * @apiSection Events
+   * @param {Function} handler - Listener receiving `{ type, detail, event, target }`.
+   * @param {object} [options] - Listener options, including `signal`.
+   * @returns {Function} Function that removes the listener.
+   */
     onAny(handler: Function, options?: object): Function;
+/**
+   * Dispatch a Helios event.
+   *
+   * @public
+   * @apiSection Events
+   * @param {string} type - Event type.
+   * @param {object} [detail] - Event detail payload.
+   * @returns {CustomEvent} Dispatched event object.
+   */
     emit(type: string, detail?: object): CustomEvent;
+/**
+   * Initialize layout, renderer, picking, attribute tracking, and scheduler state.
+   *
+   * @public
+   * @apiSection Lifecycle
+   * @returns {Promise<void>} Resolves when the first renderer and layout setup is complete.
+   * @remarks The constructor calls this automatically and exposes the promise as
+   * `helios.ready`; applications usually await `ready` instead of calling this directly.
+   */
     initialize(): Promise<void>;
+/**
+   * Capture scheduler, layout, and optional node-position runtime state for persistence.
+   *
+   * @public
+   * @apiSection State And Persistence
+   * @param {object} [options] - Snapshot controls.
+   * @param {boolean} [options.includePositions=true] - Include packed node positions when they fit within `maxPositionBytes`.
+   * @param {number} [options.maxPositionBytes] - Maximum encoded position payload size.
+   * @returns {object} Serializable layout runtime snapshot.
+   */
     snapshotLayoutRuntimeState(options?: { includePositions?: boolean | undefined; maxPositionBytes?: number | undefined; }): object;
+/**
+   * Capture layout runtime state, preferring async delegate readback when active.
+   *
+   * @public
+   * @apiSection State And Persistence
+   * @param {object} [options] - Snapshot controls and optional delegate override.
+   * @param {boolean} [options.preferDelegate] - Read positions from the active delegate even when network positions are available.
+   * @param {Float32Array} [options.positions] - Pre-captured packed `x,y,z` positions to encode.
+   * @returns {Promise<object>} Serializable layout runtime snapshot.
+   */
     snapshotLayoutRuntimeStateAsync(options?: { preferDelegate?: boolean | undefined; positions?: Float32Array<ArrayBufferLike> | undefined; }): Promise<object>;
+/**
+   * Restore scheduler, layout, and encoded position state from a previous snapshot.
+   *
+   * @public
+   * @apiSection State And Persistence
+   * @param {object} [state={}] - Snapshot returned by `snapshotLayoutRuntimeState*`.
+   * @param {object} [options] - Restore controls.
+   * @param {string} [options.reason] - Diagnostic reason passed to position delegates.
+   * @returns {boolean} `true` when any runtime state or positions were restored.
+   */
     restoreLayoutRuntimeState(state?: object, options?: { reason?: string | undefined; }): boolean;
+/**
+   * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
+   * @public
+   * @apiSection Appearance
+   * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]
+   * @returns {string|Helios} The current contour when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.nodeShape(NodeShape.Diamond);
+   */
     nodeShape(): NodeShape;
+/**
+   * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
+   * @public
+   * @apiSection Appearance
+   * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]
+   * @returns {string|Helios} The current contour when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.nodeShape(NodeShape.Diamond);
+   */
     nodeShape(value: NodeShape | "y"): this;
+/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+   * @public
+   * @apiSection Appearance
+   * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
+   * @returns {string|Helios} The current style when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeDecoration(EdgeDecoration.DashedArrow);
+   */
     edgeDecoration(): EdgeDecoration;
+/** Read or set straight-edge decoration. The by-id option cycles the four styles.
+   * @public
+   * @apiSection Appearance
+   * @param {'solid'|'dashed'|'arrow'|'dashed-arrow'|'by-id'|'state-bits'} [value]
+   * @returns {string|Helios} The current style when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeDecoration(EdgeDecoration.DashedArrow);
+   */
     edgeDecoration(value: EdgeDecoration): this;
+/** Set the global target arrowhead shape.
+   * @public
+   * @apiSection Appearance
+   * @param {'triangle'|'diamond'|'bar'} [value]
+   * @returns {string|Helios} The current arrowhead when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeArrowHead(EdgeArrowHead.Diamond);
+   */
     edgeArrowHead(): EdgeArrowHead;
+/** Set the global target arrowhead shape.
+   * @public
+   * @apiSection Appearance
+   * @param {'triangle'|'diamond'|'bar'} [value]
+   * @returns {string|Helios} The current arrowhead when called without a value, or this Helios instance after setting it.
+   * @example
+   * helios.edgeArrowHead(EdgeArrowHead.Diamond);
+   */
     edgeArrowHead(value: EdgeArrowHead): this;
+/** Scale all target arrowheads independently of shaft width.
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value]
+   * @returns {number|Helios} The current scale when called without a value, or this Helios instance after setting it. The default is 1. Zero hides the head.
+   * @example
+   * helios.edgeArrowScale(1.5);
+   */
     edgeArrowScale(): number;
+/** Scale all target arrowheads independently of shaft width.
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value]
+   * @returns {number|Helios} The current scale when called without a value, or this Helios instance after setting it. The default is 1. Zero hides the head.
+   * @example
+   * helios.edgeArrowScale(1.5);
+   */
     edgeArrowScale(value: number): this;
+/**
+   * Read or set the multiplier applied to edge width attributes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Edge width scale multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeWidthScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the constant edge width added before scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Base edge width in render units.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeWidthBase(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the multiplier applied to edge opacity attributes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Edge opacity scale multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeOpacityScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the constant edge opacity added before scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Base edge opacity.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeOpacityBase(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the multiplier applied to node opacity attributes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Node opacity scale multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeOpacityScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the constant node opacity added before scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Base node opacity.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeOpacityBase(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the multiplier applied to node size attributes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Node size scale multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeSizeScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the constant node radius added before scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Base node radius in render units.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeSizeBase(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set semantic zoom compensation for node and label sizing.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Exponent controlling how strongly zoom affects apparent size.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     semanticZoomExponent(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the multiplier applied to node outline width attributes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Node outline width scale multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeOutlineWidthScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the constant node outline width added before scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Base node outline width in render units.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeOutlineWidthBase(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the default node outline color.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     nodeOutlineColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set whether outline attributes participate in node styling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable outline attribute mapping.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeOutlineUseAttributes(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set how far edge geometry is trimmed away from node centers.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Trim amount in node-radius units.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeEndpointTrim(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set whether rendered edge width is clamped by endpoint node diameter.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Clamp thick edges to avoid overpowering small nodes.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeWidthClampToNodeDiameter(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether node rendering blends visually with adjacent edges.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable node/edge blending.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     nodeBlendWithEdges(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether edge fragments write to the depth buffer.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable depth writes for edges.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeDepthWrite(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the manual fast edge-rendering override.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable the fast edge rendering path.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeFastRendering(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether shaded rendering is enabled.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable lighting-based shading.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedEnabled(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether node geometry receives shaded lighting.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable shading for nodes.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedNodes(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether edge geometry receives shaded lighting.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable shading for edges.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedEdges(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the directional light vector used by shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {Array<number>|object} [value] - Light direction as `[x,y,z]` or direction-like object.
+   * @returns {Array<number>|Helios} Current direction when omitted; otherwise this Helios instance.
+   */
     shadedLightDirection(value?: Array<number> | object, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set the x component of the shaded light direction.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - X component.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedLightDirectionX(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the y component of the shaded light direction.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Y component.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedLightDirectionY(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the z component of the shaded light direction.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Z component.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedLightDirectionZ(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the direct light color used by shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     shadedLightColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set the upper hemisphere ambient color for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     shadedAmbientTopColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set the lower hemisphere ambient color for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     shadedAmbientBottomColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set diffuse lighting strength for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative diffuse strength.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedDiffuseStrength(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient lighting strength for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative ambient strength.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedAmbientStrength(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the specular highlight color for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     shadedSpecularColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set specular highlight strength for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative specular strength.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedSpecularStrength(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set specular shininess for shaded rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Shininess exponent.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     shadedShininess(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set whether screen-space ambient occlusion is enabled.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable ambient occlusion when the renderer supports it.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionEnabled(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether ambient occlusion is applied to nodes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable node occlusion.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionNodes(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether ambient occlusion is applied to edges.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable edge occlusion.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionEdges(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set ambient occlusion strength.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative occlusion strength.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionStrength(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient occlusion sampling radius.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Radius in screen-space sample units.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionRadius(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient occlusion depth bias.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative depth bias.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionBias(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient occlusion compositing mode.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string} [value] - Ambient occlusion mode identifier.
+   * @returns {string|Helios} Current mode when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionMode(value?: string, ...args: any[]): string | Helios;
+/**
+   * Read or set ambient occlusion intensity scaling.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative intensity multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionIntensityScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient occlusion intensity offset.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Non-negative intensity offset.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionIntensityShift(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set ambient occlusion quality preset.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string} [value] - Ambient occlusion quality preset.
+   * @returns {string|Helios} Current quality when omitted; otherwise this Helios instance.
+   */
     ambientOcclusionQuality(value?: string, ...args: any[]): string | Helios;
+/**
+   * Read or update the adaptive edge-quality policy used to switch fast edge rendering on slow frames.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {object} [options] - Adaptive quality configuration. Omit to read the current configuration and runtime status.
+   * @returns {object|Helios} Current policy snapshot when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQuality(options?: object, ...args: any[]): object | Helios;
+/**
+   * Read or set whether adaptive edge quality is enabled.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Enable adaptive edge quality.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualityEnabled(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the frame-time threshold that counts as slow for adaptive edge quality.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Slow-frame threshold in milliseconds.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualitySlowFrameThresholdMs(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set how many recent frames are averaged before adaptive quality changes.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Frame sample window size.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualitySlowFrameConsecutiveFrames(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set how often adaptive quality probes full-quality edge rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Probe interval in milliseconds.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualityProbeIntervalMs(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set how long adaptive quality stays fast after interaction.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {number} [value] - Hold duration in milliseconds.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualityInteractionHoldMs(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set whether camera interaction forces fast edge rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Use fast edges while the camera is moving.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualityFastDuringCamera(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether active layout ticks force fast edge rendering.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {boolean} [value] - Use fast edges while layout is running.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     edgeAdaptiveQualityFastDuringLayout(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the renderer background color.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     background(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Alias for `background(color)`.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string|Array<number>} [color] - CSS hex color or normalized RGBA tuple.
+   * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
+   */
     clearColor(color?: string | Array<number>, ...args: any[]): Array<number> | Helios;
+/**
+   * Read or set the renderer supersampling preset.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {'auto'|'on'|'off'|boolean} [value] - Supersampling preset or legacy boolean.
+   * @returns {string|Helios} Current preset when omitted; otherwise this Helios instance.
+   */
     supersampling(value?: "auto" | "on" | "off" | boolean, ...args: any[]): string | Helios;
+/**
+   * Read or update the screen-space density overlay configuration.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|false|null} [options] - Density configuration, or `false`/`null` to disable the overlay.
+   * @param {boolean} [options.enabled] - Enable density rendering.
+   * @param {number} [options.qualityScale] - Density texture scale relative to the viewport.
+   * @param {string} [options.property] - Node attribute used as the primary density weight.
+   * @param {string} [options.compareProperty] - Optional comparison attribute for diverging/log-ratio density.
+   * @param {string} [options.colormap] - Sequential colormap name.
+   * @param {string} [options.divergingColormap] - Diverging colormap name.
+   * @returns {object|Helios} Current density snapshot when omitted; otherwise this Helios instance.
+   */
     density(options?: object | false | null, ...args: any[]): object | Helios;
+/**
+   * Read or set whether the density overlay is enabled.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {boolean} [value] - Enable density rendering.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityEnabled(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the density overlay quality scale.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {number} [value] - Texture scale relative to the viewport.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityScale(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set whether density is rendered with topographic contours.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {boolean} [value] - Enable contour-style rendering.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityTopographic(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set whether density bandwidth scales with camera zoom.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {boolean} [value] - Scale density evaluation with zoom.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityScaleWithZoom(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the density kernel bandwidth.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {number} [value] - Positive kernel bandwidth.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityBandwidth(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the scalar multiplier applied to density weights.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {number} [value] - Density weight multiplier.
+   * @returns {number|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityWeight(value?: number, ...args: any[]): number | Helios;
+/**
+   * Read or set the node attribute used as the primary density property.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {string} [value] - Node attribute name.
+   * @returns {string|Helios} Current attribute name when omitted; otherwise this Helios instance.
+   */
     densityProperty(value?: string, ...args: any[]): string | Helios;
+/**
+   * Read or set the comparison property used for diverging density views.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {string} [value] - Node attribute name to compare against the primary property.
+   * @returns {string|Helios} Current comparison attribute when omitted; otherwise this Helios instance.
+   */
     densityVsProperty(value?: string, ...args: any[]): string | Helios;
+/**
+   * Read or set whether comparison density values are normalized before differencing.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {boolean} [value] - Normalize comparison density.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     densityNormalizeVs(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set the sequential colormap used by the density overlay.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {string} [value] - Colormap name.
+   * @returns {string|Helios} Current colormap when omitted; otherwise this Helios instance.
+   */
     densityColormap(value?: string, ...args: any[]): string | Helios;
+/**
+   * Read or set the diverging colormap used by comparison density overlays.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {string} [value] - Diverging colormap name.
+   * @returns {string|Helios} Current colormap when omitted; otherwise this Helios instance.
+   */
     densityDivergingColormap(value?: string, ...args: any[]): string | Helios;
+/**
+   * Request a density overlay update on the next render frame.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @returns {Helios} This Helios instance.
+   */
     updateDensityMap(): Helios;
+/**
+   * Alias for `updateDensityMap()`.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @returns {Helios} This Helios instance.
+   */
     redrawDensityMap(): Helios;
+/**
+   * Read or set the edge transparency compositing mode.
+   *
+   * @public
+   * @apiSection Appearance
+   * @param {string} [mode] - Transparency mode supported by the active renderer.
+   * @returns {string|Helios} Current mode when omitted; otherwise this Helios instance.
+   */
     edgeTransparencyMode(mode?: string, ...args: any[]): string | Helios;
+/**
+   * Read or update label rendering options.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|null} [options] - Label settings, or `null` to disable labels.
+   * @param {'off'|'auto'|'selected-only'} [options.mode] - Label selection policy.
+   * @param {number} [options.maxVisible] - Maximum number of labels to render.
+   * @param {string|Function} [options.source] - Attribute name or callback used for label text.
+   * @param {number} [options.sourceVersion] - Explicit revision for mutable callback output.
+   * @param {string[]} [options.fallbackSources] - Text attributes to try when the source is empty.
+   * @param {string} [options.fontFamily] - CSS font family.
+   * @param {number} [options.fontSizeScale] - Multiplier for the base font size.
+   * @param {string|number} [options.fontWeight] - CSS font weight.
+   * @param {object|null} [options.hoverStyle] - Hovered label style. Null clears the override.
+   * @param {object|null} [options.selectedStyle] - Selected label style.
+   * @param {object|null} [options.highlightedStyle] - Highlighted label style.
+   * @param {string} [options.fill] - Text color.
+   * @param {string} [options.outlineColor] - Text outline color.
+   * @param {number} [options.outlineWidth] - Text outline width in CSS pixels.
+   * @param {number} [options.offsetPx] - Label offset from the node in CSS pixels.
+   * @param {number} [options.maxChars] - Text length limit.
+   * @param {number} [options.maxRows] - Maximum number of text rows.
+   * @param {number} [options.minScreenRadiusPx] - Minimum rendered node radius for admission.
+   * @param {'stable'|'balanced'|'responsive'} [options.stability] - Continuity preset.
+   * @param {'stable'|'balanced'|'responsive'} [options.responsiveness] - Convergence preset.
+   * @returns {object|Helios} Current label configuration when omitted; otherwise this Helios instance.
+   * @remarks Legacy `setLabels`, `enabled`, and `selectionMode` aliases are intentionally unsupported.
+   */
+    labels(): LabelsBehaviorState;
+/**
+   * Read or update label rendering options.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|null} [options] - Label settings, or `null` to disable labels.
+   * @param {'off'|'auto'|'selected-only'} [options.mode] - Label selection policy.
+   * @param {number} [options.maxVisible] - Maximum number of labels to render.
+   * @param {string|Function} [options.source] - Attribute name or callback used for label text.
+   * @param {number} [options.sourceVersion] - Explicit revision for mutable callback output.
+   * @param {string[]} [options.fallbackSources] - Text attributes to try when the source is empty.
+   * @param {string} [options.fontFamily] - CSS font family.
+   * @param {number} [options.fontSizeScale] - Multiplier for the base font size.
+   * @param {string|number} [options.fontWeight] - CSS font weight.
+   * @param {object|null} [options.hoverStyle] - Hovered label style. Null clears the override.
+   * @param {object|null} [options.selectedStyle] - Selected label style.
+   * @param {object|null} [options.highlightedStyle] - Highlighted label style.
+   * @param {string} [options.fill] - Text color.
+   * @param {string} [options.outlineColor] - Text outline color.
+   * @param {number} [options.outlineWidth] - Text outline width in CSS pixels.
+   * @param {number} [options.offsetPx] - Label offset from the node in CSS pixels.
+   * @param {number} [options.maxChars] - Text length limit.
+   * @param {number} [options.maxRows] - Maximum number of text rows.
+   * @param {number} [options.minScreenRadiusPx] - Minimum rendered node radius for admission.
+   * @param {'stable'|'balanced'|'responsive'} [options.stability] - Continuity preset.
+   * @param {'stable'|'balanced'|'responsive'} [options.responsiveness] - Convergence preset.
+   * @returns {object|Helios} Current label configuration when omitted; otherwise this Helios instance.
+   * @remarks Legacy `setLabels`, `enabled`, and `selectionMode` aliases are intentionally unsupported.
+   */
+    labels(options: LabelsBehaviorOptions | null): this;
+/**
+   * Read or update legend rendering options.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|false|null} [options] - Legend configuration, or `false`/`null` to disable legends.
+   * @param {boolean} [options.enabled] - Enable legend rendering.
+   * @returns {object|Helios} Current legend configuration when omitted; otherwise this Helios instance.
+   */
     legends(options?: object | false | null, ...args: any[]): object | Helios;
+/**
+   * Read or set whether legends are enabled.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {boolean} [value] - Enable legends.
+   * @returns {boolean|Helios} Current value when omitted; otherwise this Helios instance.
+   */
     legendsEnabled(value?: boolean, ...args: any[]): boolean | Helios;
+/**
+   * Read or set reserved viewport insets for overlays such as labels and legends.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object} [insets] - Insets in CSS pixels.
+   * @param {number} [insets.top] - Top inset.
+   * @param {number} [insets.right] - Right inset.
+   * @param {number} [insets.bottom] - Bottom inset.
+   * @param {number} [insets.left] - Left inset.
+   * @returns {object|Helios} Current inset object when omitted; otherwise this Helios instance.
+   */
     overlayInsets(insets?: { top?: number | undefined; right?: number | undefined; bottom?: number | undefined; left?: number | undefined; }, ...args: any[]): object | Helios;
+/**
+   * Pre-runs mapper application before first render. Useful for large graphs
+   * where the first geometry pass is expensive.
+   * Can be awaited before `helios.ready` to shorten time to first render.
+   *
+   * For shader prewarming, first render the desired configuration, then request
+   * its likely next edge geometries. WebGPU compiles asynchronously; WebGL does
+   * synchronous compilation during this explicit call. Settings are unchanged.
+   *
+   * @public
+   * @apiSection Lifecycle
+   * @param {object} [options] - Optional selective shader preparation.
+   * @param {Array<'line'|'quad'>} [options.edgeGeometries] - At most two geometries for the current rendered configuration.
+   * @returns {Promise<void>} Resolves when mapper and requested shader preparation have completed.
+   */
     prewarm(options?: { edgeGeometries?: ("line" | "quad")[] | undefined; }): Promise<void>;
+/**
+   * Create a layout instance from a layout option object or return an existing layout.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object|Layout} layoutOption - Layout instance or descriptor such as `{ type: 'gpu-force' }`.
+   * @returns {Layout} Layout instance bound to the current render network.
+   */
     createLayout(layoutOption: object | Layout): Layout;
+/**
+   * Add nodes to the backing network and initialize their visual state.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {number} count - Number of nodes to add.
+   * @param {Function} [initializer] - Optional callback receiving created node ids and the visual attribute manager.
+   * @returns {Uint32Array} Created node indices.
+   */
     addNodes(count: number, initializer?: Function): Uint32Array;
+/**
+   * Add edges to the backing network and initialize their visual state.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {Array<Array<number>>|ArrayLike<number>} edges - Edge pairs to insert.
+   * @param {Function} [initializer] - Optional callback receiving created edge ids and the visual attribute manager.
+   * @returns {Uint32Array} Created edge indices.
+   */
     addEdges(edges: Array<Array<number>> | ArrayLike<number>, initializer?: Function): Uint32Array;
+/**
+   * Apply a state bitmask to node indices.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {ArrayLike<number>|number} indices - Node indices to update.
+   * @param {number|string|Array<string>} mask - State bitmask or named state such as `SELECTED` or `HIGHLIGHTED`.
+   * @param {object} [options] - State update options.
+   * @param {'replace'|'add'|'remove'|'toggle'} [options.mode='replace'] - How to combine the mask with the existing state.
+   * @returns {Helios} This Helios instance.
+   */
     nodeState(indices: ArrayLike<number> | number, mask: number | string | Array<string>, options?: { mode?: "replace" | "add" | "remove" | "toggle" | undefined; }): Helios;
+/**
+   * Apply a state bitmask to edge indices.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {ArrayLike<number>|number} indices - Edge indices to update.
+   * @param {number|string|Array<string>} mask - State bitmask or named state such as `SELECTED` or `HIGHLIGHTED`.
+   * @param {object} [options] - State update options.
+   * @param {'replace'|'add'|'remove'|'toggle'} [options.mode='replace'] - How to combine the mask with the existing state.
+   * @returns {Helios} This Helios instance.
+   */
     edgeState(indices: ArrayLike<number> | number, mask: number | string | Array<string>, options?: { mode?: "replace" | "add" | "remove" | "toggle" | undefined; }): Helios;
+/**
+   * Set transient hover state for a node.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|null} index - Hovered node index, or `null` to clear.
+   * @param {number|string|Array<string>} [mask='HOVERED'] - State mask applied while hovered.
+   * @returns {Helios} This Helios instance.
+   */
     hoverNodeState(index: number | null, mask?: number | string | Array<string>): Helios;
+/**
+   * Set transient hover state for an edge.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|null} index - Hovered edge index, or `null` to clear.
+   * @param {number|string|Array<string>} [mask='HOVERED'] - State mask applied while hovered.
+   * @returns {Helios} This Helios instance.
+   */
     hoverEdgeState(index: number | null, mask?: number | string | Array<string>): Helios;
+/**
+   * Read or set styling for nodes carrying a state bit.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|string} slot - State slot index or name.
+   * @param {object} [style] - Node state style with scale, opacity, outline, discard, and color fields.
+   * @returns {object|null|Helios} Current style when `style` is omitted; otherwise this Helios instance.
+   */
     nodeStateStyle(slot: number | string, style?: object, ...args: any[]): object | null | Helios;
+/**
+   * Read or set styling for nodes with no active state bits.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {object} [style] - Node style applied to unselected/unhighlighted nodes.
+   * @returns {object|null|Helios} Current style when omitted; otherwise this Helios instance.
+   */
     nodeNoStateStyle(style?: object, ...args: any[]): object | null | Helios;
+/**
+   * Read or set styling for edges carrying a state bit.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|string} slot - State slot index or name.
+   * @param {object} [style] - Edge state style with width, opacity, discard, and color fields.
+   * @returns {object|null|Helios} Current style when `style` is omitted; otherwise this Helios instance.
+   */
     edgeStateStyle(slot: number | string, style?: object, ...args: any[]): object | null | Helios;
+/**
+   * Read or set styling for edges with no active state bits.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {object} [style] - Edge style applied to unselected/unhighlighted edges.
+   * @returns {object|null|Helios} Current style when omitted; otherwise this Helios instance.
+   */
     edgeNoStateStyle(style?: object, ...args: any[]): object | null | Helios;
+/**
+   * Reset all node and edge state styles to renderer defaults.
+   *
+   * @public
+   * @apiSection Interaction
+   * @returns {Helios} This Helios instance.
+   */
     resetStateStyles(): Helios;
+/**
+   * Read, replace, or reset the default node and edge mapper collections.
+   *
+   * @public
+   * @apiSection Mappers
+   * @param {object} [mappers] - Mapper replacements. Omit to read active mapper collections.
+   * @param {Mapper} [mappers.nodeMapper] - Replacement default node mapper.
+   * @param {Mapper} [mappers.edgeMapper] - Replacement default edge mapper.
+   * @returns {object|Helios} Current mapper collections when omitted; otherwise this Helios instance.
+   */
     mappers({ nodeMapper, edgeMapper }?: { nodeMapper?: any; edgeMapper?: any; }, ...args: any[]): object | Helios;
+/**
+   * Read or replace the active layout instance.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {Layout} [layout] - Layout instance extending the Helios layout base class.
+   * @returns {Layout|Helios} Current layout when omitted; otherwise this Helios instance.
+   */
     layout(layout?: Layout, ...args: any[]): Layout | Helios;
+/**
+   * List node attributes that can seed layout positions.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object} [options] - Choice discovery options.
+   * @param {HeliosNetwork} [options.network] - Network to inspect. Defaults to the active network.
+   * @param {'2d'|'3d'} [options.mode] - Mode used to label random seed choices.
+   * @returns {Array<object>} Position choices with `value`, `label`, and `dimension` fields.
+   */
     getLayoutPositionAttributeChoices(options?: { network?: import("helios-network").default | undefined; mode?: "2d" | "3d" | undefined; }): Array<object>;
+/**
+   * Copy a numeric node attribute into the canonical layout-position attribute.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {string} name - Source node attribute name, or the random seed choice value.
+   * @param {object} [options] - Position-copy options.
+   * @param {HeliosNetwork} [options.network] - Network to update. Defaults to the active network.
+   * @returns {boolean} `true` when positions were written.
+   */
     setLayoutPositionsFromNodeAttribute(name: string, options?: { network?: import("helios-network").default | undefined; }): boolean;
+/**
+   * Read or update the active position source used for rendering and layout handoff.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object|null} [options] - Position pipeline options, or `null` to reset to network-backed positions.
+   * @param {'network'|'delegate'} [options.source] - Source for current positions.
+   * @param {PositionDelegate} [options.delegate] - Delegate used when `source` is `delegate`.
+   * @returns {object|Helios} Current position source when omitted; otherwise this Helios instance.
+   */
     positions(options?: object | null, ...args: any[]): object | Helios;
+/**
+   * Snapshot all node positions from the active or supplied position delegate.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object} [options] - Delegate readback options.
+   * @param {PositionDelegate} [options.delegate] - Delegate to read. Defaults to the active delegate.
+   * @returns {Promise<Float32Array|null>} Packed `x,y,z` positions, or `null` when no delegate is available.
+   */
     snapshotDelegatePositions(options?: { delegate?: PositionDelegate | undefined; }): Promise<Float32Array | null>;
+/**
+   * Snapshot selected node positions from the active position source.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {ArrayLike<number>|number} nodeIds - Node indices to read.
+   * @param {object} [options] - Readback options.
+   * @param {Float32Array} [options.out] - Optional output buffer.
+   * @param {PositionDelegate} [options.delegate] - Delegate override.
+   * @returns {Promise<object>} Readback result with ids, packed positions, count, version, and source.
+   */
     snapshotNodePositions(nodeIds: ArrayLike<number> | number, options?: { out?: Float32Array<ArrayBufferLike> | undefined; delegate?: PositionDelegate | undefined; }): Promise<object>;
+/**
+   * Snapshot one node position from the active position source.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {number} nodeId - Node index to read.
+   * @param {object} [options] - Readback options.
+   * @param {Float32Array} [options.out] - Optional output buffer with length at least three.
+   * @returns {Promise<object>} Readback result with id, position, version, and source.
+   */
     snapshotNodePosition(nodeId: number, options?: { out?: Float32Array<ArrayBufferLike> | undefined; }): Promise<object>;
+/**
+   * Compute the centroid of selected nodes from the active position source.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {ArrayLike<number>|number} nodeIds - Node indices to include.
+   * @param {object} [options] - Readback options.
+   * @param {Float32Array} [options.out] - Optional output buffer with length at least three.
+   * @returns {Promise<object>} Centroid result with centroid, count, version, and source.
+   */
     snapshotNodeCentroid(nodeIds: ArrayLike<number> | number, options?: { out?: Float32Array<ArrayBufferLike> | undefined; }): Promise<object>;
+/**
+   * Write the active delegate position snapshot back into the network position attribute.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object} [options] - Delegate synchronization options.
+   * @param {PositionDelegate} [options.delegate] - Delegate to synchronize. Defaults to the active delegate.
+   * @returns {Promise<boolean>} `true` when network positions were updated.
+   */
     syncDelegatePositionsToNetwork(options?: { delegate?: PositionDelegate | undefined; }): Promise<boolean>;
+/**
+   * Read or update GPU position interpolation settings.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object|string|null} [options] - Interpolation options, mode string, or `null` to disable interpolation.
+   * @param {boolean} [options.enabled] - Enable position interpolation.
+   * @param {'adaptive'|'fixed'} [options.durationMode] - Duration strategy.
+   * @param {number} [options.durationMs] - Fixed interpolation duration in milliseconds.
+   * @returns {object|Helios} Current interpolation snapshot when omitted; otherwise this Helios instance.
+   */
     interpolation(options?: object | string | null, ...args: any[]): object | Helios;
+/**
+   * Alias for `layout(layout)`.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {Layout} layout - Replacement layout.
+   * @returns {Layout|Helios} Result of `layout(layout)`.
+   */
     setLayout(layout: Layout): Layout | Helios;
+/**
+   * Alias for `positions(options)`.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object|null} options - Position pipeline options.
+   * @returns {object|Helios} Result of `positions(options)`.
+   */
     setPositions(options: object | null): object | Helios;
+/**
+   * Alias for `interpolation(options)`.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {object|string|null} options - Interpolation options.
+   * @returns {object|Helios} Result of `interpolation(options)`.
+   */
     setInterpolation(options: object | string | null): object | Helios;
+/**
+   * Alias for `density(options)`.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|false|null} options - Density options.
+   * @returns {object|Helios} Result of `density(options)`.
+   */
     setDensity(options: object | false | null): object | Helios;
+/**
+   * Alias for `legends(options)`.
+   *
+   * @public
+   * @apiSection Density And Labels
+   * @param {object|false|null} options - Legend options.
+   * @returns {object|Helios} Result of `legends(options)`.
+   */
     setLegends(options: object | false | null): object | Helios;
+/**
+   * Alias for `mappers(mappers)`.
+   *
+   * @public
+   * @apiSection Mappers
+   * @param {object} mappers - Mapper replacements.
+   * @returns {object|Helios} Result of `mappers(mappers)`.
+   */
     setMappers(mappers: object): object | Helios;
+/**
+   * Alias for `nodeState(indices, mask, options)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {ArrayLike<number>|number} indices - Node indices.
+   * @param {number|string|Array<string>} mask - State mask.
+   * @param {object} [options] - State options.
+   * @returns {Helios} This Helios instance.
+   */
     setNodeState(indices: ArrayLike<number> | number, mask: number | string | Array<string>, options?: object): Helios;
+/**
+   * Alias for `edgeState(indices, mask, options)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {ArrayLike<number>|number} indices - Edge indices.
+   * @param {number|string|Array<string>} mask - State mask.
+   * @param {object} [options] - State options.
+   * @returns {Helios} This Helios instance.
+   */
     setEdgeState(indices: ArrayLike<number> | number, mask: number | string | Array<string>, options?: object): Helios;
+/**
+   * Alias for `nodeStateStyle(slot, style)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|string} slot - State slot.
+   * @param {object} style - Node style.
+   * @returns {object|null|Helios} Result of `nodeStateStyle(slot, style)`.
+   */
     setNodeStateStyle(slot: number | string, style: object): object | null | Helios;
+/**
+   * Alias for `edgeStateStyle(slot, style)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {number|string} slot - State slot.
+   * @param {object} style - Edge style.
+   * @returns {object|null|Helios} Result of `edgeStateStyle(slot, style)`.
+   */
     setEdgeStateStyle(slot: number | string, style: object): object | null | Helios;
+/**
+   * Alias for `nodeNoStateStyle(style)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {object} style - Node style.
+   * @returns {object|null|Helios} Result of `nodeNoStateStyle(style)`.
+   */
     setNodeNoStateStyle(style: object): object | null | Helios;
+/**
+   * Alias for `edgeNoStateStyle(style)`.
+   *
+   * @public
+   * @apiSection Interaction
+   * @param {object} style - Edge style.
+   * @returns {object|null|Helios} Result of `edgeNoStateStyle(style)`.
+   */
     setEdgeNoStateStyle(style: object): object | null | Helios;
+/**
+   * Enable layout execution and optionally request a layout algorithm or parameters.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {string|object|null} [algo=null] - Optional layout type or parameter object.
+   * @param {object|null} [params=null] - Optional parameters when `algo` is a string.
+   * @returns {Helios} This Helios instance.
+   */
     startLayout(algo?: string | object | null, params?: object | null): Helios;
+/**
+   * Disable layout execution.
+   *
+   * @public
+   * @apiSection Layout And Positions
+   * @param {string} [reason='user'] - Reason recorded for the scheduler state change.
+   * @returns {Helios} This Helios instance.
+   */
     stopLayout(reason?: string): Helios;
+/**
+   * Schedule a render frame.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {Helios} This Helios instance.
+   */
     requestRender(): Helios;
+/**
+   * Render one frame immediately when manual rendering is enabled.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {void}
+   */
     performRendering(): void;
+/**
+   * Enable offscreen attribute tracking for picking.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {string} [nodeAttribute='$index'] - Node attribute to encode into the tracking target.
+   * @param {string|null} [edgeAttribute=null] - Edge attribute to encode into the tracking target.
+   * @param {object} [options] - Tracking resolution and auto-update options.
+   * @returns {AttributeTracker|null} Attribute tracker instance, or `null` before renderer initialization.
+   */
     enableAttributeTracking(nodeAttribute?: string, edgeAttribute?: string | null, options?: object): AttributeTracker | null;
+/**
+   * Disable attribute tracking for a scope or for all scopes.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {'node'|'edge'|string} [scope] - Scope to disable. Omit to disable all configured tracking.
+   * @returns {void}
+   */
     disableAttributeTracking(scope?: "node" | "edge" | string): void;
+/**
+   * Render the attribute-tracking target for the current frame.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {Promise<object|null>} Tracking render result, or `null` when tracking is disabled.
+   */
     renderAttributeTracking(): Promise<object | null>;
+/**
+   * Pick encoded node and edge attributes at viewport coordinates.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {number} clientX - Viewport x coordinate.
+   * @param {number} clientY - Viewport y coordinate.
+   * @returns {Promise<{node:number, edge:number}>} Picked node and edge ids, or `-1` for misses.
+   */
     pickAttributesAt(clientX: number, clientY: number): Promise<{ node: number; edge: number; }>;
+/**
+   * Return framebuffer resource versions keyed by reference for renderer diagnostics.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {object} Plain object mapping framebuffer references to version numbers.
+   */
     getFramebufferVersionsByRef(): object;
+/**
+   * Enable pointer picking for nodes.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {object} [options] - Picking behavior options.
+   * @returns {Helios} This Helios instance.
+   */
     enableNodePicking(options?: object): Helios;
+/**
+   * Enable pointer picking for edges.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {object} [options] - Picking behavior options.
+   * @returns {Helios} This Helios instance.
+   */
     enableEdgePicking(options?: object): Helios;
+/**
+   * Disable node pointer picking.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {Helios} This Helios instance.
+   */
     disableNodePicking(): Helios;
+/**
+   * Disable edge pointer picking.
+   *
+   * @public
+   * @apiSection Rendering And Picking
+   * @returns {Helios} This Helios instance.
+   */
     disableEdgePicking(): Helios;
+/**
+   * Dispose renderer resources, UI bindings, workers, timers, and event listeners owned by this instance.
+   *
+   * @public
+   * @apiSection Lifecycle
+   * @returns {void}
+   */
     destroy(): void;
   }
 }

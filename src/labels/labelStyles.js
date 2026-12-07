@@ -1,3 +1,30 @@
+/** @typedef {LabelsBehaviorOptions & { mode: import('../apiValues.js').LabelMode }} LabelsBehaviorState */
+
+/**
+ * Options accepted by Helios.labels() and the labels behavior.
+ * @typedef {object} LabelsBehaviorOptions
+ * @property {import('../apiValues.js').LabelMode} [mode] Nodes eligible for regular labels.
+ * @property {string|((node: number, network: import('helios-network').default) => unknown)|null} [source] Node attribute or callback that supplies the text.
+ * @property {number} [sourceVersion] Increment after changing the output of an existing callback.
+ * @property {string[]} [fallbackSources] Attribute names to try when the source has no text.
+ * @property {number} [maxVisible] Maximum number of regular labels.
+ * @property {number} [minScreenRadiusPx] Smallest node radius eligible for a label, in CSS pixels.
+ * @property {import('../apiValues.js').LabelPreset} [stability] How readily visible labels retain their places.
+ * @property {import('../apiValues.js').LabelPreset} [responsiveness] How quickly labels adapt after the view changes.
+ * @property {number} [fontSizeScale] Multiplier for the base font size.
+ * @property {string|number} [fontWeight] CSS font weight.
+ * @property {string} [fontFamily] CSS font family.
+ * @property {LabelStyleOverride|null} [hoverStyle] Style applied to a hovered label. Null clears the override.
+ * @property {LabelStyleOverride|null} [selectedStyle] Style applied to selected labels.
+ * @property {LabelStyleOverride|null} [highlightedStyle] Style applied to highlighted labels.
+ * @property {string} [fill] Text color.
+ * @property {string} [outlineColor] Color of the text outline.
+ * @property {number} [outlineWidth] Text outline width in CSS pixels.
+ * @property {number} [offsetPx] Distance from the node contour in CSS pixels.
+ * @property {number} [maxChars] Text length limit.
+ * @property {number} [maxRows] Maximum number of text rows.
+ */
+
 /**
  * @typedef {object} LabelStyleOverride
  * @property {number|null} [fontSizeDeltaPt] Additive typographic points (1pt = 96/72 CSS px).

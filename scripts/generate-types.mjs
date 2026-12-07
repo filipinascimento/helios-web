@@ -63,11 +63,18 @@ for (const [name, symbol] of runtime) {
   const members = declarations(file).statements.filter(statement =>
     statement.name?.text === name || statement.declarationList?.declarations.some(d => d.name.text === name));
   if (!members.length) throw new Error(`Missing declaration for ${name} in ${file.fileName}`);
-  for (const member of members) lines.push(member.getText());
+  for (const member of members) {
+    const documentation = member.jsDoc?.filter(doc => doc.comment).at(-1);
+    if (documentation) lines.push(documentation.getText());
+    lines.push(member.getText());
+  }
 }
 
 const labelTypes = declarations(program.getSourceFile(source('labels/labelStyles.js')));
-lines.push(labelTypes.statements.find(node => node.name?.text === 'LabelStyleOverride').getText());
+for (const name of ['LabelStyleOverride', 'LabelsBehaviorOptions', 'LabelsBehaviorState']) {
+  const declaration = labelTypes.statements.find(node => node.name?.text === name);
+  lines.push(declaration.getText().replaceAll('import("../apiValues.js").', ''));
+}
 
 // Keep private renderer state out of the public class. Prefer the explicit legacy
 // contracts when present, and derive additional documented methods from JSDoc.
@@ -78,11 +85,14 @@ for (const method of impl.members) {
   if (!ts.isMethodDeclaration(method) || declaredNames.has(method.name.text)) continue;
   const tags = method.jsDoc?.flatMap(doc => [...doc.tags ?? []]) ?? [];
   if (!tags.some(tag => tag.tagName.text === 'public') || method.modifiers?.some(m => m.kind === ts.SyntaxKind.StaticKeyword)) continue;
+  const documentation = method.jsDoc.find(doc => doc.tags?.some(tag => tag.tagName.text === 'public'));
   const signatures = checker.getTypeAtLocation(method.name).getCallSignatures();
   for (const signature of signatures) {
     // The value-module types are re-exported locally in this declaration bundle.
     const signatureText = checker.signatureToString(signature, method, ts.TypeFormatFlags.NoTruncation)
-      .replaceAll('import("./apiValues.js").', '');
+      .replaceAll('import("./apiValues.js").', '')
+      .replaceAll('import("./labels/labelStyles.js").', '');
+    if (documentation) lines.push(documentation.getText());
     lines.push(`    ${method.name.text}${signatureText};`);
   }
 }

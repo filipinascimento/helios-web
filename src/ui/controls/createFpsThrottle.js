@@ -19,6 +19,16 @@ function nowMs(scheduler = null) {
   return Date.now();
 }
 
+/**
+ * Limit how often a control calls its handler while retaining the latest pending arguments.
+ * @public
+ * @apiSection Interface
+ * @template {any[]} Args
+ * @param {(...args: Args) => void} callback - Handler to throttle.
+ * @param {number|{fps?: number, maxFps?: number, scheduler?: object}} [fps] - Maximum updates per second or scheduling options. Zero disables throttling.
+ * @param {{scheduler?: object}} [options] - Scheduling options when fps is a number.
+ * @returns {((...args: Args) => void) & {flush: () => void, cancel: () => void}} Flush invokes the pending handler immediately. Cancel discards it.
+ */
 export function createFpsThrottle(callback, fps = DEFAULT_UI_SLIDER_FPS, options = {}) {
   const resolved = resolveFpsThrottleOptions(fps, options);
   const scheduler = resolved.scheduler ?? null;

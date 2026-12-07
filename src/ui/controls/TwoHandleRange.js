@@ -1,6 +1,22 @@
 import { createFpsThrottle } from './createFpsThrottle.js';
 
+/**
+ * A slider with separate lower and upper bounds. Drag either handle, or drag the selected interval when range dragging is enabled.
+ * @public
+ * @apiSection Interface
+ */
 export class TwoHandleRange {
+  /**
+   * @param {object} options - Range, step and change handlers.
+   * @param {number} options.min - Smallest allowed value.
+   * @param {number} options.max - Largest allowed value.
+   * @param {[number,number]} [options.value] - Initial lower and upper bounds.
+   * @param {number} options.step - Increment between adjacent values.
+   * @param {((range: [number, number]) => void)} [options.onChange] - Receives the range while dragging.
+   * @param {((range: [number, number]) => void)} [options.onCommit] - Receives the final range.
+   * @param {boolean} [options.allowRangeDrag] - Allow dragging both handles together.
+   * @param {object|null} [options.scheduler] - Optional timer scheduler.
+   */
   constructor({ min, max, value, step, onChange, onCommit, allowRangeDrag = true, scheduler = null }) {
     this.element = document.createElement('div');
     this.element.className = 'helios-ui-range2';
