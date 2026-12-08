@@ -1,4 +1,4 @@
-import { edgeLaneExpression, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
+import { usesCurveCoverage, edgeRoutingArguments, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
   const FORCE_VISIBILITY_BOOST = 1000.0;
@@ -56,7 +56,7 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const decoration = edgeOptions.decoration ?? 'solid';
   const routing = edgeOptions.routing ?? 'off';
   const routed = routing !== 'off';
-  const curved = routing === 'curved';
+  const curved = usesCurveCoverage(routing);
   const decorated = routed || decoration !== 'solid';
   const color = normalizeEdgeOption(edgeOptions.color, 'edge');
   const width = normalizeEdgeOption(edgeOptions.width, 'edge');
@@ -802,7 +802,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   var widths = max((vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * endpointWidth) * widthMul, vec2<f32>(0.0)) * semanticScale;
   ${widthClampToNodeDiameter ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(originalStart, 1.0), camera.viewProjection * vec4<f32>(originalEnd, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.edgeTrim.yz${routed ? `, ${edgeLaneExpression(true, 'edgeId', 'bitcast<u32>(globals.edgeTrim.w)')}, vec2<f32>(startRadius, endRadius)` : ''});
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.edgeTrim.yz${edgeRoutingArguments(routing, true, 'edgeId', 'vec2<f32>(startRadius, endRadius)', 'bitcast<u32>(globals.edgeTrim.w)')});
   output.position = quad.clip;
   output.decoLocal = quad.local;
   ${curved ? 'output.curve = quad.curve;' : ''}` : 'output.position = clipPos;'}

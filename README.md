@@ -84,7 +84,7 @@ The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:
 - Persistence: <https://heliosweb.io/docs/guides/persistence/>
 - [Mapping node shapes](docs/README.md#node-shapes)
 - [Mapping edge styles](docs/README.md#straight-edge-styles)
-- [Routing parallel edges](docs/README.md#parallel-edges)
+- [Routing directed and parallel edges](docs/README.md#parallel-edges)
 - [Renderer settings](docs/README.md#renderer-convenience-accessors)
 - [Release notes](CHANGES.md)
 

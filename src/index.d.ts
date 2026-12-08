@@ -38,6 +38,7 @@ export type EdgeRouting = (typeof EdgeRouting)[keyof typeof EdgeRouting];
  * - `EdgeRouting.Off` = `'off'`
  * - `EdgeRouting.Offset` = `'offset'`
  * - `EdgeRouting.Curved` = `'curved'`
+ * - `EdgeRouting.Clockwise` = `'clockwise'` (every directed edge bends clockwise in the view)
  * @public
  * @apiSection Constants
  */
@@ -45,6 +46,7 @@ export const EdgeRouting: Readonly<{
     Off: "off";
     Offset: "offset";
     Curved: "curved";
+    Clockwise: "clockwise";
 }>;
 export type NodeShape = (typeof NodeShape)[keyof typeof NodeShape];
 /**
@@ -1501,18 +1503,18 @@ declare module "./types/public-api.js" {
    */
     edgeArrowScale(value: number): this;
 /**
-   * Set how parallel and reciprocal edges separate. A lone edge stays straight.
+   * Set how parallel and reciprocal edges separate. Clockwise bends every directed edge from source to target in the current view.
    * @public
    * @apiSection Rendering And Picking
-   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset' or 'curved'.
+   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset', 'curved' or 'clockwise'.
    * @returns {import('./apiValues.js').EdgeRouting|Helios} Current mode when omitted, otherwise this instance.
    */
     edgeRouting(): EdgeRouting;
 /**
-   * Set how parallel and reciprocal edges separate. A lone edge stays straight.
+   * Set how parallel and reciprocal edges separate. Clockwise bends every directed edge from source to target in the current view.
    * @public
    * @apiSection Rendering And Picking
-   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset' or 'curved'.
+   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset', 'curved' or 'clockwise'.
    * @returns {import('./apiValues.js').EdgeRouting|Helios} Current mode when omitted, otherwise this instance.
    */
     edgeRouting(value: EdgeRouting): this;

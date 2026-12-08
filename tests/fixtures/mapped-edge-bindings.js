@@ -54,7 +54,7 @@ export async function drawFullyMappedEdges(layer, routing = 'off') {
         mapped[channel] = { mode: 'buffer', source: mask & (1 << i) ? 'node' : 'edge' };
       });
       const edge = { ...layer.resolveEdgeVariant({ edge: mapped }, { is2D: true }),
-        routing, decoration: 'state-bits', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
+        routing: routing === 'clockwise' ? 'clockwise-lanes' : routing, decoration: 'state-bits', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
       layer.updateEdgeBuffersGpuIndirect(edges, device, limit, edge, true);
       const info = layer.resolveEdgeBindings(true, edge);
       counts.push(count(info));

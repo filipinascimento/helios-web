@@ -2478,7 +2478,7 @@ export class Helios extends EventTarget {
     },
     edgeRouting: {
       type: 'string', label: 'Parallel edges', defaultValue: 'off',
-      description: 'Separate parallel and reciprocal edges with straight offsets or curved shafts.',
+      description: 'Separate parallel and reciprocal edges with straight offsets or curved shafts, or bend every directed edge clockwise.',
     },
     edgeArrowHead: {
       type: 'string', label: 'Arrowhead', defaultValue: 'triangle',
@@ -10536,15 +10536,15 @@ export class Helios extends EventTarget {
   /** @overload @returns {import('./apiValues.js').EdgeRouting} */
   /** @overload @param {import('./apiValues.js').EdgeRouting} value @returns {this} */
   /**
-   * Set how parallel and reciprocal edges separate. A lone edge stays straight.
+   * Set how parallel and reciprocal edges separate. Clockwise bends every directed edge from source to target in the current view.
    * @public
    * @apiSection Rendering And Picking
-   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset' or 'curved'.
+   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset', 'curved' or 'clockwise'.
    * @returns {import('./apiValues.js').EdgeRouting|Helios} Current mode when omitted, otherwise this instance.
    */
   edgeRouting(value) {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeRouting') ?? 'off';
-    if (!['off', 'offset', 'curved'].includes(value)) throw new RangeError('Unknown parallel edge routing mode');
+    if (!['off', 'offset', 'curved', 'clockwise'].includes(value)) throw new RangeError('Unknown parallel edge routing mode');
     return this._setGraphLayerProp('edgeRouting', value);
   }
 

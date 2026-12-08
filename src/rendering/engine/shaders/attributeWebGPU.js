@@ -1,4 +1,4 @@
-import { edgeLaneExpression, edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
+import { usesCurveCoverage, edgeRoutingArguments, edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
@@ -736,7 +736,7 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
 
   const routing = edge.routing ?? 'off';
   const routed = routing !== 'off';
-  const curved = routing === 'curved';
+  const curved = usesCurveCoverage(routing);
   const decorated = routed || (edge.decoration ?? 'solid') !== 'solid';
   const edgeWGSL = /* wgsl */ `
 ${COMMON}
@@ -925,7 +925,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   var widths = max(vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * widthPair, vec2<f32>(0.0)) * widthMul * semanticScale;
   ${edge.widthClamp ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(sourcePos, 1.0), camera.viewProjection * vec4<f32>(targetPos, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.arrowConfig${routed ? `, ${edgeLaneExpression(true, 'edgeId', 'track.hoverNode.w')}, vec2<f32>(startRadius, endRadius)` : ''});
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.arrowConfig${edgeRoutingArguments(routing, true, 'edgeId', 'vec2<f32>(startRadius, endRadius)', 'track.hoverNode.w')});
   output.position = quad.clip;
   output.decoLocal = quad.local;
   ${curved ? 'output.curve = quad.curve;' : ''}` : 'output.position = clipPos;'}

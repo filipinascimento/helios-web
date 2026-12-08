@@ -71,10 +71,11 @@ export const EdgeDecoration = Object.freeze({
  * - `EdgeRouting.Off` = `'off'`
  * - `EdgeRouting.Offset` = `'offset'`
  * - `EdgeRouting.Curved` = `'curved'`
+ * - `EdgeRouting.Clockwise` = `'clockwise'` (every directed edge bends clockwise in the view)
  * @public
  * @apiSection Constants
  */
-export const EdgeRouting = Object.freeze({ Off: 'off', Offset: 'offset', Curved: 'curved' });
+export const EdgeRouting = Object.freeze({ Off: 'off', Offset: 'offset', Curved: 'curved', Clockwise: 'clockwise' });
 
 /** @typedef {(typeof EdgeGeometry)[keyof typeof EdgeGeometry]} EdgeGeometry */
 /**

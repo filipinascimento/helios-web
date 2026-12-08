@@ -95,3 +95,32 @@ for (const renderer of ['webgl', 'webgpu']) {
     expect(await readLanes()).toEqual(initial);
   });
 }
+
+for (const renderer of ['webgl', 'webgpu']) {
+  for (const mode of ['2d', '3d']) {
+    test(`${renderer === 'webgpu' ? '@webgpu ' : ''}${mode} clockwise curves follow the directed endpoints`, async ({ page }) => {
+      await page.goto(`/?dataset=parallel-edges&renderer=${renderer}&mode=${mode}&session=0&routing=clockwise`);
+      await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && !window.__helios._pendingFrameNetwork);
+      const probe = () => page.evaluate(async () => {
+        const { probeParallelEdges } = await import('/tests/fixtures/parallel-edge-probe.js');
+        return probeParallelEdges('clockwise');
+      });
+      // Isolate two forward edges and one reverse so nearby rows cannot affect the pixel scan.
+      await page.evaluate(() => { window.__helios.network.removeEdges([3, 4, 5, 6, 7]); });
+      const mixed = await probe();
+      expect(mixed.ids).toEqual([0, 1, 2]);
+      expect(mixed.signedOffsets[0]).toBeGreaterThan(2);
+      expect(mixed.signedOffsets[1]).toBeGreaterThan(mixed.signedOffsets[0] + 2);
+      expect(mixed.signedOffsets[2]).toBeLessThan(-2);
+      expect(mixed.misses).toEqual([]);
+      expect(mixed.gaps).toEqual([]);
+      // Losing the last parallel pair changes shaders. The remaining edge still bends.
+      await page.evaluate(() => { window.__helios.network.removeEdges([1, 2]); });
+      const single = await probe();
+      expect(single.ids).toEqual([0]);
+      expect(single.signedOffsets[0]).toBeGreaterThan(2);
+      expect(single.gaps).toEqual([]);
+      expect(single.misses).toEqual([]);
+    });
+  }
+}

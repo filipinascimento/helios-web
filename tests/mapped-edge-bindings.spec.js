@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-for (const routing of ['off', 'offset', 'curved']) {
+for (const routing of ['off', 'offset', 'curved', 'clockwise']) {
   test(`@webgpu fully mapped channels with ${routing} routing fit within ten slots`, async ({ page }) => {
     await page.goto('/?renderer=webgpu&dataset=parallel-edges&mode=2d');
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);

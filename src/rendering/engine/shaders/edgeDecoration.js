@@ -60,19 +60,42 @@ export function edgeStripVertexCount(style, head) {
 }
 
 // Lanes are signed floats stored two per RG32UI texel after the endpoint pairs.
-export function edgeLaneExpression(wgsl, id, base) {
-  if (wgsl) return `bitcast<f32>(edgeEndpoints.data[${base} + (${id} >> 1u)][${id} & 1u])`;
-  return `uintBitsToFloat(texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, u_edgeLaneBase + (${id} >> 1u)), 0)[${id} & 1u])`;
+export function edgeRoutingArguments(routing, wgsl, id, radii, base) {
+  if (!usesEdgeLanes(routing)) return '';
+  const lane = wgsl ? `bitcast<f32>(edgeEndpoints.data[${base} + (${id} >> 1u)][${id} & 1u])`
+    : `uintBitsToFloat(texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, u_edgeLaneBase + (${id} >> 1u)), 0)[${id} & 1u])`;
+  return routing === 'clockwise-lanes' ? `, ${lane}` : `, ${lane}, ${radii}`;
+}
+
+// "clockwise-lanes" specializes the same public mode for graphs with parallel pairs.
+export function usesCurveCoverage(routing) {
+  return routing === 'curved' || routing === 'clockwise' || routing === 'clockwise-lanes';
+}
+
+export function usesEdgeLanes(routing) {
+  return routing === 'offset' || routing === 'curved' || routing === 'clockwise-lanes';
 }
 
 export function edgeCoverageFunction(wgsl, routing = 'off') {
-  const curved = routing === 'curved';
+  const curved = usesCurveCoverage(routing);
   const f = wgsl ? 'let' : 'float';
   const signature = wgsl
     ? `fn edgeCovered(local: vec4<f32>${curved ? ', curve: vec4<f32>' : ''}) -> bool`
     : `bool edgeCovered(vec4 local${curved ? ', vec4 curve' : ''})`;
   return `${signature} {
-    ${curved ? `// A smooth arch with horizontal tangents joins the solid head at its base.
+    ${(routing === 'clockwise' || routing === 'clockwise-lanes') ? `// Quadratic shaft in source-to-target screen coordinates. curve.w is the
+    // height at the arrow base; the terminal tangent points at the target.
+    if (local.x < local.y) {
+      ${f} t = clamp(local.x / max(local.y, 1e-8), 0.0, 1.0);
+      ${f} a = (4.0 * curve.y + curve.w) / max(local.y, 1e-8);
+      ${f} b = -8.0 * curve.y / max(local.y, 1e-8);
+      ${f} slope = a + b * t;
+      ${f} center = t * (4.0 * curve.y * (1.0 - t) + curve.w);
+      if (abs(curve.x - center) > curve.z * sqrt(1.0 + slope * slope)) { return false; }
+      if (local.z == 0.0) { return true; }
+      ${f} along = local.x * (1.0 + 0.5 * (a*a + a*b*t + b*b*t*t/3.0));
+      return fract(along / local.w) < 0.625;
+    }` : curved ? `// A smooth arch with horizontal tangents joins the solid head at its base.
     // All four varyings have the same perspective factor, which cancels in ratios.
     if (curve.y != 0.0 && local.x < local.y) {
       ${f} t = clamp(local.x / max(local.y, 1e-8), 0.0, 1.0);
@@ -95,8 +118,9 @@ export function edgeCoverageFunction(wgsl, routing = 'off') {
 // logical-pixel coordinates by clip.w cancels perspective interpolation in
 // the coverage test. Depth still interpolates from the original endpoints.
 export function edgeQuadFunction(wgsl, routing = 'off') {
-  const routed = routing !== 'off';
-  const curved = routing === 'curved';
+  const routed = routing === 'offset' || routing === 'curved';
+  const clockwise = routing === 'clockwise' || routing === 'clockwise-lanes';
+  const curved = usesCurveCoverage(routing);
   const f = wgsl ? 'let' : 'float';
   const v2 = wgsl ? 'vec2<f32>' : 'vec2';
   const v4 = wgsl ? 'vec4<f32>' : 'vec4';
@@ -105,10 +129,10 @@ export function edgeQuadFunction(wgsl, routing = 'off') {
   const signature = wgsl ? `
 struct DecoratedVertex { clip: vec4<f32>, local: vec4<f32>, fraction: f32 ${curved ? ", curve: vec4<f32>" : ""} };
 fn decoratedQuad(a: vec4<f32>, b: vec4<f32>, up: vec4<f32>, viewport: vec2<f32>,
-                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, style: u32, arrowConfig: vec2<f32>${routed ? ", lane: f32, radii: vec2<f32>" : ""}) -> DecoratedVertex` : `
+                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, style: u32, arrowConfig: vec2<f32>${routed ? ", lane: f32, radii: vec2<f32>" : routing === 'clockwise-lanes' ? ", lane: f32" : ""}) -> DecoratedVertex` : `
 struct DecoratedVertex { vec4 clip; vec4 local; float fraction; ${curved ? "vec4 curve;" : ""} };
 DecoratedVertex decoratedQuad(vec4 a, vec4 b, vec4 up, vec2 viewport,
-                             vec2 corner, vec2 widths, vec2 trims, uint style, vec2 arrowConfig${routed ? ", float lane, vec2 radii" : ""})`;
+                             vec2 corner, vec2 widths, vec2 trims, uint style, vec2 arrowConfig${routed ? ", float lane, vec2 radii" : routing === 'clockwise-lanes' ? ", float lane" : ""})`;
   return `
 ${signature} {
     ${wgsl ? 'var result: DecoratedVertex;' : 'DecoratedVertex result;'}
@@ -156,14 +180,23 @@ ${signature} {
     // Convert the screen fraction back into the segment's homogeneous parameter.
     ${f} worldT = (t * a.w) / max(mix(b.w, a.w, t), 1e-6);
     ${let4} center = mix(a, b, worldT);
-    ${curved ? `${f} bend = lane * min(headBase * 0.23, max(14.0, 1.3 * laneRadius));
+    ${clockwise ? `// Positive screen-space normal puts a left-to-right shaft above its chord.
+    // The upper bound limits fragment overdraw on long projected edges.
+    ${f} bend = min(headBase * 0.18, 36.0) * ${routing === 'clockwise-lanes' ? '(0.62 + 0.38 * lane)' : '0.62'};
+    ${f} baseHeight = 4.0 * bend * headLength / shaft;
+    ${f} maxSlope = (4.0 * bend + baseHeight) / max(headBase, 1e-6);
+    ${f} outer = halfSpan * sqrt(1.0 + maxSlope * maxSlope);
+    ${f} top = ${wgsl ? 'select(0.0, bend + baseHeight, corner.y > 0.0)' : '(corner.y > 0.0 ? bend + baseHeight : 0.0)'};
+    ${f} headSide = corner.y * halfSpan + 4.0 * bend * (shaft - along) / shaft;
+    ${f} side = ${wgsl ? 'select(corner.y * outer + top, headSide, corner.x >= 2.0)' : '(corner.x >= 2.0 ? headSide : corner.y * outer + top)'};
+    result.curve = ${v4}(side, bend, halfWidth, baseHeight) * center.w;` : curved ? `${f} bend = lane * min(headBase * 0.23, max(14.0, 1.3 * laneRadius));
     // A tight quad bounds the arch. Nodes on a single lane use the ordinary shaft.
     ${f} maxSlope = 3.14159265 * bend / max(headBase, 1e-6);
     ${f} outer = halfSpan * sqrt(1.0 + maxSlope * maxSlope);
     ${f} side = ${wgsl ? 'select(corner.y * outer + select(min(0.0, bend), max(0.0, bend), corner.y > 0.0), corner.y * halfSpan, corner.x >= 2.0)' : '(corner.x >= 2.0 ? corner.y * halfSpan : corner.y * outer + (corner.y > 0.0 ? max(0.0, bend) : min(0.0, bend)))'};
     result.curve = ${v4}(side, bend, halfWidth, 1.0) * center.w;`
     : `${f} side = corner.y * halfSpan${routing === 'offset' ? ' + shift' : ''};`}
-    ${let2} xy = center.xy + normal * (side${curved ? ' + shift' : ''}) * center.w / halfViewport;
+    ${let2} xy = center.xy + normal * (side${routing === 'curved' ? ' + shift' : ''}) * center.w / halfViewport;
     result.clip = ${v4}(xy, center.z, center.w);
     result.local = ${v4}(along, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), dashPeriod) * center.w;
     result.fraction = fraction;

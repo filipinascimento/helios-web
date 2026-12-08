@@ -4437,6 +4437,7 @@ export class HeliosUI {
         if (headRow) container.prepend(headRow);
         const routeRow = createSelectRow('edgeRouting', [
           { value: 'off', label: 'Off' }, { value: 'offset', label: 'Straight offsets' }, { value: 'curved', label: 'Curved' },
+          { value: 'clockwise', label: 'Clockwise (directed)' },
         ], { source: appearanceAccessorSource, bind: bindAppearanceAccessor });
         if (routeRow) container.prepend(routeRow);
         const edgeFastRow = createToggleRow('edgeFastRendering', {

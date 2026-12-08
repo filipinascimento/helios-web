@@ -1,5 +1,5 @@
 import { nodeRenderStyleLayouts } from './resources/NodeRenderStyle.js';
-import { edgeLaneExpression, EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
+import { usesCurveCoverage, usesEdgeLanes, edgeRoutingArguments, EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
@@ -537,7 +537,7 @@ uvec4 encodeTrackedEdge(uint edgeId) {
 }
 
 
-${(style !== 'solid' || routing !== 'off') ? edgeQuadFunction(false, routing) + (routing !== 'off' ? '\nuniform highp uint u_edgeLaneBase;' : '') + (routing === 'curved' ? '\nout highp vec4 v_curve;' : '') + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
+${(style !== 'solid' || routing !== 'off') ? edgeQuadFunction(false, routing) + (usesEdgeLanes(routing) ? '\nuniform highp uint u_edgeLaneBase;' : '') + (usesCurveCoverage(routing) ? '\nout highp vec4 v_curve;' : '') + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
 void main() {
   uint edgeId = (u_useEdgeIdBuffer == 1) ? a_edgeId : uint(gl_InstanceID);
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, edgeId), 0).xy;
@@ -627,10 +627,10 @@ void main() {
   vec2 widths = max(vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair, vec2(0.0)) * widthMul * u_decoSemanticScale;
   if (u_decoClamp) widths = min(widths, 2.0 * radii);
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, styleCode, u_edgeArrowConfig${routing !== 'off' ? `, ${edgeLaneExpression(false, 'edgeId')}, radii` : ''});
+    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, styleCode, u_edgeArrowConfig${edgeRoutingArguments(routing, false, 'edgeId', 'radii')});
   gl_Position = quad.clip;
   v_decoLocal = quad.local;
-  ${routing === 'curved' ? 'v_curve = quad.curve;' : ''}` : 'gl_Position = clipPos;'}
+  ${usesCurveCoverage(routing) ? 'v_curve = quad.curve;' : ''}` : 'gl_Position = clipPos;'}
 
   uvec4 encoded = encodeTrackedEdge(edgeId);
   v_encoded = vec4(encoded) / 255.0;
@@ -640,11 +640,11 @@ const WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT = (style, routing = 'off') => /* glsl *
 precision highp float;
 
 in vec4 v_encoded;
-${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (routing === 'curved' ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
+${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (usesCurveCoverage(routing) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
-  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${routing === 'curved' ? ', v_curve' : ''})) discard;` : ''}
+  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${usesCurveCoverage(routing) ? ', v_curve' : ''})) discard;` : ''}
   fragColor = v_encoded;
 }`;
 
@@ -652,11 +652,11 @@ const WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT = (style, routing = 'off') => /* 
 precision highp float;
 ${PACK_DEPTH_GLSL}
 
-${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (routing === 'curved' ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
+${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (usesCurveCoverage(routing) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
-  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${routing === 'curved' ? ', v_curve' : ''})) discard;` : ''}
+  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${usesCurveCoverage(routing) ? ', v_curve' : ''})) discard;` : ''}
   fragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
@@ -4607,7 +4607,7 @@ export class WebGPUAttributeRenderer {
     const semanticZoomExponent = Number.isFinite(this.graphLayer?.semanticZoomExponent)
       ? this.graphLayer.semanticZoomExponent
       : 0;
-    const decorated = !!this.graphLayer?.edgeLaneBase || (this.graphLayer?.edgeDecoration ?? 'solid') !== 'solid';
+    const decorated = (this.graphLayer?.activeEdgeRouting ?? 'off') !== 'off' || (this.graphLayer?.edgeDecoration ?? 'solid') !== 'solid';
     const widthScale = decorated ? 1 : (is2D ? zoom2D : EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL);
     const edgeWidthBase = this.graphLayer.edgeWidthBase * widthScale;
     const edgeWidthScale = this.graphLayer.edgeWidthScale * widthScale;
