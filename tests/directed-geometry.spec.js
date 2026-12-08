@@ -63,20 +63,26 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
       for (const id of ids) samples.push((await probeNodeContours(id, ['mapped'])).probes.mapped);
       const h = window.__helios;
       const layer = h.renderer.graphLayer;
-      const texture = layer.nodeShapeTexture.texture;
+      const getResource = () => layer.nodeRenderStyle.buffer ?? layer.nodeRenderStyle.texture;
+      const resource = getResource();
+      h.network.withBufferAccess(() => {
+        const words = h.network.getNodeAttributeBuffer('_helios_visuals_render_style').view;
+        for (const id of ids) words[id] = (words[id] & 0xff) | 0xa5beef00;
+      });
+      h.network.bumpNodeAttributeVersion('_helios_visuals_render_style');
       h.nodeMapper.channel('shape').from('$index').threshold([0.5], ['triangle', 'wye']).done();
       h._applyMappersSafely();
       await h.renderAttributeTracking();
-      const reuse = texture === layer.nodeShapeTexture.texture;
-      const codes = h.network.withBufferAccess(() => ids.map(id => h.network.getNodeAttributeBuffer('_helios_visuals_shape').view[id]));
+      const reuse = resource != null && resource === getResource();
+      const codes = h.network.withBufferAccess(() => ids.map(id => h.network.getNodeAttributeBuffer('_helios_visuals_render_style').view[id]));
       h.nodeMapper.channel('shape').constant('square').done();
       h._applyMappersSafely();
       await h.renderAttributeTracking();
-      return { samples, codes, reuse, released: layer.nodeShapeTexture == null };
+      return { samples, codes, reuse, released: layer.nodeRenderStyle == null };
     }, [a, b]);
     expect(mapped.samples.map(p => p.corner)).toEqual([a, -1]);
     expect(mapped.samples.map(p => p.cornerAlpha)).toEqual([255, 0]);
-    expect(mapped.codes).toEqual([3, 6]);
+    expect(mapped.codes).toEqual([0xa5beef03, 0xa5beef06]);
     expect(mapped.reuse && mapped.released).toBe(true);
   });
 }

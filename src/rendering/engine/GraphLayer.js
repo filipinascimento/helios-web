@@ -1,4 +1,4 @@
-import { NodeShapeTexture } from '../resources/NodeShapeTexture.js';
+import { NodeRenderStyle } from '../resources/NodeRenderStyle.js';
 import { validateEdgeDecoration, validateEdgeArrowHead, validateEdgeArrowScale } from './shaders/edgeDecoration.js';
 import { validateNodeShape } from './shaders/nodeContour.js';
 import { Layer } from './Layer.js';
@@ -96,14 +96,14 @@ export class GraphLayer extends Layer {
     return this.nodeShapeMapping?.value ?? this.nodeShape;
   }
 
-  prepareNodeShapes(network) {
+  prepareNodeRenderStyle(network) {
     this.nodeShapeMapping = network?.__heliosVisualConfig?.node?.shape;
     if (this.nodeShapeMapping?.mode === 'buffer') {
-      this.nodeShapeTexture ??= new NodeShapeTexture(this.device);
-      this.nodeShapeTexture.update(network);
-    } else if (this.nodeShapeTexture) {
-      this.nodeShapeTexture.destroy();
-      this.nodeShapeTexture = null;
+      this.nodeRenderStyle ??= new NodeRenderStyle(this.device);
+      this.nodeRenderStyle.update(network);
+    } else if (this.nodeRenderStyle) {
+      this.nodeRenderStyle.destroy();
+      this.nodeRenderStyle = null;
     }
   }
 

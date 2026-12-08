@@ -7,7 +7,7 @@ test('@webgpu draw every combination of fully mapped node- and edge-sourced chan
     const { drawFullyMappedEdges } = await import('./mapped-edge-bindings.js');
     return drawFullyMappedEdges(window.__helios.renderer.graphLayer);
   });
-  expect(result.nodeCount).toBe(8);
+  expect(result.nodeCount).toBe(9);
   expect(result.counts).toEqual(Array(16).fill(10));
   expect(result.limit).toBeGreaterThanOrEqual(10);
 });

@@ -1,5 +1,5 @@
 import { edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 function resolveNodeOptions(options = {}) {
   const node = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -630,7 +630,7 @@ uniform vec4 u_nodeStateColorMul[${stateSlots}];
 uniform vec4 u_nodeStateColorAdd[${stateSlots}];
 
 out vec4 v_color;
-${shapeTextureDeclaration(node.shape, false)}
+${nodeRenderStyleDeclaration(node.shape, false)}
 ${usesShapeIndex(node.shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 out vec4 v_outlineColor;

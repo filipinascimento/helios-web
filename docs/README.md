@@ -436,6 +436,8 @@ helios.nodeMapper.channel('shape')
 
 Arrows and other trimmed edges use the radius of the equal-area circle at each end. On a star, for example, an arrowhead can sit inside a point or leave a small gap at an indentation.
 
+On WebGPU, attribute-mapped shapes use one vertex storage buffer in the node draw. The low byte of each 32-bit word selects the shape. See the [GPU binding inventory](./webgpu-storage-buffers.md#graph-rendering-nodes) for the full layout.
+
 For a quick preview of all seven shapes, choose **Constant → Cycle by node ID**. Existing calls to `helios.nodeShape('by-id')` still set the appearance used when there is no shape mapper.
 
 [Open the mixed-shape example](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&session=0)

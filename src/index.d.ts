@@ -14,7 +14,7 @@ export const EDGE_DECORATION_FLAGS: Readonly<{
     DASHED: 268435456;
     ARROW: 536870912;
 }>;
-/** Ordered list of the seven fixed node contours used by the by-id shape cycle. */
+/** The array index is the stored shape code. Append new variants to preserve existing codes. */
 export const NODE_SHAPES: readonly ("triangle" | "diamond" | "circle" | "square" | "cross" | "star" | "wye")[];
 export type EdgeArrowHead = (typeof EdgeArrowHead)[keyof typeof EdgeArrowHead];
 /**

@@ -26,7 +26,7 @@ if (options.help) {
   --edgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
   --candidateEdgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
   --candidateNodeShape mapped       Compare an attribute mapper with the reference palette
-  --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye|by-id --profile true
+  --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye|by-id|mapped --profile true
   --settleLabels true               Require idle, stable labels before the final screenshot
   --discardOracle true              Same-input WebGPU shader/candidate oracle after timing
   --gpuTiming true                   Benchmark-only weighted, node/main, and AO GPU pass timers

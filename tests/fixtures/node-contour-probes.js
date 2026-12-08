@@ -23,6 +23,12 @@ export async function probeNodeContours(id, shapes = ['square', 'diamond', 'tria
   for (const shape of shapes) {
     if (shape === 'mapped') {
       h.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['square', 'circle']).done();
+      h._applyMappersSafely();
+      h.network.withBufferAccess(() => {
+        const words = h.network.getNodeAttributeBuffer('_helios_visuals_render_style').view;
+        words[id] |= 0xc0000000;
+      });
+      h.network.bumpNodeAttributeVersion('_helios_visuals_render_style');
     } else h.nodeShape(shape);
     h._applyMappersSafely();
     await h.renderAttributeTracking();

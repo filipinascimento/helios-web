@@ -4,7 +4,7 @@ export async function drawFullyMappedEdges(layer) {
   const helios = window.__helios;
   helios.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['star', 'square']).done();
   helios._applyMappersSafely();
-  layer.prepareNodeShapes(helios.network);
+  layer.prepareNodeRenderStyle(helios.network);
   const device = layer.device.device;
   const limit = device.limits.maxStorageBufferBindingSize;
   const floats = (...values) => new Float32Array(values);
@@ -44,7 +44,8 @@ export async function drawFullyMappedEdges(layer) {
     layer.setPositionInterpolationState({ enabled: true, sourceView: floats(-45, 0, 0, 45, 0, 0), sourceCount: 2 });
     layer.updateNodeBuffersGpuIndirect(nodes, device, limit, node, {}, sources);
     const count = (info) => info.specs.filter((s) => s.type === 'read-only-storage' && (s.visibility & GPUShaderStage.VERTEX)).length;
-    const nodeCount = count(layer.resolveNodeBindings(true, node));
+    // Count group 0 and the separately bound style buffer in group 1.
+    const nodeCount = count(layer.resolveNodeBindings(true, node)) + Number(layer.nodeRenderStyle.buffer instanceof GPUBuffer);
     for (let mask = 0; mask < 16; mask++) {
       const mapped = {};
       channels.forEach((channel, i) => {
@@ -62,7 +63,7 @@ export async function drawFullyMappedEdges(layer) {
       });
       pass.setPipeline(layer.getNodePipeline(true, node));
       pass.setBindGroup(0, layer.nodeBindGroup);
-      pass.setBindGroup(1, layer.nodeShapeTexture.group);
+      pass.setBindGroup(1, layer.nodeRenderStyle.group);
       pass.setVertexBuffer(0, layer.nodeQuadBufferGpu);
       pass.draw(4, 2);
       pass.setPipeline(layer.getEdgePipelinesForMode('alpha', device, true, edge, 1, null, 'quad').quad);
@@ -145,7 +146,7 @@ export async function drawFullyMappedWebGLEdges(h) {
       network.__heliosVisualConfig = { node: { shape: original.node.shape }, edge };
       samples = null;
       await h.exportFigureBlob({ format: 'png', width: 96, height: 64, preset: 'custom', includeLabels: false, includeLegends: false });
-      if (samples?.has('u_nodeShapes')) throw Error('Edge draw unexpectedly requested node shapes');
+      if (samples?.has('u_nodeRenderStyle')) throw Error('Edge draw unexpectedly requested node shapes');
       if (!samples) throw Error('No edge quad draw');
       for (const name of required) {
         if (!samples.has(name)) throw Error(`Source combination ${mask}: missing ${name}; active: ${[...samples]}`);

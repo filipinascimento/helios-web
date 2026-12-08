@@ -16,10 +16,13 @@ This file tracks the current WebGPU storage-buffer usage and WebGL texture-backe
 | `nodeOutlineWidths` | Per-node outline widths. | No | Outline width is attribute-backed. |
 | `nodeOutlineColors` | Per-node outline colors. | No | Outline color is attribute-backed. |
 | `nodePositionsFrom` | Interpolation source positions. | No | Position interpolation is enabled. |
+| `nodeRenderStyle` | Packed node shape and reserved style bits. | No | Shape is attribute-mapped. |
 
-Total storages: min `2`, max `8`.
+Total storages: min `2`, max `9`.
 
-Fixed contours and the legacy by-ID cycle need no shape resource. An attribute-driven mapper writes one unsigned integer per sparse node ID to the WASM attribute `_helios_visuals_shape`. The node vertex shader fetches that code from one optional R32Uint texture (WebGPU group 1 or WebGL2 texture unit 7). Node rendering, depth and picking share the texture. Changes upload directly from the WASM view, using recorded row ranges when available. Switching to a fixed contour releases the GPU texture. Prepared picking uses the original node ID even for reordered draws.
+The internal WASM attribute `_helios_visuals_render_style` holds one 32-bit unsigned word per sparse node ID. The shape mapper owns bits 0–7 and preserves bits 8–31 for future render options. Codes 0–6 mean circle, square, diamond, triangle, cross, star and wye, respectively. Unassigned codes currently draw a circle. The public mapper channel is still `shape`.
+
+Attribute-mapped nodes read this word from a vertex-stage read-only storage buffer on WebGPU (group 1, binding 0) or an R32UI texture on WebGL2 (unit 7). Rendering, depth and picking share the resource. Changed ranges upload directly from WASM. Fixed contours and the by-ID cycle omit this binding. Fully mapped nodes with position interpolation require nine vertex storage bindings. An eight-slot adapter can draw mapped shapes when the other active node channels use at most seven slots.
 
 The vertex shader scales each glyph to the area of the reference circle. Edges use the existing endpoint sizes for circle-radius trimming. Changing node shapes adds zero edge bindings and does not specialize the edge shader.
 
@@ -136,8 +139,9 @@ Total storages: min `0`, max `0`.
 | `nodeTrackedInt` | Integer tracked values. | No | Tracked node attribute mode is `int`. |
 | `nodeTrackedUint` | Unsigned tracked values. | No | Tracked node attribute mode is `uint`. |
 | `nodeStates` | Per-node state bitmasks. | No | Node or edge picking needs state-aware geometry. |
+| `nodeRenderStyle` | Same word consumed by the color and depth draws. | No | Shape is attribute-mapped. |
 
-Total storages: min `2`, max `7`.
+Total storages: min `2`, max `8`.
 
 ## Picking / Attribute Tracking: Edges
 | Storage | What | Core | Activates When |
@@ -264,13 +268,13 @@ complete freshness contract and is not automatically selected by the renderer.
 
 | Section | Min | Max |
 | --- | ---: | ---: |
-| Graph Rendering: Nodes | 2 | 8 |
+| Graph Rendering: Nodes | 2 | 9 |
 | Graph Rendering: Edges | 3 | 10 |
 | Weighted Multipass: Accumulate | 3 | 10 |
 | Weighted Multipass: Resolve | 0 | 0 |
 | Density: Splat | 3 | 3 |
 | Density: Composite | 0 | 0 |
-| Picking Nodes | 2 | 7 |
+| Picking Nodes | 2 | 8 |
 | Picking Edges | 3 | 8 |
 | Label Candidate Reduction: Score/ID | 8 | 8 |
 | Label Candidate Reduction: Emit | 8 | 8 |
@@ -422,7 +426,7 @@ existing upload path. Delegated GPU position textures bypass CPU uploads as befo
 | `nodeStates` | Per-node state bitmasks. | No | Node state styling is texture-backed. |
 | `nodeOutlineWidths` | Per-node outline widths. | No | Outline width is texture-backed. |
 | `nodeOutlineColors` | Per-node outline colors. | No | Outline color is texture-backed. |
-| `nodeShapes` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
+| `nodeRenderStyle` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
 
 Total textures: min `1`, max `8`.
 
@@ -458,7 +462,7 @@ Current node picking uses at most one tracked-value texture. It does not current
 | `nodeStates` | Per-node state bitmasks. | No | State-aware node picking is active. |
 | `nodeTrackedInt` | Integer tracked values. | No | Tracked node attribute mode is `int`. |
 | `nodeTrackedUint` | Unsigned tracked values. | No | Tracked node attribute mode is `uint`. |
-| `nodeShapes` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
+| `nodeRenderStyle` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
 
 Total textures: min `1`, max `6`.
 

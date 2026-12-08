@@ -1,13 +1,14 @@
-import { NODE_SHAPE_ATTRIBUTE } from '../../pipeline/constants.js';
+import { NODE_RENDER_STYLE_ATTRIBUTE } from '../../pipeline/constants.js';
 import { attributeUploadRanges, observeAttributeRange } from './AttributeUploadRanges.js';
+import { WebGPUResourceCache } from './WebGPUResourceCache.js';
 
 const layouts = new WeakMap();
 
-function shapeLayout(device) {
+function styleLayout(device) {
   let layout = layouts.get(device);
   if (!layout) {
-    layout = device.createBindGroupLayout({ label: 'Mapped node shapes', entries: [
-      { binding: 0, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'uint' } },
+    layout = device.createBindGroupLayout({ label: 'Node render style', entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
     ] });
     layouts.set(device, layout);
   }
@@ -15,31 +16,36 @@ function shapeLayout(device) {
 }
 
 // Only mapped node pipelines declare group 1.
-export function nodeShapeLayouts(device, base, shape) {
-  return shape === 'mapped' ? [base, shapeLayout(device)] : [base];
+export function nodeRenderStyleLayouts(device, base, shape) {
+  return shape === 'mapped' ? [base, styleLayout(device)] : [base];
 }
 
-export class NodeShapeTexture {
+export class NodeRenderStyle {
   constructor(device) {
     this.gpu = device.type === 'webgpu' ? device.device : null;
     this.gl = device.gl;
-    this.maxWidth = this.gpu?.limits.maxTextureDimension2D ?? this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
+    if (this.gpu) this.cache = new WebGPUResourceCache();
+    else this.maxWidth = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
   }
 
   update(network) {
     // Filters preserve attribute rows at their original sparse node IDs.
     network = network.__heliosBaseNetwork ?? network;
-    const version = network.getNodeAttributeVersion(NODE_SHAPE_ATTRIBUTE);
+    const version = network.getNodeAttributeVersion(NODE_RENDER_STYLE_ATTRIBUTE);
     const capacity = network.nodeCapacity;
     if (this.network === network && this.version === version && this.capacity === capacity) return;
     network.withBufferAccess(() => {
-      const view = network.getNodeAttributeBuffer(NODE_SHAPE_ATTRIBUTE).view;
+      const view = network.getNodeAttributeBuffer(NODE_RENDER_STYLE_ATTRIBUTE).view;
+      const changes = observeAttributeRange(network, 'node', NODE_RENDER_STYLE_ATTRIBUTE, version);
+      if (this.gpu) {
+        this.uploadBuffer(view, network, version, changes);
+        return;
+      }
       const width = Math.min(this.maxWidth, Math.max(1, view.length));
       const height = Math.max(1, Math.ceil(view.length / width));
-      if (height > this.maxWidth) throw new RangeError('Node shapes exceed the device texture capacity.');
+      if (height > this.maxWidth) throw new RangeError('Node render style exceeds the device texture capacity.');
       const resized = !this.texture || width !== this.width || height !== this.height;
       if (resized) this.resize(width, height);
-      const changes = observeAttributeRange(network, 'node', NODE_SHAPE_ATTRIBUTE, version);
       const ranges = !resized && this.network === network
         ? attributeUploadRanges(changes, this.version, version, 1, view.length) : null;
       const upload = () => {
@@ -49,8 +55,7 @@ export class NodeShapeTexture {
           this.upload(view, 0, view.length);
         }
       };
-      if (this.gl) this.withUnpackState(upload);
-      else upload();
+      this.withUnpackState(upload);
     });
     this.network = network;
     this.version = version;
@@ -78,6 +83,23 @@ export class NodeShapeTexture {
     }
   }
 
+  uploadBuffer(view, network, version, changes) {
+    const gpu = this.gpu;
+    if (Math.max(256, Math.ceil(view.byteLength / 256) * 256) > gpu.limits.maxStorageBufferBindingSize) {
+      throw new RangeError('Node render style exceeds maxStorageBufferBindingSize.');
+    }
+    const buffer = this.cache.uploadBuffer(gpu, gpu.queue, 'nodeRenderStyle', view, {
+      version, topologyVersion: network, count: view.length, trackViewIdentity: true, attributeChange: changes,
+    }, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    if (buffer !== this.buffer) {
+      this.group = gpu.createBindGroup({
+        layout: styleLayout(gpu),
+        entries: [{ binding: 0, resource: { buffer } }],
+      });
+      this.buffer = buffer;
+    }
+  }
+
   bindGPU(pass) {
     pass.setBindGroup(1, this.group);
   }
@@ -91,45 +113,32 @@ export class NodeShapeTexture {
     this.destroy();
     this.width = width;
     this.height = height;
-    const { gpu, gl } = this;
-    if (gpu) {
-      this.texture = gpu.createTexture({ label: 'Node shapes', size: [width, height], format: 'r32uint',
-        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-      this.group = gpu.createBindGroup({ layout: shapeLayout(gpu),
-        entries: [{ binding: 0, resource: this.texture.createView() }] });
-    } else {
-      this.texture = gl.createTexture();
-      this.bindGL();
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, width, height);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    }
+    const gl = this.gl;
+    this.texture = gl.createTexture();
+    this.bindGL();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
-  // Split only at row boundaries. Both APIs consume the WASM view with an offset.
+  // Split only at row boundaries. WebGL consumes the WASM view with an offset.
   upload(view, start, count) {
     while (count > 0) {
       const x = start % this.width;
       const y = Math.floor(start / this.width);
       const width = Math.min(this.width - x, count);
       const height = x === 0 && width === this.width ? Math.floor(count / width) : 1;
-      if (this.gpu) {
-        this.gpu.queue.writeTexture({ texture: this.texture, origin: [x, y] }, view,
-          { offset: start * 4, bytesPerRow: width * 4 }, [width, height]);
-      } else {
-        const gl = this.gl;
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RED_INTEGER, gl.UNSIGNED_INT, view, start);
-      }
+      const gl = this.gl;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RED_INTEGER, gl.UNSIGNED_INT, view, start);
       start += width * height;
       count -= width * height;
     }
   }
 
   destroy() {
-    if (this.texture) {
-      if (this.gpu) this.texture.destroy();
-      else this.gl.deleteTexture(this.texture);
-    }
+    if (this.texture) this.gl.deleteTexture(this.texture);
+    this.cache?.destroy();
+    this.buffer = null;
     this.texture = null;
     this.group = null;
     this.network = null;

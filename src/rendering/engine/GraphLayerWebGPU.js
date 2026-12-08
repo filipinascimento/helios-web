@@ -1,4 +1,4 @@
-import { nodeShapeLayouts } from '../resources/NodeShapeTexture.js';
+import { nodeRenderStyleLayouts } from '../resources/NodeRenderStyle.js';
 import { edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange } from '../resources/AttributeUploadRanges.js';
@@ -96,8 +96,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
   }
 
   destroy() {
-    this.nodeShapeTexture?.destroy();
-    this.nodeShapeTexture = null;
+    this.nodeRenderStyle?.destroy();
+    this.nodeRenderStyle = null;
     this._invalidateLabelRenderResources();
     this.ambientOcclusion?.destroy?.();
     this.ambientOcclusion = null;
@@ -211,8 +211,16 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     if (this.nodePipelineCache.has(key)) return this.nodePipelineCache.get(key);
     const device = this.device?.device;
     const nodeModule = this.getNodeModule(useIndices, variant);
-    const bindGroupLayout = this.resolveNodeBindings(useIndices, variant)?.layout ?? null;
+    const bindings = this.resolveNodeBindings(useIndices, variant);
+    const bindGroupLayout = bindings?.layout;
     if (!device || !nodeModule || !bindGroupLayout || !this.baseDepthStencil) return null;
+    if (variant?.shape === 'mapped') {
+      const needed = 1 + bindings.specs.filter(spec => spec.type === 'read-only-storage'
+        && (spec.visibility & GPUShaderStage.VERTEX)).length;
+      const limit = Math.min(device.limits.maxStorageBuffersPerShaderStage,
+        device.limits.maxStorageBuffersInVertexStage ?? Infinity);
+      if (needed > limit) throw new RangeError(`Mapped nodes require ${needed} vertex storage bindings, device limit is ${limit}.`);
+    }
 
     const alphaBlend = {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
@@ -224,7 +232,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       : this.baseDepthStencil;
 
     const pipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(device, bindGroupLayout, variant?.shape) }),
+      layout: device.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(device, bindGroupLayout, variant?.shape) }),
       vertex: {
         module: nodeModule,
         entryPoint: 'nodeVertex',
@@ -1571,7 +1579,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema.visualConfig;
-    this.prepareNodeShapes(network);
+    this.prepareNodeRenderStyle(network);
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const edgeVariant = this.resolveEdgeVariant(visualConfig, { fastPath: fastEdges, is2D });
 
@@ -1722,7 +1730,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       if (!nodeCount || !nodeBindGroup || !passEncoder) return;
       passEncoder.setPipeline(nodePipeline);
       passEncoder.setBindGroup(0, nodeBindGroup);
-      this.nodeShapeTexture?.bindGPU(passEncoder);
+      this.nodeRenderStyle?.bindGPU(passEncoder);
       passEncoder.setVertexBuffer(0, this.nodeQuadBufferGpu);
       passEncoder.draw(4, nodeCount, 0, 0);
     };
@@ -1745,7 +1753,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       if (!nodeCount || !nodeBindGroup || !passEncoder || !ambientOcclusionNodePipeline) return;
       passEncoder.setPipeline(ambientOcclusionNodePipeline);
       passEncoder.setBindGroup(0, nodeBindGroup);
-      this.nodeShapeTexture?.bindGPU(passEncoder);
+      this.nodeRenderStyle?.bindGPU(passEncoder);
       passEncoder.setVertexBuffer(0, this.nodeQuadBufferGpu);
       passEncoder.draw(4, nodeCount, 0, 0);
     };

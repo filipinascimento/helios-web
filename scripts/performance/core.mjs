@@ -100,7 +100,7 @@ export function parseOptions(args) {
     } else options[key] = numeric.has(key) ? Number(value) : value;
   }
   if (!['none', 'discard-vertex', 'edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('Unknown experiment');
-  if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'by-id'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
+  if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'by-id', 'mapped'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
   if (options.candidateNodeShape != null && options.candidateNodeShape !== 'mapped') throw new Error('Invalid candidateNodeShape');
   const decorations = ['solid', 'dashed', 'arrow', 'dashed-arrow', 'by-id', 'state-bits'];
   if (!decorations.includes(options.edgeDecoration)) throw new Error('Invalid edgeDecoration');

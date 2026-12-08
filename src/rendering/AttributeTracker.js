@@ -1,6 +1,6 @@
-import { nodeShapeLayouts } from './resources/NodeShapeTexture.js';
+import { nodeRenderStyleLayouts } from './resources/NodeRenderStyle.js';
 import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
-import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
+import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
@@ -210,7 +210,7 @@ uniform vec4 u_nodeNoStateScale;
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 
 out vec4 v_encoded;
-${shapeTextureDeclaration(shape, false)}
+${nodeRenderStyleDeclaration(shape, false)}
 ${usesShapeIndex(shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 
@@ -1172,7 +1172,7 @@ export class WebGLAttributeRenderer {
       'u_nodeOutlineWidths',
       'u_nodeStates',
       'u_nodeEncoded',
-      'u_nodeShapes',
+      'u_nodeRenderStyle',
       'u_nodeTrackedFloat',
       'u_nodeTrackedInt',
       'u_nodeTrackedUint',
@@ -1889,9 +1889,9 @@ export class WebGLAttributeRenderer {
     gl.uniform1i(uniforms.u_nodeOutlineWidths, 9);
     gl.uniform1i(uniforms.u_nodeStates, 13);
     gl.uniform1i(uniforms.u_nodeEncoded, 2);
-    if (this.graphLayer.nodeShapeTexture) {
-      gl.uniform1i(uniforms.u_nodeShapes, 7);
-      this.graphLayer.nodeShapeTexture.bindGL();
+    if (this.graphLayer.nodeRenderStyle) {
+      gl.uniform1i(uniforms.u_nodeRenderStyle, 7);
+      this.graphLayer.nodeRenderStyle.bindGL();
     }
     gl.uniform1i(uniforms.u_nodeTrackedFloat, 10);
     gl.uniform1i(uniforms.u_nodeTrackedInt, 11);
@@ -2070,7 +2070,7 @@ export class WebGLAttributeRenderer {
 
   render(frame, size, config) {
     if (!this.gl || !frame?.network) return null;
-    this.graphLayer.prepareNodeShapes?.(frame.network);
+    this.graphLayer.prepareNodeRenderStyle?.(frame.network);
     if (
       this.device?.createProgram
       && (!this.programs.node || !this.uniforms.node || !this.uniforms.nodeOcclusion || !this.uniforms.nodeDepth)
@@ -3232,7 +3232,7 @@ export class WebGPUAttributeRenderer {
       'encoded',
     ];
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
     const edgeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.edgeBindGroupLayout] });
 
     const nodePipeline = gpu.createRenderPipeline({
@@ -3414,7 +3414,7 @@ export class WebGPUAttributeRenderer {
     const edgeModule = gpu.createShaderModule({ code: sources.edgeWGSL });
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, nodeBindingInfo.layout, this.graphLayer?.renderNodeShape) });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(gpu, nodeBindingInfo.layout, this.graphLayer?.renderNodeShape) });
     const edgeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [edgeBindingInfo.layout] });
 
     const nodeVertexBuffers = [
@@ -3600,7 +3600,7 @@ export class WebGPUAttributeRenderer {
       ...(mixedShapes ? ['nodeId'] : []),
     ];
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
     const nodePipeline = gpu.createRenderPipeline({
       layout: nodeLayout,
       vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
@@ -4354,7 +4354,7 @@ export class WebGPUAttributeRenderer {
         });
         pass.setPipeline(pipelines.nodePipeline);
         pass.setBindGroup(0, this.nodeBindGroup);
-        this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+        this.graphLayer.nodeRenderStyle?.bindGPU(pass);
         bindVertexSlots(pass, pipelines.nodeSlots, nodeBuffersBySlot);
         pass.draw(4, geometry.nodes.count, 0, 0);
         pass.end();
@@ -4397,7 +4397,7 @@ export class WebGPUAttributeRenderer {
         if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
           pass.setPipeline(occlusionPipelines.nodePipeline);
           pass.setBindGroup(0, this.nodeBindGroup);
-          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
           bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
           pass.draw(4, geometry.nodes.count, 0, 0);
         }
@@ -4450,7 +4450,7 @@ export class WebGPUAttributeRenderer {
           });
           pass.setPipeline(pipelines.nodeDepthPipeline);
           pass.setBindGroup(0, this.nodeBindGroup);
-          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
           bindVertexSlots(pass, pipelines.nodeSlots, nodeDepthBuffersBySlot);
           pass.draw(4, geometry.nodes.count, 0, 0);
           pass.end();
@@ -4494,7 +4494,7 @@ export class WebGPUAttributeRenderer {
           if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
             pass.setPipeline(occlusionPipelines.nodeDepthPipeline);
             pass.setBindGroup(0, this.nodeBindGroup);
-            this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+            this.graphLayer.nodeRenderStyle?.bindGPU(pass);
             bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
             pass.draw(4, geometry.nodes.count, 0, 0);
           }
@@ -5001,7 +5001,7 @@ export class WebGPUAttributeRenderer {
         });
         pass.setPipeline(pipelines.nodePipeline);
         pass.setBindGroup(0, nodeBindGroup);
-        this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+        this.graphLayer.nodeRenderStyle?.bindGPU(pass);
         pass.setVertexBuffer(0, this.cornerBuffer);
         pass.draw(4, nodeCount, 0, 0);
         pass.end();
@@ -5034,7 +5034,7 @@ export class WebGPUAttributeRenderer {
         if (canBindNode) {
           pass.setPipeline(pipelines.nodeOcclusionPipeline);
           pass.setBindGroup(0, nodeBindGroup);
-          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
           pass.setVertexBuffer(0, this.cornerBuffer);
           pass.draw(4, nodeCount, 0, 0);
         }
@@ -5071,7 +5071,7 @@ export class WebGPUAttributeRenderer {
           });
           pass.setPipeline(pipelines.nodeDepthPipeline);
           pass.setBindGroup(0, nodeBindGroup);
-          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
           pass.setVertexBuffer(0, this.cornerBuffer);
           pass.draw(4, nodeCount, 0, 0);
           pass.end();
@@ -5103,7 +5103,7 @@ export class WebGPUAttributeRenderer {
           if (canBindNode) {
             pass.setPipeline(pipelines.nodeDepthPipeline);
             pass.setBindGroup(0, nodeBindGroup);
-            this.graphLayer.nodeShapeTexture?.bindGPU(pass);
+            this.graphLayer.nodeRenderStyle?.bindGPU(pass);
             pass.setVertexBuffer(0, this.cornerBuffer);
             pass.draw(4, nodeCount, 0, 0);
           }
@@ -5128,7 +5128,7 @@ export class WebGPUAttributeRenderer {
 
   render(frame, size, config) {
     if (!this.device || !frame?.network) return null;
-    this.graphLayer.prepareNodeShapes?.(frame.network);
+    this.graphLayer.prepareNodeRenderStyle?.(frame.network);
     const network = frame.network;
     const camera = frame.camera;
     const scale = config.resolutionScale ?? 1;
@@ -5399,7 +5399,7 @@ export class AttributeTracker {
       projection,
       camHash,
       graphLayer?.renderNodeShape ?? 'circle',
-      graphLayer?.renderNodeShape === 'mapped' ? network.getNodeAttributeVersion(VISUAL_ATTRIBUTE_NAMES.NODE_SHAPE_ATTRIBUTE) : 0,
+      graphLayer?.renderNodeShape === 'mapped' ? network.getNodeAttributeVersion(VISUAL_ATTRIBUTE_NAMES.NODE_RENDER_STYLE_ATTRIBUTE) : 0,
       graphLayer?.edgeDecoration ?? 'solid',
       graphLayer?.edgeArrowHead ?? 'triangle',
       graphLayer?.edgeArrowScale ?? 1,

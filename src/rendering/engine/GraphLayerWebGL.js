@@ -148,7 +148,7 @@ function toScalarPair(value, fallback = [1, 1]) {
 const NODE_UNIFORM_NAMES = [
   'u_viewProjection',
   'u_nodeOutlineWidths',
-  'u_nodeShapes',
+  'u_nodeRenderStyle',
   'u_nodeOutlineColors',
   'u_nodeStates',
   'u_nodePositions',
@@ -882,8 +882,8 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
-    this.nodeShapeTexture?.destroy();
-    this.nodeShapeTexture = null;
+    this.nodeRenderStyle?.destroy();
+    this.nodeRenderStyle = null;
     this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
     this._prewarmEdgeVariant = null;
     this._textureStorage = new WeakMap();
@@ -2195,7 +2195,7 @@ export class GraphLayerWebGL extends GraphLayer {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema?.visualConfig ?? null;
-    this.prepareNodeShapes(network);
+    this.prepareNodeRenderStyle(network);
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const nodeConfig = visualConfig?.node ?? null;
     const edgeConfig = visualConfig?.edge ?? null;
@@ -3070,9 +3070,9 @@ export class GraphLayerWebGL extends GraphLayer {
           set1i(uniforms, 'u_nodeColors', 1);
           set1i(uniforms, 'u_nodeSizes', 4);
           set1i(uniforms, 'u_nodeOutlineWidths', 12);
-          if (this.nodeShapeTexture) {
-            set1i(uniforms, 'u_nodeShapes', 7);
-            this.nodeShapeTexture.bindGL();
+          if (this.nodeRenderStyle) {
+            set1i(uniforms, 'u_nodeRenderStyle', 7);
+            this.nodeRenderStyle.bindGL();
           }
           set1i(uniforms, 'u_nodeOutlineColors', 13);
           set1i(uniforms, 'u_nodeStates', 14);

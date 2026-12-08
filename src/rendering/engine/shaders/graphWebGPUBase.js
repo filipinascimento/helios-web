@@ -1,4 +1,4 @@
-import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
@@ -113,7 +113,7 @@ fn applyNodeShading(baseColor: vec3<f32>, local: vec2<f32>) -> vec3<f32> {
   const EDGE_TARGET_BINDING = '';
 
   const NODE_WGSL = /* wgsl */ `
-${shapeTextureDeclaration(nodeOptions.shape, true)}
+${nodeRenderStyleDeclaration(nodeOptions.shape, true)}
 ${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 const USE_NODE_INDICES : bool = ${useNodeIndices ? 'true' : 'false'};
 const USE_NODE_COLOR_BUFFER : bool = ${useNodeColorBuffer ? 'true' : 'false'};

@@ -1,8 +1,9 @@
+import { NODE_SHAPE_MASK } from '../../../pipeline/constants.js';
 import { NodeShape } from '../../../apiValues.js';
 
 // All distances are in billboard-radius units. The boundary is at one to
 // preserve the existing circle shader and its outline threshold exactly.
-/** Ordered list of the seven fixed node contours used by the by-id shape cycle. */
+/** The array index is the stored shape code. Append new variants to preserve existing codes. */
 export const NODE_SHAPES = Object.freeze(Object.values(NodeShape).filter(shape => shape !== NodeShape.ById));
 
 export function usesShapeIndex(shape) {
@@ -27,16 +28,17 @@ export function nodeVertexRadius(shape, size, nodeId, wgsl) {
     ${declaration} radius = ${base} * ${values}[glyphIndex];`;
 }
 
-export function shapeTextureDeclaration(shape, wgsl) {
+export function nodeRenderStyleDeclaration(shape, wgsl) {
   if (shape !== 'mapped') return '';
-  return wgsl ? `@group(1) @binding(0) var nodeShapes: texture_2d<u32>;
+  return wgsl ? `@group(1) @binding(0) var<storage, read> nodeRenderStyle: array<u32>;
 fn mappedNodeShape(id: u32) -> u32 {
-  let width = textureDimensions(nodeShapes).x;
-  return textureLoad(nodeShapes, vec2<i32>(i32(id % width), i32(id / width)), 0).x;
-}` : `uniform highp usampler2D u_nodeShapes;
+  let glyph = nodeRenderStyle[id] & ${NODE_SHAPE_MASK}u;
+  return select(0u, glyph, glyph < ${NODE_SHAPES.length}u);
+}` : `uniform highp usampler2D u_nodeRenderStyle;
 uint mappedNodeShape(uint id) {
-  uint width = uint(textureSize(u_nodeShapes, 0).x);
-  return texelFetch(u_nodeShapes, ivec2(id % width, id / width), 0).x;
+  uint width = uint(textureSize(u_nodeRenderStyle, 0).x);
+  uint glyph = texelFetch(u_nodeRenderStyle, ivec2(id % width, id / width), 0).x & ${NODE_SHAPE_MASK}u;
+  return glyph < ${NODE_SHAPES.length}u ? glyph : 0u;
 }`;
 }
 

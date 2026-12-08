@@ -1,5 +1,5 @@
 import { edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
   const nodeOptions = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -101,7 +101,7 @@ struct EdgeQuadVertexInput {
   const EDGE_ENDPOINT_SIZE_PAIR_EXPR = useEdgeEndpointSizeBuffer ? 'input.endpointSize' : 'globals.edgeEndpointSizeRaw';
 
   const NODE_WGSL = /* wgsl */ `
-${shapeTextureDeclaration(nodeOptions.shape, true)}
+${nodeRenderStyleDeclaration(nodeOptions.shape, true)}
 ${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 struct Camera {
   viewProjection: mat4x4<f32>,
@@ -538,7 +538,7 @@ fn semanticZoomScale(camera : Camera, globals : Globals) -> f32 {
 `;
 
   const nodeWGSL = /* wgsl */ `
-${shapeTextureDeclaration(node.shape, true)}
+${nodeRenderStyleDeclaration(node.shape, true)}
 ${nodeContourFunction(node.shape, 'wgsl')}
 ${COMMON}
 
