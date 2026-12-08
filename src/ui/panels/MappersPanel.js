@@ -582,6 +582,7 @@ export class MappersPanel {
     const isCompatibleAttribute = (scope, channel, mapperType, name, { targetMode } = {}) => {
       const info = getAttributeInfo(scope, name);
       if (!info) return false;
+      if (scope === 'edge' && /^@nodes?\./.test(name) && mapperType !== 'nodeAttribute') return false;
       if (channel === 'shape' && mapperType === 'threshold') {
         return scope === 'node' && info.dimension === 1 && isNumericAttributeType(info.type) && info.type !== AttributeType.Boolean;
       }
@@ -620,6 +621,7 @@ export class MappersPanel {
       }
 
       if (mapperType === 'nodeAttribute') {
+        if (info.type !== AttributeType.Float) return false;
         if (isColorChannel) {
           if (edgeContext) return dim === 4;
           return dim === 3 || dim === 4;
@@ -4625,12 +4627,10 @@ export class MappersPanel {
         if (ok) {
           try {
             if (window.__HELIOS_DEBUG_MAPPERS_PANEL__) {
-              const entry = helios?.network?.getNodeToEdgePassthroughs?.().find((p) => p.edgeName === '_helios_visuals_edge_color');
               console.log('[HeliosUI][MappersPanel] apply click (after)', {
                 mode,
                 channel: state.channel,
                 live: resolveLiveConfig(mode, state.channel),
-                nodeToEdgeEdgeColor: entry ?? null,
               });
             }
           } catch (error) {

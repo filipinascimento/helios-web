@@ -45,6 +45,18 @@ If you’re using `HeliosUI`, the Mappers panel includes a searchable colormap p
 
 Note: mapper configs that rely on arbitrary JavaScript functions (for example `.transform((v) => ...)` or `.scale((v) => ...)`) are not safely serializable. Persistence stores declarative mappings (`constant`, `passthrough`, `linear`, `categorical`, `colormap`, `nodeAttribute`, and `nodeToEdge`) plus built-in transforms through `transformType`/`transformPower`. Fully custom function channels are marked as unsupported in the serialized snapshot and restore to the existing/default channel instead of being replayed as a partial mapper.
 
+## Read node values at edge endpoints
+
+Edges inherit their endpoint colors by default. To color both ends from the source node, use:
+
+```js
+helios.edgeMapper.channel('color').nodeAttribute('color', 'source').done();
+```
+
+Use `'destination'` for the target or `'both'` to sample each end independently. For a custom attribute, color takes a four-component Float (RGBA). Width, opacity and endpoint size take a single Float. The shader reads these values by node ID, so changing a node value also updates the edges that use it after the usual buffer version bump and redraw.
+
+For a colormap or a JavaScript transform of a node value, map the value on the nodes first and use the resulting node attribute as the edge source. Edge-local transforms can still operate on edge attributes. A mapper that would need to read node attributes in JavaScript for every edge raises an error.
+
 ## Edge opacity and line style
 
 RGBA colors already carry alpha. To vary transparency through the color mapping alone, set the edge opacity channel to a constant of 1. Helios then omits the mapped opacity binding. An independent opacity mapping multiplies color alpha and can use a different source at each end of the edge.

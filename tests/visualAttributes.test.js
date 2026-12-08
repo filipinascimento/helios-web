@@ -393,3 +393,91 @@ test('decoration mapper updates only changed state flags and preserves other edg
   visuals.applyMappers({ edgeMapper });
   assert.deepEqual(flags(), [0x80000002, 0]);
 });
+
+test('endpoint mappings keep graph edits and source updates free of edge mirrors', async () => {
+  const network = await HeliosNetwork.create({ directed: true });
+  const columns = [EDGE_COLOR_ATTRIBUTE, EDGE_WIDTH_ATTRIBUTE, EDGE_OPACITY_ATTRIBUTE, EDGE_ENDPOINTS_SIZE_ATTRIBUTE];
+  const originalDefine = network.defineEdgeAttribute.bind(network);
+  network.defineEdgeAttribute = (name, ...args) => {
+    assert.ok(!columns.includes(name), `created a per-edge copy in ${name}`);
+    return originalDefine(name, ...args);
+  };
+  network.defineNodeToEdgeAttribute = network._copyNodeToEdgeAttribute = () => assert.fail('copied endpoints');
+  const [a, b] = network.addNodes(2);
+  network.addEdges([[a, b]]);
+  const visuals = new VisualAttributes(network);
+  const { nodeMapper, edgeMapper } = createDefaultMappers(network);
+  visuals.applyMappers({ nodeMapper, edgeMapper });
+  assert.equal(network.__heliosVisualConfig.edge.color.nodeAttribute, NODE_COLOR_ATTRIBUTE);
+  assert.equal(visuals.edgeColors, null);
+
+  network.defineNodeAttribute('rgba', AttributeType.Float, 4);
+  network.defineNodeAttribute('weight', AttributeType.Float, 1);
+  edgeMapper.channel('color').nodeAttribute('rgba', 'destination').done();
+  edgeMapper.channel('width').nodeAttribute('weight', 'source').done();
+  edgeMapper.channel('opacity').from('@nodes.weight').passthrough().done();
+  edgeMapper.channel('endpointSize').nodeAttribute('weight').done();
+  // An edge-owned decoration must coexist with indirect channels.
+  edgeMapper.channel('decoration').from('$index').categorical([0], ['arrow']).done();
+  visuals.applyMappers({ nodeMapper, edgeMapper });
+  for (const [channel, source, ends] of [
+    ['color', 'rgba', 'destination'], ['width', 'weight', 'source'],
+    ['opacity', 'weight', 'both'], ['endpointSize', 'weight', 'both'],
+  ]) {
+    const cfg = network.__heliosVisualConfig.edge[channel];
+    assert.deepEqual([cfg.source, cfg.nodeAttribute, cfg.endpoints], ['node', source, ends]);
+  }
+
+  for (let i = 0; i < 8; i += 1) {
+    const [c] = network.addNodes(1);
+    const ids = network.addEdges([[a, c], [b, c], [c, c]]);
+    network.withBufferAccess(() => {
+      const weight = network.getNodeAttributeBuffer('weight');
+      weight.view[c] = i;
+      weight.bumpVersion();
+    });
+    network.removeEdges([ids[1]]);
+    network.removeNodes([c]);
+  }
+  assert.deepEqual(network.getNodeToEdgePassthroughs(), []);
+  assert.ok(columns.every(name => !network.hasEdgeAttribute(name)));
+});
+
+test('migrates a live legacy visualization mirror to its original node source', async () => {
+  const network = await HeliosNetwork.create({ directed: true });
+  network.addNodes(2);
+  network.addEdges([[0, 1]]);
+  network.defineNodeAttribute('rgba', AttributeType.Float, 4);
+  network.defineNodeToEdgeAttribute('rgba', EDGE_COLOR_ATTRIBUTE, 'destination', true);
+  network.defineNodeAttribute('factor', AttributeType.Float);
+  network.defineNodeToEdgeAttribute('factor', EDGE_OPACITY_ATTRIBUTE, 'source', true);
+  network._copyNodeToEdgeAttribute = () => assert.fail('legacy mirror still active');
+  const visuals = new VisualAttributes(network);
+  visuals.applyMappers();
+  const cfg = network.__heliosVisualConfig.edge.color;
+  assert.deepEqual([cfg.source, cfg.nodeAttribute, cfg.endpoints], ['node', 'rgba', 'destination']);
+  assert.equal(network.hasEdgeAttribute(EDGE_COLOR_ATTRIBUTE), false);
+  assert.equal(network.__heliosVisualConfig.edge.opacity.nodeAttribute, 'factor');
+  assert.equal(network.__heliosVisualConfig.edge.opacity.mode, 'buffer');
+  network.addEdges([[1, 0]]);
+});
+
+test('edge-owned mappings retain their data across endpoint and uniform switches', async () => {
+  const network = await HeliosNetwork.create({ directed: true });
+  network.addNodes(2);
+  network.addEdges([[0, 1]]);
+  network.defineEdgeAttribute('score', AttributeType.Float);
+  network.withBufferAccess(() => { network.getEdgeAttributeBuffer('score').view[0] = 3; });
+  const visuals = new VisualAttributes(network);
+  const { nodeMapper, edgeMapper } = createDefaultMappers(network);
+  edgeMapper.channel('width').from('score').passthrough().done();
+  visuals.applyMappers({ nodeMapper, edgeMapper });
+  assert.equal(network.__heliosVisualConfig.edge.width.source, 'edge');
+  const width = () => network.withBufferAccess(() => Array.from(visuals.edgeWidths.slice(0, 2)));
+  assert.deepEqual(width(), [3, 3]);
+  edgeMapper.channel('width').nodeAttribute('size').done();
+  visuals.applyMappers({ nodeMapper, edgeMapper });
+  assert.equal(network.__heliosVisualConfig.edge.width.source, 'uniform');
+  assert.deepEqual(width(), [3, 3]);
+  assert.throws(() => edgeMapper.channel('width').from('@node.size').transform(x => x).done(), /GPU endpoint source/);
+});

@@ -159,12 +159,6 @@ const NODE_ATTRIBUTE_TO_CHANNEL = {
   [NODE_POSITION_ATTRIBUTE]: 'position',
 };
 
-function computePassthroughTargetDimension(sourceDimension = 1, endpoints = 'both', doubleWidth = true) {
-  const base = Math.max(1, sourceDimension || 1);
-  if (endpoints === 'both') return base * 2;
-  return doubleWidth ? base * 2 : base;
-}
-
 function resolveValueFromItem(item, key) {
   if (!item) return undefined;
   if (item.attributes && key in item.attributes) {
@@ -643,74 +637,41 @@ function isConstantChannel(config) {
   return config?.type === 'constant' && (!config.rules || config.rules.length === 0);
 }
 
-function isEdgeNodePassthrough(config, def) {
-  return (
-    config &&
-    def?.nodeSource &&
-    (config.type === 'passthrough' || config.type === 'nodeToEdge' || config.type === 'nodeAttribute')
-  );
-}
-
-function resolveNodeChannelNameFromConfig(config, def) {
-  const attrs = normalizeAttributes(config?.attributes);
-  const hasAttributes = attrs.length > 0;
-  for (const attr of attrs) {
-    if (typeof attr !== 'string') continue;
-    if (!/^@nodes?\./.test(attr)) continue;
-    const normalized = normalizeAttributeName(attr);
-    const channelName = NODE_ATTRIBUTE_TO_CHANNEL[normalized];
-    if (channelName) return channelName;
+/**
+ * Resolve the sparse node attribute read by an edge shader. A mapper that
+ * would need a JS pass over endpoint values cannot run as an edge visual.
+ * @internal
+ */
+export function resolveEdgeNodeAttribute(name, config) {
+  if (!config) return null;
+  const def = CHANNEL_DEFS.edge[name];
+  const attrs = normalizeAttributes(config.attributes ?? config.from);
+  const isNodeRef = attr => typeof attr === 'string' && /^@nodes?\./.test(attr);
+  const direct = ['nodeAttribute', 'nodeToEdge', 'passthrough'].includes(config.type);
+  if (def?.nodeSource && direct) {
+    if (config.nodeAttribute) return normalizeAttributeName(config.nodeAttribute);
+    if (attrs.length === 1 && isNodeRef(attrs[0])) return normalizeAttributeName(attrs[0]);
+    if (!attrs.length) return def.nodeSource;
   }
-  if (config?.nodeAttribute) {
-    const normalized = normalizeAttributeName(config.nodeAttribute);
-    return NODE_ATTRIBUTE_TO_CHANNEL[normalized] ?? null;
-  }
-  if (!hasAttributes && def?.nodeSource) {
-    const normalized = normalizeAttributeName(def.nodeSource);
-    return NODE_ATTRIBUTE_TO_CHANNEL[normalized] ?? null;
+  const ruleUsesNode = config.rules?.some(rule => normalizeAttributes(rule.attributes ?? rule.from).some(isNodeRef));
+  if (attrs.some(isNodeRef) || ruleUsesNode || ['nodeAttribute', 'nodeToEdge'].includes(config.type)) {
+    throw new TypeError(`Edge ${name} requires a single GPU endpoint source. Map values on the nodes first, then use nodeAttribute(name, endpoints).`);
   }
   return null;
 }
 
-function removeEdgeAttributeSafe(network, name, debug) {
-  if (!network?.removeEdgeAttribute || !name) return;
-  try {
-    network.removeEdgeAttribute(name);
-  } catch (error) {
-    if (isMissingAttributeError(error, 'edge')) {
-      return;
-    }
-    debug?.log?.('mapper', 'Failed to remove edge attribute', { name, error });
-    console.warn(`Mapper: failed to remove edge attribute "${name}".`, error);
-  }
-}
-
-function removeNodeToEdgeAttributeSafe(network, name, debug) {
-  if (!network?.removeNodeToEdgeAttribute || !name) return;
-  try {
-    network.removeNodeToEdgeAttribute(name);
-  } catch (error) {
-    if (isMissingAttributeError(error, 'edge')) return;
-    debug?.log?.('mapper', 'Failed to remove node-to-edge attribute', { name, error });
-    console.warn(`Mapper: failed to remove node-to-edge attribute "${name}".`, error);
-  }
-}
-
-function resolveEdgeChannelEntriesForNodeConstants(channelEntries, nodeMapper, network, debug) {
+function resolveEdgeChannelEntriesForNodeConstants(channelEntries, nodeMapper) {
   if (!channelEntries || !nodeMapper?.channels) return { entries: channelEntries, changed: false };
   let changed = false;
   for (const [name, config] of channelEntries.entries()) {
     const def = CHANNEL_DEFS.edge?.[name];
     if (!def) continue;
-    if (!isEdgeNodePassthrough(config, def)) continue;
-    const nodeChannelName = resolveNodeChannelNameFromConfig(config, def);
+    const nodeChannelName = NODE_ATTRIBUTE_TO_CHANNEL[resolveEdgeNodeAttribute(name, config)];
     if (!nodeChannelName) continue;
     const nodeConfig = nodeMapper.channels.get(nodeChannelName);
     if (!isConstantChannel(nodeConfig)) continue;
     const constantValue = nodeConfig?.value ?? nodeConfig?.defaultValue;
     if (constantValue === undefined) continue;
-    removeNodeToEdgeAttributeSafe(network, def.attribute, debug);
-    removeEdgeAttributeSafe(network, def.attribute, debug);
     channelEntries.set(name, {
       ...config,
       type: 'constant',
@@ -732,12 +693,11 @@ function resolveEdgeChannelEntriesForNodeConstants(channelEntries, nodeMapper, n
 export function resolveEdgeMapperForNodeConstants(edgeMapper, nodeMapper, options = {}) {
   if (!edgeMapper || edgeMapper.mode !== 'edge' || !nodeMapper?.channels) return edgeMapper;
   const network = options.network ?? edgeMapper.network ?? nodeMapper.network ?? null;
-  const debug = options.debug ?? null;
   const entries = new Map();
   for (const [name, config] of edgeMapper.channels.entries()) {
     entries.set(name, { ...config, attributes: config.attributes ?? config.from });
   }
-  const resolved = resolveEdgeChannelEntriesForNodeConstants(entries, nodeMapper, network, debug);
+  const resolved = resolveEdgeChannelEntriesForNodeConstants(entries, nodeMapper);
   if (!resolved.changed) return edgeMapper;
   const derived = new Mapper({ mode: 'edge', network });
   for (const [name, config] of resolved.entries.entries()) {
@@ -822,6 +782,13 @@ class ChannelBuilder {
     return this;
   }
 
+  /**
+   * Read a Float node attribute in the edge shader. Color takes four components.
+   * Width, opacity and endpoint size take one. A single-end policy uses the
+   * chosen node at both ends of the edge.
+   * @param {string} name Node attribute or visual alias such as `color`.
+   * @param {'source'|'destination'|'both'} [endpoints='both'] Nodes to sample.
+   */
   nodeAttribute(name, endpoints = 'both') {
     this.config.type = 'nodeAttribute';
     this.config.nodeAttribute = name;
@@ -872,20 +839,15 @@ const CHANNEL_DEFS = {
       dimension: 8,
       nodeSource: NODE_COLOR_ATTRIBUTE,
       nodeSourceDimension: 4,
-      nodePassthroughEndpoints: 'both',
-      nodePassthroughDoubleWidth: true,
     },
-    opacity: { attribute: EDGE_OPACITY_ATTRIBUTE, type: AttributeType.Float, dimension: 2 },
-    width: { attribute: EDGE_WIDTH_ATTRIBUTE, type: AttributeType.Float, dimension: 2 },
+    opacity: { attribute: EDGE_OPACITY_ATTRIBUTE, type: AttributeType.Float, dimension: 2, nodeSource: NODE_SIZE_ATTRIBUTE, nodeSourceDimension: 1 },
+    width: { attribute: EDGE_WIDTH_ATTRIBUTE, type: AttributeType.Float, dimension: 2, nodeSource: NODE_SIZE_ATTRIBUTE, nodeSourceDimension: 1 },
     endpointSize: {
       attribute: EDGE_ENDPOINTS_SIZE_ATTRIBUTE,
       type: AttributeType.Float,
       dimension: 2,
       nodeSource: NODE_SIZE_ATTRIBUTE,
       nodeSourceDimension: 1,
-      nodePassthroughEndpoints: 'both',
-      nodePassthroughDoubleWidth: true,
-      nodeSourceIndirect: true,
     },
   },
 };
@@ -906,7 +868,6 @@ export class Mapper {
     this.mode = options.mode ?? 'node';
     this.network = options.network ?? null;
     this.channels = new Map();
-    this.nodeToEdgeRegistrations = new Set();
   }
 
   channel(name) {
@@ -914,10 +875,6 @@ export class Mapper {
   }
 
   setChannel(name, config) {
-    const previous = this.channels.get(name);
-    if (previous) {
-      this.unregisterChannel(previous);
-    }
     const normalized = normalizeChannelConfig(name, config ?? {});
     this.ensurePercentileLookup(normalized);
     this.ensureBuffersForChannel(normalized);
@@ -929,9 +886,9 @@ export class Mapper {
     return this.channels.get(name);
   }
 
-  mapItem(item, context = {}) {
+  mapItem(item, context = {}, channels = this.channels) {
     const result = {};
-    for (const [name, config] of this.channels.entries()) {
+    for (const [name, config] of channels) {
       this.ensurePercentileLookup(config);
       result[name] = computeChannelValue(config, item, context);
     }
@@ -953,6 +910,7 @@ export class Mapper {
 
   ensureBuffersForChannel(config) {
     if (!this.network) return;
+    const source = this.mode === 'edge' && resolveEdgeNodeAttribute(config.name, config);
     const defs = CHANNEL_DEFS[this.mode] ?? {};
     const def = defs[config.name];
     if (!def) return;
@@ -960,27 +918,8 @@ export class Mapper {
       return;
     }
     const { attribute, type, dimension } = def;
-    if (this.isNodePassthroughChannel(config, def)) {
-      const sourceAttribute = this.resolveNodeSourceAttribute(config, def);
-      if (!sourceAttribute) {
-        console.warn(`Mapper: unable to resolve node attribute for ${config.name} passthrough`);
-        return;
-      }
-      const sourceDimension = this.resolveNodeSourceDimension(sourceAttribute, def);
-      if (def.nodeSourceIndirect === true) {
-        this.ensureNodeSourceAttribute(sourceAttribute, def.type, sourceDimension, config.name);
-        this.nodeToEdgeRegistrations.delete(attribute);
-        return;
-      }
-      const passthrough = this.resolvePassthroughConfig(config, def, sourceDimension, dimension);
-      this.configureNodeToEdgeAttribute({
-        attribute,
-        sourceAttribute,
-        sourceDimension,
-        type,
-        channelName: config.name,
-        ...passthrough,
-      });
+    if (source) {
+      this.ensureNodeSourceAttribute(source, type, def.nodeSourceDimension, config.name);
       return;
     }
 
@@ -1010,80 +949,6 @@ export class Mapper {
     return true;
   }
 
-  isNodePassthroughChannel(config, def) {
-    return (
-      this.mode === 'edge' &&
-      def?.nodeSource &&
-      (config.type === 'passthrough' || config.type === 'nodeToEdge' || config.type === 'nodeAttribute')
-    );
-  }
-
-  resolveNodeSourceAttribute(config, def) {
-    if (!def?.nodeSource) return null;
-    if (config.nodeAttribute) return normalizeAttributeName(config.nodeAttribute);
-    const attrs = normalizeAttributes(config.attributes);
-    for (const attr of attrs) {
-      if (typeof attr === 'string' && /^@nodes?\./.test(attr)) {
-        return normalizeAttributeName(attr);
-      }
-    }
-    return normalizeAttributeName(def.nodeSource);
-  }
-
-  resolveNodeSourceDimension(sourceAttribute, def) {
-    if (!sourceAttribute) return null;
-    const info = resolveAttributeMetadata(this.network, 'node', sourceAttribute);
-    if (info?.dimension != null) {
-      return info.dimension;
-    }
-    if (def?.nodeSourceDimension) {
-      return def.nodeSourceDimension;
-    }
-    if (def?.dimension && def?.nodePassthroughEndpoints) {
-      const estimatedEndpoints = normalizeEndpoints(def.nodePassthroughEndpoints);
-      const estimate = estimatedEndpoints === 'both' ? def.dimension / 2 : def.dimension;
-      return Math.max(1, Math.round(estimate));
-    }
-    return def?.dimension ?? 1;
-  }
-
-  resolvePassthroughConfig(config, def, sourceDimension, expectedDimension) {
-    const preferredEndpoints = normalizeEndpoints(config.endpoints ?? def.nodePassthroughEndpoints ?? 'both');
-    const defaultDoubleWidth = def.nodePassthroughDoubleWidth ?? true;
-    let endpoints = preferredEndpoints;
-    let doubleWidth = defaultDoubleWidth;
-    let targetDimension = computePassthroughTargetDimension(sourceDimension, endpoints, doubleWidth);
-    const desired = expectedDimension ?? def?.dimension;
-
-    if (desired && targetDimension !== desired) {
-      const flipDoubleWidth = computePassthroughTargetDimension(sourceDimension, endpoints, !doubleWidth);
-      if (flipDoubleWidth === desired) {
-        doubleWidth = !doubleWidth;
-        targetDimension = flipDoubleWidth;
-      } else {
-        const candidates = ['source', 'destination', 'both'];
-        for (const candidate of candidates) {
-          const candidateDoubleWidth =
-            def.nodePassthroughDoubleWidth ??
-            (candidate === 'both' ? true : doubleWidth);
-          const candidateDimension = computePassthroughTargetDimension(
-            sourceDimension,
-            candidate,
-            candidateDoubleWidth,
-          );
-          if (candidateDimension === desired) {
-            endpoints = candidate;
-            doubleWidth = candidateDoubleWidth;
-            targetDimension = candidateDimension;
-            break;
-          }
-        }
-      }
-    }
-
-    return { endpoints, doubleWidth, targetDimension };
-  }
-
   ensureNodeSourceAttribute(sourceAttribute, type, sourceDimension, channelName) {
     const sourceInfo = resolveAttributeMetadata(this.network, 'node', sourceAttribute);
     if (!sourceInfo) {
@@ -1095,120 +960,6 @@ export class Mapper {
     } catch (error) {
       console.warn(`Mapper found incompatible node attribute ${sourceAttribute} for ${channelName}:`, error);
       throw error;
-    }
-  }
-
-  configureNodeToEdgeAttribute({
-    attribute,
-    sourceAttribute,
-    sourceDimension,
-    type,
-    endpoints,
-    doubleWidth,
-    targetDimension,
-    channelName,
-  }) {
-    if (!attribute || !sourceAttribute) return;
-    this.unregisterNodeToEdge(attribute);
-    if (resolveAttributeMetadata(this.network, 'edge', attribute)) {
-      try {
-        this.removeEdgeAttribute(attribute);
-      } catch (error) {
-        console.warn(`Mapper: failed to remove existing edge attribute "${attribute}" before node-to-edge registration; retry path will verify registration.`, error);
-        // The registration path below retries removal if the edge attribute still exists.
-      }
-    }
-    const sourceInfo = resolveAttributeMetadata(this.network, 'node', sourceAttribute);
-    if (!sourceInfo) {
-      this.network.defineNodeAttribute(sourceAttribute, type, sourceDimension);
-    } else {
-      try {
-        validateAttribute(sourceInfo, sourceAttribute, type, sourceDimension);
-      } catch (error) {
-        console.warn(`Mapper found incompatible node attribute ${sourceAttribute} for ${channelName}:`, error);
-        return;
-      }
-    }
-    let passthroughOk = false;
-    try {
-      this.network.defineNodeToEdgeAttribute(sourceAttribute, attribute, endpoints, doubleWidth);
-      passthroughOk = true;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : '';
-      if (typeof this.network?.removeEdgeAttribute === 'function' && /already exists/i.test(msg)) {
-        // Retry once so endpoint changes don't get ignored when removal fails silently.
-        try {
-          this.network.removeEdgeAttribute(attribute);
-          this.network.defineNodeToEdgeAttribute(sourceAttribute, attribute, endpoints, doubleWidth);
-          passthroughOk = true;
-        } catch (retryError) {
-          console.warn(`Mapper failed to redefine node-to-edge attribute for ${channelName}:`, retryError);
-        }
-      } else {
-        console.warn(`Mapper failed to define node-to-edge attribute for ${channelName}:`, error);
-      }
-    }
-    if (passthroughOk && typeof this.network?.hasNodeToEdgeAttribute === 'function') {
-      try {
-        passthroughOk = Boolean(this.network.hasNodeToEdgeAttribute(attribute));
-      } catch (error) {
-        console.warn(`Mapper: failed to verify node-to-edge attribute "${attribute}" after registration.`, error);
-        passthroughOk = false;
-      }
-    }
-    const resolvedSourceInfo = resolveAttributeMetadata(this.network, 'node', sourceAttribute);
-    const edgeInfo = resolveAttributeMetadata(this.network, 'edge', attribute);
-    const expected = targetDimension ?? computePassthroughTargetDimension(sourceDimension, endpoints, doubleWidth);
-    validateAttribute(resolvedSourceInfo, sourceAttribute, type, sourceDimension);
-    validateAttribute(edgeInfo, attribute, type, expected);
-    if (passthroughOk) {
-      this.nodeToEdgeRegistrations.add(attribute);
-    } else {
-      this.nodeToEdgeRegistrations.delete(attribute);
-    }
-
-    // No explicit buffer bumps here: renderer invalidation for node-to-edge
-    // passthrough config changes is handled centrally in GraphLayer (derived
-    // version augmentation) to avoid surprising side-effects.
-  }
-
-  removeEdgeAttribute(name) {
-    if (!this.network?.removeEdgeAttribute || !name) return;
-    try {
-      this.network.removeEdgeAttribute(name);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : '';
-      if (/unknown edge attribute/i.test(msg) || /does not exist/i.test(msg) || /not defined/i.test(msg)) {
-        return;
-      }
-      throw error;
-    }
-  }
-
-  unregisterNodeToEdge(attribute) {
-    if (!this.network?.removeNodeToEdgeAttribute || !attribute) return;
-    try {
-      this.network.removeNodeToEdgeAttribute(attribute);
-    } catch (error) {
-      if (!isMissingAttributeError(error, 'edge')) {
-        console.warn(`Mapper: failed to unregister node-to-edge attribute "${attribute}".`, error);
-        throw error;
-      }
-    }
-    this.nodeToEdgeRegistrations.delete(attribute);
-  }
-
-  unregisterChannel(config) {
-    if (this.mode !== 'edge' || !config) return;
-    const defs = CHANNEL_DEFS[this.mode] ?? {};
-    const def = defs[config.name];
-    if (!def?.attribute || !def?.nodeSource) return;
-    if (config.type === 'passthrough' || config.type === 'nodeToEdge' || config.type === 'nodeAttribute') {
-      if (def.nodeSourceIndirect === true) {
-        this.nodeToEdgeRegistrations.delete(def.attribute);
-        return;
-      }
-      this.unregisterNodeToEdge(def.attribute);
     }
   }
 }
@@ -1370,7 +1121,7 @@ export class MapperCollection {
       }
     }
     if (this.mode === 'edge') {
-      resolveEdgeChannelEntriesForNodeConstants(channelEntries, nodeMapper, this.network, this.debug);
+      resolveEdgeChannelEntriesForNodeConstants(channelEntries, nodeMapper);
     }
     for (const [name, config] of channelEntries.entries()) {
       combined.setChannel(name, config);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edge color, width, opacity and endpoint size now read inherited node values directly on the GPU. Adding or removing edges with the default color mapper no longer refreshes a WASM copy of every endpoint color.
+
 - Draw and pick self-loops with `helios.edgeSelfLoops(true)`. Repeated loops share the existing endpoint binding and fan out around their node.
 
 - Choose outgoing, incoming, or both directions when styling edges connected to selected nodes.

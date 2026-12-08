@@ -29,7 +29,7 @@ test.describe('docs main app mappers', () => {
     const nodeAttrSelectIndex = await selectLocator.evaluateAll((selects) => {
       const isNodeAttributeSelect = (sel) => {
         const optionLabels = Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim());
-        return optionLabels.includes('Node: color') && optionLabels.includes('Node: weight');
+        return optionLabels.includes('Node: color');
       };
       return selects.findIndex(isNodeAttributeSelect);
     });
@@ -38,6 +38,7 @@ test.describe('docs main app mappers', () => {
       return Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim());
     });
     expect(nodeAttrOptions).not.toContain('Node: position');
+    expect(nodeAttrOptions).not.toContain('Node: weight');
 
     const findEndpointsSelectIndex = async () => selectLocator.evaluateAll((selects) => {
       const isEndpointsSelect = (sel) => {

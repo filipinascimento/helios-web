@@ -7681,6 +7681,7 @@ export class HeliosUI {
     const isCompatibleAttribute = (scope, channel, mapperType, name) => {
       const info = getAttributeInfo(scope, name);
       if (!info) return false;
+      if (scope === 'edge' && /^@nodes?\./.test(name) && mapperType !== 'nodeAttribute') return false;
       if (info.type != null && !isNumericAttributeType(info.type)) return false;
 
       const dim = info.dimension ?? 1;
@@ -7703,7 +7704,8 @@ export class HeliosUI {
       }
 
       if (mapperType === 'nodeAttribute') {
-        if (isColorChannel) return dim === 3 || dim === 4 || dim === 1;
+        if (info.type !== AttributeType.Float) return false;
+        if (isColorChannel) return dim === 4;
         if (isScalarChannel) return dim === 1;
         return false;
       }

@@ -3,7 +3,7 @@ import { decorationBits, EDGE_DECORATION_MASK } from '../rendering/engine/shader
 import { recordAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
 import { AttributeType } from 'helios-network';
 import { NODE_SHAPE_MASK, VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
-import { resolveEdgeMapperForNodeConstants } from './Mapper.js';
+import { resolveEdgeMapperForNodeConstants, resolveEdgeNodeAttribute } from './Mapper.js';
 
 const {
   NODE_COLOR_ATTRIBUTE,
@@ -38,13 +38,6 @@ const EDGE_CHANNEL_TO_ATTRIBUTE = {
   endpointSize: EDGE_ENDPOINTS_SIZE_ATTRIBUTE,
 };
 
-const EDGE_CHANNEL_DEFAULT_NODE_ATTRIBUTE = {
-  color: NODE_COLOR_ATTRIBUTE,
-  width: NODE_SIZE_ATTRIBUTE,
-  opacity: NODE_SIZE_ATTRIBUTE,
-  endpointSize: NODE_SIZE_ATTRIBUTE,
-};
-
 const LOW_DISCREPANCY_X = 0.7548776662466927;
 const LOW_DISCREPANCY_Y = 0.5698402909980532;
 const LOW_DISCREPANCY_Z = 0.4389596329181167;
@@ -73,12 +66,6 @@ function normalizeEndpoints(value) {
   if (value === 'source' || value === 'from') return 'source';
   if (value === 'destination' || value === 'target' || value === 'to') return 'destination';
   return 'both';
-}
-
-function normalizeAttributeName(name) {
-  if (typeof name !== 'string') return name;
-  const trimmed = name.replace(/^@nodes?\./, '');
-  return VISUAL_ATTRIBUTE_MAP[trimmed] ?? trimmed;
 }
 
 function validateAttribute(buffer, name, expected) {
@@ -181,6 +168,16 @@ export class VisualAttributes {
     this._pendingNodeAttributeBumps = new Set();
     this._pendingEdgeAttributeBumps = new Set();
     this._pendingAttributeRanges = new Map();
+    // Older renderer instances could leave a live copy registered on these
+    // reserved visual columns. Detach it before any graph edits or seeding.
+    this.legacyEdgeSources = new Map();
+    const visualColumns = new Set(Object.values(EDGE_CHANNEL_TO_ATTRIBUTE));
+    for (const entry of network.getNodeToEdgePassthroughs?.() ?? []) {
+      if (!visualColumns.has(entry.edgeName)) continue;
+      this.legacyEdgeSources.set(entry.edgeName, entry);
+      network.removeNodeToEdgeAttribute(entry.edgeName);
+      network.removeEdgeAttribute(entry.edgeName);
+    }
     this.ensureAttributes();
     this.seedMissingEdgeOpacity();
   }
@@ -231,7 +228,7 @@ export class VisualAttributes {
   }
 
   getEdgeAttributeView(name) {
-    if (!this.network) return null;
+    if (!this.network?.hasEdgeAttribute(name)) return null;
     return this.network.getEdgeAttributeBuffer(name)?.view ?? null;
   }
 
@@ -306,6 +303,7 @@ export class VisualAttributes {
    */
   seedMissingEdgeOpacity() {
     const preparedOpacity = this.prepareEdgeAttributeLookups([EDGE_OPACITY_ATTRIBUTE], { allowMissing: true });
+    if (!preparedOpacity.length) return;
     this.withBufferAccess(() => {
       const edgeIndices = this.network?.edgeIndices;
       if (!edgeIndices?.length) return;
@@ -408,6 +406,7 @@ export class VisualAttributes {
     const opacity = get('opacity');
     const endpointSize = get('endpointSize');
     const decoration = get('decoration');
+    resolveEdgeNodeAttribute('decoration', decoration);
     const directFlags = decoration?.type === 'passthrough' && decoration.attributes === EDGE_STATE_ATTRIBUTE
       && !decoration.rules?.length && !decoration.transform && !decoration.scale;
     const fixedDecoration = decoration?.type === 'constant' && !decoration.rules?.length;
@@ -443,83 +442,24 @@ export class VisualAttributes {
 
   augmentEdgeSourceConfig(edgeConfig, mapper) {
     if (!edgeConfig) return edgeConfig;
-    const passthroughs = typeof this.network?.getNodeToEdgePassthroughs === 'function'
-      ? this.network.getNodeToEdgePassthroughs()
-      : null;
-    const passthroughMap = new Map();
-    if (Array.isArray(passthroughs)) {
-      for (const entry of passthroughs) {
-        if (!entry?.edgeName) continue;
-        passthroughMap.set(entry.edgeName, entry);
-      }
-    }
-
-    const inferNodeAttributeFromConfig = (config) => {
-      if (!config) return null;
-      if (typeof config.nodeAttribute === 'string') {
-        return normalizeAttributeName(config.nodeAttribute);
-      }
-      const attrs = config.attributes ?? config.from;
-      const list = Array.isArray(attrs) ? attrs : (attrs ? [attrs] : []);
-      for (const attr of list) {
-        if (typeof attr !== 'string') continue;
-        if (!/^@nodes?\\./.test(attr)) continue;
-        return normalizeAttributeName(attr);
-      }
-      return null;
-    };
-
-    const inferNodeSourceFromMapper = (channelName) => {
-      const channel = mapper?.channels?.get?.(channelName);
-      if (!channel) return null;
-      const type = channel.type ?? channel.mode;
-      if (type !== 'passthrough' && type !== 'nodeToEdge' && type !== 'nodeAttribute') return null;
-      return {
-        source: 'node',
-        endpoints: normalizeEndpoints(channel.endpoints ?? channel.endpoint),
-        doubleWidth: channel.doubleWidth !== false,
-        nodeAttribute: inferNodeAttributeFromConfig(channel),
-      };
-    };
-
-    const channels = ['color', 'width', 'opacity', 'endpointSize'];
-    for (const channelName of channels) {
-      const entry = edgeConfig[channelName];
-      if (!entry || typeof entry !== 'object') continue;
-      const mode = entry.mode ?? 'buffer';
-      if (mode === 'uniform') {
-        entry.source = entry.source ?? 'uniform';
-        continue;
-      }
-      const edgeAttr = EDGE_CHANNEL_TO_ATTRIBUTE[channelName];
-      const passthrough = edgeAttr ? passthroughMap.get(edgeAttr) : null;
-      if (passthrough) {
+    for (const [name, attribute] of Object.entries(EDGE_CHANNEL_TO_ATTRIBUTE)) {
+      const entry = edgeConfig[name];
+      const channel = mapper?.channels?.get(name);
+      const legacy = this.legacyEdgeSources.get(attribute);
+      const source = channel ? resolveEdgeNodeAttribute(name, channel) : legacy?.sourceName;
+      if (source) {
+        entry.mode = 'buffer';
+        delete entry.value;
         entry.source = 'node';
-        entry.nodeAttribute = passthrough.sourceName ?? entry.nodeAttribute;
-        entry.endpoints = normalizeEndpoints(passthrough.endpoints);
-        entry.doubleWidth = passthrough.doubleWidth !== false;
+        entry.nodeAttribute = source;
+        entry.endpoints = normalizeEndpoints(channel?.endpoints ?? legacy?.endpoints);
+        entry.doubleWidth = true;
+      } else if (entry.mode === 'uniform') {
+        entry.source = 'uniform';
       } else {
-        const inferred = inferNodeSourceFromMapper(channelName);
-        if (inferred) {
-          entry.source = inferred.source;
-          entry.nodeAttribute = inferred.nodeAttribute ?? entry.nodeAttribute;
-          entry.endpoints = inferred.endpoints;
-          entry.doubleWidth = inferred.doubleWidth;
-        } else if (!entry.source) {
-          entry.source = 'edge';
-        }
-      }
-      if (entry.source === 'node') {
-        entry.endpoints = normalizeEndpoints(entry.endpoints);
-        if (entry.doubleWidth == null) entry.doubleWidth = true;
-        if (!entry.nodeAttribute) {
-          entry.nodeAttribute = EDGE_CHANNEL_DEFAULT_NODE_ATTRIBUTE[channelName] ?? null;
-        } else if (typeof entry.nodeAttribute === 'string') {
-          entry.nodeAttribute = normalizeAttributeName(entry.nodeAttribute);
-        }
+        entry.source ??= 'edge';
       }
     }
-
     return edgeConfig;
   }
 
@@ -607,21 +547,19 @@ export class VisualAttributes {
       return;
     }
     const edgeCount = this.network?.edgeCount ?? 0;
-    const edgeChannels = [...mapper.channels.keys()];
-    const attributes = this.collectAttributeNames(mapper, 'edge');
-    const nodeToEdgeRegistrations = mapper?.nodeToEdgeRegistrations ?? new Set();
-    const skipColor = nodeToEdgeRegistrations.has(EDGE_COLOR_ATTRIBUTE);
-    const skipOpacity = nodeToEdgeRegistrations.has(EDGE_OPACITY_ATTRIBUTE);
-    const skipEndpointSize = nodeToEdgeRegistrations.has(EDGE_ENDPOINTS_SIZE_ATTRIBUTE)
-      || visualConfig?.edge?.endpointSize?.source === 'node';
+    const cfg = visualConfig.edge;
+    // Only evaluate channels which write an edge-owned result. In a mixed
+    // mapper this also excludes node inputs from the per-edge JS traversal.
+    const channels = new Map([...mapper.channels].filter(([name]) => name === 'decoration'
+      ? cfg.decoration?.writesState
+      : cfg[name]?.mode === 'buffer' && cfg[name]?.source === 'edge'));
+    if (!channels.size && !releaseDecorationBits) return;
+    const edgeChannels = [...channels.keys()];
+    const attributes = this.collectAttributeNames(mapper, 'edge', channels);
     const preparedEdgeBuffers = this.prepareEdgeAttributeLookups(attributes.edge, { allowMissing: true });
-    const preparedNodeBuffers = this.prepareNodeAttributeLookups(attributes.node, { allowMissing: true });
     const preparedEdgeVisualBuffers = this.prepareEdgeAttributeLookups([
       ...((visualConfig?.edge?.decoration?.writesState || releaseDecorationBits) ? [EDGE_STATE_ATTRIBUTE] : []),
-      ...(skipColor || visualConfig?.edge?.color?.mode === 'uniform' ? [] : [EDGE_COLOR_ATTRIBUTE]),
-      ...(skipOpacity || visualConfig?.edge?.opacity?.mode === 'uniform' ? [] : [EDGE_OPACITY_ATTRIBUTE]),
-      ...(visualConfig?.edge?.width?.mode === 'uniform' ? [] : [EDGE_WIDTH_ATTRIBUTE]),
-      ...(skipEndpointSize || visualConfig?.edge?.endpointSize?.mode === 'uniform' ? [] : [EDGE_ENDPOINTS_SIZE_ATTRIBUTE]),
+      ...edgeChannels.map(name => EDGE_CHANNEL_TO_ATTRIBUTE[name]).filter(Boolean),
     ]);
     this.debug?.log('mapper', 'Applying edge mapper', {
       edges: edgeCount,
@@ -637,7 +575,6 @@ export class VisualAttributes {
     this.withBufferAccess(() => {
       const edgeIndices = this.network?.edgeIndices;
       const edgeBuffers = this.resolveEdgeAttributeBuffers(preparedEdgeBuffers);
-      const nodeBuffers = this.resolveNodeAttributeBuffers(preparedNodeBuffers);
       const visuals = {
         color: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_COLOR_ATTRIBUTE),
         opacity: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_OPACITY_ATTRIBUTE),
@@ -647,18 +584,13 @@ export class VisualAttributes {
       const states = this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_STATE_ATTRIBUTE);
       let firstChanged = Infinity;
       let lastChanged = -1;
-      const edgesView = this.network?.edgesView;
       if (!edgeIndices?.length) return;
       for (let i = 0; i < edgeIndices.length; i += 1) {
         const edgeId = edgeIndices[i];
         const edgeInputs = this.buildEdgeAttributeObject(edgeBuffers, edgeId);
-        const sourceId = edgesView ? edgesView[edgeId * 2] : null;
-        const targetId = edgesView ? edgesView[edgeId * 2 + 1] : null;
-        const sourceAttributes = sourceId != null ? this.buildAttributeObject(nodeBuffers, sourceId) : {};
-        const targetAttributes = targetId != null ? this.buildAttributeObject(nodeBuffers, targetId) : {};
         const mapped = mapper.mapItem(
-          { attributes: edgeInputs, source: { attributes: sourceAttributes }, target: { attributes: targetAttributes } },
-          { index: edgeId },
+          { attributes: edgeInputs, source: { attributes: {} }, target: { attributes: {} } },
+          { index: edgeId }, channels,
         );
         this.writeEdgeVisuals(edgeId, mapped, visuals);
         if (states) {
@@ -701,26 +633,15 @@ export class VisualAttributes {
     const edgeEndpointSizeBuffer = edgeCfg?.endpointSize?.mode !== 'uniform';
     const edgeEndpointSizeFromEdge = edgeEndpointSizeBuffer && edgeCfg?.endpointSize?.source !== 'node';
     const endpointSizeChannel = edgeMapper?.channels?.get?.('endpointSize') ?? null;
-    const nodeToEdgeRegistrations = edgeMapper?.nodeToEdgeRegistrations ?? new Set();
-
-    const edgeUsesNodeColor = edgeCfg?.color?.source === 'node';
-    const edgeUsesNodeSize = edgeCfg?.width?.source === 'node'
-      || edgeCfg?.opacity?.source === 'node'
-      || edgeCfg?.endpointSize?.source === 'node';
-
     if (nodeCfg?.color?.mode !== 'uniform') {
       this.ensureNodeAttribute(NODE_COLOR_ATTRIBUTE, AttributeType.Float, 4);
     }
-    if (edgeUsesNodeColor) {
-      this.ensureNodeAttribute(NODE_COLOR_ATTRIBUTE, AttributeType.Float, 4);
-    }
+
     if (nodeCfg?.shape?.mode === 'buffer') this.ensureNodeAttribute(NODE_RENDER_STYLE_ATTRIBUTE, AttributeType.UnsignedInteger, 1);
     if (nodeSizeBuffer) {
       this.ensureNodeAttribute(NODE_SIZE_ATTRIBUTE, AttributeType.Float, 1);
     }
-    if (edgeUsesNodeSize) {
-      this.ensureNodeAttribute(NODE_SIZE_ATTRIBUTE, AttributeType.Float, 1);
-    }
+
     if (nodeCfg?.outline?.mode !== 'uniform') {
       this.ensureNodeAttribute(NODE_OUTLINE_WIDTH_ATTRIBUTE, AttributeType.Float, 1);
     }
@@ -728,13 +649,13 @@ export class VisualAttributes {
       this.ensureNodeAttribute(NODE_OUTLINE_COLOR_ATTRIBUTE, AttributeType.Float, 4);
     }
 
-    if (edgeCfg?.color?.mode !== 'uniform' && !nodeToEdgeRegistrations.has(EDGE_COLOR_ATTRIBUTE)) {
+    if (edgeCfg?.color?.mode !== 'uniform' && edgeCfg?.color?.source !== 'node') {
       this.ensureEdgeAttribute(EDGE_COLOR_ATTRIBUTE, AttributeType.Float, 8);
     }
-    if (edgeCfg?.opacity?.mode !== 'uniform') {
+    if (edgeCfg?.opacity?.mode !== 'uniform' && edgeCfg?.opacity?.source !== 'node') {
       this.ensureEdgeAttribute(EDGE_OPACITY_ATTRIBUTE, AttributeType.Float, 2);
     }
-    if (edgeCfg?.width?.mode !== 'uniform') {
+    if (edgeCfg?.width?.mode !== 'uniform' && edgeCfg?.width?.source !== 'node') {
       this.ensureEdgeAttribute(EDGE_WIDTH_ATTRIBUTE, AttributeType.Float, 2);
     }
 
@@ -1161,65 +1082,7 @@ export class VisualAttributes {
     }
   }
 
-  ensureNodeToEdgeAttribute(sourceName, edgeName, sourceDimension) {
-    const targetDimension = sourceDimension * 2;
-    const expected = { dimension: targetDimension, type: AttributeType.Float };
-    const info = this.network.getEdgeAttributeInfo(edgeName);
-    const hasAttribute = this.network.hasEdgeAttribute(edgeName);
-
-    if (!hasAttribute) {
-      this.network.defineNodeToEdgeAttribute(sourceName, edgeName, 'both');
-    } else if (attributeInfoMismatched(info, expected)) {
-      const currentDim = info?.dimension ?? targetDimension;
-      const shouldExpand = currentDim > 0 && currentDim < targetDimension;
-      const hasExistingRows = (this.network.edgeCapacity ?? this.network.edgeCount ?? 0) > 0;
-      let preserved = null;
-      if (shouldExpand && hasExistingRows) {
-        try {
-          const buffer = this.network.getEdgeAttributeBuffer(edgeName);
-          const view = buffer?.view ?? null;
-          const count = view ? Math.floor(view.length / currentDim) : 0;
-          preserved = this.withBufferAccess(() => {
-            return expandAttributeData({
-              view,
-              count,
-              fromDimension: currentDim,
-              toDimension: targetDimension,
-            });
-          });
-        } catch (error) {
-          warnOnce(this, `node-to-edge-preserve:${edgeName}`, `VisualAttributes: failed to preserve edge attribute "${edgeName}" while expanding node-to-edge metadata; aborting redefinition.`, { error });
-          throw error;
-        }
-      }
-      console.warn(
-        `Edge attribute ${edgeName} metadata mismatch: redefining with dimension ${targetDimension} type ${AttributeType.Float} (saw dimension ${info?.dimension ?? 'unknown'}, type ${info?.type ?? 'unknown'})` +
-          (shouldExpand ? ' Existing data was expanded and padded to the new dimension.' : ''),
-      );
-      this.network.removeEdgeAttribute(edgeName);
-      this.network.defineNodeToEdgeAttribute(sourceName, edgeName, 'both');
-      if (preserved) {
-        this.withBufferAccess(() => {
-          const buffer = this.network.getEdgeAttributeBuffer(edgeName);
-          if (buffer?.view) {
-            buffer.view.set(preserved.subarray(0, buffer.view.length));
-          }
-        });
-      }
-    }
-
-    try {
-      this.withBufferAccess(() => {
-        const buffer = this.network.getEdgeAttributeBuffer(edgeName);
-        validateAttribute(buffer, edgeName, expected);
-      });
-    } catch (error) {
-      // If no edge capacity is allocated yet, buffer pointers may be unavailable; defer validation.
-      if (this.network.edgeCapacity > 0) throw error;
-    }
-  }
-
-  collectAttributeNames(mapper, mode) {
+  collectAttributeNames(mapper, mode, channels = mapper.channels) {
     const node = new Set();
     const edge = new Set();
     const add = (attr) => {
@@ -1234,7 +1097,7 @@ export class VisualAttributes {
         }
       }
     };
-    for (const config of mapper.channels.values()) {
+    for (const config of channels.values()) {
       add(config.attributes ?? config.from);
       if (config.rules) {
         for (const rule of config.rules) {

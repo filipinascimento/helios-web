@@ -24,3 +24,62 @@ for (const routing of ['off', 'offset', 'curved', 'clockwise', 'self-loops']) {
     expect(Math.min(...counts)).toBeGreaterThanOrEqual(8);
   });
 }
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}edge shaders follow edits to node-owned attributes`, async ({ page }) => {
+    await page.goto(`/?dataset=edge-styles&mode=2d&session=0&renderer=${renderer}`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    const samples = await page.evaluate(async () => {
+      const h = window.__helios;
+      const net = h.network;
+      const float = net.getNodeAttributeInfo('_helios_visuals_position').type;
+      net.defineNodeAttribute('endpointColor', float, 4);
+      net.defineNodeAttribute('endpointFactor', float, 1);
+      net.withBufferAccess(() => net.getNodeAttributeBuffer('endpointFactor').view.fill(1));
+      const copies = [];
+      net.defineNodeToEdgeAttribute = net._copyNodeToEdgeAttribute = (...args) => {
+        copies.push(args);
+        throw new Error('Unexpected node-to-edge copy');
+      };
+      h.edgeMapper.channel('color').nodeAttribute('endpointColor', 'source').done();
+      for (const name of ['width', 'opacity', 'endpointSize']) {
+        h.edgeMapper.channel(name).nodeAttribute('endpointFactor', 'both').done();
+      }
+      h.nodeOpacityBase(0).nodeOpacityScale(0).edgeWidthBase(4).edgeOpacityBase(1);
+      h._applyMappersSafely();
+      const sample = async color => {
+        net.withBufferAccess(() => {
+          const buffer = net.getNodeAttributeBuffer('endpointColor');
+          for (const id of net.nodeIndices) buffer.view.set(color, id * 4);
+          buffer.bumpVersion();
+        });
+        const blob = await h.exportFigureBlob({ format: 'png', preset: 'custom', width: 400, height: 300,
+          transparentBackground: true, includeLabels: false, includeLegends: false });
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let red = 0;
+        let blue = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 128) continue;
+          if (data[i] > data[i + 2] + 64) red += 1;
+          if (data[i + 2] > data[i] + 64) blue += 1;
+        }
+        return { red, blue };
+      };
+      return { first: await sample([1, 0, 0, 1]), second: await sample([0, 0, 1, 1]),
+        copies, registrations: net.getNodeToEdgePassthroughs() };
+    });
+    expect(samples.first.red).toBeGreaterThan(100);
+    expect(samples.second.blue).toBeGreaterThan(100);
+    expect(samples.first.blue).toBe(0);
+    expect(samples.second.red).toBe(0);
+    expect(samples.copies).toEqual([]);
+    expect(samples.registrations).toEqual([]);
+  });
+}

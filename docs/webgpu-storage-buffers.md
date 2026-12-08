@@ -37,7 +37,7 @@ The vertex shader scales glyphs to the area of the reference circle, with a fact
 | `nodeStates` | Endpoint node state bitmasks. | No | Endpoint-state edge specialization is active. |
 | `edgeStates` | Per-edge state bitmasks. | No | Edge state styling is active. |
 | `edgeColors` | Per-edge RGBA colors. | No | Edge color is buffer-backed from edge data. |
-| `edgeNodeColorSource` | Node scalar/color source for edge color. | No | Edge color is buffer-backed from node data. |
+| `edgeNodeColorSource` | Node RGBA source for edge color. | No | Edge color is buffer-backed from node data. |
 | `edgeWidths` | Per-edge width pairs. | No | Edge width is buffer-backed from edge data. |
 | `edgeNodeWidthSource` | Node scalar source for edge width. | No | Edge width is buffer-backed from node data. |
 | `edgeOpacities` | Per-edge opacity pairs. | No | Edge opacity is buffer-backed from edge data. |
@@ -46,6 +46,8 @@ The vertex shader scales glyphs to the area of the reference circle, with a fact
 | `edgeNodeEndpointSizeSource` | Node scalar source for edge endpoint size. | No | Edge endpoint size is buffer-backed from node data and endpoint geometry is needed for trim or edge-width clamping. |
 
 Total storages: min `3`, max `10`.
+
+When a channel inherits a node attribute, the vertex shader uses the two IDs in `edgeEndpoints` to index node storage. WebGL2 uses node-indexed texture fetches for the same operation. The mapper registers no WASM node-to-edge transfer and allocates no per-edge column for the inherited values. Source-only and destination-only mappings use the chosen ID at both ends. The default edge color uses this path. A constant node visual can supply its value as a uniform.
 
 Straight-edge decorations reuse the existing static vertex buffer. The first four vertices form the shaft. Triangle and diamond heads use three more vertices. A bar uses four. Head shape and scale occupy two spare floats in the existing WebGPU draw and picking uniform buffers. WebGL2 uses a vec2 uniform. Changing either setting reuses the compiled pipelines and per-edge resources. The by-ID palette uses the original edge ID. The state-bit palette reads bits 28 and 29 of the existing edge state word and excludes them from interaction styling. Fixed styles need no style resource. State-bit mode enables the existing state binding when it would otherwise be inactive. The decoration mapper writes bits 28 and 29 directly into the WASM edge-state attribute during mapper evaluation. Only changed state ranges are marked for upload. The edge-state passthrough reads existing flags without rewriting them. Color and picking shaders share the same layout and the mapped maximum remains ten storage bindings. Both palettes use one additional varying for the dash pattern. The hardware test in `tests/mapped-edge-bindings.spec.js` uploads all four mapped channels, switches each independently between edge and endpoint data, and submits every combination with both state buffers and position interpolation enabled.
 
