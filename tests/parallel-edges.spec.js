@@ -38,3 +38,20 @@ for (const renderer of ['webgl', 'webgpu']) {
     });
   }
 }
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}incremental edits upload only dirty endpoint pages`, async ({ page }) => {
+    await page.goto(`/?dataset=ws&nodes=10000&seed=47&layout=none&mode=2d&session=0&renderer=${renderer}`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && !window.__helios._pendingFrameNetwork);
+    const result = await page.evaluate(async () => {
+      const { probeEndpointUploads } = await import('/tests/fixtures/parallel-edge-probe.js');
+      return probeEndpointUploads();
+    });
+    expect(result.released).toBe(true);
+    expect(result.idle).toBe(0);
+    for (const bytes of result.bytes) {
+      expect(bytes).toBeGreaterThan(0);
+      expect(bytes).toBeLessThan(result.full / 16);
+    }
+  });
+}

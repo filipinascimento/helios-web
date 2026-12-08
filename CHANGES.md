@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Routed views share an incremental WASM endpoint-pair index. WebGPU and WebGL2 upload changed endpoint and lane pages after sparse edits.
+
 - Separate parallel and reciprocal edges with straight offsets or GPU-drawn curves. Set **Appearance → Edges → Parallel edges** or call `helios.edgeRouting('offset')`. Routing is off by default.
 
 - Keep the first node as the double-click target when a layout moves it between clicks. Camera follow updates use the current target position and finish within the follow interval.

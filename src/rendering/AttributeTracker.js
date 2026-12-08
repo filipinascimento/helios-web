@@ -2364,7 +2364,12 @@ export class WebGLAttributeRenderer {
             ),
           });
         }
-        if (totalEdgeCount > 0 && edgeEndpoints) {
+        if (totalEdgeCount > 0 && edges.endpointSnapshot && sharedResources?.textures?.edgeEndpoints) {
+          const texture = sharedResources.textures.edgeEndpoints;
+          this.graphLayer.uploadUintTexture('edgeEndpoints', texture, edgeEndpoints, 2,
+            totalEdgeCount, edgeEndpointsVersion, edges.endpointSnapshot.change, edges.endpointSnapshot.source);
+          drawTextures.edgeEndpoints = texture;
+        } else if (totalEdgeCount > 0 && edgeEndpoints) {
           drawTextures.edgeEndpoints = this.resolveSharedTexture({
             slot: 'edgeEndpoints',
             localTexture: this.textures.edgeEndpoints,
@@ -4664,7 +4669,7 @@ export class WebGPUAttributeRenderer {
 
     const uploadStorage = (key, source, meta) => {
       if (!source || !resourceCache) return null;
-      return resourceCache.uploadBuffer(gpu, gpu.queue, key, source, { ...meta, trackViewIdentity: false }, storageUsage);
+      return resourceCache.uploadBuffer(gpu, gpu.queue, key, source, { trackViewIdentity: false, ...meta }, storageUsage);
     };
 
     const resolveStorage = (candidate, fallback) => {
@@ -4805,13 +4810,16 @@ export class WebGPUAttributeRenderer {
       ? resolveStorage({
         key: 'indirect:edge:endpoints',
         version: edges.versions?.endpoints ?? edgeTopology,
-        topologyVersion: edgeTopology,
+        topologyVersion: edges.endpointSnapshot?.source ?? edgeTopology,
         byteLength: edgeEndpointsView?.byteLength ?? 0,
       }, () => uploadStorage('indirect:edge:endpoints', edgeEndpointsView, {
         label: 'AttributeTracker edge endpoints',
         version: edges.versions?.endpoints ?? edgeTopology,
-        topologyVersion: edgeTopology,
-        count: edgeCount,
+        topologyVersion: edges.endpointSnapshot?.source ?? edgeTopology,
+        count: edges.endpointSnapshot ? edgeEndpointsView.length / 2 : edgeCount,
+        components: 2,
+        attributeChange: edges.endpointSnapshot?.change,
+        trackViewIdentity: !!edges.endpointSnapshot,
       }))
       : zeroStorage;
 

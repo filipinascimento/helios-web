@@ -53,7 +53,7 @@ Chrome and native Safari on the tested Mac both submit all sixteen combinations 
 
 ### Parallel-edge routing
 
-Routing defaults to `off`. On the first routed draw after a topology change, the WASM core sorts active non-loop edges by their unordered endpoint pair and original edge ID. Only pairs with multiple edges need lanes. Their presence enables an extended `edgeEndpoints` upload. Its first two uint32 words per capacity slot still hold the source and target IDs. The tail stores one signed float per slot, padded to a whole RG32UI texel. The renderer borrows this single WASM allocation for upload. It retains no JS copy. The base of the tail occupies a spare uniform word used by the color and picking passes. Filtering preserves lane identities from the underlying network.
+Routing defaults to `off`. The first routed view builds a WASM hash table of unordered endpoint pairs. A singleton bucket references one edge ID. A tag bit distinguishes groups, which store their member IDs in ascending order. Native insertion and deletion update the affected pairs, including edges removed with a node. Before drawing, the core flushes each changed group once. Multiple views share the index. The last view to disable routing or close releases it. Compaction remaps IDs and requires a fresh index. Only pairs with multiple edges need lanes. Their presence enables an extended `edgeEndpoints` upload. Its first two uint32 words per capacity slot still hold the source and target IDs. The tail stores one signed float per slot, padded to a whole RG32UI texel. The renderer borrows this single WASM allocation for upload. It retains no JS copy. The base of the tail occupies a spare uniform word used by the color and picking passes. Filtering preserves lane identities from the underlying network.
 
 With routing off, or after classification finds only single edges, both renderers use the ordinary shader. In a mixed graph the routed shader reads one lane by sparse edge ID. Offsets translate the shaft and adjust the endpoint trim to meet the node circle. Curves use a four-vertex bounding quad with a sinusoidal centerline and horizontal end tangents in local edge coordinates. Color, picking and depth use the same coverage. Broad curves shade additional pixels. Both modes use the existing endpoint binding on WebGPU and the existing endpoint texture on WebGL2. A fully mapped edge draw still uses ten WebGPU vertex storage bindings.
 
@@ -66,7 +66,11 @@ To repeat the timing comparison, start Vite and run `HELIOS_BENCH_URL=http://loc
 | WebGL2, overview | 2.1 ms | 2.5 ms | 3.3 ms |
 | WebGL2, 4× | 1.7 ms | 1.9 ms | 2.4 ms |
 
-WASM lane preparation took 104–106 ms after inserting the duplicate edges. The padded lane tail used 1.53 MiB for this graph's capacity. Changes to the camera, positions or routing mode reuse the classification.
+The padded lane tail used 1.53 MiB for this graph's capacity. Camera changes and moving nodes reuse the classification. Switching between offsets and curves reuses both the index and the lane tail.
+
+Native edits mark pages of 32 RG32UI texels (256 bytes). Both backends upload the changed pages from the original WASM view when the previous revision is resident. A new or resized resource, a missed revision, or changes covering at least half the resource use a full upload. The endpoint resource keeps its existing binding. The active edge ID list and mapped attributes have their own upload policies.
+
+To time edits independently of drawing, run `node scripts/benchmark-edge-lane-edits.mjs` in the built Helios Network checkout. On an M1 Max with one million edges the first index build took about 175 ms. Adding a batch of 64 reciprocal edges and preparing their lanes took 0.06 ms (median of ten batches). Removing an outgoing edge from a 200,000-neighbor hub took 0.69 ms including native adjacency removal. Adding a reciprocal edge to a group of 16,384 took 0.23 ms including re-spacing the existing group.
 
 ### Isolated edge-frame experiment
 

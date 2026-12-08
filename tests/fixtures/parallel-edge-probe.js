@@ -50,3 +50,51 @@ export async function probeParallelEdges(mode) {
   }
   return { ids: [...ids].sort(), misses, gaps, maxDistance, backend: h.renderer.device.type };
 }
+
+// Measure the actual endpoint writes while repeatedly adding and removing reciprocal edges.
+export function probeEndpointUploads() {
+  const h = window.__helios, net = h.network, layer = h.renderer.graphLayer, device = h.renderer.device;
+  h.stopLayout();
+  h.stopCameraTransition();
+  const [a, b] = net.withBufferAccess(() => [...net.edgesView.subarray(0, 2)]);
+  const [reversed] = net.addEdges([[b, a]]);
+  h.edgeRouting('offset');
+  h.scheduler.stop();
+  const draw = () => h.renderer.render({ network: net, camera: h.renderer.camera, timestamp: performance.now() });
+  draw();
+  const full = net.withBufferAccess(() => net.__heliosRoutedEndpoints.byteLength);
+  const uploads = [];
+  let restore;
+  if (device.type === 'webgpu') {
+    const queue = device.device.queue, write = queue.writeBuffer;
+    queue.writeBuffer = function (target, offset, view, ...args) {
+      if (target === layer.edgeBuffersGpu.endpoints.buffer) uploads.push(view.byteLength);
+      return write.call(this, target, offset, view, ...args);
+    };
+    restore = () => { queue.writeBuffer = write; };
+  } else {
+    const gl = device.gl, upload = gl.texSubImage2D;
+    gl.texSubImage2D = function (...args) {
+      if (gl.getParameter(gl.TEXTURE_BINDING_2D) === layer.edgeTextures.endpoints) uploads.push(args[4] * args[5] * 8);
+      return upload.apply(this, args);
+    };
+    restore = () => { gl.texSubImage2D = upload; };
+  }
+  try {
+    const bytes = [];
+    for (let i = 0; i < 5; i++) {
+      const ids = net.addEdges([[a,b], [b,a]]);
+      draw();
+      bytes.push(uploads.splice(0).reduce((sum, n) => sum + n, 0));
+      net.removeEdges(ids);
+      draw();
+      bytes.push(uploads.splice(0).reduce((sum, n) => sum + n, 0));
+    }
+    draw();
+    const idle = uploads.length;
+    h.edgeRouting('off');
+    net.removeEdges([reversed]);
+    draw();
+    return { full, bytes, idle, released: !net.__heliosEdgeLaneSnapshot };
+  } finally { restore(); }
+}

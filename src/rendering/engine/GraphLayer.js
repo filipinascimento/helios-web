@@ -107,12 +107,29 @@ export class GraphLayer extends Layer {
     }
   }
 
+  get edgeRouting() { return this._edgeRouting; }
+
+  set edgeRouting(mode) {
+    this._edgeRouting = mode;
+    if (mode === 'off') this.releaseEdgeRouting();
+  }
+
+  releaseEdgeRouting() {
+    this._edgeLaneNetwork?.__heliosReleaseEdgeLanes?.(this);
+    this._edgeLaneNetwork = null;
+    this.edgeLaneBase = 0;
+  }
+
   prepareEdgeRouting(network) {
     this.edgeLaneBase = 0;
     if (!this.edgeRouting || this.edgeRouting === 'off') return;
     const base = network.__heliosBaseNetwork ?? network;
     if (!base.__heliosPrepareEdgeLanes) throw new Error('Parallel edge routing requires a Helios Network build with edge lanes');
-    this.edgeLaneBase = base.__heliosPrepareEdgeLanes();
+    if (this._edgeLaneNetwork !== base) {
+      this.releaseEdgeRouting();
+      this._edgeLaneNetwork = base;
+    }
+    this.edgeLaneBase = base.__heliosPrepareEdgeLanes(this);
   }
 
   get activeEdgeRouting() {

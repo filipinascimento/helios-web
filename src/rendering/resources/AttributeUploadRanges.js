@@ -47,7 +47,7 @@ export function observeAttributeRange(network, scope, name, version) {
 
 export function attributeUploadRanges(change, previousVersion, version, components, length) {
   if (!change || change.baseVersion !== previousVersion || change.version !== version
-    || !Number.isSafeInteger(components) || components < 1 || !change.ranges?.length) return null;
+    || !Number.isSafeInteger(components) || components < 1 || !Array.isArray(change.ranges) || (!change.ranges.length && !change.paged)) return null;
   const ranges = [];
   let total = 0;
   for (const range of change.ranges) {
@@ -55,5 +55,5 @@ export function attributeUploadRanges(change, previousVersion, version, componen
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || start < 0 || count <= 0 || start + count > length) return null;
     ranges.push({ start, count }); total += count;
   }
-  return ranges.length <= 16 && total < length / 2 ? ranges : null;
+  return (change.paged || ranges.length <= 16) && total < length / 2 ? ranges : null;
 }

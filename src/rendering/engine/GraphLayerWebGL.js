@@ -882,6 +882,7 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
+    this.releaseEdgeRouting();
     this.nodeRenderStyle?.destroy();
     this.nodeRenderStyle = null;
     this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
@@ -1612,7 +1613,9 @@ export class GraphLayerWebGL extends GraphLayer {
         },
       };
 
+      const endpointSnapshot = this._edgeLaneNetwork?.__heliosEdgeLaneSnapshot;
       const edges = {
+        endpointSnapshot,
         endpoints: this.edgeLaneBase ? (network.__heliosBaseNetwork ?? network).__heliosRoutedEndpoints : network.edgesView ?? null,
         colors: edgeColors?.view ?? null,
         widths: edgeWidths?.view ?? null,
@@ -1624,7 +1627,7 @@ export class GraphLayerWebGL extends GraphLayer {
         indexDirtyRange: edgeIndexDirtyRange,
         count: edgeIndices?.length ?? 0,
         versions: {
-          endpoints: topologyVersions?.edge ?? 0,
+          endpoints: endpointSnapshot?.version ?? topologyVersions?.edge ?? 0,
           colors: edgeColors?.version ?? 0,
           widths: edgeWidths?.version ?? 0,
           opacities: edgeOpacities?.version ?? 0,
@@ -1824,11 +1827,11 @@ export class GraphLayerWebGL extends GraphLayer {
     return true;
   }
 
-  uploadUintTexture(slot, texture, view, components, count, version, attributeChange = null) {
+  uploadUintTexture(slot, texture, view, components, count, version, attributeChange = null, source) {
     if (!view || !texture || !count) return false;
     const { gl } = this;
     const meta = this._textureContents.get(texture);
-    if (meta?.texture === texture && meta.components === components && meta.type === gl.UNSIGNED_INT
+    if (meta?.texture === texture && meta.source === source && meta.components === components && meta.type === gl.UNSIGNED_INT
       && this.isSameView(meta, view, version, count)) {
       this.textureMeta[slot] = meta;
       return true;
@@ -1836,11 +1839,12 @@ export class GraphLayerWebGL extends GraphLayer {
     const formatInfo = components === 2
       ? { internalFormat: gl.RG32UI, format: gl.RG_INTEGER }
       : { internalFormat: gl.R32UI, format: gl.RED_INTEGER };
-    const compatible = meta?.texture === texture && meta.components === components && meta.type === gl.UNSIGNED_INT
+    const compatible = meta?.texture === texture && meta.source === source && meta.components === components && meta.type === gl.UNSIGNED_INT
       && meta.count === count && meta.buffer === view.buffer && meta.byteOffset === view.byteOffset && meta.byteLength === view.byteLength;
     const ranges = compatible ? attributeUploadRanges(attributeChange, meta.version, version, components, Math.min(view.length, count * components)) : null;
     this.uploadTexture2D(texture, view, components, count, formatInfo, gl.UNSIGNED_INT, ranges);
     this.rememberView(slot, view, version, count, texture, components, gl.UNSIGNED_INT);
+    this.textureMeta[slot].source = source;
     return true;
   }
 
@@ -2540,6 +2544,8 @@ export class GraphLayerWebGL extends GraphLayer {
             2,
             endpointCount,
             edges.versions?.endpoints ?? 0,
+            edges.endpointSnapshot?.change,
+            edges.endpointSnapshot?.source,
           );
           if (edges.colors) {
             const edgeColorCount = Math.floor((edges.colors.length ?? 0) / 8);

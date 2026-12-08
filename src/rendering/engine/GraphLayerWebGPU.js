@@ -96,6 +96,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
   }
 
   destroy() {
+    this.releaseEdgeRouting();
     this.nodeRenderStyle?.destroy();
     this.nodeRenderStyle = null;
     this._invalidateLabelRenderResources();
@@ -1063,8 +1064,10 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       resourceCache.uploadBuffer(device, device.queue, 'indirect:edge:endpoints', endpoints, {
         label: 'Edge endpoints buffer',
         version: versions.endpoints ?? versions.topology ?? 0,
-        topologyVersion: versions.topology ?? 0,
-        count: edgeCount,
+        topologyVersion: edges.endpointSnapshot?.source ?? versions.topology ?? 0,
+        count: edges.endpointSnapshot ? endpoints.length / 2 : edgeCount,
+        components: 2,
+        attributeChange: edges.endpointSnapshot?.change,
         trackViewIdentity: true,
       }, storageUsage);
       if (useEdgeColorBuffer) {
@@ -1499,7 +1502,9 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         },
       };
 
+      const endpointSnapshot = this._edgeLaneNetwork?.__heliosEdgeLaneSnapshot;
       const edges = {
+        endpointSnapshot,
         endpoints: this.edgeLaneBase ? (network.__heliosBaseNetwork ?? network).__heliosRoutedEndpoints : network.edgesView ?? null,
         colors: edgeColors?.view ?? null,
         widths: edgeWidths?.view ?? null,
@@ -1511,7 +1516,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         indexDirtyRange: edgeIndexDirtyRange,
         count: edgeIndices?.length ?? 0,
         versions: {
-          endpoints: topologyVersions?.edge ?? 0,
+          endpoints: endpointSnapshot?.version ?? topologyVersions?.edge ?? 0,
           colors: edgeColors?.version ?? 0,
           widths: edgeWidths?.version ?? 0,
           opacities: edgeOpacities?.version ?? 0,
