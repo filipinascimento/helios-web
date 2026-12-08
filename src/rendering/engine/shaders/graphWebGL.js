@@ -1,3 +1,4 @@
+import { selectedEndpointExpression } from './selectedEndpoint.js';
 import { usesCurveCoverage, usesEdgeLanes, edgeRoutingArguments, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
@@ -43,6 +44,7 @@ function resolveEdgeOptions(options = {}) {
     endpointState: edge.endpointState !== false,
     propagateHoveredNodeToEdges: edge.propagateHoveredNodeToEdges === true,
     propagateSelectedNodesToEdges: edge.propagateSelectedNodesToEdges === true,
+    selectedEdgeDirection: edge.selectedEdgeDirection,
   };
 }
 
@@ -309,7 +311,7 @@ uint fetchEdgeState(uint id) {
     : ''}
   ${edge.propagateSelectedNodesToEdges
     ? `
-  if (((endpointStatePair.x | endpointStatePair.y) & 2u) != 0u) {
+  if ((${selectedEndpointExpression(edge.selectedEdgeDirection)} & 2u) != 0u) {
     state |= 2u;
   }`
     : ''}
@@ -366,7 +368,7 @@ uint fetchEdgeState(uint id) {
     : ''}
   ${edge.propagateSelectedNodesToEdges
     ? `
-  if (((endpointStatePair.x | endpointStatePair.y) & 2u) != 0u) {
+  if ((${selectedEndpointExpression(edge.selectedEdgeDirection)} & 2u) != 0u) {
     state |= 2u;
   }`
     : ''}

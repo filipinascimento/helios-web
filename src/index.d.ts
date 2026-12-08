@@ -48,6 +48,22 @@ export const EdgeRouting: Readonly<{
     Curved: "curved";
     Clockwise: "clockwise";
 }>;
+export type SelectedEdgeDirection = (typeof SelectedEdgeDirection)[keyof typeof SelectedEdgeDirection];
+/**
+ * Which edges inherit the selected style from their endpoints on directed networks.
+ * Both is the default. Outgoing tests the source node and Incoming tests the target.
+ * @remarks
+ * - `SelectedEdgeDirection.Both` = `'both'`
+ * - `SelectedEdgeDirection.Outgoing` = `'outgoing'`
+ * - `SelectedEdgeDirection.Incoming` = `'incoming'`
+ * @public
+ * @apiSection Constants
+ */
+export const SelectedEdgeDirection: Readonly<{
+    Both: "both";
+    Outgoing: "outgoing";
+    Incoming: "incoming";
+}>;
 export type NodeShape = (typeof NodeShape)[keyof typeof NodeShape];
 /**
  * Contour for rendered nodes. Use `ById` to cycle through the seven shapes by node ID.

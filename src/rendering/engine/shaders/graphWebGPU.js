@@ -1,3 +1,4 @@
+import { selectedEndpointExpression } from './selectedEndpoint.js';
 import { usesCurveCoverage, edgeRoutingArguments, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
@@ -161,7 +162,7 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
     : ''}
   ${propagateSelectedNodesToEdges
     ? `
-  if (((endpointStatePair.x | endpointStatePair.y) & 2u) != 0u) {
+  if ((${selectedEndpointExpression(edgeOptions.selectedEdgeDirection)} & 2u) != 0u) {
     state = state | 2u;
   }`
     : ''}

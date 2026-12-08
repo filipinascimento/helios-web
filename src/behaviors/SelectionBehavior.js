@@ -1,3 +1,4 @@
+import { SelectedEdgeDirection } from '../apiValues.js';
 import { AttributeType } from 'helios-network';
 import { HeliosFilter } from '../filters/HeliosFilter.js';
 import { Behavior } from './Behavior.js';
@@ -56,6 +57,7 @@ function selectionOptionStorageKeys(options = {}) {
   }
   for (const key of [
     'selectedConnectedEdges',
+    'selectedEdgeDirection',
     'otherSelectedNodeStyle',
     'otherSelectedEdgeStyle',
     'otherSelectedNodeTone',
@@ -97,7 +99,8 @@ function createEntrySubscribe(behavior, path) {
  * @public
  * @param {object} [options] - Selection options such as `nodeClick`,
  * `edgeClick`, `selectedConnectedEdges`, saved-selection attribute names, and
- * inactive-item styling.
+ * inactive-item styling. On directed networks, `selectedEdgeDirection` accepts
+ * `both` (default), `outgoing`, or `incoming`.
  * @returns {SelectionBehavior} Behavior that can be attached through
  * `helios.useBehavior('selection', options)`.
  * @remarks Selection state is serializable. The behavior also synchronizes
@@ -114,6 +117,7 @@ export class SelectionBehavior extends Behavior {
       nodeClick: true,
       edgeClick: false,
       selectedConnectedEdges: true,
+      selectedEdgeDirection: SelectedEdgeDirection.Both,
       selectedNodes: new Set(),
       selectedEdges: new Set(),
       savedSelectionAttribute: CURRENT_SELECTION_VALUE,
@@ -160,9 +164,13 @@ export class SelectionBehavior extends Behavior {
   }
 
   update(options = {}) {
+    if (options && Object.hasOwn(options, 'selectedEdgeDirection') && !Object.values(SelectedEdgeDirection).includes(options.selectedEdgeDirection)) {
+      throw new RangeError('selectedEdgeDirection must be both, outgoing, or incoming');
+    }
     super.update(options);
     if (!options || typeof options !== 'object') return this;
     const state = this.state;
+    if (Object.hasOwn(options, 'selectedEdgeDirection')) state.selectedEdgeDirection = options.selectedEdgeDirection;
     if (Object.prototype.hasOwnProperty.call(options, 'enableNodeSelection')) state.nodeClick = options.enableNodeSelection !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'nodeClick')) state.nodeClick = options.nodeClick !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'enableEdgeSelection')) state.edgeClick = options.enableEdgeSelection === true;
@@ -198,6 +206,7 @@ export class SelectionBehavior extends Behavior {
         nodeClick: this.state.nodeClick,
         edgeClick: this.state.edgeClick,
         selectedConnectedEdges: this.state.selectedConnectedEdges,
+        selectedEdgeDirection: this.state.selectedEdgeDirection,
         otherSelectedNodeStyle: { ...this.state.otherSelectedNodeStyle },
         otherSelectedEdgeStyle: { ...this.state.otherSelectedEdgeStyle },
         otherSelectedNodeTone: { ...this.state.otherSelectedNodeTone },
@@ -241,6 +250,17 @@ export class SelectionBehavior extends Behavior {
         getter: () => sortedArray(this.state.selectedEdges),
         setter: (value) => this.applyEdgeSelectionSet(value ?? [], 'replace', { preserveBinding: true }),
         subscribe: subscribe('selectedEdges'),
+      },
+      selectedEdgeDirection: {
+        description: 'Direction of edges styled from selected nodes on a directed network.',
+        default: 'both',
+        type: 'string',
+        scope: 'workspace',
+        aliases: ['selection.selectedEdgeDirection'],
+        ui: { label: 'Edge direction', controller: 'select', options: Object.values(SelectedEdgeDirection) },
+        getter: () => this.state.selectedEdgeDirection,
+        setter: value => this.update({ selectedEdgeDirection: value }),
+        subscribe: subscribe('selectedEdgeDirection'),
       },
       selectedConnectedEdges: {
         description: 'Highlight edges connected to selected nodes.',
@@ -355,7 +375,7 @@ export class SelectionBehavior extends Behavior {
 
   restore(snapshot = {}) {
     const options = snapshot?.options && typeof snapshot.options === 'object' ? snapshot.options : {};
-    this.update(options);
+    this.update({ selectedEdgeDirection: SelectedEdgeDirection.Both, ...options });
     this.clearSelection({ preserveBinding: true, preserveCameraFollow: true, silent: true });
     this.applyNodeSelectionSet(snapshot?.selectedNodes ?? [], 'replace', { preserveBinding: true, silent: true });
     this.applyEdgeSelectionSet(snapshot?.selectedEdges ?? [], 'replace', { preserveBinding: true, silent: true });

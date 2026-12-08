@@ -1,3 +1,4 @@
+import { selectedEndpointExpression } from './engine/shaders/selectedEndpoint.js';
 import { nodeRenderStyleLayouts } from './resources/NodeRenderStyle.js';
 import { usesCurveCoverage, usesEdgeLanes, edgeRoutingArguments, EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
@@ -387,7 +388,7 @@ void main() {
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off') => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off', selectedEdgeDirection = 'both') => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -591,7 +592,7 @@ void main() {
   if (u_hoverNodeIsVirtual == 0u && u_propagateHoveredNodeToEdges == 1 && u_hoverNodeIndex != 4294967295u && (sourceId == u_hoverNodeIndex || targetId == u_hoverNodeIndex)) {
     state |= 4u;
   }
-  if (u_propagateSelectedNodesToEdges == 1 && ((endpointStatePair.x | endpointStatePair.y) & 2u) != 0u) {
+  if (u_propagateSelectedNodesToEdges == 1 && (${selectedEndpointExpression(selectedEdgeDirection)} & 2u) != 0u) {
     state |= 2u;
   }
   float widthMul = 1.0;
@@ -1220,6 +1221,7 @@ export class WebGLAttributeRenderer {
     const routing = this.graphLayer?.activeEdgeRouting ?? 'off';
     this.edgeProgramStyle = style;
     this.edgeProgramRouting = routing;
+    this.edgeProgramSelectedDirection = this.graphLayer?.selectedEdgeDirection ?? 'both';
     for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
@@ -1228,7 +1230,7 @@ export class WebGLAttributeRenderer {
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT('solid'),
     );
     this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection),
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style, routing),
     );
     this.programs.edgeDepth = device.createProgram(
@@ -1236,7 +1238,7 @@ export class WebGLAttributeRenderer {
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT('solid'),
     );
     this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection),
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style, routing),
     );
 
@@ -2086,7 +2088,8 @@ export class WebGLAttributeRenderer {
     }
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
     const routing = this.graphLayer?.activeEdgeRouting ?? 'off';
-    if (this.device?.createProgram && ((this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing)) this.initializeEdgePrograms();
+    if (this.device?.createProgram && ((this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing
+      || (this.edgeProgramSelectedDirection ?? 'both') !== (this.graphLayer?.selectedEdgeDirection ?? 'both'))) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
     }
@@ -3374,6 +3377,7 @@ export class WebGPUAttributeRenderer {
       this.graphLayer?.renderNodeShape ?? 'circle',
       this.graphLayer?.edgeDecoration ?? 'solid',
       this.graphLayer?.activeEdgeRouting ?? 'off',
+      this.graphLayer?.selectedEdgeDirection ?? 'both',
       this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
       nodeBindingInfo?.key ?? this.composeNodeIndirectVariantKey({
         nodeSizeUniform,
@@ -3409,6 +3413,7 @@ export class WebGPUAttributeRenderer {
       edge: {
         decoration: this.graphLayer?.edgeDecoration,
         routing: this.graphLayer?.activeEdgeRouting,
+        selectedEdgeDirection: this.graphLayer?.selectedEdgeDirection,
         widthClamp: this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
         width: edgeWidthUniform ? 'uniform' : 'buffer',
         endpointSize: edgeEndpointSizeUniform ? 'uniform' : 'buffer',
@@ -5436,6 +5441,7 @@ export class AttributeTracker {
       graphLayer?.hoveredEdgeIsVirtual === true ? 1 : 0,
       graphLayer?.propagateHoveredNodeToEdges === true ? 1 : 0,
       graphLayer?.propagateSelectedNodesToEdges === true ? 1 : 0,
+      graphLayer?.selectedEdgeDirection ?? 'both',
       nodeStateScaleHash,
       edgeStateScaleHash,
       nodeNoStateScaleHash,

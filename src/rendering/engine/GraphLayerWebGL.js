@@ -1015,6 +1015,7 @@ export class GraphLayerWebGL extends GraphLayer {
       `et:${variant?.endpointState ? 1 : 0}`,
       `ph:${variant?.propagateHoveredNodeToEdges ? 1 : 0}`,
       `ps:${variant?.propagateSelectedNodesToEdges ? 1 : 0}`,
+      variant?.propagateSelectedNodesToEdges ? variant.selectedEdgeDirection ?? 'both' : 'off',
       `sh:${variant?.shading ? 1 : 0}`,
       `c:${variant?.colorBuffer ? 'B' : 'U'}:${variant?.colorSource}:${variant?.colorEndpoints}`,
       `w:${variant?.widthBuffer ? 'B' : 'U'}:${variant?.widthSource}:${variant?.widthEndpoints}`,
@@ -1090,6 +1091,7 @@ export class GraphLayerWebGL extends GraphLayer {
         endpointState: edgeVariant?.endpointState === true,
         propagateHoveredNodeToEdges: edgeVariant?.propagateHoveredNodeToEdges === true,
         propagateSelectedNodesToEdges: edgeVariant?.propagateSelectedNodesToEdges === true,
+        selectedEdgeDirection: edgeVariant?.selectedEdgeDirection,
         shading: edgeVariant?.shading === true,
       },
     };
@@ -1466,6 +1468,7 @@ export class GraphLayerWebGL extends GraphLayer {
         endpointState: specialization.endpointState,
         propagateHoveredNodeToEdges: specialization.propagateHoveredNodeToEdges,
         propagateSelectedNodesToEdges: specialization.propagateSelectedNodesToEdges,
+        selectedEdgeDirection: specialization.selectedEdgeDirection,
         fastPath: true,
       };
     }
@@ -1501,6 +1504,7 @@ export class GraphLayerWebGL extends GraphLayer {
       endpointState: specialization.endpointState,
       propagateHoveredNodeToEdges: specialization.propagateHoveredNodeToEdges,
       propagateSelectedNodesToEdges: specialization.propagateSelectedNodesToEdges,
+        selectedEdgeDirection: specialization.selectedEdgeDirection,
       fastPath: false,
     };
   }

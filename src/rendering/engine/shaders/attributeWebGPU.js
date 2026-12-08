@@ -1,3 +1,4 @@
+import { selectedEndpointExpression } from './selectedEndpoint.js';
 import { usesCurveCoverage, edgeRoutingArguments, edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
@@ -890,7 +891,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   if (track.hoverNode.z == 0u && track.hoverEdge.z == 1u && track.hoverNode.x != 0xffffffffu && (sourceId == track.hoverNode.x || targetId == track.hoverNode.x)) {
     state = state | 4u;
   }
-  if (track.hoverEdge.w == 1u && ((sourceState | targetState) & 2u) != 0u) {
+  if (track.hoverEdge.w == 1u && (${selectedEndpointExpression(edge.selectedEdgeDirection, 'sourceState', 'targetState')} & 2u) != 0u) {
     state = state | 2u;
   }
   var widthMul = 1.0;

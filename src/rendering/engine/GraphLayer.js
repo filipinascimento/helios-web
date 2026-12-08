@@ -1205,6 +1205,7 @@ export class GraphLayer extends Layer {
       endpointState,
       propagateHoveredNodeToEdges,
       propagateSelectedNodesToEdges,
+      selectedEdgeDirection: propagateSelectedNodesToEdges ? this.selectedEdgeDirection ?? 'both' : 'both',
     };
   }
 

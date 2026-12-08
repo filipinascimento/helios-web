@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose outgoing, incoming, or both directions when styling edges connected to selected nodes.
+
 - Add clockwise directed curves in 2D and 3D with matching picking and target arrowheads. Select **Clockwise (directed)** or use `helios.edgeRouting('clockwise')`.
 
 - Routed views share an incremental WASM endpoint-pair index. Topology edits schedule a redraw even in an idle view. WebGPU and WebGL2 upload changed endpoint and lane pages after sparse edits.

@@ -27,6 +27,7 @@ export async function probeParallelEdges(mode) {
   await h.renderAttributeTracking();
   const ids = new Set(), misses = [], gaps = [];
   const signedOffsets = {};
+  const pickPoints = {};
   const scanRadius = mode === 'clockwise' ? 45 : 23 * scale;
   let maxDistance = 0;
   for (let x = Math.floor(width / 2) - 10; x <= width / 2 + 10; x += 3) {
@@ -43,6 +44,7 @@ export async function probeParallelEdges(mode) {
       const { edge } = await h.attributeTracker.pick(x + 0.5, y + 0.5);
       if (run.ink) {
         ids.add(edge);
+        pickPoints[edge] = [x + 0.5, y + 0.5];
         signedOffsets[edge] = row - y; // Positive points up on the displayed image.
         if (edge < 0) misses.push([x, y]);
         maxDistance = Math.max(maxDistance, Math.abs(y - row));
@@ -51,7 +53,7 @@ export async function probeParallelEdges(mode) {
       }
     }
   }
-  return { ids: [...ids].sort(), signedOffsets, misses, gaps, maxDistance, backend: h.renderer.device.type };
+  return { ids: [...ids].sort(), signedOffsets, pickPoints, misses, gaps, maxDistance, backend: h.renderer.device.type };
 }
 
 // Measure the actual endpoint writes while repeatedly adding and removing reciprocal edges.

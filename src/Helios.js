@@ -13054,7 +13054,8 @@ export class Helios extends EventTarget {
       options.connectedEdges === true
       && typeof network.promoteActiveEdgesForNodesToRenderEnd === 'function'
     ) {
-      const edgeResult = network.promoteActiveEdgesForNodesToRenderEnd(indices, { direction: options.direction ?? 'both' });
+      const direction = options.direction === 'outgoing' ? 'out' : options.direction === 'incoming' ? 'in' : options.direction ?? 'both';
+      const edgeResult = network.promoteActiveEdgesForNodesToRenderEnd(indices, { direction });
       if (edgeResult?.changed) this.scheduler?.requestRender?.();
     }
     return result;
@@ -13083,6 +13084,7 @@ export class Helios extends EventTarget {
       this._promoteInteractionNodes(Array.from(selection.selectedNodes), {
         connectedEdges: this._interactionRenderOrder?.promoteSelectedConnectedEdges !== false
           && this.renderer?.graphLayer?.propagateSelectedNodesToEdges === true,
+        direction: this.renderer?.graphLayer?.selectedEdgeDirection,
       });
     }
     if (selection?.selectedEdges?.size) this._promoteInteractionEdges(Array.from(selection.selectedEdges));
@@ -13168,6 +13170,7 @@ export class Helios extends EventTarget {
       this._promoteInteractionNodes?.(indices, {
         connectedEdges: this._interactionRenderOrder?.promoteSelectedConnectedEdges !== false
           && this.renderer?.graphLayer?.propagateSelectedNodesToEdges === true,
+        direction: this.renderer?.graphLayer?.selectedEdgeDirection,
       });
     }
     this.scheduler.requestGeometry();

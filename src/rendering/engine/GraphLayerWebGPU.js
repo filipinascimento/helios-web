@@ -273,6 +273,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       `et:${variant?.endpointState ? 1 : 0}`,
       `ph:${variant?.propagateHoveredNodeToEdges ? 1 : 0}`,
       `ps:${variant?.propagateSelectedNodesToEdges ? 1 : 0}`,
+      variant?.propagateSelectedNodesToEdges ? variant.selectedEdgeDirection ?? 'both' : 'off',
       `pi:${variant?.positionInterpolation ? 1 : 0}`,
       `sh:${variant?.shading ? 1 : 0}`,
       `c:${variant?.colorBuffer ? 'B' : 'U'}:${variant?.colorSource}:${variant?.colorEndpoints}:${variant?.colorDoubleWidth ? 1 : 0}:${variant?.colorNodeAttribute ?? ''}`,
@@ -479,6 +480,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         endpointState: specialization.endpointState,
         propagateHoveredNodeToEdges: specialization.propagateHoveredNodeToEdges,
         propagateSelectedNodesToEdges: specialization.propagateSelectedNodesToEdges,
+        selectedEdgeDirection: specialization.selectedEdgeDirection,
         positionInterpolation: this.getPositionInterpolationState?.()?.enabled === true,
         fastPath: true,
       };
@@ -516,6 +518,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       endpointState: specialization.endpointState,
       propagateHoveredNodeToEdges: specialization.propagateHoveredNodeToEdges,
       propagateSelectedNodesToEdges: specialization.propagateSelectedNodesToEdges,
+        selectedEdgeDirection: specialization.selectedEdgeDirection,
       positionInterpolation: this.getPositionInterpolationState?.()?.enabled === true,
       fastPath: false,
     };
@@ -548,6 +551,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         endpointState: effectiveVariant?.endpointState === true,
         propagateHoveredNodeToEdges: effectiveVariant?.propagateHoveredNodeToEdges === true,
         propagateSelectedNodesToEdges: effectiveVariant?.propagateSelectedNodesToEdges === true,
+        selectedEdgeDirection: effectiveVariant?.selectedEdgeDirection,
         shading: effectiveVariant?.shading === true,
         color: {
           mode: effectiveVariant?.colorBuffer ? 'buffer' : 'uniform',
@@ -602,6 +606,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         endpointState: effectiveVariant?.endpointState === true,
         propagateHoveredNodeToEdges: effectiveVariant?.propagateHoveredNodeToEdges === true,
         propagateSelectedNodesToEdges: effectiveVariant?.propagateSelectedNodesToEdges === true,
+        selectedEdgeDirection: effectiveVariant?.selectedEdgeDirection,
         shading: effectiveVariant?.shading === true,
         color: {
           mode: effectiveVariant?.colorBuffer ? 'buffer' : 'uniform',

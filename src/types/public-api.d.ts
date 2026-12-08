@@ -1,5 +1,5 @@
 // Explicit public contracts for overloads, generics and option objects.
-import type { NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
+import type { NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
 
 export type SerializablePrimitive = string | number | boolean | null;
@@ -353,6 +353,7 @@ export interface SelectionBehaviorOptions {
   enableEdgeSelection?: boolean;
   edgeClick?: boolean;
   selectedConnectedEdges?: boolean;
+  selectedEdgeDirection?: SelectedEdgeDirection;
   enableSelectionLabels?: boolean;
   otherSelectedNodeStyle?: SelectionStyle;
   otherSelectedEdgeStyle?: SelectionStyle;
@@ -364,6 +365,7 @@ export interface SelectionBehaviorState extends SelectionBehaviorOptions {
   nodeClick: boolean;
   edgeClick: boolean;
   selectedConnectedEdges: boolean;
+  selectedEdgeDirection: SelectedEdgeDirection;
   selectedNodes: Set<number>;
   selectedEdges: Set<number>;
   savedSelectionAttribute: string;

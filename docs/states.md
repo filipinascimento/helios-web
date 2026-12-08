@@ -22,6 +22,16 @@ For storage/session behavior and the full `helios.states` API, see
 
 Helios supports ultra-fast node/edge “states” by storing a single `u32` bitmask per node/edge and applying visual transforms in the shaders. This lets you toggle states (selected/highlighted/filtered/custom) without rewriting full visual attribute buffers.
 
+### Highlight outgoing or incoming edges
+
+In the Selection panel, turn on **Connected edges on selection** and choose **Edge direction**. On a directed network, **Outgoing** styles edges that start at any selected node. **Incoming** styles edges that end at one. **Both** is the default and applies on undirected networks. Directly selected edges keep their selected style in every mode. Hover has its own controls.
+
+```js
+helios.behavior.selection.update({ selectedEdgeDirection: 'outgoing' });
+```
+
+The API also accepts `SelectedEdgeDirection.Outgoing`, `SelectedEdgeDirection.Incoming`, and `SelectedEdgeDirection.Both`.
+
 ## Attributes
 
 Helios ensures the following visual attributes exist on the underlying `helios-network`:

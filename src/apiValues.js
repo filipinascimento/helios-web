@@ -1,5 +1,18 @@
 // Named spellings for public options. Each value is also accepted as a plain string.
 
+/** @typedef {(typeof SelectedEdgeDirection)[keyof typeof SelectedEdgeDirection]} SelectedEdgeDirection */
+/**
+ * Which edges inherit the selected style from their endpoints on directed networks.
+ * Both is the default. Outgoing tests the source node and Incoming tests the target.
+ * @remarks
+ * - `SelectedEdgeDirection.Both` = `'both'`
+ * - `SelectedEdgeDirection.Outgoing` = `'outgoing'`
+ * - `SelectedEdgeDirection.Incoming` = `'incoming'`
+ * @public
+ * @apiSection Constants
+ */
+export const SelectedEdgeDirection = Object.freeze({ Both: 'both', Outgoing: 'outgoing', Incoming: 'incoming' });
+
 /** @typedef {(typeof EdgeArrowHead)[keyof typeof EdgeArrowHead]} EdgeArrowHead */
 /**
  * Shape at the target end of every arrow. Set it with `helios.edgeArrowHead()`.

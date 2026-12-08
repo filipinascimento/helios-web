@@ -3,6 +3,7 @@ import { createAlignedRowEl } from '../controls/createAlignedRowEl.js';
 import { createToggleControl } from '../controls/createToggleControl.js';
 import { createSegmentedToggleControl } from '../controls/createSegmentedToggleControl.js';
 import { createTooltipManager } from '../controls/createTooltipManager.js';
+import { SelectedEdgeDirection } from '../../apiValues.js';
 import { createSelectControl } from '../controls/createSelectControl.js';
 import { SuggestedSliderControls } from '../controls/SuggestedSliderControls.js';
 import { clampNumber } from '../utils/numbers.js';
@@ -880,6 +881,17 @@ export class SelectionPanel {
       controls: selectedConnectedEdgesToggle,
     });
 
+    const directionSelect = createSelectControl({
+      ariaLabel: 'Selected edge direction',
+      options: Object.entries(SelectedEdgeDirection).map(([label, value]) => ({ label, value })),
+      onChange: selectedEdgeDirection => selectionBehavior.update({ selectedEdgeDirection }),
+    });
+    const directionRow = createRow(interactionBody, {
+      title: 'Edge direction',
+      hint: 'Outgoing edges start at a selected node. Incoming edges end at one.',
+      controls: directionSelect,
+    }).row;
+
     const edgeClickToggle = createToggleControl({
       checked: selectionState.edgeClick,
       ariaLabel: 'Edge click selection',
@@ -1422,6 +1434,10 @@ export class SelectionPanel {
     });
 
     const refreshStyleControls = () => {
+      directionRow.style.display = helios.network?.directed ? '' : 'none';
+      directionSelect.value = selectionState.selectedEdgeDirection;
+      directionSelect.disabled = !selectionState.selectedConnectedEdges;
+      selectedConnectedEdgesToggle.checked = selectionState.selectedConnectedEdges;
       refreshSelectedNode();
       refreshSelectedEdge();
       refreshHoverNode();

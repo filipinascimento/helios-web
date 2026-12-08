@@ -594,6 +594,7 @@ export const SELECTION_PANEL_SCHEMA = Object.freeze({
         'selection.nodeClick',
         'selection.edgeClick',
         'selection.selectedConnectedEdges',
+        'selection.selectedEdgeDirection',
       ],
     },
     {

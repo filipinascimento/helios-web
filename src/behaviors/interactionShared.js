@@ -133,6 +133,8 @@ export function applySelectedConnectedEdges(context) {
   const selectionState = getSelectionState(context);
   if (graphLayer) {
     graphLayer.propagateSelectedNodesToEdges = selectionState?.selectedConnectedEdges === true;
+    graphLayer.selectedEdgeDirection = graphLayer.propagateSelectedNodesToEdges && helios.network?.directed
+      ? selectionState.selectedEdgeDirection ?? 'both' : 'both';
   }
   if (graphLayer?.propagateSelectedNodesToEdges === true) {
     helios?._reprioritizePersistentInteractionRenderOrder?.();

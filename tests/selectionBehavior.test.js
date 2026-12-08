@@ -273,3 +273,26 @@ test('selection behavior serializes and restores selection state including saved
   assert.deepEqual(Array.from(restored.state.selectedNodes).sort((a, b) => a - b), [1, 3]);
   assert.deepEqual(Array.from(restored.state.selectedEdges), [0]);
 });
+
+test('directed selection preferences survive restoration and undirected network replacement', () => {
+  const { helios, behavior } = attachSelection();
+  helios.network.directed = true;
+  behavior.update({ selectedEdgeDirection: 'incoming' });
+  const snapshot = behavior.serialize();
+  const layer = helios.renderer.graphLayer;
+  assert.equal(layer.selectedEdgeDirection, 'incoming');
+  behavior.update({ selectedEdgeDirection: 'outgoing' });
+  behavior.restore(snapshot);
+  assert.equal(layer.selectedEdgeDirection, 'incoming');
+  helios.network.directed = false;
+  behavior.handleNetworkReplaced();
+  assert.equal(layer.selectedEdgeDirection, 'both');
+  assert.equal(behavior.state.selectedEdgeDirection, 'incoming');
+  helios.network.directed = true;
+  behavior.handleNetworkReplaced();
+  assert.equal(layer.selectedEdgeDirection, 'incoming');
+  delete snapshot.options.selectedEdgeDirection;
+  behavior.restore(snapshot);
+  assert.equal(layer.selectedEdgeDirection, 'both');
+  assert.throws(() => behavior.update({ selectedEdgeDirection: 'sideways' }), RangeError);
+});
