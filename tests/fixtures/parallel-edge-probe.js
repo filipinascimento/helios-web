@@ -92,9 +92,22 @@ export function probeEndpointUploads() {
     }
     draw();
     const idle = uploads.length;
+    // Pick reciprocal partners across the graph so their lane words reside on many pages.
+    const scattered = net.withBufferAccess(() => {
+      const edges = net.edgesView, ids = net.edgeIndices;
+      return Array.from({ length: 1024 }, (_, i) => {
+        const j = 2 * ids[(i * 977) % ids.length];
+        return [edges[j + 1], edges[j]];
+      });
+    }, { edgeIndices: true });
+    const batch = net.addEdges(scattered);
+    draw();
+    const batchUploads = uploads.splice(0);
+    net.removeEdges(batch);
+    draw();
     h.edgeRouting('off');
     net.removeEdges([reversed]);
     draw();
-    return { full, bytes, idle, released: !net.__heliosEdgeLaneSnapshot };
+    return { full, bytes, idle, batchCalls: batchUploads.length, released: !net.__heliosEdgeLaneSnapshot };
   } finally { restore(); }
 }

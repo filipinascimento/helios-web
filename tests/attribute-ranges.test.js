@@ -85,3 +85,15 @@ test('WebGPU partial hints cannot survive WASM memory growth or shifted logical 
   upload(3, { baseVersion: 2, version: 3, ranges: [{ start: 4, count: 1 }] });
   assert.equal(writes.at(-1).bytes, 400);
 });
+
+test('fragmented endpoint pages merge nearby blocks while preserving distant gaps and the last partial texel page', () => {
+  const ranges = Array.from({ length: 65 }, (_, i) => ({ start: 32 * i, count: 32 })).reverse();
+  ranges.push({ start: 8192, count: 2 });
+  const change = { baseVersion: 3, version: 4, paged: true, ranges };
+  assert.deepEqual(attributeUploadRanges(change, 3, 4, 2, 16388), [
+    { start: 0, count: 5120 }, { start: 16384, count: 4 },
+  ]);
+  const isolated = ranges.map((_, i) => ({ start: i * 2048, count: 32 }));
+  assert.deepEqual(attributeUploadRanges({ ...change, ranges: isolated }, 3, 4, 2, 300000),
+    isolated.map(({ start, count }) => ({ start: start * 2, count: count * 2 })));
+});

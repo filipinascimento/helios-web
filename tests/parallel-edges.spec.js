@@ -49,6 +49,8 @@ for (const renderer of ['webgl', 'webgpu']) {
     });
     expect(result.released).toBe(true);
     expect(result.idle).toBe(0);
+    expect(result.batchCalls).toBeGreaterThan(0);
+    expect(result.batchCalls).toBeLessThan(128);
     for (const bytes of result.bytes) {
       expect(bytes).toBeGreaterThan(0);
       expect(bytes).toBeLessThan(result.full / 16);

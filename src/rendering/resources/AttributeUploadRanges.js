@@ -55,5 +55,26 @@ export function attributeUploadRanges(change, previousVersion, version, componen
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || start < 0 || count <= 0 || start + count > length) return null;
     ranges.push({ start, count }); total += count;
   }
-  return (change.paged || ranges.length <= 16) && total < length / 2 ? ranges : null;
+  if (total >= length / 2) return null;
+  if (!change.paged) return ranges.length <= 16 ? ranges : null;
+  if (ranges.length <= 64) return ranges;
+
+  // Many tiny texture writes can cost more than transferring nearby unchanged
+  // texels. Merge touched 4 KiB blocks without sorting or scanning the resource.
+  // The WASM endpoint data itself is uploaded directly from the original view.
+  const blockSize = 512 * components; // 512 RG32UI texels for endpoints
+  const blocks = new Set();
+  for (const { start, count } of ranges) {
+    const last = Math.floor((start + count - 1) / blockSize);
+    for (let block = Math.floor(start / blockSize); block <= last; block++) blocks.add(block);
+  }
+  const spans = [];
+  for (const block of blocks) {
+    if (blocks.has(block - 1)) continue;
+    let end = block + 1;
+    while (blocks.has(end)) end++;
+    const start = block * blockSize;
+    spans.push({ start, count: Math.min(end * blockSize, length) - start });
+  }
+  return spans.length < ranges.length ? spans : ranges;
 }
