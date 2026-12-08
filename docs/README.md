@@ -423,11 +423,22 @@ helios.nodeMapper.channel('shape')
   .done();
 ```
 
-The available shapes are `circle`, `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). The default is a circle. Node size spans the glyph’s bounding square. In 3D, circles keep their sphere depth and other shapes face the camera.
+The available shapes are `circle`, `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). The default is a circle. At the same node size, all seven cover the same area. A star extends farther at its points and a square has a shorter side than the circle’s diameter. In 3D the fixed circle uses sphere depth. Mixed palettes use camera-facing glyphs.
+
+Choose a numeric attribute to assign shapes by range. For example, this gives scores below 10 a circle, scores from 10 up to 50 a square, and scores of 50 or more a star.
+
+```js
+helios.nodeMapper.channel('shape')
+  .from('score')
+  .threshold([10, 50], ['circle', 'square', 'star'])
+  .done();
+```
+
+Arrows and other trimmed edges use the radius of the equal-area circle at each end. On a star, for example, an arrowhead can sit inside a point or leave a small gap at an indentation.
 
 For a quick preview of all seven shapes, choose **Constant → Cycle by node ID**. Existing calls to `helios.nodeShape('by-id')` still set the appearance used when there is no shape mapper.
 
-[Open the mixed-shape example](https://dev.heliosweb.io/app/?session=0&nodeShape=by-id&nodes=21&mode=2d&seed=17&neighborLevel=2&rewiring=0.25)
+[Open the mixed-shape example](https://dev.heliosweb.io/app/?dataset=edge-styles&mode=2d&session=0)
 
 ## Straight-edge styles
 

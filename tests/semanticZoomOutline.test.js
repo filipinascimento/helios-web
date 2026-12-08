@@ -23,7 +23,7 @@ test('attribute tracker applies semantic zoom to tracked node radius', () => {
   const source = fs.readFileSync(path.resolve(here, '../src/rendering/AttributeTracker.js'), 'utf8');
   assert.match(source, /float semanticScale = \(u_is2D == 1 && u_semanticZoomExponent > 0\.0\)/);
   assert.match(source, /float fullSize = max\(0\.0, \(u_nodeSizeBase \+ u_nodeSizeScale \* rawSize\) \* sizeMul \+ outlineWidth\) \* semanticScale;/);
-  assert.match(source, /float radius = fullSize \* 0\.5;/);
+  assert.match(source, /nodeVertexRadius\(shape, 'fullSize', 'nodeId', false\)/);
 });
 
 test('node rendering shaders do not apply a hidden minimum size floor', () => {

@@ -11,14 +11,20 @@ export async function probeNodeContours(id, shapes = ['square', 'diamond', 'tria
     return [(1 + clip(0) / clip(3)) * rect.width / 2, (1 - clip(1) / clip(3)) * rect.height / 2];
   });
   const pick = async (dx, dy) => (await h.pickAttributesAt(point[0] + dx, point[1] + dy)).node;
-  h.nodeShape('square');
+  h.edgeOpacityBase(0).edgeOpacityScale(0);
+  if (shapes.includes('mapped')) h.nodeMapper.channel('shape').constant('circle').done();
+  else h.nodeShape('circle');
+  h._applyMappersSafely();
   await h.renderAttributeTracking();
   let radius = 0;
   while (radius < 120 && await pick(radius, 0) === id) radius += 2;
-  const inset = Math.floor(radius * 0.78);
+
   const probes = {};
   for (const shape of shapes) {
-    h.nodeShape(shape);
+    if (shape === 'mapped') {
+      h.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['square', 'circle']).done();
+    } else h.nodeShape(shape);
+    h._applyMappersSafely();
     await h.renderAttributeTracking();
     const rect = document.querySelector('canvas').getBoundingClientRect();
     const png = await h.exportFigureBlob({
@@ -33,8 +39,19 @@ export async function probeNodeContours(id, shapes = ['square', 'diamond', 'tria
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
     const alpha = (dx, dy) => ctx.getImageData(point[0] + dx, point[1] + dy, 1, 1).data[3];
-    const vertical = Math.floor(radius * 0.7);
+    // Probe inside/outside each outline at equivalent local glyph coordinates.
+    const extent = {
+      diamond: 1.65, triangle: 1.56, cross: 1.19, star: 1.67, wye: 1.31, square: 0.886,
+    };
+    const r = radius * (extent[shape] ?? 1);
+    const inset = Math.floor(r * 0.78);
+    const vertical = Math.floor(r * 0.7);
+    const half = Math.ceil(radius * 1.8);
+    const pixels = ctx.getImageData(Math.floor(point[0]) - half, Math.floor(point[1]) - half, half * 2, half * 2).data;
+    let area = 0;
+    for (let i = 3; i < pixels.length; i += 4) area += pixels[i] / 255;
     probes[shape] = {
+      area,
       center: await pick(0, 0),
       corner: await pick(inset, inset),
       top: await pick(0, -vertical),

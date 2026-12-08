@@ -13,10 +13,35 @@ function shapeIndexExpression(shape, nodeId) {
   return shape === 'mapped' ? `mappedNodeShape(${nodeId})` : `${nodeId} % ${NODE_SHAPES.length}u`;
 }
 
-// Compute this once per vertex. The flat varying keeps the fragment and
-// picking passes independent of draw order and of the tracked attribute.
-export function assignNodeShapeIndex(shape, target, nodeId) {
-  return usesShapeIndex(shape) ? `${target} = ${shapeIndexExpression(shape, nodeId)};` : '';
+// Uniformly scale the outer contour to the area of the unit circle.
+export function nodeVertexRadius(shape, size, nodeId, wgsl) {
+  const declaration = wgsl ? 'let' : 'float';
+  const base = `${size} * 0.5`;
+  if (!usesShapeIndex(shape)) {
+    const scale = SHAPE_SCALES[shape];
+    return `${declaration} radius = ${base}${scale && scale !== 1 ? ' * ' + scale : ''};`;
+  }
+  const scales = NODE_SHAPES.map(key => SHAPE_SCALES[key].toFixed(9)).join(', ');
+  const values = wgsl ? `array<f32, 7>(${scales})` : `float[7](${scales})`;
+  return `${wgsl ? 'let' : 'uint'} glyphIndex = ${shapeIndexExpression(shape, nodeId)};
+    ${declaration} radius = ${base} * ${values}[glyphIndex];`;
+}
+
+export function shapeTextureDeclaration(shape, wgsl) {
+  if (shape !== 'mapped') return '';
+  return wgsl ? `@group(1) @binding(0) var nodeShapes: texture_2d<u32>;
+fn mappedNodeShape(id: u32) -> u32 {
+  let width = textureDimensions(nodeShapes).x;
+  return textureLoad(nodeShapes, vec2<i32>(i32(id % width), i32(id / width)), 0).x;
+}` : `uniform highp usampler2D u_nodeShapes;
+uint mappedNodeShape(uint id) {
+  uint width = uint(textureSize(u_nodeShapes, 0).x);
+  return texelFetch(u_nodeShapes, ivec2(id % width, id / width), 0).x;
+}`;
+}
+
+export function assignNodeShapeIndex(shape, target) {
+  return usesShapeIndex(shape) ? `${target} = glyphIndex;` : '';
 }
 
 export function validateNodeShape(shape) {
@@ -59,6 +84,19 @@ const POLYGONS = {
     [0, 0.42264973], [0.6339746, 0.78867513], [1, 0.15470054],
   ],
 };
+
+function polygonArea(points) {
+  let twiceArea = 0;
+  for (const [i, [x, y]] of points.entries()) {
+    const [nextX, nextY] = points[(i + 1) % points.length];
+    twiceArea += x * nextY - nextX * y;
+  }
+  return Math.abs(twiceArea) / 2;
+}
+
+const areas = { circle: Math.PI, square: 4, diamond: 2 / Math.sqrt(3), triangle: 3 * Math.sqrt(3) / 4 };
+for (const [shape, points] of Object.entries(POLYGONS)) areas[shape] = polygonArea(points);
+const SHAPE_SCALES = Object.fromEntries(Object.entries(areas).map(([shape, area]) => [shape, Math.sqrt(Math.PI / area)]));
 
 export function nodeContourFunction(shape, language) {
   if (usesShapeIndex(shape)) {
@@ -110,46 +148,4 @@ float ${shape}SignedDistance(vec2 p) {
   }
   return sign * sqrt(closest);
 }`;
-}
-
-// Distance from the center to the outermost intersection with a ray. The
-// projected direction is in billboard coordinates (positive y points up).
-export function nodeRayFunction(shape, wgsl) {
-  const v = wgsl ? 'vec2<f32>' : 'vec2';
-  const signatures = (name) => wgsl
-    ? `fn ${name}(d: vec2<f32>, id: u32) -> f32` : `float ${name}(vec2 d, highp uint id)`;
-  function radial(glyph, name) {
-    const points = POLYGONS[glyph];
-    if (points) {
-      const coords = points.map(([x, y]) => `${v}(${x.toFixed(8)}, ${y.toFixed(8)})`).join(', ');
-      return `${signatures(name)} {
-        ${wgsl ? `let points = array<${v}, ${points.length}>(${coords}); var radius = 0.0;` : `const vec2 points[${points.length}] = vec2[${points.length}](${coords}); float radius = 0.0;`}
-        ${wgsl ? 'var' : 'vec2'} a = points[${points.length - 1}];
-        for (${wgsl ? 'var' : 'int'} i = 0; i < ${points.length}; i++) {
-          ${wgsl ? 'let' : 'vec2'} edge = points[i] - a;
-          ${wgsl ? 'let' : 'float'} det = d.x * edge.y - d.y * edge.x;
-          if (abs(det) > 1e-6) {
-            ${wgsl ? 'let' : 'float'} t = (a.x * d.y - a.y * d.x) / det;
-            if (t >= 0.0 && t <= 1.0) { radius = max(radius, (a.x * edge.y - a.y * edge.x) / det); }
-          }
-          a = points[i];
-        }
-        return radius;
-      }`;
-    }
-    const expr = {
-      circle: '1.0', square: '1.0 / max(max(abs(d.x), abs(d.y)), 1e-6)',
-      diamond: '0.5 / max(0.86602540378 * abs(d.x) + 0.5 * abs(d.y), 1e-6)',
-      triangle: '0.5 / max(max(-d.y, 0.86602540378 * abs(d.x) + 0.5 * d.y), 1e-6)',
-    };
-    return `${signatures(name)} { return ${expr[glyph]}; }`;
-  }
-  if (!usesShapeIndex(shape)) return radial(shape ?? 'circle', 'nodeRay');
-  return NODE_SHAPES.map((glyph) => radial(glyph, glyph + 'Ray')).join('\n') +
-    `\n${signatures('nodeRay')} {
-      switch (${shapeIndexExpression(shape, 'id')}) {
-        ${NODE_SHAPES.slice(1).map((glyph, i) => `case ${i + 1}u: { return ${glyph}Ray(d, id); }`).join('\n')}
-        default: { return 1.0; }
-      }
-    }`;
 }

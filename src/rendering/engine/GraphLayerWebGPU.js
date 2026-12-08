@@ -1,3 +1,4 @@
+import { nodeShapeLayouts } from '../resources/NodeShapeTexture.js';
 import { edgeStripVertexCount } from './shaders/edgeDecoration.js';
 import { normalizeEdgeGeometries, prewarmShaderJob } from '../resources/ShaderPrewarm.js';
 import { observeAttributeRange } from '../resources/AttributeUploadRanges.js';
@@ -95,6 +96,8 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
   }
 
   destroy() {
+    this.nodeShapeTexture?.destroy();
+    this.nodeShapeTexture = null;
     this._invalidateLabelRenderResources();
     this.ambientOcclusion?.destroy?.();
     this.ambientOcclusion = null;
@@ -221,7 +224,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       : this.baseDepthStencil;
 
     const pipeline = device.createRenderPipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+      layout: device.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(device, bindGroupLayout, variant?.shape) }),
       vertex: {
         module: nodeModule,
         entryPoint: 'nodeVertex',
@@ -249,7 +252,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   composeEdgeVariantKey(useIndices, variant) {
     return [
-      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration, variant.targetShape] : []),
+      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       useIndices ? 'idx' : 'id',
       `f:${variant?.fastPath ? 1 : 0}`,
       `cm:${variant?.cameraMode ?? '3d'}`,
@@ -459,7 +462,6 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
-        targetShape: this.renderNodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -496,7 +498,6 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
-      targetShape: this.renderNodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -528,7 +529,6 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
-        targetShape: effectiveVariant?.targetShape,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -582,7 +582,6 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
-        targetShape: effectiveVariant?.targetShape,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -1572,7 +1571,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema.visualConfig;
-    this.nodeShapeMapping = visualConfig?.node?.shape;
+    this.prepareNodeShapes(network);
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const edgeVariant = this.resolveEdgeVariant(visualConfig, { fastPath: fastEdges, is2D });
 
@@ -1723,6 +1722,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       if (!nodeCount || !nodeBindGroup || !passEncoder) return;
       passEncoder.setPipeline(nodePipeline);
       passEncoder.setBindGroup(0, nodeBindGroup);
+      this.nodeShapeTexture?.bindGPU(passEncoder);
       passEncoder.setVertexBuffer(0, this.nodeQuadBufferGpu);
       passEncoder.draw(4, nodeCount, 0, 0);
     };
@@ -1745,6 +1745,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       if (!nodeCount || !nodeBindGroup || !passEncoder || !ambientOcclusionNodePipeline) return;
       passEncoder.setPipeline(ambientOcclusionNodePipeline);
       passEncoder.setBindGroup(0, nodeBindGroup);
+      this.nodeShapeTexture?.bindGPU(passEncoder);
       passEncoder.setVertexBuffer(0, this.nodeQuadBufferGpu);
       passEncoder.draw(4, nodeCount, 0, 0);
     };

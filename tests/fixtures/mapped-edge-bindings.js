@@ -1,6 +1,10 @@
 // Exercise the production upload, bind-group and draw paths on a real GPU.
 // The tiny input keeps this a resource-layout test, independent of layout timing.
 export async function drawFullyMappedEdges(layer) {
+  const helios = window.__helios;
+  helios.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['star', 'square']).done();
+  helios._applyMappersSafely();
+  layer.prepareNodeShapes(helios.network);
   const device = layer.device.device;
   const limit = device.limits.maxStorageBufferBindingSize;
   const floats = (...values) => new Float32Array(values);
@@ -47,7 +51,7 @@ export async function drawFullyMappedEdges(layer) {
         mapped[channel] = { mode: 'buffer', source: mask & (1 << i) ? 'node' : 'edge' };
       });
       const edge = { ...layer.resolveEdgeVariant({ edge: mapped }, { is2D: true }),
-        decoration: 'state-bits', targetShape: 'by-id', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
+        decoration: 'state-bits', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
       layer.updateEdgeBuffersGpuIndirect(edges, device, limit, edge, true);
       const info = layer.resolveEdgeBindings(true, edge);
       counts.push(count(info));
@@ -58,6 +62,7 @@ export async function drawFullyMappedEdges(layer) {
       });
       pass.setPipeline(layer.getNodePipeline(true, node));
       pass.setBindGroup(0, layer.nodeBindGroup);
+      pass.setBindGroup(1, layer.nodeShapeTexture.group);
       pass.setVertexBuffer(0, layer.nodeQuadBufferGpu);
       pass.draw(4, 2);
       pass.setPipeline(layer.getEdgePipelinesForMode('alpha', device, true, edge, 1, null, 'quad').quad);
@@ -100,6 +105,8 @@ export async function drawFullyMappedWebGLEdges(h) {
   network.withBufferAccess(() => {
     for (const [name] of edgeAttributes) network.getEdgeAttributeBuffer(name).view.fill(1);
   });
+  h.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['star', 'square']).done();
+  h._applyMappersSafely();
   const original = network.__heliosVisualConfig;
   const draw = gl.drawArraysInstanced;
   let samples;
@@ -135,9 +142,10 @@ export async function drawFullyMappedWebGLEdges(h) {
         edge[channel] = { mode: 'buffer', source: fromNode ? 'node' : 'edge', endpoints: 'both', nodeAttribute: nodeChannels[channel] };
         required.push(fromNode ? nodeSamplers[index] : edgeSamplers[index]);
       });
-      network.__heliosVisualConfig = { node: {}, edge };
+      network.__heliosVisualConfig = { node: { shape: original.node.shape }, edge };
       samples = null;
       await h.exportFigureBlob({ format: 'png', width: 96, height: 64, preset: 'custom', includeLabels: false, includeLegends: false });
+      if (samples?.has('u_nodeShapes')) throw Error('Edge draw unexpectedly requested node shapes');
       if (!samples) throw Error('No edge quad draw');
       for (const name of required) {
         if (!samples.has(name)) throw Error(`Source combination ${mask}: missing ${name}; active: ${[...samples]}`);

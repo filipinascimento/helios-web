@@ -1,5 +1,5 @@
 import { edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 function resolveNodeOptions(options = {}) {
   const node = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -28,7 +28,6 @@ function resolveEdgeOptions(options = {}) {
   });
   return {
     decoration: edge.decoration ?? 'solid',
-    targetShape: edge.targetShape,
     color: channel(edge.color, 'edge'),
     width: channel(edge.width, 'edge'),
     opacity: channel(edge.opacity, 'edge'),
@@ -631,6 +630,7 @@ uniform vec4 u_nodeStateColorMul[${stateSlots}];
 uniform vec4 u_nodeStateColorAdd[${stateSlots}];
 
 out vec4 v_color;
+${shapeTextureDeclaration(node.shape, false)}
 ${usesShapeIndex(node.shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 out vec4 v_outlineColor;
@@ -712,7 +712,7 @@ void main() {
   float outlineWidth = max(0.0, (u_outlineWidthBase + u_outlineWidthScale * rawOutline) * outlineMul);
   float fullSize = max(0.0, baseSize + outlineWidth) * semanticScale;
   float semanticOutlineWidth = outlineWidth * semanticScale;
-  float radius = fullSize * 0.5;
+  ${nodeVertexRadius(node.shape, 'fullSize', 'a_nodeId', false)}
 
   ${nodeIs2D ? `vec3 right = normalize(u_cameraRight);
   vec3 up = normalize(u_cameraUp);` : `vec3 right = u_cameraRight;
@@ -742,7 +742,7 @@ void main() {
   float outlineAlpha = clamp(u_nodeOpacityBase + u_nodeOpacityScale * outlineColorIn.a, 0.0, 1.0) * opacityMul;
   v_outlineColor = vec4(outlineColorIn.rgb, forceMaxAlpha ? 1.0 : clamp(outlineAlpha, 0.0, 1.0));
   v_outlineThreshold = semanticOutlineWidth / max(fullSize, 1e-5);
-  ${assignNodeShapeIndex(node.shape, 'v_shapeIndex', 'a_nodeId')}
+  ${assignNodeShapeIndex(node.shape, 'v_shapeIndex')}
   v_local = a_corner;
   ${nodeIs2D ? '' : `v_centerWorld = position;
   v_rightWorld = right;
@@ -1039,7 +1039,7 @@ ${edgeFetchWidth}
 ${edgeFetchOpacity}
 ${edgeFetchEndpointSize}
 
-${decorated ? edgeQuadFunction(false, edge.targetShape) + '\nuniform vec2 u_edgeArrowConfig; out highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeQuadFunction(false) + '\nuniform vec2 u_edgeArrowConfig; out highp vec4 v_decoLocal;' : ''}
 void main() {
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, a_edgeId), 0).xy;
   uint sourceId = endpoints.x;
@@ -1080,7 +1080,7 @@ ${edgeQuadWidthDirBlock}
   vec2 widths = max((vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair) * widthMul, vec2(0.0)) * semanticScale;
   ${edgeWidthClampToNodeDiameter ? 'widths = min(widths, vec2(startRadius, endRadius) * 2.0);' : ''}
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, style, u_edgeArrowConfig);
+    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, style, u_edgeArrowConfig);
   gl_Position = quad.clip;
   v_decoLocal = quad.local;
   segmentMix = quad.fraction;` : 'gl_Position = u_viewProjection * vec4(worldPos, 1.0);'}

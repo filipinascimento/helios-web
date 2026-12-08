@@ -1408,7 +1408,9 @@ declare module "./types/public-api.js" {
    */
     restoreLayoutRuntimeState(state?: object, options?: { reason?: string | undefined; }): boolean;
 /**
-   * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
+   * Read or set the default node contour. A shape mapper takes precedence.
+   * All contours cover the area of a circle with the configured node diameter.
+   * Decorated edges use the circle radius to trim their ends.
    * @public
    * @apiSection Appearance
    * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]
@@ -1418,7 +1420,9 @@ declare module "./types/public-api.js" {
    */
     nodeShape(): NodeShape;
 /**
-   * Read or set the node contour or cycle contours by stable node ID. Noncircular glyphs face the camera.
+   * Read or set the default node contour. A shape mapper takes precedence.
+   * All contours cover the area of a circle with the configured node diameter.
+   * Decorated edges use the circle radius to trim their ends.
    * @public
    * @apiSection Appearance
    * @param {'circle'|'square'|'diamond'|'triangle'|'cross'|'star'|'wye'|'y'|'by-id'} [value]

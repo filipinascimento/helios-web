@@ -1,3 +1,4 @@
+import { NodeShapeTexture } from '../resources/NodeShapeTexture.js';
 import { validateEdgeDecoration, validateEdgeArrowHead, validateEdgeArrowScale } from './shaders/edgeDecoration.js';
 import { validateNodeShape } from './shaders/nodeContour.js';
 import { Layer } from './Layer.js';
@@ -91,7 +92,19 @@ export class GraphLayer extends Layer {
   static MAX_SPARSE_RENDERED_POSITION_IDS = 4096;
 
   get renderNodeShape() {
-    return this.nodeShapeMapping?.mode === 'uniform' ? this.nodeShapeMapping.value : this.nodeShape;
+    if (this.nodeShapeMapping?.mode === 'buffer') return 'mapped';
+    return this.nodeShapeMapping?.value ?? this.nodeShape;
+  }
+
+  prepareNodeShapes(network) {
+    this.nodeShapeMapping = network?.__heliosVisualConfig?.node?.shape;
+    if (this.nodeShapeMapping?.mode === 'buffer') {
+      this.nodeShapeTexture ??= new NodeShapeTexture(this.device);
+      this.nodeShapeTexture.update(network);
+    } else if (this.nodeShapeTexture) {
+      this.nodeShapeTexture.destroy();
+      this.nodeShapeTexture = null;
+    }
   }
 
   get edgeDecoration() {

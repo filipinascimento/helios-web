@@ -1,4 +1,4 @@
-import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   const STATE_SLOTS = Math.max(0, Math.min(32, Math.floor(Number(stateSlots) || 0)));
@@ -113,6 +113,7 @@ fn applyNodeShading(baseColor: vec3<f32>, local: vec2<f32>) -> vec3<f32> {
   const EDGE_TARGET_BINDING = '';
 
   const NODE_WGSL = /* wgsl */ `
+${shapeTextureDeclaration(nodeOptions.shape, true)}
 ${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 const USE_NODE_INDICES : bool = ${useNodeIndices ? 'true' : 'false'};
 const USE_NODE_COLOR_BUFFER : bool = ${useNodeColorBuffer ? 'true' : 'false'};
@@ -355,7 +356,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let outlineWidth = max(0.0, (globals.nodeOutline.x + globals.nodeOutline.y * outlineRaw) * outlineMul);
   let fullDiameter = (diameter + outlineWidth) * semanticScale;
   let semanticOutlineWidth = outlineWidth * semanticScale;
-  let radius = fullDiameter * 0.5;
+  ${nodeVertexRadius(nodeOptions.shape, 'fullDiameter', 'index', true)}
   ${nodeIs2D ? `let right = normalize(camera.right.xyz);
   let up = normalize(camera.up.xyz);` : `let is2D = camera.position.w > 0.5;
   var right = camera.right.xyz;
@@ -388,7 +389,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let alpha = clamp(globals.nodeOpacity.x + globals.nodeOpacity.y * baseColor.a, 0.0, 1.0) * opacityMul;
   let rgb = clamp(baseColor.rgb * rgbMul + rgbAdd, vec3<f32>(0.0), vec3<f32>(1.0));
   output.color = vec4<f32>(rgb, select(clamp(alpha, 0.0, 1.0), 1.0, forceMaxAlpha));
-  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex', 'index')}
+  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex')}
   output.local = input.corner;
   ${NODE_OUTLINE_BASE_COLOR_EXPR}
   let outlineAlpha = clamp(globals.nodeOpacity.x + globals.nodeOpacity.y * outlineBaseColor.a, 0.0, 1.0) * opacityMul;

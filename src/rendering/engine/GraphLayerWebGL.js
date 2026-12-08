@@ -148,6 +148,7 @@ function toScalarPair(value, fallback = [1, 1]) {
 const NODE_UNIFORM_NAMES = [
   'u_viewProjection',
   'u_nodeOutlineWidths',
+  'u_nodeShapes',
   'u_nodeOutlineColors',
   'u_nodeStates',
   'u_nodePositions',
@@ -881,6 +882,8 @@ export class GraphLayerWebGL extends GraphLayer {
   }
 
   destroy() {
+    this.nodeShapeTexture?.destroy();
+    this.nodeShapeTexture = null;
     this._pipelineGeneration = (this._pipelineGeneration ?? 0) + 1;
     this._prewarmEdgeVariant = null;
     this._textureStorage = new WeakMap();
@@ -1000,7 +1003,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
   getEdgeVariantKey(variant) {
     return [
-      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration, variant.targetShape] : []),
+      ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       `f:${variant?.fastPath ? 1 : 0}`,
       `cm:${variant?.cameraMode ?? '3d'}`,
       `sz:${variant?.semanticZoom ? 1 : 0}`,
@@ -1078,7 +1081,6 @@ export class GraphLayerWebGL extends GraphLayer {
         cameraMode: edgeVariant?.cameraMode ?? '3d',
         semanticZoom: edgeVariant?.semanticZoom === true,
         decoration: edgeVariant?.decoration,
-        targetShape: edgeVariant?.targetShape,
         trim: edgeVariant?.trim === true,
         widthClampToNodeDiameter: edgeVariant?.widthClampToNodeDiameter === true,
         edgeState: edgeVariant?.edgeState === true,
@@ -1454,7 +1456,6 @@ export class GraphLayerWebGL extends GraphLayer {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
-        targetShape: this.renderNodeShape,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -1489,7 +1490,6 @@ export class GraphLayerWebGL extends GraphLayer {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
-      targetShape: this.renderNodeShape,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -2195,7 +2195,7 @@ export class GraphLayerWebGL extends GraphLayer {
       nodeOutlineUseAttributes: this.nodeOutlineUseAttributes === true,
     });
     const visualConfig = schema?.visualConfig ?? null;
-    this.nodeShapeMapping = visualConfig?.node?.shape;
+    this.prepareNodeShapes(network);
     const nodeVariant = this.resolveNodeVariant(visualConfig, is2D);
     const nodeConfig = visualConfig?.node ?? null;
     const edgeConfig = visualConfig?.edge ?? null;
@@ -3070,6 +3070,10 @@ export class GraphLayerWebGL extends GraphLayer {
           set1i(uniforms, 'u_nodeColors', 1);
           set1i(uniforms, 'u_nodeSizes', 4);
           set1i(uniforms, 'u_nodeOutlineWidths', 12);
+          if (this.nodeShapeTexture) {
+            set1i(uniforms, 'u_nodeShapes', 7);
+            this.nodeShapeTexture.bindGL();
+          }
           set1i(uniforms, 'u_nodeOutlineColors', 13);
           set1i(uniforms, 'u_nodeStates', 14);
           set3f(

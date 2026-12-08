@@ -1,5 +1,6 @@
+import { nodeShapeLayouts } from './resources/NodeShapeTexture.js';
 import { EDGE_ARROW_HEADS, EDGE_STRIP_CORNERS, edgeStripVertexCount, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './engine/shaders/edgeDecoration.js';
-import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
+import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './engine/shaders/nodeContour.js';
 import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js';
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
@@ -209,6 +210,7 @@ uniform vec4 u_nodeNoStateScale;
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 
 out vec4 v_encoded;
+${shapeTextureDeclaration(shape, false)}
 ${usesShapeIndex(shape) ? 'flat out highp uint v_shapeIndex;' : ''}
 out vec2 v_local;
 
@@ -264,7 +266,7 @@ void main() {
     ? (1.0 / pow(max(u_zoom2D, 1e-3), u_semanticZoomExponent))
     : 1.0;
   float fullSize = max(0.0, (u_nodeSizeBase + u_nodeSizeScale * rawSize) * sizeMul + outlineWidth) * semanticScale;
-  float radius = fullSize * 0.5;
+  ${nodeVertexRadius(shape, 'fullSize', 'nodeId', false)}
   vec3 right = u_cameraRight;
   vec3 viewDir = vec3(0.0, 0.0, 1.0);
   if (u_is2D == 0) {
@@ -287,7 +289,7 @@ void main() {
   gl_Position = u_viewProjection * vec4(world, 1.0);
   uvec4 encoded = encodeTrackedNode(nodeId);
   v_encoded = vec4(encoded) / 255.0;
-  ${assignNodeShapeIndex(shape, 'v_shapeIndex', 'nodeId')}
+  ${assignNodeShapeIndex(shape, 'v_shapeIndex')}
   v_local = a_corner;
 }`;
 
@@ -385,7 +387,7 @@ void main() {
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, shape) => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style) => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -535,7 +537,7 @@ uvec4 encodeTrackedEdge(uint edgeId) {
 }
 
 
-${style !== 'solid' ? edgeQuadFunction(false, shape) + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
+${style !== 'solid' ? edgeQuadFunction(false) + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
 void main() {
   uint edgeId = (u_useEdgeIdBuffer == 1) ? a_edgeId : uint(gl_InstanceID);
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, edgeId), 0).xy;
@@ -625,7 +627,7 @@ void main() {
   vec2 widths = max(vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair, vec2(0.0)) * widthMul * u_decoSemanticScale;
   if (u_decoClamp) widths = min(widths, 2.0 * radii);
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, sourceId, targetId, styleCode, u_edgeArrowConfig);
+    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, styleCode, u_edgeArrowConfig);
   gl_Position = quad.clip;
   v_decoLocal = quad.local;` : 'gl_Position = clipPos;'}
 
@@ -1170,6 +1172,7 @@ export class WebGLAttributeRenderer {
       'u_nodeOutlineWidths',
       'u_nodeStates',
       'u_nodeEncoded',
+      'u_nodeShapes',
       'u_nodeTrackedFloat',
       'u_nodeTrackedInt',
       'u_nodeTrackedUint',
@@ -1213,8 +1216,7 @@ export class WebGLAttributeRenderer {
     const device = this.device;
     const resolveUniforms = (program, names) => this.resolveUniforms(program, names);
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
-    const shape = this.graphLayer?.renderNodeShape ?? 'circle';
-    this.edgeProgramStyle = style === 'solid' ? style : style + '/' + shape;
+    this.edgeProgramStyle = style;
     for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
@@ -1223,7 +1225,7 @@ export class WebGLAttributeRenderer {
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT('solid'),
     );
     this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, shape),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style),
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style),
     );
     this.programs.edgeDepth = device.createProgram(
@@ -1231,7 +1233,7 @@ export class WebGLAttributeRenderer {
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT('solid'),
     );
     this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, shape),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style),
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style),
     );
 
@@ -1887,6 +1889,10 @@ export class WebGLAttributeRenderer {
     gl.uniform1i(uniforms.u_nodeOutlineWidths, 9);
     gl.uniform1i(uniforms.u_nodeStates, 13);
     gl.uniform1i(uniforms.u_nodeEncoded, 2);
+    if (this.graphLayer.nodeShapeTexture) {
+      gl.uniform1i(uniforms.u_nodeShapes, 7);
+      this.graphLayer.nodeShapeTexture.bindGL();
+    }
     gl.uniform1i(uniforms.u_nodeTrackedFloat, 10);
     gl.uniform1i(uniforms.u_nodeTrackedInt, 11);
     gl.uniform1i(uniforms.u_nodeTrackedUint, 12);
@@ -2064,6 +2070,7 @@ export class WebGLAttributeRenderer {
 
   render(frame, size, config) {
     if (!this.gl || !frame?.network) return null;
+    this.graphLayer.prepareNodeShapes?.(frame.network);
     if (
       this.device?.createProgram
       && (!this.programs.node || !this.uniforms.node || !this.uniforms.nodeOcclusion || !this.uniforms.nodeDepth)
@@ -2073,8 +2080,7 @@ export class WebGLAttributeRenderer {
       this.initializeNodePrograms();
     }
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
-    const key = style === 'solid' ? style : style + '/' + this.graphLayer.renderNodeShape;
-    if (this.device?.createProgram && (this.edgeProgramStyle ?? 'solid') !== key) this.initializeEdgePrograms();
+    if (this.device?.createProgram && (this.edgeProgramStyle ?? 'solid') !== style) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
     }
@@ -3226,7 +3232,7 @@ export class WebGPUAttributeRenderer {
       'encoded',
     ];
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.nodeBindGroupLayout] });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
     const edgeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.edgeBindGroupLayout] });
 
     const nodePipeline = gpu.createRenderPipeline({
@@ -3408,7 +3414,7 @@ export class WebGPUAttributeRenderer {
     const edgeModule = gpu.createShaderModule({ code: sources.edgeWGSL });
     const depthFormat = this.device?.depthFormat ?? 'depth24plus';
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [nodeBindingInfo.layout] });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, nodeBindingInfo.layout, this.graphLayer?.renderNodeShape) });
     const edgeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [edgeBindingInfo.layout] });
 
     const nodeVertexBuffers = [
@@ -3594,7 +3600,7 @@ export class WebGPUAttributeRenderer {
       ...(mixedShapes ? ['nodeId'] : []),
     ];
 
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.nodeBindGroupLayout] });
+    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeShapeLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
     const nodePipeline = gpu.createRenderPipeline({
       layout: nodeLayout,
       vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
@@ -4348,6 +4354,7 @@ export class WebGPUAttributeRenderer {
         });
         pass.setPipeline(pipelines.nodePipeline);
         pass.setBindGroup(0, this.nodeBindGroup);
+        this.graphLayer.nodeShapeTexture?.bindGPU(pass);
         bindVertexSlots(pass, pipelines.nodeSlots, nodeBuffersBySlot);
         pass.draw(4, geometry.nodes.count, 0, 0);
         pass.end();
@@ -4390,6 +4397,7 @@ export class WebGPUAttributeRenderer {
         if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
           pass.setPipeline(occlusionPipelines.nodePipeline);
           pass.setBindGroup(0, this.nodeBindGroup);
+          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
           bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
           pass.draw(4, geometry.nodes.count, 0, 0);
         }
@@ -4442,6 +4450,7 @@ export class WebGPUAttributeRenderer {
           });
           pass.setPipeline(pipelines.nodeDepthPipeline);
           pass.setBindGroup(0, this.nodeBindGroup);
+          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
           bindVertexSlots(pass, pipelines.nodeSlots, nodeDepthBuffersBySlot);
           pass.draw(4, geometry.nodes.count, 0, 0);
           pass.end();
@@ -4485,6 +4494,7 @@ export class WebGPUAttributeRenderer {
           if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
             pass.setPipeline(occlusionPipelines.nodeDepthPipeline);
             pass.setBindGroup(0, this.nodeBindGroup);
+            this.graphLayer.nodeShapeTexture?.bindGPU(pass);
             bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
             pass.draw(4, geometry.nodes.count, 0, 0);
           }
@@ -4991,6 +5001,7 @@ export class WebGPUAttributeRenderer {
         });
         pass.setPipeline(pipelines.nodePipeline);
         pass.setBindGroup(0, nodeBindGroup);
+        this.graphLayer.nodeShapeTexture?.bindGPU(pass);
         pass.setVertexBuffer(0, this.cornerBuffer);
         pass.draw(4, nodeCount, 0, 0);
         pass.end();
@@ -5023,6 +5034,7 @@ export class WebGPUAttributeRenderer {
         if (canBindNode) {
           pass.setPipeline(pipelines.nodeOcclusionPipeline);
           pass.setBindGroup(0, nodeBindGroup);
+          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
           pass.setVertexBuffer(0, this.cornerBuffer);
           pass.draw(4, nodeCount, 0, 0);
         }
@@ -5059,6 +5071,7 @@ export class WebGPUAttributeRenderer {
           });
           pass.setPipeline(pipelines.nodeDepthPipeline);
           pass.setBindGroup(0, nodeBindGroup);
+          this.graphLayer.nodeShapeTexture?.bindGPU(pass);
           pass.setVertexBuffer(0, this.cornerBuffer);
           pass.draw(4, nodeCount, 0, 0);
           pass.end();
@@ -5090,6 +5103,7 @@ export class WebGPUAttributeRenderer {
           if (canBindNode) {
             pass.setPipeline(pipelines.nodeDepthPipeline);
             pass.setBindGroup(0, nodeBindGroup);
+            this.graphLayer.nodeShapeTexture?.bindGPU(pass);
             pass.setVertexBuffer(0, this.cornerBuffer);
             pass.draw(4, nodeCount, 0, 0);
           }
@@ -5114,6 +5128,7 @@ export class WebGPUAttributeRenderer {
 
   render(frame, size, config) {
     if (!this.device || !frame?.network) return null;
+    this.graphLayer.prepareNodeShapes?.(frame.network);
     const network = frame.network;
     const camera = frame.camera;
     const scale = config.resolutionScale ?? 1;
@@ -5384,6 +5399,7 @@ export class AttributeTracker {
       projection,
       camHash,
       graphLayer?.renderNodeShape ?? 'circle',
+      graphLayer?.renderNodeShape === 'mapped' ? network.getNodeAttributeVersion(VISUAL_ATTRIBUTE_NAMES.NODE_SHAPE_ATTRIBUTE) : 0,
       graphLayer?.edgeDecoration ?? 'solid',
       graphLayer?.edgeArrowHead ?? 'triangle',
       graphLayer?.edgeArrowScale ?? 1,

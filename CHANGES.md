@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Map node shapes to categories or numeric ranges in **Mappers → Nodes → Shape**. All seven shapes now cover the same area at a given size. Edge trimming uses the reference circle radius.
+
 - Edit categorical edge decorations in a scrollable assignment table. Use ranges to assign decorations to numeric attributes.
 
 - Map edge decoration to a relationship category or numeric style code in **Mappers → Edges → Decoration**. The mapper reuses the edge state bits for dashed shafts and arrowheads.

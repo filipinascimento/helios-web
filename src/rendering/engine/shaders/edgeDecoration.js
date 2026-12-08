@@ -1,5 +1,4 @@
 import { EdgeArrowHead, EdgeDecoration } from '../../../apiValues.js';
-import { nodeRayFunction } from './nodeContour.js';
 
 // Bits 0 and 1 mean dashed shaft and target arrow, respectively. All four
 // cases use one strip per original edge and keep the original pick identity.
@@ -72,7 +71,7 @@ export function edgeCoverageFunction(wgsl) {
 // Construct the decorated quad directly in clip space. Multiplying the
 // logical-pixel coordinates by clip.w cancels perspective interpolation in
 // the coverage test. Depth still interpolates from the original endpoints.
-export function edgeQuadFunction(wgsl, shape = 'circle') {
+export function edgeQuadFunction(wgsl) {
   const f = wgsl ? 'let' : 'float';
   const v2 = wgsl ? 'vec2<f32>' : 'vec2';
   const v4 = wgsl ? 'vec4<f32>' : 'vec4';
@@ -81,11 +80,11 @@ export function edgeQuadFunction(wgsl, shape = 'circle') {
   const signature = wgsl ? `
 struct DecoratedVertex { clip: vec4<f32>, local: vec4<f32>, fraction: f32 };
 fn decoratedQuad(a: vec4<f32>, b: vec4<f32>, up: vec4<f32>, viewport: vec2<f32>,
-                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, source: u32, targetId: u32, style: u32, arrowConfig: vec2<f32>) -> DecoratedVertex` : `
+                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, style: u32, arrowConfig: vec2<f32>) -> DecoratedVertex` : `
 struct DecoratedVertex { vec4 clip; vec4 local; float fraction; };
 DecoratedVertex decoratedQuad(vec4 a, vec4 b, vec4 up, vec2 viewport,
-                             vec2 corner, vec2 widths, vec2 trims, uint source, uint targetId, uint style, vec2 arrowConfig)`;
-  return `${nodeRayFunction(shape, wgsl)}
+                             vec2 corner, vec2 widths, vec2 trims, uint style, vec2 arrowConfig)`;
+  return `
 ${signature} {
     ${wgsl ? 'var result: DecoratedVertex;' : 'DecoratedVertex result;'}
     ${let2} halfViewport = max(viewport * 0.5, ${v2}(0.5));
@@ -97,7 +96,7 @@ ${signature} {
     ${let2} normal = ${v2}(-direction.y, direction.x);
     ${f} pxA = length(((a + up).xy / max(a.w + up.w, 1e-6) - start) * halfViewport);
     ${f} pxB = length(((b + up).xy / max(b.w + up.w, 1e-6) - end) * halfViewport);
-    ${let2} inset = trims * ${v2}(pxA * nodeRay(direction, source), pxB * nodeRay(-direction, targetId));
+    ${let2} inset = trims * ${v2}(pxA, pxB);
     ${f} shaft = span - inset.x - inset.y;
     if (shaft <= 0.001 || min(a.w, b.w) <= 0.000001) {
       result.clip = ${v4}(2.0, 2.0, 2.0, 1.0);

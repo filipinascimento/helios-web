@@ -29,6 +29,7 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
     expect(hits.radius).toBeGreaterThan(8);
     expect(hits.radius).toBeLessThan(120);
     for (const [shape, probe] of Object.entries(hits.probes)) {
+      expect(probe.area / hits.probes.circle.area, shape).toBeCloseTo(1, 1);
       const { center, corner, centerAlpha, cornerAlpha } = probe;
       expect(probe.top, shape).toBe(shape === 'wye' ? -1 : a);
       expect(probe.topAlpha, shape).toBe(shape === 'wye' ? 0 : 255);
@@ -55,6 +56,28 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
     expect(mixed.map(({ center }) => center)).toEqual([a, b]);
     expect(mixed.map(({ corner }) => corner)).toEqual([-1, b]);
     expect(mixed.map(({ cornerAlpha }) => cornerAlpha)).toEqual([0, 255]);
+    // Reverse the two assignments to distinguish attribute lookup from ID cycling.
+    const mapped = await page.evaluate(async (ids) => {
+      const { probeNodeContours } = await import('/tests/fixtures/node-contour-probes.js');
+      const samples = [];
+      for (const id of ids) samples.push((await probeNodeContours(id, ['mapped'])).probes.mapped);
+      const h = window.__helios;
+      const layer = h.renderer.graphLayer;
+      const texture = layer.nodeShapeTexture.texture;
+      h.nodeMapper.channel('shape').from('$index').threshold([0.5], ['triangle', 'wye']).done();
+      h._applyMappersSafely();
+      await h.renderAttributeTracking();
+      const reuse = texture === layer.nodeShapeTexture.texture;
+      const codes = h.network.withBufferAccess(() => ids.map(id => h.network.getNodeAttributeBuffer('_helios_visuals_shape').view[id]));
+      h.nodeMapper.channel('shape').constant('square').done();
+      h._applyMappersSafely();
+      await h.renderAttributeTracking();
+      return { samples, codes, reuse, released: layer.nodeShapeTexture == null };
+    }, [a, b]);
+    expect(mapped.samples.map(p => p.corner)).toEqual([a, -1]);
+    expect(mapped.samples.map(p => p.cornerAlpha)).toEqual([255, 0]);
+    expect(mapped.codes).toEqual([3, 6]);
+    expect(mapped.reuse && mapped.released).toBe(true);
   });
 }
 

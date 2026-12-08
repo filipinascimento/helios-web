@@ -127,8 +127,9 @@ test('portable network restores the attribute mapping into a fresh view', async 
   }, bytes);
   await expect.poll(() => page.evaluate(() => {
     const h = window.__helios;
-    return [h.behavior.mappers.getChannelConfig('edge', 'decoration')?.attributes, h.renderer.graphLayer.edgeDecoration];
-  })).toEqual(['relationship', 'state-bits']);
+    return [h.behavior.mappers.getChannelConfig('edge', 'decoration')?.attributes, h.renderer.graphLayer.edgeDecoration,
+      h.behavior.mappers.getChannelConfig('node', 'shape')?.attributes, h.renderer.graphLayer.renderNodeShape];
+  })).toEqual(['relationship', 'state-bits', 'role', 'mapped']);
 });
 
 test('edit numeric decoration ranges and restore them from a portable network', async ({ page }) => {

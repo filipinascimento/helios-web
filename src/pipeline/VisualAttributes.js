@@ -1,3 +1,4 @@
+import { NODE_SHAPES } from '../rendering/engine/shaders/nodeContour.js';
 import { decorationBits, EDGE_DECORATION_MASK } from '../rendering/engine/shaders/edgeDecoration.js';
 import { recordAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
 import { AttributeType } from 'helios-network';
@@ -8,6 +9,7 @@ const {
   NODE_COLOR_ATTRIBUTE,
   NODE_POSITION_ATTRIBUTE,
   NODE_SIZE_ATTRIBUTE,
+  NODE_SHAPE_ATTRIBUTE,
   NODE_STATE_ATTRIBUTE,
   NODE_OUTLINE_COLOR_ATTRIBUTE,
   NODE_OUTLINE_WIDTH_ATTRIBUTE,
@@ -530,6 +532,7 @@ export class VisualAttributes {
     const preparedNodeVisualBuffers = this.prepareNodeAttributeLookups([
       NODE_POSITION_ATTRIBUTE,
       ...(visualConfig?.node?.color?.mode === 'uniform' ? [] : [NODE_COLOR_ATTRIBUTE]),
+      ...(visualConfig?.node?.shape?.mode === 'buffer' ? [NODE_SHAPE_ATTRIBUTE] : []),
       ...(visualConfig?.node?.size?.mode === 'uniform' ? [] : [NODE_SIZE_ATTRIBUTE]),
       ...(visualConfig?.node?.outline?.mode === 'uniform' ? [] : [NODE_OUTLINE_WIDTH_ATTRIBUTE]),
       ...(visualConfig?.node?.outlineColor?.mode === 'uniform' ? [] : [NODE_OUTLINE_COLOR_ATTRIBUTE]),
@@ -555,14 +558,26 @@ export class VisualAttributes {
         outlineColor: this.getPreparedNodeAttributeView(preparedNodeVisualBuffers, NODE_OUTLINE_COLOR_ATTRIBUTE),
         position: this.getPreparedNodeAttributeView(preparedNodeVisualBuffers, NODE_POSITION_ATTRIBUTE),
       };
+      const shapes = this.getPreparedNodeAttributeView(preparedNodeVisualBuffers, NODE_SHAPE_ATTRIBUTE);
+      let firstShape = Infinity;
+      let lastShape = -1;
       if (!nodeIndices?.length) return;
       for (let i = 0; i < nodeIndices.length; i += 1) {
         const nodeId = nodeIndices[i];
         const inputs = this.buildAttributeObject(buffers, nodeId);
         const mapped = mapper.mapItem({ attributes: inputs }, { index: nodeId });
         this.writeNodeVisuals(nodeId, mapped, visuals);
+        if (shapes) {
+          const index = Math.max(0, NODE_SHAPES.indexOf(mapped.shape));
+          if (shapes[nodeId] !== index) {
+            shapes[nodeId] = index;
+            firstShape = Math.min(firstShape, nodeId);
+            lastShape = Math.max(lastShape, nodeId);
+          }
+        }
       }
 
+      if (lastShape >= 0) this._bumpAttributeRange('node', NODE_SHAPE_ATTRIBUTE, firstShape, lastShape + 1);
       const bumpNode = [NODE_POSITION_ATTRIBUTE];
       if (visuals.color) bumpNode.push(NODE_COLOR_ATTRIBUTE);
       if (visuals.size) bumpNode.push(NODE_SIZE_ATTRIBUTE);
@@ -698,6 +713,7 @@ export class VisualAttributes {
     if (edgeUsesNodeColor) {
       this.ensureNodeAttribute(NODE_COLOR_ATTRIBUTE, AttributeType.Float, 4);
     }
+    if (nodeCfg?.shape?.mode === 'buffer') this.ensureNodeAttribute(NODE_SHAPE_ATTRIBUTE, AttributeType.UnsignedInteger, 1);
     if (nodeSizeBuffer) {
       this.ensureNodeAttribute(NODE_SIZE_ATTRIBUTE, AttributeType.Float, 1);
     }

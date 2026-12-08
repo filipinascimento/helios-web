@@ -22,6 +22,9 @@ npm run perf:compare -- --baseline 4ea4d49 --candidate WORKTREE
 # Calibrate noise with the exact same revision on both sides.
 npm run perf:compare -- --baseline 4ea4d49 --candidate 4ea4d49 --repetitions 5
 
+# Compare all seven glyphs in the legacy ID cycle and an attribute mapper.
+npm run perf:compare -- --baseline HEAD --candidate WORKTREE --cases nodes2d,edges2d --nodes 1000000 --nodeShape by-id --candidateNodeShape mapped
+
 # Million-node rendering and edge workloads.
 npm run perf:compare -- --suite scale --cases nodes2d,edges2d --repetitions 5
 

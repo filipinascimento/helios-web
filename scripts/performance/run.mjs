@@ -25,6 +25,7 @@ if (options.help) {
   --experiment none|discard-vertex|edge-frames|label-atomics
   --edgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
   --candidateEdgeDecoration solid|dashed|arrow|dashed-arrow|by-id|state-bits
+  --candidateNodeShape mapped       Compare an attribute mapper with the reference palette
   --edgeGeometry line|quad --nodeShape circle|square|diamond|triangle|cross|star|wye|by-id --profile true
   --settleLabels true               Require idle, stable labels before the final screenshot
   --discardOracle true              Same-input WebGPU shader/candidate oracle after timing
@@ -167,7 +168,9 @@ async function runOne(side, server, caseName, nodes, repetition) {
       await page.goto(`http://127.0.0.1:${address.port}/scripts/performance/page.html`);
       await page.waitForFunction(() => typeof window.runBenchmark === 'function');
       const result = await page.evaluate((config) => window.runBenchmark(config), {
-        ...options, case: caseName, nodes, edgeDecoration: (side === 'candidate' ? options.candidateEdgeDecoration : null) ?? options.edgeDecoration,
+        ...options, case: caseName, nodes,
+        nodeShape: (side === 'candidate' ? options.candidateNodeShape : null) ?? options.nodeShape,
+        edgeDecoration: (side === 'candidate' ? options.candidateEdgeDecoration : null) ?? options.edgeDecoration,
       });
       Object.assign(record, result);
       if (record.status === 'ok') {
@@ -221,10 +224,16 @@ try {
   }
   const aliases = [];
   for (const name of Object.keys(report.revisions.baseline.dependencies)) {
-    const resolved = fileURLToPath(import.meta.resolve(name));
     const directory = await fs.realpath(path.join(root, 'node_modules', name));
-    aliases.push({ find: name, replacement: resolved });
-    report.dependencies[name] = { resolved, directory, sha256: await hashTree(directory) };
+    // The WebGPU declaration package has no JavaScript module to alias.
+    const resolved = name === '@webgpu/types' ? null : fileURLToPath(import.meta.resolve(name));
+    if (resolved) aliases.push({ find: name, replacement: resolved });
+    // helios-network can be npm-linked to the native development checkout.
+    // Its npm payload is dist/ plus the manifest.
+    const sha256 = name === 'helios-network'
+      ? digest((await hashTree(path.join(directory, 'dist'))) + await fs.readFile(path.join(directory, 'package.json'), 'utf8'))
+      : await hashTree(directory);
+    report.dependencies[name] = { resolved, directory, sha256 };
   }
   report.lockfileSha256 = digest(await fs.readFile(path.join(root, 'package-lock.json')));
   report.harnessSha256 = await hashTree(path.join(root, 'scripts/performance'));

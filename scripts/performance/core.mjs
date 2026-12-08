@@ -84,7 +84,7 @@ export function summarize(values) {
 export function parseOptions(args) {
   const options = { baseline: CHECKPOINT, candidate: 'WORKTREE', suite: 'smoke', renderer: 'webgpu',
     repetitions: 3, frames: 120, warmup: 30, width: 1280, height: 720, dpr: 1, seed: 1212501065,
-    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, profile: false, settleLabels: false, discardOracle: false, experiment: 'none', edgeGeometry: 'quad', nodeShape: 'circle', edgeDecoration: 'solid', candidateEdgeDecoration: null, output: null };
+    timeout: 240000, channel: 'chrome', headed: true, diagnostics: false, gpuTiming: false, profile: false, settleLabels: false, discardOracle: false, experiment: 'none', edgeGeometry: 'quad', nodeShape: 'circle', candidateNodeShape: null, edgeDecoration: 'solid', candidateEdgeDecoration: null, output: null };
   const boolean = new Set(['headed', 'diagnostics', 'gpuTiming', 'profile', 'settleLabels', 'discardOracle']);
   const numeric = new Set(['repetitions', 'frames', 'warmup', 'width', 'height', 'dpr', 'seed', 'timeout']);
   const known = new Set([...Object.keys(options), 'nodes', 'cases', 'help']);
@@ -101,6 +101,7 @@ export function parseOptions(args) {
   }
   if (!['none', 'discard-vertex', 'edge-frames', 'label-atomics'].includes(options.experiment)) throw new Error('Unknown experiment');
   if (!['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'by-id'].includes(options.nodeShape)) throw new Error('Invalid nodeShape');
+  if (options.candidateNodeShape != null && options.candidateNodeShape !== 'mapped') throw new Error('Invalid candidateNodeShape');
   const decorations = ['solid', 'dashed', 'arrow', 'dashed-arrow', 'by-id', 'state-bits'];
   if (!decorations.includes(options.edgeDecoration)) throw new Error('Invalid edgeDecoration');
   if (options.candidateEdgeDecoration != null && !decorations.includes(options.candidateEdgeDecoration)) {

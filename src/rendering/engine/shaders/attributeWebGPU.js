@@ -1,5 +1,5 @@
 import { edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
-import { usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
+import { nodeVertexRadius, shapeTextureDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
   const nodeOptions = options?.node && typeof options.node === 'object' ? options.node : {};
@@ -101,6 +101,7 @@ struct EdgeQuadVertexInput {
   const EDGE_ENDPOINT_SIZE_PAIR_EXPR = useEdgeEndpointSizeBuffer ? 'input.endpointSize' : 'globals.edgeEndpointSizeRaw';
 
   const NODE_WGSL = /* wgsl */ `
+${shapeTextureDeclaration(nodeOptions.shape, true)}
 ${nodeContourFunction(nodeOptions.shape, 'wgsl')}
 struct Camera {
   viewProjection: mat4x4<f32>,
@@ -165,7 +166,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let baseSize = globals.nodeSize.x + globals.nodeSize.y * ${NODE_SIZE_RAW_EXPR};
   let outlineWidth = max(0.0, globals.nodeOutline.x + globals.nodeOutline.y * ${NODE_OUTLINE_RAW_EXPR});
   let fullSize = max(0.0, baseSize + outlineWidth) * semanticScale;
-  let radius = fullSize * 0.5;
+  ${nodeVertexRadius(nodeOptions.shape, 'fullSize', 'input.nodeId', true)}
   var right = camera.right.xyz;
   var up = camera.up.xyz;
   var viewDir = vec3<f32>(0.0, 0.0, 1.0);
@@ -193,7 +194,7 @@ fn nodeVertex(input : VertexInput) -> VertexOutput {
   let offset = right * input.corner.x + up * input.corner.y;
   var output : VertexOutput;
   output.position = camera.viewProjection * vec4<f32>(input.position + offset * radius, 1.0);
-  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex', 'input.nodeId')}
+  ${assignNodeShapeIndex(nodeOptions.shape, 'output.shapeIndex')}
   output.local = input.corner;
   output.centerWorld = input.position;
   output.rightWorld = right;
@@ -537,6 +538,7 @@ fn semanticZoomScale(camera : Camera, globals : Globals) -> f32 {
 `;
 
   const nodeWGSL = /* wgsl */ `
+${shapeTextureDeclaration(node.shape, true)}
 ${nodeContourFunction(node.shape, 'wgsl')}
 ${COMMON}
 
@@ -607,7 +609,7 @@ fn nodeVertex(input : NodeVertexInput) -> NodeVertexOutput {
   let semanticScale = semanticZoomScale(camera, globals);
   let outlineWidth = max(0.0, (globals.nodeOutline.x + globals.nodeOutline.y * rawOutline) * outlineMul);
   let fullSize = max(0.0, (globals.nodeSize.x + globals.nodeSize.y * rawSize) * sizeMul + outlineWidth) * semanticScale;
-  let radius = fullSize * 0.5;
+  ${nodeVertexRadius(node.shape, 'fullSize', 'nodeId', true)}
 
   var right = camera.right.xyz;
   var up = camera.up.xyz;
@@ -637,7 +639,7 @@ fn nodeVertex(input : NodeVertexInput) -> NodeVertexOutput {
   let offset = right * input.corner.x + up * input.corner.y;
   var output : NodeVertexOutput;
   output.position = camera.viewProjection * vec4<f32>(position + offset * radius, 1.0);
-  ${assignNodeShapeIndex(node.shape, 'output.shapeIndex', 'nodeId')}
+  ${assignNodeShapeIndex(node.shape, 'output.shapeIndex')}
   output.local = input.corner;
   output.centerWorld = position;
   output.rightWorld = right;
@@ -736,7 +738,7 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
   const edgeWGSL = /* wgsl */ `
 ${COMMON}
 
-${decorated ? edgeQuadFunction(true, node.shape) + edgeCoverageFunction(true) : ''}
+${decorated ? edgeQuadFunction(true) + edgeCoverageFunction(true) : ''}
 struct EdgeLineVertexOutput {
   ${decorated ? '@location(1) decoLocal: vec4<f32>,' : ''}
   @builtin(position) position : vec4<f32>,
@@ -919,7 +921,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   var widths = max(vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * widthPair, vec2<f32>(0.0)) * widthMul * semanticScale;
   ${edge.widthClamp ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(sourcePos, 1.0), camera.viewProjection * vec4<f32>(targetPos, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, sourceId, targetId, style, globals.arrowConfig);
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.arrowConfig);
   output.position = quad.clip;
   output.decoLocal = quad.local;` : 'output.position = clipPos;'}
   output.encoded = edgeEncoded(edgeId);

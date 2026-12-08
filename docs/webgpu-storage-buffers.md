@@ -19,7 +19,9 @@ This file tracks the current WebGPU storage-buffer usage and WebGL texture-backe
 
 Total storages: min `2`, max `8`.
 
-Fixed node contours specialize the color, depth and picking shaders on both backends. They reuse the node quad and its local coordinates. The mixed palette computes the contour index from the existing node ID at the vertex and passes it flat to the fragment. Prepared WebGPU picking binds the original active ID stream as an instance attribute so a reordered draw selects the same glyph. Neither mode needs a per-node shape buffer or data texture.
+Fixed contours and the legacy by-ID cycle need no shape resource. An attribute-driven mapper writes one unsigned integer per sparse node ID to the WASM attribute `_helios_visuals_shape`. The node vertex shader fetches that code from one optional R32Uint texture (WebGPU group 1 or WebGL2 texture unit 7). Node rendering, depth and picking share the texture. Changes upload directly from the WASM view, using recorded row ranges when available. Switching to a fixed contour releases the GPU texture. Prepared picking uses the original node ID even for reordered draws.
+
+The vertex shader scales each glyph to the area of the reference circle. Edges use the existing endpoint sizes for circle-radius trimming. Changing node shapes adds zero edge bindings and does not specialize the edge shader.
 
 ## Graph Rendering: Edges
 
@@ -420,8 +422,9 @@ existing upload path. Delegated GPU position textures bypass CPU uploads as befo
 | `nodeStates` | Per-node state bitmasks. | No | Node state styling is texture-backed. |
 | `nodeOutlineWidths` | Per-node outline widths. | No | Outline width is texture-backed. |
 | `nodeOutlineColors` | Per-node outline colors. | No | Outline color is texture-backed. |
+| `nodeShapes` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
 
-Total textures: min `1`, max `7`.
+Total textures: min `1`, max `8`.
 
 ## WebGL Graph Rendering: Edges
 
@@ -455,8 +458,9 @@ Current node picking uses at most one tracked-value texture. It does not current
 | `nodeStates` | Per-node state bitmasks. | No | State-aware node picking is active. |
 | `nodeTrackedInt` | Integer tracked values. | No | Tracked node attribute mode is `int`. |
 | `nodeTrackedUint` | Unsigned tracked values. | No | Tracked node attribute mode is `uint`. |
+| `nodeShapes` | One shape code per sparse node ID, shared by rendering and picking. | No | A node shape mapper is attribute-backed. |
 
-Total textures: min `1`, max `5`.
+Total textures: min `1`, max `6`.
 
 ## WebGL Picking / Attribute Tracking: Edges
 
@@ -498,9 +502,9 @@ Total textures: min `2`, max `3`.
 
 | Section | Min | Max |
 | --- | ---: | ---: |
-| WebGL Graph Rendering: Nodes | 1 | 7 |
+| WebGL Graph Rendering: Nodes | 1 | 8 |
 | WebGL Graph Rendering: Edges | 2 | 8 |
-| WebGL Picking / Attribute Tracking: Nodes | 1 | 5 |
+| WebGL Picking / Attribute Tracking: Nodes | 1 | 6 |
 | WebGL Picking / Attribute Tracking: Edges | 2 | 7 |
 | WebGL Density | 2 | 3 |
 

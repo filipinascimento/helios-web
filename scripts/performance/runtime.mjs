@@ -116,7 +116,7 @@ function effectiveContract(helios, config, scenario) {
     ? helios.getBehavior('labels').getDiagnostics({ includeHistory: false })?.async?.reducerBackend
     : null;
   const contract = {
-    nodeShape: helios.nodeShape?.() ?? 'circle',
+    nodeShape: helios.renderer.graphLayer?.renderNodeShape ?? helios.nodeShape?.() ?? 'circle',
     edgeDecoration: helios.edgeDecoration?.() ?? 'solid',
     nodes: helios.network.nodeCount, edges: helios.network.edgeCount, seed: config.seed,
     labelKernel: scenario.labelKernel === true, hiddenFraction: scenario.hiddenFraction ?? 0, labelStates: scenario.labelStates === true,
@@ -255,7 +255,12 @@ window.runBenchmark = async (config) => {
   helios.edgeFastRendering(false);
   // Earlier revisions support circles only. Requiring the accessor for any
   // other contour prevents an older snapshot from silently timing circles.
-  if (config.nodeShape && config.nodeShape !== 'circle') helios.nodeShape(config.nodeShape);
+  if (config.nodeShape === 'mapped') {
+    const shapes = ['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye'];
+    helios.nodeMapper.channel('shape').from('$index').transform(id => id % shapes.length)
+      .categorical([0, 1, 2, 3, 4, 5, 6], shapes).done();
+    helios._applyMappersSafely();
+  } else if (config.nodeShape && config.nodeShape !== 'circle') helios.nodeShape(config.nodeShape);
   helios.nodeSizeBase(0);
   helios.nodeSizeScale(1);
   helios.nodeOpacityBase(0);

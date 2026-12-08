@@ -1,5 +1,6 @@
 export const NODE_POSITION_ATTRIBUTE = '_helios_visuals_position';
 export const NODE_COLOR_ATTRIBUTE = '_helios_visuals_color';
+export const NODE_SHAPE_ATTRIBUTE = '_helios_visuals_shape';
 export const NODE_SIZE_ATTRIBUTE = '_helios_visuals_size';
 export const NODE_STATE_ATTRIBUTE = '_helios_visuals_state';
 export const NODE_OUTLINE_WIDTH_ATTRIBUTE = '_helios_visuals_outline_width';
@@ -15,6 +16,7 @@ export const VISUAL_ATTRIBUTE_NAMES = {
   NODE_POSITION_ATTRIBUTE,
   NODE_COLOR_ATTRIBUTE,
   NODE_SIZE_ATTRIBUTE,
+  NODE_SHAPE_ATTRIBUTE,
   NODE_STATE_ATTRIBUTE,
   NODE_OUTLINE_WIDTH_ATTRIBUTE,
   NODE_OUTLINE_COLOR_ATTRIBUTE,
@@ -47,6 +49,7 @@ export const DEFAULT_VISUALS = {
 export const VISUAL_ATTRIBUTE_MAP = {
   color: NODE_COLOR_ATTRIBUTE,
   size: NODE_SIZE_ATTRIBUTE,
+  shape: NODE_SHAPE_ATTRIBUTE,
   state: NODE_STATE_ATTRIBUTE,
   outline: NODE_OUTLINE_WIDTH_ATTRIBUTE,
   outlineColor: NODE_OUTLINE_COLOR_ATTRIBUTE,

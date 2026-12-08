@@ -390,6 +390,10 @@ async function createEdgeStyleExample() {
   const network = await HeliosNetwork.create({ directed: true });
   const nodes = network.addNodes(8);
   const edges = network.addEdges([[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
+  network.defineNodeAttribute('role', AttributeType.String);
+  const roles = ['anchor', 'hub', 'branch', 'junction', 'bridge', 'leaf', 'terminal', 'anchor'];
+  roles.forEach((role, i) => network.setNodeStringAttribute('role', nodes[i], role));
+  network.categorizeNodeAttribute('role');
   network.defineEdgeAttribute('relationship', AttributeType.String);
   ['peer', 'tentative', 'dependency', 'proposed dependency'].forEach((label, row) => {
     network.setEdgeStringAttribute('relationship', edges[row], label);
@@ -961,7 +965,11 @@ async function bootstrap() {
     const categories = network.getEdgeAttributeCategoryDictionary('relationship').entries;
     helios.edgeMapper.channel('decoration').from('relationship')
       .categorical(categories.map(({ id }) => id), categories.map(({ label }) => styles[label] ?? 'solid')).done();
-    helios.nodeShape('by-id');
+    const shapes = { anchor: 'circle', hub: 'square', branch: 'diamond', junction: 'triangle',
+      bridge: 'cross', leaf: 'star', terminal: 'wye' };
+    const roles = network.getNodeAttributeCategoryDictionary('role').entries;
+    helios.nodeMapper.channel('shape').from('role')
+      .categorical(roles.map(({ id }) => id), roles.map(({ label }) => shapes[label])).done();
     const params = new URLSearchParams(window.location.search);
     const head = params.get('arrowHead');
     if (Helios.EDGE_ARROW_HEADS.includes(head)) helios.edgeArrowHead(head);
@@ -973,6 +981,7 @@ async function bootstrap() {
   }
   if (new URLSearchParams(window.location.search).get('nodeShape') === 'by-id') {
     helios.nodeShape('by-id');
+    if (edgeExample) helios.nodeMapper.channel('shape').constant('by-id').done();
   }
   window.__snapshotDelegatePositions = () => helios.snapshotDelegatePositions();
   window.__syncDelegatePositionsToNetwork = () => helios.syncDelegatePositionsToNetwork();
