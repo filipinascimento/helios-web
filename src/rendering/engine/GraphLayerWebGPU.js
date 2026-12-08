@@ -261,6 +261,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   composeEdgeVariantKey(useIndices, variant) {
     return [
+      ...(variant?.loopMode ? [variant.loopMode] : []),
       ...(variant?.routing && variant.routing !== 'off' ? [variant.routing] : []),
       ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       useIndices ? 'idx' : 'id',
@@ -474,6 +475,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
       routing: this.activeEdgeRouting,
+      loopMode: this.activeLoopMode,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -512,6 +514,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
       routing: this.activeEdgeRouting,
+      loopMode: this.activeLoopMode,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -545,6 +548,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
         routing: effectiveVariant?.routing,
+        loopMode: effectiveVariant?.loopMode,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -600,6 +604,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
         routing: effectiveVariant?.routing,
+        loopMode: effectiveVariant?.loopMode,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,

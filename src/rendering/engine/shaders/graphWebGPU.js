@@ -55,10 +55,11 @@ export function createGraphWebGPUSources(stateSlots = 4, options = {}) {
   };
 
   const decoration = edgeOptions.decoration ?? 'solid';
+  const loopMode = edgeOptions.loopMode;
   const routing = edgeOptions.routing ?? 'off';
   const routed = routing !== 'off';
-  const curved = usesCurveCoverage(routing);
-  const decorated = routed || decoration !== 'solid';
+  const curved = (usesCurveCoverage(routing) || loopMode);
+  const decorated = Boolean(loopMode) || routed || decoration !== 'solid';
   const color = normalizeEdgeOption(edgeOptions.color, 'edge');
   const width = normalizeEdgeOption(edgeOptions.width, 'edge');
   const opacity = normalizeEdgeOption(edgeOptions.opacity, 'edge');
@@ -649,7 +650,7 @@ fn applyEdgeShading(baseColor: vec3<f32>, edgeYInput: f32, shadeBasis: vec2<f32>
 }`
     : ''}
 
-${decorated ? edgeQuadFunction(true, routing) + edgeCoverageFunction(true, routing) : ''}
+${decorated ? edgeQuadFunction(true, routing, loopMode) + edgeCoverageFunction(true, routing, loopMode) : ''}
 struct EdgeVertexOutput {
   ${decorated ? '@location(6) decoLocal: vec4<f32>,' : ''}
   ${curved ? '@location(7) curve: vec4<f32>,' : ''}
@@ -803,7 +804,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeVertexOutput {
   var widths = max((vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * endpointWidth) * widthMul, vec2<f32>(0.0)) * semanticScale;
   ${widthClampToNodeDiameter ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(originalStart, 1.0), camera.viewProjection * vec4<f32>(originalEnd, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.edgeTrim.yz${edgeRoutingArguments(routing, true, 'edgeId', 'vec2<f32>(startRadius, endRadius)', 'bitcast<u32>(globals.edgeTrim.w)')});
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.edgeTrim.yz${edgeRoutingArguments(routing, true, 'edgeId', 'vec2<f32>(startRadius, endRadius)', 'bitcast<u32>(globals.edgeTrim.w)', loopMode)});
   output.position = quad.clip;
   output.decoLocal = quad.local;
   ${curved ? 'output.curve = quad.curve;' : ''}` : 'output.position = clipPos;'}

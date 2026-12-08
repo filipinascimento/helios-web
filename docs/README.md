@@ -496,7 +496,9 @@ When several edges join the same two nodes, the default straight line can hide t
 helios.edgeRouting('offset');
 ```
 
-Pass `'curved'` to compare bends or `'off'` to return to the default. The equivalent named values are `EdgeRouting.Offset`, `EdgeRouting.Curved` and `EdgeRouting.Off`. Hover over individual shafts to pick an edge. The first pair in the example has two edges going one way and a third returning. The last pair has just one edge. Self-loops have no route yet.
+Pass `'curved'` to compare bends or `'off'` to return to the default. The equivalent named values are `EdgeRouting.Offset`, `EdgeRouting.Curved` and `EdgeRouting.Off`. Hover over individual shafts to pick an edge. The first pair in the example has two edges going one way and a third returning. The last pair has just one edge.
+
+Enable **Show self-loops** under **Appearance → Edges**, or call `helios.edgeSelfLoops(true)`, to draw edges that return to their source. Loops at the same node spread around it and can be picked separately. Arrowheads point back to the node. Call `helios.edgeSelfLoops(false)` to turn them off (the default). This setting works with every parallel-edge routing mode. [Try two loops on one node](https://dev.heliosweb.io/app/?dataset=parallel-edges&routing=clockwise&loops=1&mode=2d&session=0).
 
 Choose **Clockwise (directed)** or call `helios.edgeRouting(EdgeRouting.Clockwise)` to read direction from the bend itself. Follow the top row from left to right: the two outgoing edges arc above the nodes and the return edge arcs below them. The last row shows that a lone directed edge also bends. The same convention holds as you rotate a 3D view. On an undirected graph this option draws straight edges.
 

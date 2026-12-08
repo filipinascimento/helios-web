@@ -388,7 +388,7 @@ void main() {
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off', selectedEdgeDirection = 'both') => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off', selectedEdgeDirection = 'both', loopMode = '') => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -538,7 +538,7 @@ uvec4 encodeTrackedEdge(uint edgeId) {
 }
 
 
-${(style !== 'solid' || routing !== 'off') ? edgeQuadFunction(false, routing) + (usesEdgeLanes(routing) ? '\nuniform highp uint u_edgeLaneBase;' : '') + (usesCurveCoverage(routing) ? '\nout highp vec4 v_curve;' : '') + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
+${(style !== 'solid' || routing !== 'off' || loopMode) ? edgeQuadFunction(false, routing, loopMode) + ((usesEdgeLanes(routing) || loopMode === 'ranked') ? '\nuniform highp uint u_edgeLaneBase;' : '') + ((usesCurveCoverage(routing) || loopMode) ? '\nout highp vec4 v_curve;' : '') + '\nout highp vec4 v_decoLocal; uniform vec2 u_edgeArrowConfig; uniform vec3 u_decoCameraUp; uniform float u_decoSemanticScale; uniform bool u_decoClamp;' : ''}
 void main() {
   uint edgeId = (u_useEdgeIdBuffer == 1) ? a_edgeId : uint(gl_InstanceID);
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, edgeId), 0).xy;
@@ -622,42 +622,42 @@ void main() {
   vec2 offsetNdc = perp * halfWidth * pixelToNdc;
   vec4 clipPos = mix(clipStart, clipEnd, segmentMix);
   clipPos.xy += offsetNdc * a_corner.y * 1.5;
-  ${(style !== 'solid' || routing !== 'off') ? `uint styleCode = ${edgeStyleExpression(style,'edgeId')};
+  ${(style !== 'solid' || routing !== 'off' || loopMode) ? `uint styleCode = ${edgeStyleExpression(style,'edgeId')};
   vec2 radii = vec2(startRadius, endRadius) * u_decoSemanticScale;
   vec2 trims = radii * vec2(u_edgeEndpointTrim, (styleCode & 2u) != 0u ? 1.0 : u_edgeEndpointTrim);
   vec2 widths = max(vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair, vec2(0.0)) * widthMul * u_decoSemanticScale;
   if (u_decoClamp) widths = min(widths, 2.0 * radii);
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, styleCode, u_edgeArrowConfig${edgeRoutingArguments(routing, false, 'edgeId', 'radii')});
+    u_viewProjection * vec4(normalize(u_decoCameraUp), 0.0), u_viewport, a_corner, widths, trims, styleCode, u_edgeArrowConfig${edgeRoutingArguments(routing, false, 'edgeId', 'radii', undefined, loopMode)});
   gl_Position = quad.clip;
   v_decoLocal = quad.local;
-  ${usesCurveCoverage(routing) ? 'v_curve = quad.curve;' : ''}` : 'gl_Position = clipPos;'}
+  ${(usesCurveCoverage(routing) || loopMode) ? 'v_curve = quad.curve;' : ''}` : 'gl_Position = clipPos;'}
 
   uvec4 encoded = encodeTrackedEdge(edgeId);
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT = (style, routing = 'off') => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT = (style, routing = 'off', loopMode = '') => /* glsl */ `#version 300 es
 precision highp float;
 
 in vec4 v_encoded;
-${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (usesCurveCoverage(routing) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
+${(style !== 'solid' || routing !== 'off' || loopMode) ? edgeCoverageFunction(false, routing, loopMode) + ((usesCurveCoverage(routing) || loopMode) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
-  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${usesCurveCoverage(routing) ? ', v_curve' : ''})) discard;` : ''}
+  ${(style !== 'solid' || routing !== 'off' || loopMode) ? `if (!edgeCovered(v_decoLocal${(usesCurveCoverage(routing) || loopMode) ? ', v_curve' : ''})) discard;` : ''}
   fragColor = v_encoded;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT = (style, routing = 'off') => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT = (style, routing = 'off', loopMode = '') => /* glsl */ `#version 300 es
 precision highp float;
 ${PACK_DEPTH_GLSL}
 
-${(style !== 'solid' || routing !== 'off') ? edgeCoverageFunction(false, routing) + (usesCurveCoverage(routing) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
+${(style !== 'solid' || routing !== 'off' || loopMode) ? edgeCoverageFunction(false, routing, loopMode) + ((usesCurveCoverage(routing) || loopMode) ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 out vec4 fragColor;
 
 void main() {
-  ${(style !== 'solid' || routing !== 'off') ? `if (!edgeCovered(v_decoLocal${usesCurveCoverage(routing) ? ', v_curve' : ''})) discard;` : ''}
+  ${(style !== 'solid' || routing !== 'off' || loopMode) ? `if (!edgeCovered(v_decoLocal${(usesCurveCoverage(routing) || loopMode) ? ', v_curve' : ''})) discard;` : ''}
   fragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
@@ -1221,6 +1221,7 @@ export class WebGLAttributeRenderer {
     const routing = this.graphLayer?.activeEdgeRouting ?? 'off';
     this.edgeProgramStyle = style;
     this.edgeProgramRouting = routing;
+    this.edgeProgramLoops = this.graphLayer?.activeLoopMode ?? '';
     this.edgeProgramSelectedDirection = this.graphLayer?.selectedEdgeDirection ?? 'both';
     for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
@@ -1230,16 +1231,16 @@ export class WebGLAttributeRenderer {
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT('solid'),
     );
     this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection),
-      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style, routing),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops),
+      WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style, routing, this.edgeProgramLoops),
     );
     this.programs.edgeDepth = device.createProgram(
       WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT('solid'),
     );
     this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection),
-      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style, routing),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops),
+      WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style, routing, this.edgeProgramLoops),
     );
 
     this.uniforms.edge = resolveUniforms(this.programs.edge, [
@@ -2088,7 +2089,7 @@ export class WebGLAttributeRenderer {
     }
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
     const routing = this.graphLayer?.activeEdgeRouting ?? 'off';
-    if (this.device?.createProgram && ((this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing
+    if (this.device?.createProgram && ((this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing || (this.edgeProgramLoops ?? '') !== (this.graphLayer?.activeLoopMode ?? '')
       || (this.edgeProgramSelectedDirection ?? 'both') !== (this.graphLayer?.selectedEdgeDirection ?? 'both'))) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
@@ -3377,6 +3378,7 @@ export class WebGPUAttributeRenderer {
       this.graphLayer?.renderNodeShape ?? 'circle',
       this.graphLayer?.edgeDecoration ?? 'solid',
       this.graphLayer?.activeEdgeRouting ?? 'off',
+      this.graphLayer?.activeLoopMode ?? '',
       this.graphLayer?.selectedEdgeDirection ?? 'both',
       this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
       nodeBindingInfo?.key ?? this.composeNodeIndirectVariantKey({
@@ -3413,6 +3415,7 @@ export class WebGPUAttributeRenderer {
       edge: {
         decoration: this.graphLayer?.edgeDecoration,
         routing: this.graphLayer?.activeEdgeRouting,
+        loopMode: this.graphLayer?.activeLoopMode,
         selectedEdgeDirection: this.graphLayer?.selectedEdgeDirection,
         widthClamp: this.graphLayer?.hasEdgeWidthClampToNodeDiameter?.() === true,
         width: edgeWidthUniform ? 'uniform' : 'buffer',
@@ -4612,7 +4615,7 @@ export class WebGPUAttributeRenderer {
     const semanticZoomExponent = Number.isFinite(this.graphLayer?.semanticZoomExponent)
       ? this.graphLayer.semanticZoomExponent
       : 0;
-    const decorated = (this.graphLayer?.activeEdgeRouting ?? 'off') !== 'off' || (this.graphLayer?.edgeDecoration ?? 'solid') !== 'solid';
+    const decorated = Boolean(this.graphLayer?.activeLoopMode) || (this.graphLayer?.activeEdgeRouting ?? 'off') !== 'off' || (this.graphLayer?.edgeDecoration ?? 'solid') !== 'solid';
     const widthScale = decorated ? 1 : (is2D ? zoom2D : EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL);
     const edgeWidthBase = this.graphLayer.edgeWidthBase * widthScale;
     const edgeWidthScale = this.graphLayer.edgeWidthScale * widthScale;
@@ -5425,6 +5428,7 @@ export class AttributeTracker {
       graphLayer?.renderNodeShape === 'mapped' ? network.getNodeAttributeVersion(VISUAL_ATTRIBUTE_NAMES.NODE_RENDER_STYLE_ATTRIBUTE) : 0,
       graphLayer?.edgeDecoration ?? 'solid',
       graphLayer?.edgeRouting ?? 'off',
+      graphLayer?.activeLoopMode ?? '',
       graphLayer?.edgeArrowHead ?? 'triangle',
       graphLayer?.edgeArrowScale ?? 1,
       edgeMode,

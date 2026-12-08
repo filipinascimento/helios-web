@@ -1535,6 +1535,22 @@ declare module "./types/public-api.js" {
    */
     edgeRouting(value: EdgeRouting): this;
 /**
+   * Draw self-loops around their node. Repeated loops get separate routes.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {boolean} [value] - Enable self-loop rendering. Defaults to false.
+   * @returns {boolean|Helios} Current setting when omitted, otherwise this instance.
+   */
+    edgeSelfLoops(): boolean;
+/**
+   * Draw self-loops around their node. Repeated loops get separate routes.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {boolean} [value] - Enable self-loop rendering. Defaults to false.
+   * @returns {boolean|Helios} Current setting when omitted, otherwise this instance.
+   */
+    edgeSelfLoops(value: boolean): this;
+/**
    * Read or set the multiplier applied to edge width attributes.
    *
    * @public

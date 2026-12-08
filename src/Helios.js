@@ -2476,6 +2476,10 @@ export class Helios extends EventTarget {
       recommendedRange: { min: 0.0, max: 1.0 },
       step: 0.01,
     },
+    edgeSelfLoops: {
+      type: 'boolean', label: 'Show self-loops', defaultValue: false,
+      description: 'Draw and pick edges whose source and target are the same node.',
+    },
     edgeRouting: {
       type: 'string', label: 'Parallel edges', defaultValue: 'off',
       description: 'Separate parallel and reciprocal edges with straight offsets or curved shafts, or bend every directed edge clockwise.',
@@ -6107,6 +6111,7 @@ export class Helios extends EventTarget {
       transparencyModeEdges: this.options.transparencyModeEdges,
       edgeEndpointTrim: this.options.edgeEndpointTrim,
       edgeWidthClampToNodeDiameter: this.options.edgeWidthClampToNodeDiameter,
+      edgeSelfLoops: this.options.edgeSelfLoops,
       nodeBlendWithEdges: this.options.nodeBlendWithEdges,
       edgeDepthWrite: this.options.edgeDepthWrite,
       edgeFastRendering: this.options.edgeFastRendering,
@@ -8663,6 +8668,7 @@ export class Helios extends EventTarget {
       transparencyModeEdges: this.options.transparencyModeEdges,
       edgeEndpointTrim: this.options.edgeEndpointTrim,
       edgeWidthClampToNodeDiameter: this.options.edgeWidthClampToNodeDiameter,
+      edgeSelfLoops: this.options.edgeSelfLoops,
       edgeFastRendering: this.options.edgeFastRendering,
       stateSlots,
     });
@@ -10546,6 +10552,20 @@ export class Helios extends EventTarget {
     if (arguments.length === 0) return this._getGraphLayerProp('edgeRouting') ?? 'off';
     if (!['off', 'offset', 'curved', 'clockwise'].includes(value)) throw new RangeError('Unknown parallel edge routing mode');
     return this._setGraphLayerProp('edgeRouting', value);
+  }
+
+  /** @overload @returns {boolean} */
+  /** @overload @param {boolean} value @returns {this} */
+  /**
+   * Draw self-loops around their node. Repeated loops get separate routes.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {boolean} [value] - Enable self-loop rendering. Defaults to false.
+   * @returns {boolean|Helios} Current setting when omitted, otherwise this instance.
+   */
+  edgeSelfLoops(value) {
+    if (arguments.length === 0) return this._getGraphLayerProp('edgeSelfLoops') === true;
+    return this._setGraphLayerProp('edgeSelfLoops', value === true);
   }
 
   /** Global target arrowhead shapes accepted by edgeArrowHead(). */

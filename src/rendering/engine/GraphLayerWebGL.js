@@ -1004,6 +1004,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
   getEdgeVariantKey(variant) {
     return [
+      ...(variant?.loopMode ? [variant.loopMode] : []),
       ...(variant?.routing && variant.routing !== 'off' ? [variant.routing] : []),
       ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       `f:${variant?.fastPath ? 1 : 0}`,
@@ -1085,6 +1086,7 @@ export class GraphLayerWebGL extends GraphLayer {
         semanticZoom: edgeVariant?.semanticZoom === true,
         decoration: edgeVariant?.decoration,
         routing: edgeVariant?.routing,
+        loopMode: edgeVariant?.loopMode,
         trim: edgeVariant?.trim === true,
         widthClampToNodeDiameter: edgeVariant?.widthClampToNodeDiameter === true,
         edgeState: edgeVariant?.edgeState === true,
@@ -1462,6 +1464,7 @@ export class GraphLayerWebGL extends GraphLayer {
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
       routing: this.activeEdgeRouting,
+      loopMode: this.activeLoopMode,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -1498,6 +1501,7 @@ export class GraphLayerWebGL extends GraphLayer {
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
       routing: this.activeEdgeRouting,
+      loopMode: this.activeLoopMode,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,

@@ -111,7 +111,21 @@ export class GraphLayer extends Layer {
 
   set edgeRouting(mode) {
     this._edgeRouting = mode;
-    if (mode === 'off') this.releaseEdgeRouting();
+    if (mode === 'off' && !this.edgeSelfLoops) this.releaseEdgeRouting();
+  }
+
+  get edgeSelfLoops() { return this._edgeSelfLoops === true; }
+
+  set edgeSelfLoops(enabled) {
+    this._edgeSelfLoops = enabled === true;
+    if (!enabled && this.edgeRouting === 'off') this.releaseEdgeRouting();
+  }
+
+  get activeLoopMode() {
+    if (!this.edgeSelfLoops) return '';
+    const snapshot = this._edgeLaneNetwork?.__heliosEdgeLaneSnapshot;
+    if (!snapshot?.hasLoops) return '';
+    return snapshot.repeatedLoops ? 'ranked' : 'single';
   }
 
   releaseEdgeRouting() {
@@ -124,9 +138,10 @@ export class GraphLayer extends Layer {
 
   prepareEdgeRouting(network) {
     this.edgeLaneBase = 0;
-    if (!this.edgeRouting || this.edgeRouting === 'off') return;
+    if ((!this.edgeRouting || this.edgeRouting === 'off') && !this.edgeSelfLoops) return;
     const base = network.__heliosBaseNetwork ?? network;
-    if (this.edgeRouting === 'clockwise' && !base.directed) {
+    const parallel = this.edgeRouting !== 'off' && (this.edgeRouting !== 'clockwise' || base.directed);
+    if (!parallel && !this.edgeSelfLoops) {
       if (this._edgeLaneNetwork) this.releaseEdgeRouting();
       return;
     }
@@ -138,14 +153,16 @@ export class GraphLayer extends Layer {
         this._unsubscribeRoutedTopology = base.on?.('topology:changed', this.onRoutedTopologyChange);
       }
     }
-    this.edgeLaneBase = base.__heliosPrepareEdgeLanes(this);
+    this.edgeLaneBase = base.__heliosPrepareEdgeLanes(this, parallel, this.edgeSelfLoops);
   }
 
   get activeEdgeRouting() {
-    if (this.edgeRouting === 'clockwise' && this._edgeLaneNetwork?.directed) {
-      return this.edgeLaneBase ? 'clockwise-lanes' : 'clockwise';
+    const parallel = this._edgeLaneNetwork?.__heliosEdgeLaneSnapshot?.parallel ?? Boolean(this.edgeLaneBase);
+    if (this.edgeRouting === 'clockwise') {
+      if (!this._edgeLaneNetwork?.directed) return 'off';
+      return parallel ? 'clockwise-lanes' : 'clockwise';
     }
-    return this.edgeLaneBase ? this.edgeRouting : 'off';
+    return parallel ? this.edgeRouting : 'off';
   }
 
   get edgeDecoration() {
@@ -213,6 +230,7 @@ export class GraphLayer extends Layer {
     this.nodeOutlineWidthScale = 0;
     this.nodeOutlineColor = options.nodeOutlineColor ?? [0, 0, 0, 1];
     this.edgeRouting = options.edgeRouting ?? 'off';
+    this.edgeSelfLoops = options.edgeSelfLoops;
     this.edgeDecoration = validateEdgeDecoration(options.edgeDecoration ?? 'solid');
     this.edgeArrowHead = validateEdgeArrowHead(options.edgeArrowHead ?? 'triangle');
     this.edgeArrowScale = validateEdgeArrowScale(options.edgeArrowScale ?? 1);
@@ -1182,7 +1200,7 @@ export class GraphLayer extends Layer {
 
   resolveEdgeSpecialization(options = {}) {
     const is2D = options.is2D === true;
-    const trim = options.fastPath !== true && (this.hasEdgeTrim() || this.activeEdgeRouting !== 'off' || (this.edgeDecoration ?? 'solid') !== 'solid');
+    const trim = options.fastPath !== true && (this.hasEdgeTrim() || this.activeEdgeRouting !== 'off' || Boolean(this.activeLoopMode) || (this.edgeDecoration ?? 'solid') !== 'solid');
     const widthClampToNodeDiameter = this.hasEdgeWidthClampToNodeDiameter(options);
     const propagateHoveredNodeToEdges = options.fastPath === true
       ? false
@@ -1449,7 +1467,7 @@ export class GraphLayer extends Layer {
   }
 
   getEffectiveEdgeRenderingMode() {
-    if (this.activeEdgeRouting !== 'off' || (this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
+    if (this.activeEdgeRouting !== 'off' || Boolean(this.activeLoopMode) || (this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
     return this.isFastEdgeRenderingActive() ? 'line' : this.edgeRenderingMode;
   }
 
@@ -1462,7 +1480,7 @@ export class GraphLayer extends Layer {
   }
 
   isFastEdgeRenderingActive() {
-    return this.activeEdgeRouting === 'off' && (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
+    return !this.activeLoopMode && this.activeEdgeRouting === 'off' && (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
   }
 
   setEdgeTransparencyMode(mode) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw and pick self-loops with `helios.edgeSelfLoops(true)`. Repeated loops share the existing endpoint binding and fan out around their node.
+
 - Choose outgoing, incoming, or both directions when styling edges connected to selected nodes.
 
 - Add clockwise directed curves in 2D and 3D with matching picking and target arrowheads. Select **Clockwise (directed)** or use `helios.edgeRouting('clockwise')`.

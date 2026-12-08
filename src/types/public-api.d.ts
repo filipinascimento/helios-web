@@ -520,6 +520,7 @@ export interface AppearanceBehaviorOptions {
   edgeDecoration?: EdgeDecoration;
   edgeArrowHead?: EdgeArrowHead;
   edgeRouting?: EdgeRouting;
+  edgeSelfLoops?: boolean;
   edgeArrowScale?: number;
   background?: string | number[] | ArrayBufferView | null;
   clearColor?: string | number[] | ArrayBufferView | null;
@@ -565,6 +566,7 @@ export interface AppearanceBehaviorOptions {
   edgeStyle?: {
     arrowHead?: EdgeArrowHead;
     routing?: EdgeRouting;
+    selfLoops?: boolean;
     arrowScale?: number;
     decoration?: EdgeDecoration;
     widthScale?: number;
@@ -614,6 +616,7 @@ export interface AppearanceBehaviorState {
   edgeStyle: {
     arrowHead: EdgeArrowHead;
     routing: EdgeRouting;
+    selfLoops: boolean;
     arrowScale: number;
     decoration: EdgeDecoration;
     widthScale: number;
@@ -959,6 +962,8 @@ export class Helios extends EventTarget {
 }
 
 export interface HeliosOptions extends Record<string, unknown> {
+  /** Draw and pick self-loops around their node. Defaults to false. */
+  edgeSelfLoops?: boolean;
   container?: string | HTMLElement | null;
   canvas?: HTMLCanvasElement | null;
   renderer?: 'auto' | 'webgpu' | 'webgl';

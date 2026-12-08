@@ -386,7 +386,7 @@ function resolveDataset() {
   return 'small-world';
 }
 
-async function createEdgeStyleExample(parallel) {
+async function createEdgeStyleExample(parallel, loops) {
   const network = await HeliosNetwork.create({ directed: true });
   const nodes = network.addNodes(8);
   const edges = network.addEdges(parallel
@@ -403,6 +403,11 @@ async function createEdgeStyleExample(parallel) {
     const label = relationships[row % relationships.length];
     network.setEdgeStringAttribute('relationship', id, label);
   });
+  if (loops) {
+    const [first, second] = network.addEdges([[nodes[0], nodes[0]], [nodes[0], nodes[0]]]);
+    network.setEdgeStringAttribute('relationship', first, 'dependency');
+    network.setEdgeStringAttribute('relationship', second, 'proposed dependency');
+  }
   network.categorizeEdgeAttribute('relationship');
   network.defineEdgeAttribute('weight', AttributeType.Float, 1);
   network.withBufferAccess(() => {
@@ -646,6 +651,7 @@ async function bootstrap() {
   window.__HELIOS_DATASET_INFO__ = null;
   const dataset = resolveDataset();
   const parallel = dataset === 'parallel-edges';
+  const loops = parallel && new URLSearchParams(location.search).get('loops') === '1';
   const edgeExample = parallel || dataset === 'edge-styles';
   const nodeCount = edgeExample ? 8 : resolveNodeCount();
   const usingExportedUmapDataset = dataset === 'umap-export';
@@ -654,7 +660,7 @@ async function bootstrap() {
   console.log("Creating Helios network...");
   const smallWorldOptions = resolveSmallWorldOptions();
   const gridOptions = resolveGridOptions(nodeCount, dataset);
-  const network = edgeExample ? await createEdgeStyleExample(parallel) : usingExportedUmapDataset
+  const network = edgeExample ? await createEdgeStyleExample(parallel, loops) : usingExportedUmapDataset
     ? (({ network: loadedNetwork, selectedCase }) => {
         exportedUmapCase = selectedCase;
         return loadedNetwork;
@@ -982,6 +988,7 @@ async function bootstrap() {
     const scale = params.get('arrowScale');
     if (scale?.trim() && Number.isFinite(Number(scale)) && Number(scale) >= 0) helios.edgeArrowScale(Number(scale));
     helios.enableEdgePicking({ resolutionScale: 1 });
+    if (loops) helios.edgeSelfLoops(true);
     if (parallel) helios.edgeRouting(new URLSearchParams(location.search).get('routing') ?? 'offset');
     helios.nodeSizeBase(parallel ? 22 : 12).nodeSizeScale(0).edgeWidthBase(2).edgeWidthScale(0);
     helios.requestFrameNetwork({ paddingPx: 70, animate: false });

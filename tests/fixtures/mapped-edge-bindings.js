@@ -1,6 +1,6 @@
 // Exercise the production upload, bind-group and draw paths on a real GPU.
 // The tiny input keeps this a resource-layout test, independent of layout timing.
-export async function drawFullyMappedEdges(layer, routing = 'off') {
+export async function drawFullyMappedEdges(layer, routing = 'off', loops = false) {
   const helios = window.__helios;
   helios.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['star', 'square']).done();
   helios._applyMappersSafely();
@@ -16,7 +16,7 @@ export async function drawFullyMappedEdges(layer, routing = 'off') {
     states: ids(2, 4), count: 2,
   };
   const edges = {
-    indices: ids(0), endpoints: routing === 'off' ? ids(0, 1) : ids(0, 1, 0x3f800000, 0), widths: floats(2, 3), opacities: floats(.8, 1),
+    indices: ids(0), endpoints: loops ? ids(0, 0, 0x3f800000, 0) : routing === 'off' ? ids(0, 1) : ids(0, 1, 0x3f800000, 0), widths: floats(2, 3), opacities: floats(.8, 1),
     colors: nodes.colors, endpointSizes: nodes.sizes, states: ids(0x30000002), count: 1,
   };
   const channels = ['color', 'width', 'opacity', 'endpointSize'];
@@ -39,7 +39,7 @@ export async function drawFullyMappedEdges(layer, routing = 'off') {
   const oldHead = layer.edgeArrowHead;
   const oldScale = layer.edgeArrowScale;
   try {
-    layer.edgeLaneBase = routing === 'off' ? 0 : 1;
+    layer.edgeLaneBase = loops || routing !== 'off' ? 1 : 0;
     layer.edgeArrowHead = 'bar';
     layer.edgeArrowScale = 2;
     layer.updateGlobalsGpu(device, {});
@@ -54,7 +54,7 @@ export async function drawFullyMappedEdges(layer, routing = 'off') {
         mapped[channel] = { mode: 'buffer', source: mask & (1 << i) ? 'node' : 'edge' };
       });
       const edge = { ...layer.resolveEdgeVariant({ edge: mapped }, { is2D: true }),
-        routing: routing === 'clockwise' ? 'clockwise-lanes' : routing, decoration: 'state-bits', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
+        loopMode: loops ? 'ranked' : '', routing: routing === 'clockwise' ? 'clockwise-lanes' : routing, decoration: 'state-bits', trim: true, endpointSizeBuffer: true, edgeState: true, endpointState: true, positionInterpolation: true };
       layer.updateEdgeBuffersGpuIndirect(edges, device, limit, edge, true);
       const info = layer.resolveEdgeBindings(true, edge);
       counts.push(count(info));

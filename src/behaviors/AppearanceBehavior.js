@@ -16,6 +16,7 @@ const ACCESSOR_NAMES = Object.freeze([
   'edgeArrowScale',
   'edgeArrowHead',
   'edgeRouting',
+  'edgeSelfLoops',
   'edgeWidthScale',
   'edgeWidthBase',
   'edgeOpacityScale',
@@ -85,6 +86,7 @@ const LEGACY_APPEARANCE_PATHS = Object.freeze({
   edgeArrowScale: 'appearance.edgeStyle.arrowScale',
   edgeArrowHead: 'appearance.edgeStyle.arrowHead',
   edgeRouting: 'appearance.edgeStyle.routing',
+  edgeSelfLoops: 'appearance.edgeStyle.selfLoops',
   edgeWidthScale: 'appearance.edgeStyle.widthScale',
   edgeWidthBase: 'appearance.edgeStyle.widthBase',
   edgeOpacityScale: 'appearance.edgeStyle.opacityScale',
@@ -164,6 +166,7 @@ const APPEARANCE_CONTROL_LABELS = Object.freeze({
   edgeDecoration: 'Edge Style',
   edgeArrowHead: 'Arrowhead',
   edgeRouting: 'Parallel edges',
+  edgeSelfLoops: 'Show self-loops',
   edgeArrowScale: 'Arrowhead Scale',
   edgeAdaptiveQuality: 'Adaptive Edge Quality',
   edgeAdaptiveQualityEnabled: 'Adaptive Edges',
@@ -267,6 +270,7 @@ function appearanceValueFromState(key, state = {}) {
     edgeArrowScale: edgeStyle.arrowScale,
     edgeArrowHead: edgeStyle.arrowHead,
     edgeRouting: edgeStyle.routing,
+    edgeSelfLoops: edgeStyle.selfLoops,
     edgeWidthScale: edgeStyle.widthScale,
     edgeWidthBase: edgeStyle.widthBase,
     edgeOpacityScale: edgeStyle.opacityScale,
@@ -353,6 +357,7 @@ function normalizeAppearancePatch(options = {}) {
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'arrowScale')) next.edgeArrowScale = edgeStyle.arrowScale;
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'arrowHead')) next.edgeArrowHead = edgeStyle.arrowHead;
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'routing')) next.edgeRouting = edgeStyle.routing;
+    if (Object.prototype.hasOwnProperty.call(edgeStyle, 'selfLoops')) next.edgeSelfLoops = edgeStyle.selfLoops === true;
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthScale')) next.edgeWidthScale = cloneSerializable(edgeStyle.widthScale);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'widthBase')) next.edgeWidthBase = cloneSerializable(edgeStyle.widthBase);
     if (Object.prototype.hasOwnProperty.call(edgeStyle, 'opacityScale')) next.edgeOpacityScale = cloneSerializable(edgeStyle.opacityScale);
@@ -438,6 +443,7 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
       arrowScale: read('edgeArrowScale', 1),
       arrowHead: read('edgeArrowHead', 'triangle'),
       routing: read('edgeRouting', 'off'),
+      selfLoops: read('edgeSelfLoops', false),
       widthScale: read('edgeWidthScale', 1),
       widthBase: read('edgeWidthBase', 0),
       opacityScale: read('edgeOpacityScale', 1),
