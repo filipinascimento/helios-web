@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Routed views share an incremental WASM endpoint-pair index. WebGPU and WebGL2 upload changed endpoint and lane pages after sparse edits.
+- Routed views share an incremental WASM endpoint-pair index. Topology edits schedule a redraw even in an idle view. WebGPU and WebGL2 upload changed endpoint and lane pages after sparse edits.
 
 - Separate parallel and reciprocal edges with straight offsets or GPU-drawn curves. Set **Appearance → Edges → Parallel edges** or call `helios.edgeRouting('offset')`. Routing is off by default.
 

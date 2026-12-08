@@ -9523,7 +9523,10 @@ export class Helios extends EventTarget {
   _applyPendingRendererProps() {
     const renderer = this.renderer;
     const graphLayer = renderer?.graphLayer;
-    if (graphLayer) graphLayer.getMappedEdgeDecoration = () => this.network?.__heliosVisualConfig?.edge?.decoration?.value;
+    if (graphLayer) {
+      graphLayer.getMappedEdgeDecoration = () => this.network?.__heliosVisualConfig?.edge?.decoration?.value;
+      graphLayer.onRoutedTopologyChange = () => this.scheduler.requestRender();
+    }
     if (renderer && this._pendingRendererProps.size) {
       for (const [key, value] of this._pendingRendererProps.entries()) {
         renderer[key] = value;

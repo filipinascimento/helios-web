@@ -115,6 +115,8 @@ export class GraphLayer extends Layer {
   }
 
   releaseEdgeRouting() {
+    this._unsubscribeRoutedTopology?.();
+    this._unsubscribeRoutedTopology = null;
     this._edgeLaneNetwork?.__heliosReleaseEdgeLanes?.(this);
     this._edgeLaneNetwork = null;
     this.edgeLaneBase = 0;
@@ -128,6 +130,9 @@ export class GraphLayer extends Layer {
     if (this._edgeLaneNetwork !== base) {
       this.releaseEdgeRouting();
       this._edgeLaneNetwork = base;
+      if (this.onRoutedTopologyChange) {
+        this._unsubscribeRoutedTopology = base.on?.('topology:changed', this.onRoutedTopologyChange);
+      }
     }
     this.edgeLaneBase = base.__heliosPrepareEdgeLanes(this);
   }

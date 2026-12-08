@@ -57,3 +57,41 @@ for (const renderer of ['webgl', 'webgpu']) {
     }
   });
 }
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}topology edits wake an idle routed view`, async ({ page }) => {
+    await page.goto(`/?dataset=parallel-edges&renderer=${renderer}&routing=offset&mode=2d&layout=none&session=0`);
+    await page.waitForFunction(() => window.__helios?.network?.__heliosEdgeLaneSnapshot?.capacity > 0);
+    const waitForLanes = () => page.waitForFunction(() => {
+      const n = window.__helios.network;
+      return n.__heliosEdgeLaneSnapshot?.version === n.getTopologyVersions().edge;
+    });
+    const readLanes = () => page.evaluate(() => {
+      const n = window.__helios.network;
+      return n.withBufferAccess(() => {
+        const data = n.__heliosRoutedEndpoints;
+        const laneOffset = data.byteOffset + n.__heliosEdgeLaneSnapshot.capacity * 8;
+        return Array.from(new Float32Array(data.buffer, laneOffset, 3));
+      });
+    });
+    const initial = await readLanes();
+    const added = await page.evaluate(() => {
+      const { network, scheduler } = window.__helios;
+      const request = scheduler.requestRender.bind(scheduler);
+      let requests = 0;
+      scheduler.requestRender = () => { requests++; return request(); };
+      try {
+        const [id] = network.addEdges([[0, 1]]);
+        return { id, requests };
+      } finally {
+        scheduler.requestRender = request;
+      }
+    });
+    expect(added.requests).toBeGreaterThan(0);
+    await waitForLanes();
+    expect(await readLanes()).not.toEqual(initial);
+    await page.evaluate(id => { window.__helios.network.removeEdges([id]); }, added.id);
+    await waitForLanes();
+    expect(await readLanes()).toEqual(initial);
+  });
+}
