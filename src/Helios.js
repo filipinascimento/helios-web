@@ -115,6 +115,7 @@ function createPickingGestureState() {
     lastCameraMoveAt: -Infinity,
     lastManualCameraMoveAt: -Infinity,
     lastTouchAt: -Infinity,
+    firstNodeClick: null,
     lastTapAt: -Infinity,
     lastTapClientX: 0,
     lastTapClientY: 0,
@@ -5147,6 +5148,9 @@ export class Helios extends EventTarget {
       kind: 'follow',
       nodeIndices: normalized,
       options: {
+        // Following needs the current centroid, even during a camera animation.
+        preferCached: false,
+        deferReadback: false,
         coverage: 1,
         paddingRatio: 0,
         maxSamples: config.autoFitMaxSamples,
@@ -5696,7 +5700,7 @@ export class Helios extends EventTarget {
             if (followSignature && followSignature !== currentSignature) {
               const queued = this._queueCameraControlPose(followPose, {
                 animate: config.animation,
-                durationMs: config.animationDurationMs,
+                durationMs: Math.min(config.animationDurationMs, followIntervalMs),
                 preserveRotation: camera.mode === '3d',
               });
               wantsRender ||= queued;
@@ -15149,6 +15153,7 @@ export class Helios extends EventTarget {
   _detachPickingListeners() {
     const canvas = this._getInteractionCanvas();
     if (!canvas || !this._pickingListenersAttached) return;
+    this._picking.gesture.firstNodeClick = null;
     canvas.removeEventListener('pointerdown', this._boundPickingHandlers.down);
     canvas.removeEventListener('pointermove', this._boundPickingHandlers.move);
     canvas.removeEventListener('pointerup', this._boundPickingHandlers.up);
@@ -15294,6 +15299,11 @@ export class Helios extends EventTarget {
     }, isDouble, { synthetic: true });
   }
 
+  async _pickClickTarget(x, y) {
+    await this._ensureIndexPickingTargets();
+    return this._resolvePrimaryHit(await this.indexPickingTracker.pick(x, y));
+  }
+
   async _handlePointerClick(event, isDouble, options = {}) {
     if (!this.indexPickingTracker) return;
     const synthetic = options.synthetic === true;
@@ -15303,6 +15313,8 @@ export class Helios extends EventTarget {
     if (!synthetic && Number.isFinite(g.suppressNativeClickUntil) && now <= g.suppressNativeClickUntil) {
       return;
     }
+    const firstClick = !isDouble && (synthetic || event.detail === 1);
+    if (firstClick) g.firstNodeClick = null;
     if (clickRequiresStationary && !isDouble) {
       const suppressWheelMs = this._picking.options.suppressClickAfterWheelMs ?? 200;
       const wheelRecently = Number.isFinite(g.lastWheelAt) && now - g.lastWheelAt <= suppressWheelMs;
@@ -15315,9 +15327,26 @@ export class Helios extends EventTarget {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    await this._ensureIndexPickingTargets();
-    const picked = await this.indexPickingTracker.pick(x, y);
-    const hit = this._resolvePrimaryHit(picked);
+    // Native click counts and the touch recognizer identify the same gesture
+    // even if a running layout has moved its first node away from the pointer.
+    const network = this.network;
+    const secondClick = synthetic ? isDouble : event.detail === 2;
+    const continuation = secondClick && g.firstNodeClick?.synthetic === synthetic
+      ? g.firstNodeClick.hit : null;
+    if (isDouble) g.firstNodeClick = null;
+    let hit;
+    if (continuation) {
+      const first = await continuation;
+      if (first?.kind === 'node' && network?.hasNodeIndex?.(first.index) !== false) hit = first;
+    }
+    if (!hit) {
+      const sample = this._pickClickTarget(x, y);
+      if (firstClick && this.scheduler?.layoutEnabled && this._layout && !(this._layout instanceof StaticLayout)) {
+        g.firstNodeClick = { synthetic, hit: sample };
+      }
+      hit = await sample;
+    }
+    if (network !== this.network) return;
     const resolved = hit ?? { kind: null, index: -1, depth: null };
     const baseDetail = {
       kind: resolved.kind,
@@ -15352,7 +15381,7 @@ export class Helios extends EventTarget {
     if (changeDetail?.type === 'gesture') this._handleWheel();
     // Passive camera updates can outpace GPU readback. Let the current sample
     // finish and queue the new pose. A gesture invalidates the sample immediately.
-    if (this._picking.gesture.active) {
+    if (this._picking.gesture.active && changeDetail?.origin === 'interaction') {
       this._picking.gesture.cameraMoved = true;
       this._suppressHoverForGesture();
     }

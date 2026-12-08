@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the first node as the double-click target when a layout moves it between clicks. Camera follow updates use the current target position and finish within the follow interval.
+
 - Dashed edges and dashed arrows scale their dash length and gap with the visible stroke width when zooming in.
 
 - Store attribute-mapped node shapes in the low byte of a 32-bit render style word. WebGPU node draws read one optional storage buffer. WebGL2 reads the same words from an integer texture.
