@@ -29,7 +29,7 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
     expect(hits.radius).toBeGreaterThan(8);
     expect(hits.radius).toBeLessThan(120);
     for (const [shape, probe] of Object.entries(hits.probes)) {
-      expect(probe.area / hits.probes.circle.area, shape).toBeCloseTo(1, 1);
+      expect(probe.area / hits.probes.circle.area, shape).toBeCloseTo(shape === 'star' ? 0.85 ** 2 : 1, 1);
       const { center, corner, centerAlpha, cornerAlpha } = probe;
       expect(probe.top, shape).toBe(shape === 'wye' ? -1 : a);
       expect(probe.topAlpha, shape).toBe(shape === 'wye' ? 0 : 255);
@@ -84,6 +84,11 @@ for (const [backend, mode] of [['webgl', '2d'], ['webgl', '3d'], ['webgpu', '2d'
     expect(mapped.samples.map(p => p.cornerAlpha)).toEqual([255, 0]);
     expect(mapped.codes).toEqual([0xa5beef03, 0xa5beef06]);
     expect(mapped.reuse && mapped.released).toBe(true);
+    const mappedStar = await page.evaluate(async (id) => {
+      const { probeNodeContours } = await import('/tests/fixtures/node-contour-probes.js');
+      return (await probeNodeContours(id, ['mapped'], 'star')).probes.mapped;
+    }, a);
+    expect(mappedStar.area / hits.probes.star.area).toBeCloseTo(1, 1);
   });
 }
 

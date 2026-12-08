@@ -24,7 +24,7 @@ The internal WASM attribute `_helios_visuals_render_style` holds one 32-bit unsi
 
 Attribute-mapped nodes read this word from a vertex-stage read-only storage buffer on WebGPU (group 1, binding 0) or an R32UI texture on WebGL2 (unit 7). Rendering, depth and picking share the resource. Changed ranges upload directly from WASM. Fixed contours and the by-ID cycle omit this binding. Fully mapped nodes with position interpolation require nine vertex storage bindings. An eight-slot adapter can draw mapped shapes when the other active node channels use at most seven slots.
 
-The vertex shader scales each glyph to the area of the reference circle. Edges use the existing endpoint sizes for circle-radius trimming. Changing node shapes adds zero edge bindings and does not specialize the edge shader.
+The vertex shader scales glyphs to the area of the reference circle, with a factor of 0.85 on the star’s radius. Fixed and mapped stars use the same shader constant. Edges use the existing endpoint sizes for circle-radius trimming. Changing node shapes adds zero edge bindings and does not specialize the edge shader.
 
 ## Graph Rendering: Edges
 

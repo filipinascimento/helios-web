@@ -1,4 +1,4 @@
-export async function probeNodeContours(id, shapes = ['square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'circle']) {
+export async function probeNodeContours(id, shapes = ['square', 'diamond', 'triangle', 'cross', 'star', 'wye', 'circle'], mappedShape = 'square') {
   const h = window.__helios;
   h.stopCameraTransition();
   h.nodeSizeBase(60);
@@ -22,7 +22,7 @@ export async function probeNodeContours(id, shapes = ['square', 'diamond', 'tria
   const probes = {};
   for (const shape of shapes) {
     if (shape === 'mapped') {
-      h.nodeMapper.channel('shape').from('$index').categorical([0, 1], ['square', 'circle']).done();
+      h.nodeMapper.channel('shape').from('$index').categorical([0, 1], [mappedShape, 'circle']).done();
       h._applyMappersSafely();
       h.network.withBufferAccess(() => {
         const words = h.network.getNodeAttributeBuffer('_helios_visuals_render_style').view;
@@ -47,7 +47,7 @@ export async function probeNodeContours(id, shapes = ['square', 'diamond', 'tria
     const alpha = (dx, dy) => ctx.getImageData(point[0] + dx, point[1] + dy, 1, 1).data[3];
     // Probe inside/outside each outline at equivalent local glyph coordinates.
     const extent = {
-      diamond: 1.65, triangle: 1.56, cross: 1.19, star: 1.67, wye: 1.31, square: 0.886,
+      diamond: 1.65, triangle: 1.56, cross: 1.19, star: 1.42, wye: 1.31, square: 0.886,
     };
     const r = radius * (extent[shape] ?? 1);
     const inset = Math.floor(r * 0.78);

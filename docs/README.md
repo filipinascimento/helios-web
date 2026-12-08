@@ -423,7 +423,7 @@ helios.nodeMapper.channel('shape')
   .done();
 ```
 
-The available shapes are `circle`, `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). The default is a circle. At the same node size, all seven cover the same area. A star extends farther at its points and a square has a shorter side than the circle’s diameter. In 3D the fixed circle uses sphere depth. Mixed palettes use camera-facing glyphs.
+The available shapes are `circle`, `square`, `diamond`, `triangle`, `cross`, `star` and `wye` (Y). The default is a circle. Most shapes cover the same area as the circle at a given node size. Stars use 85% of the equal-area width and height to bring their tips closer to the node center. In 3D the fixed circle uses sphere depth. Mixed palettes use camera-facing glyphs.
 
 Choose a numeric attribute to assign shapes by range. For example, this gives scores below 10 a circle, scores from 10 up to 50 a square, and scores of 50 or more a star.
 
@@ -434,7 +434,7 @@ helios.nodeMapper.channel('shape')
   .done();
 ```
 
-Arrows and other trimmed edges use the radius of the equal-area circle at each end. On a star, for example, an arrowhead can sit inside a point or leave a small gap at an indentation.
+Arrows and other trimmed edges use the reference circle radius at each end. On a star, for example, an arrowhead can sit inside a point or leave a small gap at an indentation.
 
 On WebGPU, attribute-mapped shapes use one vertex storage buffer in the node draw. The low byte of each 32-bit word selects the shape. See the [GPU binding inventory](./webgpu-storage-buffers.md#graph-rendering-nodes) for the full layout.
 

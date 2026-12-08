@@ -14,7 +14,7 @@ function shapeIndexExpression(shape, nodeId) {
   return shape === 'mapped' ? `mappedNodeShape(${nodeId})` : `${nodeId} % ${NODE_SHAPES.length}u`;
 }
 
-// Uniformly scale the outer contour to the area of the unit circle.
+// Bake the per-glyph scale into both the fixed and mapped vertex shaders.
 export function nodeVertexRadius(shape, size, nodeId, wgsl) {
   const declaration = wgsl ? 'let' : 'float';
   const base = `${size} * 0.5`;
@@ -99,6 +99,8 @@ function polygonArea(points) {
 const areas = { circle: Math.PI, square: 4, diamond: 2 / Math.sqrt(3), triangle: 3 * Math.sqrt(3) / 4 };
 for (const [shape, points] of Object.entries(POLYGONS)) areas[shape] = polygonArea(points);
 const SHAPE_SCALES = Object.fromEntries(Object.entries(areas).map(([shape, area]) => [shape, Math.sqrt(Math.PI / area)]));
+// Pull the five long tips inward by 15% relative to the equal-area star.
+SHAPE_SCALES.star *= 0.85;
 
 export function nodeContourFunction(shape, language) {
   if (usesShapeIndex(shape)) {
