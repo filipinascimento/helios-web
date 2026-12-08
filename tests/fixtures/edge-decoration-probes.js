@@ -127,3 +127,58 @@ export async function probeGlobalArrowheads() {
   }
   return { rows, reused: Boolean(original) && original === stateBuffer() };
 }
+
+// Measure complete dashes and gaps from the exported pixels, then pick their midpoints.
+export async function probeDashZoom() {
+  const h = window.__helios;
+  h.cameraControls({ autoFit: false });
+  h.stopCameraTransition();
+  h.semanticZoomExponent(0).edgeWidthScale(0).edgeWidthClampToNodeDiameter(false);
+  h.enableAttributeTracking('$index', '$index', { resolutionScale: 1 });
+  const camera = h.renderer.camera;
+  camera.rotation.set([0, 0, 0, 1]);
+  const { width, height } = h.layers.canvas.getBoundingClientRect();
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const results = [];
+  for (const [zoom, stroke] of [[1, 2.5], [1, 6], [2, 6], [8, 6]]) {
+    h.edgeWidthBase(stroke);
+    camera.zoom = zoom;
+    camera.distance = 650 / zoom;
+    camera.setTarget([0, 20, 0]);
+    const m = camera.getUniforms().viewProjection;
+    const project = (x, row) => {
+      const w = m[3] * x + m[7] * row + m[15];
+      return [Math.floor(width * (1 + (m[0] * x + m[4] * row + m[12]) / w) / 2),
+        Math.floor(height * (1 - (m[1] * x + m[5] * row + m[13]) / w) / 2)];
+    };
+    const png = await h.exportFigureBlob({ format: 'png', width, height, preset: 'custom',
+      supersampling: 1, transparentBackground: true, includeLabels: false, includeLegends: false });
+    const bitmap = await createImageBitmap(png);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    await h.renderAttributeTracking();
+    const [start, y] = project(-80, 20);
+    const left = Math.max(0, start);
+    const right = Math.min(width, project(80, 20)[0]);
+    const pixels = ctx.getImageData(left, y, right - left, 1).data;
+    const runs = [];
+    for (let x = left; x < right; x++) {
+      const visible = pixels[4 * (x - left) + 3] > 45;
+      if (runs.at(-1)?.visible !== visible) runs.push({ visible, start: x, length: 0 });
+      runs.at(-1).length++;
+    }
+    const lengths = { dash: [], gap: [] };
+    const pickErrors = [];
+    for (const run of runs.slice(1, -1)) {
+      lengths[run.visible ? 'dash' : 'gap'].push(run.length);
+      const hit = await h.attributeTracker.pick(run.start + run.length / 2, y + 0.5);
+      if (hit.edge !== (run.visible ? 1 : -1)) pickErrors.push(hit.edge);
+    }
+    results.push({ ...lengths, pickErrors });
+  }
+  return results;
+}

@@ -444,7 +444,7 @@ For a quick preview of all seven shapes, choose **Constant → Cycle by node ID*
 
 ## Straight-edge styles
 
-Open **Mappers → Edges → Decoration** and choose **Fixed value** for one style throughout the network. To set the fallback style in JavaScript, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker.
+Open **Mappers → Edges → Decoration** and choose **Fixed value** for one style throughout the network. To set the fallback style in JavaScript, call `helios.edgeDecoration('dashed-arrow')`. The other fixed choices are `solid`, `dashed`, and `arrow`. Hover over the head to pick its edge. The gaps between dashes are transparent to the picker. As you zoom in and a stroke gets thicker, its dashes and gaps grow with it. Thin strokes keep a minimum repeat distance of 12 screen pixels.
 
 Use **Arrowhead** and **Arrowhead Scale** in **Appearance → Edges** to change every arrow in the view. Choose a triangle (the default), a diamond, or a flat bar. Scale `1` uses the default size and `0` hides the head. Short edges cap the head size so there is still room for the shaft.
 

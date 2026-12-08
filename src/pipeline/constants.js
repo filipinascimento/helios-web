@@ -1,6 +1,8 @@
 export const NODE_POSITION_ATTRIBUTE = '_helios_visuals_position';
 export const NODE_COLOR_ATTRIBUTE = '_helios_visuals_color';
-// Bits 0–7 select the glyph. Bits 8–31 are reserved for other rendering options.
+// _helios_visuals_render_style is one unsigned 32-bit word per node.
+// Shape owns bits 0–7 (0x000000ff). The remaining 24 bits (0xffffff00)
+// are reserved for future node rendering options. Writers must mask their field.
 export const NODE_SHAPE_MASK = 0xff;
 export const NODE_RENDER_STYLE_ATTRIBUTE = '_helios_visuals_render_style';
 export const NODE_SIZE_ATTRIBUTE = '_helios_visuals_size';

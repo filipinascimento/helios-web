@@ -64,7 +64,7 @@ export function edgeCoverageFunction(wgsl) {
     ? 'fn edgeCovered(local: vec4<f32>) -> bool'
     : 'bool edgeCovered(vec4 local)';
   return `${signature} {
-    return local.z == 0.0 || local.x >= local.y || fract(local.x / (12.0 * local.w)) < 0.625;
+    return local.z == 0.0 || local.x >= local.y || fract(local.x / local.w) < 0.625;
   }`;
 }
 
@@ -114,7 +114,11 @@ ${signature} {
     ${f} diamondOffset = ${wgsl ? 'select(0.0, 0.5 * headLength, corner.x == 2.0 && arrowConfig.y == 1.0)' : '(corner.x == 2.0 && arrowConfig.y == 1.0 ? 0.5 * headLength : 0.0)'};
     ${f} along = distanceAlong + diamondOffset;
     ${f} fraction = along / shaft;
-    ${f} halfWidth = 0.5 * mix(widths.x * pxA, widths.y * pxB, fraction);
+    ${let2} pixelWidths = widths * ${v2}(pxA, pxB);
+    ${f} halfWidth = 0.5 * mix(pixelWidths.x, pixelWidths.y, fraction);
+    // One period for the whole shaft keeps tapered edges in phase. Use four
+    // mean stroke widths per repeat, with a legible floor for thin strokes.
+    ${f} dashPeriod = max(12.0, 2.0 * (pixelWidths.x + pixelWidths.y));
     ${f} envelope = ${wgsl ? 'select(halfWidth, headWidth, corner.x >= 2.0)' : '(corner.x >= 2.0 ? headWidth : halfWidth)'};
     ${f} halfSpan = ${wgsl ? 'select(envelope, 0.0, corner.x == 3.0 && arrowConfig.y != 2.0)' : '(corner.x == 3.0 && arrowConfig.y != 2.0 ? 0.0 : envelope)'};
     ${f} t = (inset.x + along) / span;
@@ -123,7 +127,7 @@ ${signature} {
     ${let4} center = mix(a, b, worldT);
     ${let2} xy = center.xy + normal * (corner.y * halfSpan) * center.w / halfViewport;
     result.clip = ${v4}(xy, center.z, center.w);
-    result.local = ${v4}(along, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), 1.0) * center.w;
+    result.local = ${v4}(along, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), dashPeriod) * center.w;
     result.fraction = fraction;
     return result;
   }`;

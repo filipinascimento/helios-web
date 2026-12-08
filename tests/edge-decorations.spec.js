@@ -23,6 +23,23 @@ for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d
       { hits: [2], misses: [], wing: 2 },
       { hits: [3], misses: [-1], wing: 3 },
     ]);
+    const zoomSamples = await page.evaluate(async () => {
+      const { probeDashZoom } = await import('/tests/fixtures/edge-decoration-probes.js');
+      return probeDashZoom();
+    });
+    const mean = samples => samples.reduce((sum, value) => sum + value, 0) / samples.length;
+    for (const sample of zoomSamples) {
+      expect(sample.dash.length).toBeGreaterThan(0);
+      expect(sample.gap.length).toBeGreaterThan(0);
+      expect(sample.pickErrors).toEqual([]);
+    }
+    const [thin, normal, enlarged, closeUp] = zoomSamples;
+    expect(Math.abs(mean(thin.dash) + mean(thin.gap) - 12)).toBeLessThan(1);
+    for (const part of ['dash', 'gap']) {
+      expect(Math.abs(mean(enlarged[part]) / mean(normal[part]) - 2)).toBeLessThan(0.15);
+      expect(Math.abs(mean(closeUp[part]) / mean(normal[part]) - 8)).toBeLessThan(0.5);
+    }
+
     const update = await page.evaluate(async () => {
       const h = window.__helios;
       const layer = h.renderer.graphLayer;

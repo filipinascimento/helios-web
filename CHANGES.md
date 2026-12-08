@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dashed edges and dashed arrows scale their dash length and gap with the visible stroke width when zooming in.
+
 - Store attribute-mapped node shapes in the low byte of a 32-bit render style word. WebGPU node draws read one optional storage buffer. WebGL2 reads the same words from an integer texture.
 
 - Map node shapes to categories or numeric ranges in **Mappers → Nodes → Shape**. All seven shapes now cover the same area at a given size. Edge trimming uses the reference circle radius.

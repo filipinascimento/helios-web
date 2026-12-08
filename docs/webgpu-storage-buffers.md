@@ -20,7 +20,7 @@ This file tracks the current WebGPU storage-buffer usage and WebGL texture-backe
 
 Total storages: min `2`, max `9`.
 
-The internal WASM attribute `_helios_visuals_render_style` holds one 32-bit unsigned word per sparse node ID. The shape mapper owns bits 0–7 and preserves bits 8–31 for future render options. Codes 0–6 mean circle, square, diamond, triangle, cross, star and wye, respectively. Unassigned codes currently draw a circle. The public mapper channel is still `shape`.
+The internal WASM attribute `_helios_visuals_render_style` holds one 32-bit unsigned word per sparse node ID. The shape mapper owns bits 0–7 and preserves the upper 24 bits (8–31, mask `0xffffff00`), reserved for future node rendering options. Codes 0–6 mean circle, square, diamond, triangle, cross, star and wye, respectively. Unassigned codes currently draw a circle. The public mapper channel is still `shape`.
 
 Attribute-mapped nodes read this word from a vertex-stage read-only storage buffer on WebGPU (group 1, binding 0) or an R32UI texture on WebGL2 (unit 7). Rendering, depth and picking share the resource. Changed ranges upload directly from WASM. Fixed contours and the by-ID cycle omit this binding. Fully mapped nodes with position interpolation require nine vertex storage bindings. An eight-slot adapter can draw mapped shapes when the other active node channels use at most seven slots.
 
