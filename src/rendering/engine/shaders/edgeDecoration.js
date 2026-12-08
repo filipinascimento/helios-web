@@ -59,11 +59,34 @@ export function edgeStripVertexCount(style, head) {
   return head === 'bar' ? 8 : 7;
 }
 
-export function edgeCoverageFunction(wgsl) {
+// Lanes are signed floats stored two per RG32UI texel after the endpoint pairs.
+export function edgeLaneExpression(wgsl, id, base) {
+  if (wgsl) return `bitcast<f32>(edgeEndpoints.data[${base} + (${id} >> 1u)][${id} & 1u])`;
+  return `uintBitsToFloat(texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, u_edgeLaneBase + (${id} >> 1u)), 0)[${id} & 1u])`;
+}
+
+export function edgeCoverageFunction(wgsl, routing = 'off') {
+  const curved = routing === 'curved';
+  const f = wgsl ? 'let' : 'float';
   const signature = wgsl
-    ? 'fn edgeCovered(local: vec4<f32>) -> bool'
-    : 'bool edgeCovered(vec4 local)';
+    ? `fn edgeCovered(local: vec4<f32>${curved ? ', curve: vec4<f32>' : ''}) -> bool`
+    : `bool edgeCovered(vec4 local${curved ? ', vec4 curve' : ''})`;
   return `${signature} {
+    ${curved ? `// A smooth arch with horizontal tangents joins the solid head at its base.
+    // All four varyings have the same perspective factor, which cancels in ratios.
+    if (curve.y != 0.0 && local.x < local.y) {
+      ${f} t = clamp(local.x / max(local.y, 1e-8), 0.0, 1.0);
+      ${f} phase = 3.14159265 * t;
+      ${f} k = 3.14159265 * curve.y / max(local.y, 1e-8);
+      ${f} slope = k * sin(2.0 * phase);
+      ${f} sine = sin(phase);
+      if (abs(curve.x - curve.y * sine * sine) > curve.z * sqrt(1.0 + slope * slope)) { return false; }
+      if (local.z == 0.0) { return true; }
+      // Integral of 1 + slope²/2 along the arch. Bounding |k| to 0.72
+      // keeps the projected dash spacing close to true arc length.
+      ${f} along = local.x + 0.25 * k * k * local.y * (t - sin(4.0 * phase) / 12.5663706);
+      return fract(along / local.w) < 0.625;
+    }` : ''}
     return local.z == 0.0 || local.x >= local.y || fract(local.x / local.w) < 0.625;
   }`;
 }
@@ -71,19 +94,21 @@ export function edgeCoverageFunction(wgsl) {
 // Construct the decorated quad directly in clip space. Multiplying the
 // logical-pixel coordinates by clip.w cancels perspective interpolation in
 // the coverage test. Depth still interpolates from the original endpoints.
-export function edgeQuadFunction(wgsl) {
+export function edgeQuadFunction(wgsl, routing = 'off') {
+  const routed = routing !== 'off';
+  const curved = routing === 'curved';
   const f = wgsl ? 'let' : 'float';
   const v2 = wgsl ? 'vec2<f32>' : 'vec2';
   const v4 = wgsl ? 'vec4<f32>' : 'vec4';
   const let2 = wgsl ? 'let' : 'vec2';
   const let4 = wgsl ? 'let' : 'vec4';
   const signature = wgsl ? `
-struct DecoratedVertex { clip: vec4<f32>, local: vec4<f32>, fraction: f32 };
+struct DecoratedVertex { clip: vec4<f32>, local: vec4<f32>, fraction: f32 ${curved ? ", curve: vec4<f32>" : ""} };
 fn decoratedQuad(a: vec4<f32>, b: vec4<f32>, up: vec4<f32>, viewport: vec2<f32>,
-                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, style: u32, arrowConfig: vec2<f32>) -> DecoratedVertex` : `
-struct DecoratedVertex { vec4 clip; vec4 local; float fraction; };
+                 corner: vec2<f32>, widths: vec2<f32>, trims: vec2<f32>, style: u32, arrowConfig: vec2<f32>${routed ? ", lane: f32, radii: vec2<f32>" : ""}) -> DecoratedVertex` : `
+struct DecoratedVertex { vec4 clip; vec4 local; float fraction; ${curved ? "vec4 curve;" : ""} };
 DecoratedVertex decoratedQuad(vec4 a, vec4 b, vec4 up, vec2 viewport,
-                             vec2 corner, vec2 widths, vec2 trims, uint style, vec2 arrowConfig)`;
+                             vec2 corner, vec2 widths, vec2 trims, uint style, vec2 arrowConfig${routed ? ", float lane, vec2 radii" : ""})`;
   return `
 ${signature} {
     ${wgsl ? 'var result: DecoratedVertex;' : 'DecoratedVertex result;'}
@@ -96,11 +121,17 @@ ${signature} {
     ${let2} normal = ${v2}(-direction.y, direction.x);
     ${f} pxA = length(((a + up).xy / max(a.w + up.w, 1e-6) - start) * halfViewport);
     ${f} pxB = length(((b + up).xy / max(b.w + up.w, 1e-6) - end) * halfViewport);
-    ${let2} inset = trims * ${v2}(pxA, pxB);
+    ${routed ? `${let2} projectedRadius = radii * ${v2}(pxA, pxB);
+    ${f} laneRadius = min(projectedRadius.x, projectedRadius.y);` : ''}
+    ${routed ? `${f} shift = lane * laneRadius * ${curved ? '0.35' : '0.8'};
+    ${let2} trimPx = trims * ${v2}(pxA, pxB);
+    ${let2} inset = sqrt(max(trimPx * trimPx - ${v2}(shift * shift), ${v2}(0.0)));`
+    : `${let2} inset = trims * ${v2}(pxA, pxB);`}
     ${f} shaft = span - inset.x - inset.y;
     if (shaft <= 0.001 || min(a.w, b.w) <= 0.000001) {
       result.clip = ${v4}(2.0, 2.0, 2.0, 1.0);
       result.local = ${v4}(0.0, 0.0, 0.0, 1.0);
+      ${curved ? `result.curve = ${v4}(0.0);` : ''}
       result.fraction = 0.0;
       return result;
     }
@@ -125,7 +156,14 @@ ${signature} {
     // Convert the screen fraction back into the segment's homogeneous parameter.
     ${f} worldT = (t * a.w) / max(mix(b.w, a.w, t), 1e-6);
     ${let4} center = mix(a, b, worldT);
-    ${let2} xy = center.xy + normal * (corner.y * halfSpan) * center.w / halfViewport;
+    ${curved ? `${f} bend = lane * min(headBase * 0.23, max(14.0, 1.3 * laneRadius));
+    // A tight quad bounds the arch. Nodes on a single lane use the ordinary shaft.
+    ${f} maxSlope = 3.14159265 * bend / max(headBase, 1e-6);
+    ${f} outer = halfSpan * sqrt(1.0 + maxSlope * maxSlope);
+    ${f} side = ${wgsl ? 'select(corner.y * outer + select(min(0.0, bend), max(0.0, bend), corner.y > 0.0), corner.y * halfSpan, corner.x >= 2.0)' : '(corner.x >= 2.0 ? corner.y * halfSpan : corner.y * outer + (corner.y > 0.0 ? max(0.0, bend) : min(0.0, bend)))'};
+    result.curve = ${v4}(side, bend, halfWidth, 1.0) * center.w;`
+    : `${f} side = corner.y * halfSpan${routing === 'offset' ? ' + shift' : ''};`}
+    ${let2} xy = center.xy + normal * (side${curved ? ' + shift' : ''}) * center.w / halfViewport;
     result.clip = ${v4}(xy, center.z, center.w);
     result.local = ${v4}(along, headBase, ${wgsl ? 'f32' : 'float'}(style & 1u), dashPeriod) * center.w;
     result.fraction = fraction;

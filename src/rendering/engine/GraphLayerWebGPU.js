@@ -260,6 +260,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
 
   composeEdgeVariantKey(useIndices, variant) {
     return [
+      ...(variant?.routing && variant.routing !== 'off' ? [variant.routing] : []),
       ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       useIndices ? 'idx' : 'id',
       `f:${variant?.fastPath ? 1 : 0}`,
@@ -470,6 +471,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
+      routing: this.activeEdgeRouting,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -506,6 +508,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
+      routing: this.activeEdgeRouting,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -537,6 +540,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
+        routing: effectiveVariant?.routing,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -590,6 +594,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
         cameraMode: effectiveVariant?.cameraMode ?? '3d',
         semanticZoom: effectiveVariant?.semanticZoom === true,
         decoration: effectiveVariant?.decoration,
+        routing: effectiveVariant?.routing,
         trim: effectiveVariant?.trim === true,
         widthClampToNodeDiameter: effectiveVariant?.widthClampToNodeDiameter === true,
         edgeState: effectiveVariant?.edgeState === true,
@@ -1495,7 +1500,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
       };
 
       const edges = {
-        endpoints: network.edgesView ?? null,
+        endpoints: this.edgeLaneBase ? (network.__heliosBaseNetwork ?? network).__heliosRoutedEndpoints : network.edgesView ?? null,
         colors: edgeColors?.view ?? null,
         widths: edgeWidths?.view ?? null,
         opacities: edgeOpacities?.view ?? null,
@@ -1555,6 +1560,7 @@ export class GraphLayerWebGPU extends GraphLayerWebGPUBase {
     if (!context || context.type !== 'webgpu') return;
     const network = frame?.network;
     if (!network) return;
+    this.prepareEdgeRouting(network);
     const { camera } = frame ?? {};
     const gpuDevice = this.device?.device;
     if (!gpuDevice) return;

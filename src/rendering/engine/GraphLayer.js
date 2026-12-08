@@ -107,6 +107,18 @@ export class GraphLayer extends Layer {
     }
   }
 
+  prepareEdgeRouting(network) {
+    this.edgeLaneBase = 0;
+    if (!this.edgeRouting || this.edgeRouting === 'off') return;
+    const base = network.__heliosBaseNetwork ?? network;
+    if (!base.__heliosPrepareEdgeLanes) throw new Error('Parallel edge routing requires a Helios Network build with edge lanes');
+    this.edgeLaneBase = base.__heliosPrepareEdgeLanes();
+  }
+
+  get activeEdgeRouting() {
+    return this.edgeLaneBase ? this.edgeRouting : 'off';
+  }
+
   get edgeDecoration() {
     return this.getMappedEdgeDecoration?.() ?? this.baseEdgeDecoration;
   }
@@ -171,6 +183,7 @@ export class GraphLayer extends Layer {
     this.nodeOutlineWidthBase = 0;
     this.nodeOutlineWidthScale = 0;
     this.nodeOutlineColor = options.nodeOutlineColor ?? [0, 0, 0, 1];
+    this.edgeRouting = options.edgeRouting ?? 'off';
     this.edgeDecoration = validateEdgeDecoration(options.edgeDecoration ?? 'solid');
     this.edgeArrowHead = validateEdgeArrowHead(options.edgeArrowHead ?? 'triangle');
     this.edgeArrowScale = validateEdgeArrowScale(options.edgeArrowScale ?? 1);
@@ -1140,7 +1153,7 @@ export class GraphLayer extends Layer {
 
   resolveEdgeSpecialization(options = {}) {
     const is2D = options.is2D === true;
-    const trim = options.fastPath !== true && (this.hasEdgeTrim() || (this.edgeDecoration ?? 'solid') !== 'solid');
+    const trim = options.fastPath !== true && (this.hasEdgeTrim() || !!this.edgeLaneBase || (this.edgeDecoration ?? 'solid') !== 'solid');
     const widthClampToNodeDiameter = this.hasEdgeWidthClampToNodeDiameter(options);
     const propagateHoveredNodeToEdges = options.fastPath === true
       ? false
@@ -1406,7 +1419,7 @@ export class GraphLayer extends Layer {
   }
 
   getEffectiveEdgeRenderingMode() {
-    if ((this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
+    if (this.edgeLaneBase || (this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
     return this.isFastEdgeRenderingActive() ? 'line' : this.edgeRenderingMode;
   }
 
@@ -1419,7 +1432,7 @@ export class GraphLayer extends Layer {
   }
 
   isFastEdgeRenderingActive() {
-    return (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
+    return !this.edgeLaneBase && (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
   }
 
   setEdgeTransparencyMode(mode) {

@@ -68,6 +68,7 @@ const STATE_ACCESSOR_PATHS = Object.freeze({
   edgeTransparencyMode: 'appearance.edgeTransparencyMode',
   supersampling: 'appearance.supersampling',
   edgeArrowHead: 'appearance.edgeStyle.arrowHead',
+  edgeRouting: 'appearance.edgeStyle.routing',
   edgeArrowScale: 'appearance.edgeStyle.arrowScale',
   nodeSizeScale: 'appearance.nodeStyle.sizeScale',
   nodeSizeBase: 'appearance.nodeStyle.sizeBase',
@@ -4434,6 +4435,10 @@ export class HeliosUI {
           { value: 'triangle', label: 'Triangle' }, { value: 'diamond', label: 'Diamond' }, { value: 'bar', label: 'Bar' },
         ], { source: appearanceAccessorSource, bind: bindAppearanceAccessor });
         if (headRow) container.prepend(headRow);
+        const routeRow = createSelectRow('edgeRouting', [
+          { value: 'off', label: 'Off' }, { value: 'offset', label: 'Straight offsets' }, { value: 'curved', label: 'Curved' },
+        ], { source: appearanceAccessorSource, bind: bindAppearanceAccessor });
+        if (routeRow) container.prepend(routeRow);
         const edgeFastRow = createToggleRow('edgeFastRendering', {
           source: appearanceAccessorSource,
           bind: bindAppearanceAccessor,

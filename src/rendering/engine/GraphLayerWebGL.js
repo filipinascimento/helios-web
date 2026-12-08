@@ -308,7 +308,7 @@ const EDGE_QUAD_UNIFORM_NAMES = [
   'u_nodeSizeBase',
   'u_nodeSizeScale',
   'u_edgeEndpointTrim',
-  'u_edgeArrowConfig',
+  'u_edgeArrowConfig', 'u_edgeLaneBase',
   'u_zoom2D',
   'u_semanticZoomExponent',
   'u_hoverNodeIndex',
@@ -1003,6 +1003,7 @@ export class GraphLayerWebGL extends GraphLayer {
 
   getEdgeVariantKey(variant) {
     return [
+      ...(variant?.routing && variant.routing !== 'off' ? [variant.routing] : []),
       ...(variant?.decoration && variant.decoration !== 'solid' ? [variant.decoration] : []),
       `f:${variant?.fastPath ? 1 : 0}`,
       `cm:${variant?.cameraMode ?? '3d'}`,
@@ -1081,6 +1082,7 @@ export class GraphLayerWebGL extends GraphLayer {
         cameraMode: edgeVariant?.cameraMode ?? '3d',
         semanticZoom: edgeVariant?.semanticZoom === true,
         decoration: edgeVariant?.decoration,
+        routing: edgeVariant?.routing,
         trim: edgeVariant?.trim === true,
         widthClampToNodeDiameter: edgeVariant?.widthClampToNodeDiameter === true,
         edgeState: edgeVariant?.edgeState === true,
@@ -1456,6 +1458,7 @@ export class GraphLayerWebGL extends GraphLayer {
         cameraMode: specialization.cameraMode,
         semanticZoom: specialization.semanticZoom,
         decoration: this.edgeDecoration,
+      routing: this.activeEdgeRouting,
         trim: specialization.trim,
         widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
         edgeState: specialization.edgeState,
@@ -1490,6 +1493,7 @@ export class GraphLayerWebGL extends GraphLayer {
       cameraMode: specialization.cameraMode,
       semanticZoom: specialization.semanticZoom,
       decoration: this.edgeDecoration,
+      routing: this.activeEdgeRouting,
       trim: specialization.trim,
       widthClampToNodeDiameter: specialization.widthClampToNodeDiameter,
       edgeState: specialization.edgeState,
@@ -1609,7 +1613,7 @@ export class GraphLayerWebGL extends GraphLayer {
       };
 
       const edges = {
-        endpoints: network.edgesView ?? null,
+        endpoints: this.edgeLaneBase ? (network.__heliosBaseNetwork ?? network).__heliosRoutedEndpoints : network.edgesView ?? null,
         colors: edgeColors?.view ?? null,
         widths: edgeWidths?.view ?? null,
         opacities: edgeOpacities?.view ?? null,
@@ -2154,6 +2158,7 @@ export class GraphLayerWebGL extends GraphLayer {
     if (!context || context.type !== 'webgl2') return;
     const network = frame?.network;
     if (!network) return;
+    this.prepareEdgeRouting(network);
     const cameraUniforms = this.getCameraUniforms(frame?.camera, context);
     if (!cameraUniforms) return;
     const is2D = cameraUniforms.mode === '2d';
@@ -2923,6 +2928,7 @@ export class GraphLayerWebGL extends GraphLayer {
             set1f(uniforms, 'u_nodeSizeBase', this.nodeSizeBase);
             set1f(uniforms, 'u_nodeSizeScale', this.nodeSizeScale);
             set1f(uniforms, 'u_edgeEndpointTrim', this.edgeEndpointTrim);
+            if (uniforms.u_edgeLaneBase) gl.uniform1ui(uniforms.u_edgeLaneBase, this.edgeLaneBase);
             if (uniforms.u_edgeArrowConfig) {
               set2f(uniforms, 'u_edgeArrowConfig', this.edgeArrowScale, EDGE_ARROW_HEADS.indexOf(this.edgeArrowHead));
             }

@@ -1,4 +1,4 @@
-import { edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
+import { edgeLaneExpression, edgeQuadFunction, edgeCoverageFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 export function createAttributeWebGPUSources(options = {}) {
@@ -734,13 +734,17 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
 }
 `;
 
-  const decorated = edge.decoration && edge.decoration !== 'solid';
+  const routing = edge.routing ?? 'off';
+  const routed = routing !== 'off';
+  const curved = routing === 'curved';
+  const decorated = routed || (edge.decoration ?? 'solid') !== 'solid';
   const edgeWGSL = /* wgsl */ `
 ${COMMON}
 
-${decorated ? edgeQuadFunction(true) + edgeCoverageFunction(true) : ''}
+${decorated ? edgeQuadFunction(true, routing) + edgeCoverageFunction(true, routing) : ''}
 struct EdgeLineVertexOutput {
   ${decorated ? '@location(1) decoLocal: vec4<f32>,' : ''}
+  ${curved ? '@location(2) curve: vec4<f32>,' : ''}
   @builtin(position) position : vec4<f32>,
   @location(0) @interpolate(flat) encoded : u32,
 };
@@ -921,23 +925,24 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   var widths = max(vec2<f32>(globals.edgeWidth.x) + globals.edgeWidth.y * widthPair, vec2<f32>(0.0)) * widthMul * semanticScale;
   ${edge.widthClamp ? 'widths = min(widths, vec2<f32>(startRadius, endRadius) * 2.0);' : ''}
   let quad = decoratedQuad(camera.viewProjection * vec4<f32>(sourcePos, 1.0), camera.viewProjection * vec4<f32>(targetPos, 1.0),
-    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.arrowConfig);
+    camera.viewProjection * vec4<f32>(normalize(camera.up.xyz), 0.0), camera.viewport.xy / max(camera.up.w, 1e-6), input.corner, widths, trims, style, globals.arrowConfig${routed ? `, ${edgeLaneExpression(true, 'edgeId', 'track.hoverNode.w')}, vec2<f32>(startRadius, endRadius)` : ''});
   output.position = quad.clip;
-  output.decoLocal = quad.local;` : 'output.position = clipPos;'}
+  output.decoLocal = quad.local;
+  ${curved ? 'output.curve = quad.curve;' : ''}` : 'output.position = clipPos;'}
   output.encoded = edgeEncoded(edgeId);
   return output;
 }
 
 @fragment
 fn edgeFragment(input : EdgeLineVertexOutput) -> @location(0) ${EDGE_COLOR_TYPE} {
-  ${decorated ? 'if (!edgeCovered(input.decoLocal)) { discard; }' : ''}
+  ${decorated ? `if (!edgeCovered(input.decoLocal${curved ? ', input.curve' : ''})) { discard; }` : ''}
   let encoded = input.encoded;
   ${ENCODE_OUT_FN}
 }
 
 @fragment
 fn edgeDepthFragment(input : EdgeLineVertexOutput) -> @location(0) vec4<f32> {
-  ${decorated ? 'if (!edgeCovered(input.decoLocal)) { discard; }' : ''}
+  ${decorated ? `if (!edgeCovered(input.decoLocal${curved ? ', input.curve' : ''})) { discard; }` : ''}
   return packDepthToRGBA(input.position.z / input.position.w);
 }
 `;

@@ -377,7 +377,7 @@ function resolveDataset() {
   const params = new URLSearchParams(window.location.search);
   const dataset = params.get('dataset')?.trim().toLowerCase();
   if (!dataset) return 'small-world';
-  if (dataset === 'edge-styles') return dataset;
+  if (dataset === 'edge-styles' || dataset === 'parallel-edges') return dataset;
   if (dataset === 'ws' || dataset === 'small-world' || dataset === 'watts-strogatz') return 'small-world';
   if (dataset === 'grid' || dataset === 'lattice' || dataset === 'lattice2d' || dataset === 'grid2d') return 'grid';
   if (dataset === 'grid3d' || dataset === 'lattice3d') return 'grid3d';
@@ -386,17 +386,22 @@ function resolveDataset() {
   return 'small-world';
 }
 
-async function createEdgeStyleExample() {
+async function createEdgeStyleExample(parallel) {
   const network = await HeliosNetwork.create({ directed: true });
   const nodes = network.addNodes(8);
-  const edges = network.addEdges([[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
+  const edges = network.addEdges(parallel
+    ? [[nodes[0], nodes[1]], [nodes[0], nodes[1]], [nodes[1], nodes[0]], [nodes[2], nodes[3]],
+      [nodes[3], nodes[2]], [nodes[4], nodes[5]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]
+    : [[nodes[0], nodes[1]], [nodes[2], nodes[3]], [nodes[4], nodes[5]], [nodes[6], nodes[7]]]);
   network.defineNodeAttribute('role', AttributeType.String);
   const roles = ['anchor', 'hub', 'branch', 'junction', 'bridge', 'leaf', 'terminal', 'anchor'];
   roles.forEach((role, i) => network.setNodeStringAttribute('role', nodes[i], role));
   network.categorizeNodeAttribute('role');
   network.defineEdgeAttribute('relationship', AttributeType.String);
-  ['peer', 'tentative', 'dependency', 'proposed dependency'].forEach((label, row) => {
-    network.setEdgeStringAttribute('relationship', edges[row], label);
+  const relationships = ['peer', 'tentative', 'dependency', 'proposed dependency'];
+  edges.forEach((id, row) => {
+    const label = relationships[row % relationships.length];
+    network.setEdgeStringAttribute('relationship', id, label);
   });
   network.categorizeEdgeAttribute('relationship');
   network.defineEdgeAttribute('weight', AttributeType.Float, 1);
@@ -409,7 +414,7 @@ async function createEdgeStyleExample() {
     const ids = network.nodeIndices;
     const positions = network.getNodeAttributeBuffer('_helios_visuals_position').view;
     for (let row = 0; row < 4; row++) {
-      const y = 60 - 40 * row;
+      const y = 60 - (parallel ? 65 : 40) * row;
       positions.set([-100, y, 0], ids[2 * row] * 3);
       positions.set([100, y, 0], ids[2 * row + 1] * 3);
     }
@@ -640,7 +645,8 @@ async function bootstrap() {
   window.__HELIOS_SYNTHETIC_DATASET__ = null;
   window.__HELIOS_DATASET_INFO__ = null;
   const dataset = resolveDataset();
-  const edgeExample = dataset === 'edge-styles';
+  const parallel = dataset === 'parallel-edges';
+  const edgeExample = parallel || dataset === 'edge-styles';
   const nodeCount = edgeExample ? 8 : resolveNodeCount();
   const usingExportedUmapDataset = dataset === 'umap-export';
   const usingGridDataset = dataset === 'grid' || dataset === 'grid3d';
@@ -648,7 +654,7 @@ async function bootstrap() {
   console.log("Creating Helios network...");
   const smallWorldOptions = resolveSmallWorldOptions();
   const gridOptions = resolveGridOptions(nodeCount, dataset);
-  const network = edgeExample ? await createEdgeStyleExample() : usingExportedUmapDataset
+  const network = edgeExample ? await createEdgeStyleExample(parallel) : usingExportedUmapDataset
     ? (({ network: loadedNetwork, selectedCase }) => {
         exportedUmapCase = selectedCase;
         return loadedNetwork;
@@ -786,7 +792,7 @@ async function bootstrap() {
       ? (exportedUmapCase?.label ?? null)
       : usingGridDataset
         ? `${dataset === 'grid3d' ? 'Grid3D' : 'Grid'} ${network.nodeCount}`
-        : edgeExample ? 'Four edge styles' : `WS ${nodeCount}`,
+        : edgeExample ? (parallel ? 'Parallel edges' : 'Four edge styles') : `WS ${nodeCount}`,
   };
   let syntheticDataset = null;
 
@@ -795,7 +801,7 @@ async function bootstrap() {
       name: dataset,
       model: edgeExample || usingGridDataset ? dataset : 'watts-strogatz',
       ...(edgeExample ? {} : usingGridDataset ? gridOptions : smallWorldOptions),
-      summary: edgeExample ? { nodeCount: 8, edgeCount: 4 } : usingGridDataset
+      summary: edgeExample ? { nodeCount: 8, edgeCount: network.edgeCount } : usingGridDataset
         ? {
             nodeCount: network.nodeCount,
             edgeCount: network.edgeCount,
@@ -976,7 +982,8 @@ async function bootstrap() {
     const scale = params.get('arrowScale');
     if (scale?.trim() && Number.isFinite(Number(scale)) && Number(scale) >= 0) helios.edgeArrowScale(Number(scale));
     helios.enableEdgePicking({ resolutionScale: 1 });
-    helios.nodeSizeBase(12).nodeSizeScale(0).edgeWidthBase(2).edgeWidthScale(0);
+    if (parallel) helios.edgeRouting(new URLSearchParams(location.search).get('routing') ?? 'offset');
+    helios.nodeSizeBase(parallel ? 22 : 12).nodeSizeScale(0).edgeWidthBase(2).edgeWidthScale(0);
     helios.requestFrameNetwork({ paddingPx: 70, animate: false });
   }
   if (new URLSearchParams(window.location.search).get('nodeShape') === 'by-id') {

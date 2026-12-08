@@ -1,4 +1,4 @@
-import { edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
+import { edgeLaneExpression, edgeCoverageFunction, edgeQuadFunction, edgeStyleExpression, splitEdgeStyleBits } from './edgeDecoration.js';
 import { nodeVertexRadius, nodeRenderStyleDeclaration, usesShapeIndex, assignNodeShapeIndex, nodeContourDistance, nodeContourFunction } from './nodeContour.js';
 
 function resolveNodeOptions(options = {}) {
@@ -28,6 +28,7 @@ function resolveEdgeOptions(options = {}) {
   });
   return {
     decoration: edge.decoration ?? 'solid',
+    routing: edge.routing ?? 'off',
     color: channel(edge.color, 'edge'),
     width: channel(edge.width, 'edge'),
     opacity: channel(edge.opacity, 'edge'),
@@ -81,7 +82,8 @@ export function createGraphWebGLSources(options = {}) {
   const edgeEndpointSizeEndpoints = edge.endpointSize.endpoints === 'source'
     ? 1
     : (edge.endpointSize.endpoints === 'destination' ? 2 : 0);
-  const decorated = edge.decoration !== 'solid';
+  const routing = edge.routing;
+  const decorated = routing !== 'off' || edge.decoration !== 'solid';
   const fastEdgePath = edge.fastPath === true;
   const billboard = node.shape !== 'circle';
   const nodeShadingEnabled = node.shading === true;
@@ -1039,7 +1041,7 @@ ${edgeFetchWidth}
 ${edgeFetchOpacity}
 ${edgeFetchEndpointSize}
 
-${decorated ? edgeQuadFunction(false) + '\nuniform vec2 u_edgeArrowConfig; out highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeQuadFunction(false, routing) + (routing !== 'off' ? '\nuniform highp uint u_edgeLaneBase;' : '') + (routing === 'curved' ? '\nout highp vec4 v_curve;' : '') + '\nuniform vec2 u_edgeArrowConfig; out highp vec4 v_decoLocal;' : ''}
 void main() {
   uvec2 endpoints = texelFetch(u_edgeEndpoints, textureCoord(u_edgeEndpoints, a_edgeId), 0).xy;
   uint sourceId = endpoints.x;
@@ -1080,9 +1082,10 @@ ${edgeQuadWidthDirBlock}
   vec2 widths = max((vec2(u_edgeWidthBase) + u_edgeWidthScale * widthPair) * widthMul, vec2(0.0)) * semanticScale;
   ${edgeWidthClampToNodeDiameter ? 'widths = min(widths, vec2(startRadius, endRadius) * 2.0);' : ''}
   DecoratedVertex quad = decoratedQuad(u_viewProjection * vec4(sourcePos, 1.0), u_viewProjection * vec4(targetPos, 1.0),
-    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, style, u_edgeArrowConfig);
+    u_viewProjection * vec4(normalize(u_cameraUp), 0.0), u_viewport, a_corner, widths, trims, style, u_edgeArrowConfig${routing !== 'off' ? `, ${edgeLaneExpression(false, 'a_edgeId')}, vec2(startRadius, endRadius)` : ''});
   gl_Position = quad.clip;
   v_decoLocal = quad.local;
+  ${routing === 'curved' ? 'v_curve = quad.curve;' : ''}
   segmentMix = quad.fraction;` : 'gl_Position = u_viewProjection * vec4(worldPos, 1.0);'}
 
   vec4 sourceColor = fetchEdgeColor(a_edgeId, false);
@@ -1116,13 +1119,13 @@ precision highp float;
 
 in vec4 v_color;
 flat in uint v_discardFlag;
-${decorated ? edgeCoverageFunction(false) + '\nin highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeCoverageFunction(false, routing) + (routing === 'curved' ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 ${edgeShadingEnabled ? 'in vec2 v_edgeLocal;\nin vec2 v_edgeShadeBasis;\nflat in uint v_edgeShadeEnabled;\n' : ''}${edgeShadingEnabled ? shadedUniformDecl : ''}
 ${edgeShadingHelper}
 out vec4 fragColor;
 
 void main() {
-  if (v_discardFlag != 0u${decorated ? ' || !edgeCovered(v_decoLocal)' : ''}) {
+  if (v_discardFlag != 0u${decorated ? ` || !edgeCovered(v_decoLocal${routing === 'curved' ? ', v_curve' : ''})` : ''}) {
     discard;
   }
   vec3 rgb = v_color.rgb;
@@ -1136,12 +1139,12 @@ precision highp float;
 ${PACK_DEPTH_GLSL}
 
 flat in uint v_discardFlag;
-${decorated ? edgeCoverageFunction(false) + '\nin highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeCoverageFunction(false, routing) + (routing === 'curved' ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 
 out vec4 fragColor;
 
 void main() {
-  if (v_discardFlag != 0u${decorated ? ' || !edgeCovered(v_decoLocal)' : ''}) {
+  if (v_discardFlag != 0u${decorated ? ` || !edgeCovered(v_decoLocal${routing === 'curved' ? ', v_curve' : ''})` : ''}) {
     discard;
   }
   fragColor = packDepthToRGBA(gl_FragCoord.z);
@@ -1154,13 +1157,13 @@ precision highp float;
 in vec4 v_color;
 in float v_weight;
 flat in uint v_discardFlag;
-${decorated ? edgeCoverageFunction(false) + '\nin highp vec4 v_decoLocal;' : ''}
+${decorated ? edgeCoverageFunction(false, routing) + (routing === 'curved' ? '\nin highp vec4 v_curve;' : '') + '\nin highp vec4 v_decoLocal;' : ''}
 ${edgeShadingEnabled ? 'in vec2 v_edgeLocal;\nin vec2 v_edgeShadeBasis;\nflat in uint v_edgeShadeEnabled;\n' : ''}${edgeShadingEnabled ? shadedUniformDecl : ''}
 ${edgeShadingHelper}
 layout (location = 0) out vec4 fragAccum;
 
 void main() {
-  if (v_discardFlag != 0u${decorated ? ' || !edgeCovered(v_decoLocal)' : ''}) {
+  if (v_discardFlag != 0u${decorated ? ` || !edgeCovered(v_decoLocal${routing === 'curved' ? ', v_curve' : ''})` : ''}) {
     discard;
   }
   vec3 rgb = v_color.rgb;

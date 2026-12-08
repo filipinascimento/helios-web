@@ -1,5 +1,5 @@
 // Explicit public contracts for overloads, generics and option objects.
-import type { NodeShape, EdgeDecoration, EdgeArrowHead, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
+import type { NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
 
 export type SerializablePrimitive = string | number | boolean | null;
@@ -517,6 +517,7 @@ export interface AppearanceBehaviorOptions {
   nodeShape?: NodeShape | 'y';
   edgeDecoration?: EdgeDecoration;
   edgeArrowHead?: EdgeArrowHead;
+  edgeRouting?: EdgeRouting;
   edgeArrowScale?: number;
   background?: string | number[] | ArrayBufferView | null;
   clearColor?: string | number[] | ArrayBufferView | null;
@@ -561,6 +562,7 @@ export interface AppearanceBehaviorOptions {
   };
   edgeStyle?: {
     arrowHead?: EdgeArrowHead;
+    routing?: EdgeRouting;
     arrowScale?: number;
     decoration?: EdgeDecoration;
     widthScale?: number;
@@ -609,6 +611,7 @@ export interface AppearanceBehaviorState {
   };
   edgeStyle: {
     arrowHead: EdgeArrowHead;
+    routing: EdgeRouting;
     arrowScale: number;
     decoration: EdgeDecoration;
     widthScale: number;

@@ -51,6 +51,23 @@ Straight-edge decorations reuse the existing static vertex buffer. The first fou
 
 Chrome and native Safari on the tested Mac both submit all sixteen combinations at ten vertex bindings. Safari enforces its separate vertex-stage limit when validating layouts. Helios requests that limit explicitly when the adapter exposes it. Devices whose adapter grants only eight still cannot fit this ten-binding combination.
 
+### Parallel-edge routing
+
+Routing defaults to `off`. On the first routed draw after a topology change, the WASM core sorts active non-loop edges by their unordered endpoint pair and original edge ID. Only pairs with multiple edges need lanes. Their presence enables an extended `edgeEndpoints` upload. Its first two uint32 words per capacity slot still hold the source and target IDs. The tail stores one signed float per slot, padded to a whole RG32UI texel. The renderer borrows this single WASM allocation for upload. It retains no JS copy. The base of the tail occupies a spare uniform word used by the color and picking passes. Filtering preserves lane identities from the underlying network.
+
+With routing off, or after classification finds only single edges, both renderers use the ordinary shader. In a mixed graph the routed shader reads one lane by sparse edge ID. Offsets translate the shaft and adjust the endpoint trim to meet the node circle. Curves use a four-vertex bounding quad with a sinusoidal centerline and horizontal end tangents in local edge coordinates. Color, picking and depth use the same coverage. Broad curves shade additional pixels. Both modes use the existing endpoint binding on WebGPU and the existing endpoint texture on WebGL2. A fully mapped edge draw still uses ten WebGPU vertex storage bindings.
+
+To repeat the timing comparison, start Vite and run `HELIOS_BENCH_URL=http://localhost:5173 node scripts/benchmark-parallel-edges.mjs`. The script rotates draw order, warms each shader and reports median and p95 completed draw times at overview and 4× zoom. Set `HELIOS_BENCH_SCREENSHOTS` to a directory to save the rendered views. Layout and labels are disabled. On an M1 Max in Chrome at 1560 × 1440, with 100,000 nodes and 250,000 edges, the measurements were:
+
+| Backend and view | Off | Straight offsets | Curved |
+| --- | ---: | ---: | ---: |
+| WebGPU, overview | 2.1 ms | 2.1 ms | 2.5 ms |
+| WebGPU, 4× | 2.0 ms | 2.0 ms | 2.9 ms |
+| WebGL2, overview | 2.1 ms | 2.5 ms | 3.3 ms |
+| WebGL2, 4× | 1.7 ms | 1.9 ms | 2.4 ms |
+
+WASM lane preparation took 104–106 ms after inserting the duplicate edges. The padded lane tail used 1.53 MiB for this graph's capacity. Changes to the camera, positions or routing mode reuse the classification.
+
 ### Isolated edge-frame experiment
 
 `scripts/performance/run.mjs --experiment edge-frames` transforms only its temporary

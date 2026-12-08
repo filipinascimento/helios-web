@@ -64,6 +64,18 @@ export const EdgeDecoration = Object.freeze({
   StateBits: 'state-bits',
 });
 
+/** @typedef {(typeof EdgeRouting)[keyof typeof EdgeRouting]} EdgeRouting */
+/**
+ * Parallel-edge routing modes for helios.edgeRouting(). Accepts the same strings directly.
+ * @remarks
+ * - `EdgeRouting.Off` = `'off'`
+ * - `EdgeRouting.Offset` = `'offset'`
+ * - `EdgeRouting.Curved` = `'curved'`
+ * @public
+ * @apiSection Constants
+ */
+export const EdgeRouting = Object.freeze({ Off: 'off', Offset: 'offset', Curved: 'curved' });
+
 /** @typedef {(typeof EdgeGeometry)[keyof typeof EdgeGeometry]} EdgeGeometry */
 /**
  * Edge geometry to prepare with `helios.prewarm({ edgeGeometries })`. Quads can carry width, dashes and heads.

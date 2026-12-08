@@ -20,6 +20,7 @@ export { NODE_SHAPES } from './rendering/engine/shaders/nodeContour.js';
 
 export {
   EdgeArrowHead,
+  EdgeRouting,
   NodeShape,
   EdgeDecoration,
   EdgeGeometry,

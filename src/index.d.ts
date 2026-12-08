@@ -31,6 +31,21 @@ export const EdgeArrowHead: Readonly<{
     Diamond: "diamond";
     Bar: "bar";
 }>;
+export type EdgeRouting = (typeof EdgeRouting)[keyof typeof EdgeRouting];
+/**
+ * Parallel-edge routing modes for helios.edgeRouting(). Accepts the same strings directly.
+ * @remarks
+ * - `EdgeRouting.Off` = `'off'`
+ * - `EdgeRouting.Offset` = `'offset'`
+ * - `EdgeRouting.Curved` = `'curved'`
+ * @public
+ * @apiSection Constants
+ */
+export const EdgeRouting: Readonly<{
+    Off: "off";
+    Offset: "offset";
+    Curved: "curved";
+}>;
 export type NodeShape = (typeof NodeShape)[keyof typeof NodeShape];
 /**
  * Contour for rendered nodes. Use `ById` to cycle through the seven shapes by node ID.
@@ -1485,6 +1500,22 @@ declare module "./types/public-api.js" {
    * helios.edgeArrowScale(1.5);
    */
     edgeArrowScale(value: number): this;
+/**
+   * Set how parallel and reciprocal edges separate. A lone edge stays straight.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset' or 'curved'.
+   * @returns {import('./apiValues.js').EdgeRouting|Helios} Current mode when omitted, otherwise this instance.
+   */
+    edgeRouting(): EdgeRouting;
+/**
+   * Set how parallel and reciprocal edges separate. A lone edge stays straight.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {import('./apiValues.js').EdgeRouting} [value] - 'off', 'offset' or 'curved'.
+   * @returns {import('./apiValues.js').EdgeRouting|Helios} Current mode when omitted, otherwise this instance.
+   */
+    edgeRouting(value: EdgeRouting): this;
 /**
    * Read or set the multiplier applied to edge width attributes.
    *

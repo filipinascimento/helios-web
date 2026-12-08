@@ -144,6 +144,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     });
     const globalsFloats = 74 + this.stateSlotCount * 24;
     this.globalsArray = new Float32Array(globalsFloats);
+    this.globalsWords = new Uint32Array(this.globalsArray.buffer);
     this.globalsBuffer = device.device.createBuffer({
       size: this.globalsArray.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -651,7 +652,7 @@ export class GraphLayerWebGPUBase extends GraphLayer {
     this.globalsArray[offset++] = this.edgeEndpointTrim;
     this.globalsArray[offset++] = this.edgeArrowScale ?? 1;
     this.globalsArray[offset++] = EDGE_ARROW_HEADS.indexOf(this.edgeArrowHead ?? 'triangle');
-    this.globalsArray[offset++] = 0;
+    this.globalsWords[offset++] = this.edgeLaneBase ?? 0;
 
     const slots = this.stateSlotCount;
     this.globalsArray.set(

@@ -19,7 +19,7 @@ helios.edgeArrowHead(head);
 
 | Setting | Named values |
 | --- | --- |
-| Nodes and edges | `NodeShape`, `EdgeDecoration`, `EdgeArrowHead`, `EdgeGeometry`, `EdgeTransparencyMode` |
+| Nodes and edges | `NodeShape`, `EdgeDecoration`, `EdgeArrowHead`, `EdgeRouting`, `EdgeGeometry`, `EdgeTransparencyMode` |
 | View and camera | `HeliosMode`, `CameraProjection`, `RendererBackend`, `PowerPreference` |
 | Layout and positions | `LayoutType`, `ForceModel`, `PositionSource`, `InterpolationDurationMode` |
 | Labels, legends and density | `LabelMode`, `LabelPreset`, `LegendChannel`, `LegendClickAction`, `DensityInteractionFilter`, `DensityComparisonMode` |
