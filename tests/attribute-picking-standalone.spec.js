@@ -7,7 +7,7 @@ async function setupStandalone(page) {
 test('standalone attribute picking returns node and edge indices', async ({ page }) => {
   page.on('console', (msg) => console.log('page log:', msg.type(), msg.text()));
   await setupStandalone(page);
-  await page.waitForFunction(() => window.__helios || window.__heliosError, { timeout: 5000 });
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError, undefined, { timeout: 5000 });
   const readiness = await page.evaluate(async () => {
     if (!window.__helios) return { ok: false, reason: 'no helios', error: window.__heliosError };
     const result = await window.__helios.renderAttributeTracking();
@@ -103,7 +103,7 @@ test('standalone attribute picking returns node and edge indices', async ({ page
 async function expectDeterministicPick(page, renderer) {
   const url = `/tests/fixtures/standalone-pick.html?renderer=${renderer}`;
   await page.goto(url);
-  await page.waitForFunction(() => window.__helios || window.__heliosError, { timeout: 5000 });
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError, undefined, { timeout: 5000 });
   const support = await page.evaluate(() => Boolean(window.__helios) && (!window.__helios?.renderer || window.__helios.renderer.device));
   if (!support) {
     throw new Error('helios did not initialize');

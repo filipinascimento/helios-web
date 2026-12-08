@@ -5,7 +5,7 @@ function panelById(page, id) {
 }
 
 async function waitForHelios(page) {
-  await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
 }
 
 async function ensurePanelVisible(page, id) {
