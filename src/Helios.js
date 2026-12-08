@@ -5130,7 +5130,11 @@ export class Helios extends EventTarget {
       const current = this._cameraControlRuntime ?? null;
       if (!current) return;
       try {
-        this._prepareCameraBoundsSnapshot(request, { ...options, force: true });
+        const bounds = this._prepareCameraBoundsSnapshot(request, { ...options, force: true });
+        if (bounds && options.reason === 'auto-fit') {
+          // The render pump can consume this sample on its next frame.
+          current.lastAutoFitAt = Number.NEGATIVE_INFINITY;
+        }
       } finally {
         current.cameraBoundsPending = false;
       }
@@ -5742,6 +5746,7 @@ export class Helios extends EventTarget {
             runtime.lastFitSignature = fitSignature;
           }
           runtime.autoFitDirty = false;
+          this._invalidateCameraBoundsSnapshot();
           if (fitSignature && fitPose && fitSignature !== currentFitSignature) {
             this._queueCameraControlPose(fitPose, {
               animate: config.animation,
@@ -9449,7 +9454,13 @@ export class Helios extends EventTarget {
       ? Math.max(1, Number(payload.layoutElapsedMs))
       : Math.max(1, now - previousTargetAt);
     this._recordLayoutIntervalSample(layoutElapsedMs, now);
-    this._markAutoFitDirty(false);
+    if (this._cameraControlConfig?.followTarget === true) {
+      this._markAutoFitDirty(false);
+    } else if (this._cameraControlRuntime && this._cameraControlConfig?.autoFit === true) {
+      // Layout steps can outnumber camera fits by hundreds to one. The render
+      // pump samples current bounds when the configured interval elapses.
+      this._cameraControlRuntime.autoFitDirty = true;
+    }
     const delegateSourceActive = this._positionsConfig?.source === 'delegate'
       && Boolean(this._positionsConfig?.delegate);
     const targetPositions = delegateSourceActive ? null : this._snapshotNodePositions();

@@ -1043,8 +1043,13 @@ async function bootstrap() {
 
 bootstrap().catch((error) => {
   console.error('Failed to bootstrap Helios', error);
+  const message = error?.message ?? String(error);
+  const alert = document.createElement('p');
+  alert.setAttribute('role', 'alert');
+  alert.textContent = `Helios could not start. ${message}`;
+  (document.getElementById('app') ?? document.body).replaceChildren(alert);
   window.__HELIOS_DIAGNOSTICS__ = {
     ready: false,
-    error: error?.message ?? String(error),
+    error: message,
   };
 });

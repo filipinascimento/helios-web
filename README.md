@@ -8,7 +8,8 @@
 
 Helios Web is the browser visualization package for Helios. It connects the
 `helios-network` WebAssembly graph store to an interactive renderer that prefers
-WebGPU and falls back to WebGL2.
+WebGPU and uses WebGL2 when no WebGPU adapter is available. Helios supports
+Safari, Chrome, and Firefox.
 
 Use it to explore a network in the [hosted app](https://heliosweb.io/app/) or
 embed an interactive graph in your own application.

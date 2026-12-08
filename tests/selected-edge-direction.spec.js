@@ -12,7 +12,7 @@ for (const renderer of ['webgl', 'webgpu']) {
       h.interactionRenderOrder(true);
       h.behavior.selection.selectNodes([0]);
       // Hide inherited selection so the remaining visible and pickable IDs are unambiguous.
-      h.edgeStateStyle('SELECTED', { widthMul: 0 });
+      h.edgeStateStyle('SELECTED', { discard: true });
     });
     const probe = () => page.evaluate(async () => {
       const { probeParallelEdges } = await import('/tests/fixtures/parallel-edge-probe.js');
@@ -54,5 +54,58 @@ for (const renderer of ['webgl', 'webgpu']) {
       s.selectNodes([0, 1], { mode: 'replace' });
     });
     expect((await probe()).ids).toEqual([]);
+  });
+}
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`${renderer === 'webgpu' ? '@webgpu ' : ''}fast lines and nodes respect hover and no-state discard in picking`, async ({ page }) => {
+    await page.goto(`/?dataset=edge-styles&renderer=${renderer}&mode=2d&session=0`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && !window.__helios._pendingFrameNetwork);
+    const values = await page.evaluate(async () => {
+      const h = window.__helios;
+      h.edgeMapper.channel('decoration').constant('solid').done();
+      h._applyMappersSafely();
+      h.edgeFastRendering(true).edgeAdaptiveQuality({ enabled: false });
+      h.cameraControls({ autoFit: false });
+      h.stopCameraTransition();
+      const camera = h.renderer.camera;
+      camera.zoom = 1;
+      camera.setTarget([0, 0, 0]);
+      h.enableAttributeTracking('$index', '$index', { resolutionScale: 1, trackDepth: true });
+      await h.renderAttributeTracking();
+      const { width, height } = h.layers.canvas.getBoundingClientRect();
+      const m = camera.getUniforms().viewProjection;
+      const project = (x, y) => {
+        const w = x * m[3] + y * m[7] + m[15];
+        return [Math.floor((1 + (x * m[0] + y * m[4] + m[12]) / w) * width / 2) + 0.5,
+          Math.floor((1 - (x * m[1] + y * m[5] + m[13]) / w) * height / 2) + 0.5];
+      };
+      const node = project(-100, 60);
+      const edge = project(0, 60);
+      const pixel = 1 / h.attributeTracker.size.devicePixelRatio;
+      for (const dy of [0, -pixel, pixel, -2 * pixel, 2 * pixel]) {
+        if ((await h.attributeTracker.pick(edge[0], edge[1] + dy)).edge === 0) {
+          edge[1] += dy;
+          break;
+        }
+      }
+      const sample = async () => {
+        await h.renderAttributeTracking();
+        return [(await h.attributeTracker.pick(...node)).node, (await h.attributeTracker.pick(...edge)).edge];
+      };
+      const base = await sample();
+      h.nodeHoverStyle({ discard: true });
+      h.edgeHoverStyle({ discard: true });
+      h.hoverNodeState(0, 'HOVER');
+      h.hoverEdgeState(0, 'HOVER');
+      const hover = await sample();
+      h.hoverNodeState(null, 0);
+      h.hoverEdgeState(null, 0);
+      const restored = await sample();
+      h.nodeNoStateStyle({ discard: true });
+      h.edgeNoStateStyle({ discard: true });
+      return { base, hover, restored, noState: await sample(), mode: h.renderer.graphLayer.getEffectiveEdgeRenderingMode() };
+    });
+    expect(values).toEqual({ base: [0, 0], hover: [-1, -1], restored: [0, 0], noState: [-1, -1], mode: 'line' });
   });
 }

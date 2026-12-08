@@ -2091,7 +2091,7 @@ test('3D auto fit interpolation preserves live orbit rotation', () => {
   assert.ok(camera.distance < targetPose.distance * 2, `expected distance to interpolate toward fit target, got ${camera.distance}`);
 });
 
-test('auto fit render pump stays idle until a graph change marks it dirty', () => {
+test('auto fit coalesces moving layout updates and consumes fresh bounds when due', async () => {
   const helios = Object.create(Helios.prototype);
   const camera = createCamera('2d');
   const positions = new Float32Array([
@@ -2165,11 +2165,36 @@ test('auto fit render pump stays idle until a graph change marks it dirty', () =
   helios._markAutoFitDirty(false);
   assert.equal(sampled, 1);
   helios._stepCameraControlRenderPump(400);
-  helios._stepCameraControlRenderPump(700);
+  helios._stepCameraControlRenderPump(405);
 
   assert.equal(sampled, 1);
   assert.equal(queued, 1);
   assert.equal(helios._cameraControlRuntime.autoFitDirty, false);
+
+  Object.assign(helios, {
+    _recordStartupLayoutUpdate() {},
+    _enforcePositionSourcePolicy() {},
+    _recordLayoutIntervalSample() {},
+    _resolveInterpolationDurationMs() { return 0; },
+    _applyPositionPipelineToRenderer() {},
+    _snapshotNodePositions() { return null; },
+    visuals: { markPositionsDirty() {} },
+    scheduler: { requestGeometry() {}, requestRender() {} },
+    debug: { log() {} },
+  });
+  for (let timestamp = 410; timestamp <= 500; timestamp += 10) {
+    positions[0] = -timestamp;
+    helios._handleLayoutUpdate({ timestamp });
+    helios._stepCameraControlRenderPump(timestamp);
+  }
+  assert.equal(sampled, 1);
+  await Promise.resolve();
+  assert.equal(sampled, 2);
+  assert.equal(helios._cameraControlRuntime.cameraBoundsSnapshot.fitMinX, -500);
+  helios._handleLayoutUpdate({ timestamp: 510 });
+  helios._stepCameraControlRenderPump(510);
+  assert.equal(queued, 2);
+  assert.equal(sampled, 2);
 });
 
 test('auto fit render pump schedules bounds preparation instead of sampling buffers inline', () => {

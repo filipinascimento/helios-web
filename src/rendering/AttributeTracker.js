@@ -6,16 +6,7 @@ import { EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL } from './engine/GraphLayerCommon.js
 import { RenderTargetPool } from './engine/RenderTargetPool.js';
 import { FrameGraphRunner } from './engine/framegraph/FrameGraphRunner.js';
 import { bumpCounter } from '../utilities/counters.js';
-import {
-  createAttributeWebGLSources,
-  NODE_ATTRIBUTE_FRAGMENT,
-  EDGE_ATTRIBUTE_FRAGMENT,
-  EDGE_ATTRIBUTE_QUAD_FRAGMENT,
-} from './engine/shaders/attributeWebGL.js';
-import {
-  createAttributeWebGPUSources,
-  createAttributeWebGPUTrackSources,
-} from './engine/shaders/attributeWebGPU.js';
+import { createAttributeWebGPUTrackSources } from './engine/shaders/attributeWebGPU.js';
 import { VISUAL_ATTRIBUTE_NAMES } from '../pipeline/constants.js';
 import { GraphVisualSchema } from './schema/GraphVisualSchema.js';
 import { WebGPUBindGroupCache } from './resources/WebGPUBindGroupCache.js';
@@ -55,84 +46,6 @@ vec4 packDepthToRGBA(const in float v) {
   return res;
 }`;
 
-const NODE_DEPTH_FRAGMENT = /* glsl */ `#version 300 es
-precision highp float;
-${PACK_DEPTH_GLSL}
-
-in vec2 v_local;
-in vec3 v_centerWorld;
-in vec3 v_rightWorld;
-in vec3 v_upWorld;
-in vec3 v_viewDir;
-in float v_radius;
-
-uniform mat4 u_viewProjection;
-uniform bool u_is2D;
-
-out vec4 fragColor;
-
-void main() {
-  float dist = length(v_local);
-  if (dist > 1.0) {
-    discard;
-  }
-  if (!u_is2D) {
-    float radius = v_radius;
-    float xyLenSq = dot(v_local * radius, v_local * radius);
-    float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
-    vec3 worldPos = v_centerWorld
-      + (v_rightWorld * v_local.x + v_upWorld * v_local.y) * radius
-      + normalize(v_viewDir) * zOffset;
-    vec4 clip = u_viewProjection * vec4(worldPos, 1.0);
-    float depth = clip.z / clip.w;
-    gl_FragDepth = depth * 0.5 + 0.5;
-  }
-  fragColor = packDepthToRGBA(gl_FragCoord.z);
-}`;
-
-const NODE_OCCLUSION_FRAGMENT = /* glsl */ `#version 300 es
-precision highp float;
-
-in vec2 v_local;
-in vec3 v_centerWorld;
-in vec3 v_rightWorld;
-in vec3 v_upWorld;
-in vec3 v_viewDir;
-in float v_radius;
-
-uniform mat4 u_viewProjection;
-uniform bool u_is2D;
-
-out vec4 fragColor;
-
-void main() {
-  float dist = length(v_local);
-  if (dist > 1.0) {
-    discard;
-  }
-  if (!u_is2D) {
-    float radius = v_radius;
-    float xyLenSq = dot(v_local * radius, v_local * radius);
-    float zOffset = sqrt(max(radius * radius - xyLenSq, 0.0));
-    vec3 worldPos = v_centerWorld
-      + (v_rightWorld * v_local.x + v_upWorld * v_local.y) * radius
-      + normalize(v_viewDir) * zOffset;
-    vec4 clip = u_viewProjection * vec4(worldPos, 1.0);
-    float depth = clip.z / clip.w;
-    gl_FragDepth = depth * 0.5 + 0.5;
-  }
-  // Intentionally write zero: nodes are only here to populate depth so they occlude edges.
-  fragColor = vec4(0.0);
-}`;
-
-const EDGE_DEPTH_FRAGMENT = /* glsl */ `#version 300 es
-precision highp float;
-${PACK_DEPTH_GLSL}
-out vec4 fragColor;
-void main() {
-  fragColor = packDepthToRGBA(gl_FragCoord.z);
-}`;
-
 const PACK_UINT_GLSL = /* glsl */ `
 uvec4 packUintToRGBA(uint value) {
   return uvec4(
@@ -165,7 +78,7 @@ ivec2 textureCoord(isampler2D tex, uint index) {
   return ivec2(i % width, i / width);
 }`;
 
-const WEBGL_INDIRECT_TRACK_NODE_VERTEX = (shape) => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_NODE_VERTEX = (shape, discardEnabled) => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -208,6 +121,7 @@ uniform float u_nodeOutline;
 uniform float u_outlineWidthBase;
 uniform float u_outlineWidthScale;
 uniform vec4 u_nodeNoStateScale;
+${discardEnabled ? 'uniform uvec2 u_nodeDiscard;' : ''}
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 
 out vec4 v_encoded;
@@ -242,6 +156,10 @@ void main() {
   if (u_hoverNodeIsVirtual == 0u && u_hoverNodeIndex != 4294967295u && nodeId == u_hoverNodeIndex) {
     state |= u_hoverNodeState;
   }
+  ${discardEnabled ? `if ((state & u_nodeDiscard.x) != 0u || (state == 0u && u_nodeNoStateScale.w > 0.5)
+    || (u_nodeDiscard.y != 0u && u_hoverNodeIsVirtual != 0u && u_hoverNodeIndex == nodeId)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;
+  }` : ''}
   float sizeMul = 1.0;
   float outlineMul = 1.0;
   if (state == 0u) {
@@ -388,7 +306,7 @@ void main() {
   v_encoded = vec4(encoded) / 255.0;
 }`;
 
-const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off', selectedEdgeDirection = 'both', loopMode = '') => /* glsl */ `#version 300 es
+const WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX = (style, routing = 'off', selectedEdgeDirection = 'both', loopMode = '', discardEnabled = false, line = false) => /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp isampler2D;
@@ -434,6 +352,7 @@ uniform vec2 u_defaultEdgeEndpointSize;
 uniform vec4 u_nodeNoStateScale;
 uniform vec4 u_nodeStateScale[${TRACK_STATE_SLOTS}];
 uniform vec4 u_edgeNoStateScale;
+${discardEnabled ? 'uniform uvec2 u_edgeDiscard;' : ''}
 uniform vec4 u_edgeStateScale[${TRACK_STATE_SLOTS}];
 uniform float u_edgeWidthBase;
 uniform float u_edgeWidthScale;
@@ -595,6 +514,14 @@ void main() {
   if (u_propagateSelectedNodesToEdges == 1 && (${selectedEndpointExpression(selectedEdgeDirection)} & 2u) != 0u) {
     state |= 2u;
   }
+  ${discardEnabled ? `bool virtualHover = (u_hoverEdgeIsVirtual != 0u && u_hoverEdgeIndex == edgeId)
+    || (u_hoverNodeIsVirtual != 0u && u_propagateHoveredNodeToEdges == 1 && (sourceId == u_hoverNodeIndex || targetId == u_hoverNodeIndex));
+  if ((state & u_edgeDiscard.x) != 0u || (state == 0u && u_edgeNoStateScale.w > 0.5) || (u_edgeDiscard.y != 0u && virtualHover)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;
+  }` : ''}
+  ${line ? `gl_Position = u_viewProjection * vec4((gl_VertexID & 1) == 0 ? startPos : endPos, 1.0);
+  v_encoded = vec4(encodeTrackedEdge(edgeId)) / 255.0;
+  return;` : ''}
   float widthMul = 1.0;
   if (state == 0u) {
     widthMul *= u_edgeNoStateScale.x;
@@ -695,7 +622,6 @@ function decodePackedUint32(bytes, offset = 0) {
   return Number(view.getUint32(0, true)) - 1;
 }
 
-const ENCODE_FORMAT = 'u8x4';
 const INDEX_SENTINEL = '$index';
 const TRACKED_VALUE_MODE = Object.freeze({
   INDEX: 0,
@@ -719,93 +645,6 @@ function unpackDepthRGBA(bytes, offset = 0) {
   const a = (bytes[offset + 3] ?? 0) * inv255;
   // Inverse of packDepthToRGBA bit packing.
   return (r * (1 / (256 * 256 * 256))) + (g * (1 / (256 * 256))) + (b * (1 / 256)) + a;
-}
-
-function getSparseEncodedName(scope, sourceName) {
-  return `_helios_sparse_encoded_${scope}_${sourceName || 'index'}`;
-}
-
-function getSparseEncodedApi(scope) {
-  return scope === 'node'
-    ? {
-      defineFn: 'defineSparseColorEncodedNodeAttribute',
-      updateFn: 'updateSparseColorEncodedNodeAttribute',
-      getFn: 'getSparseColorEncodedNodeAttributeView',
-    }
-    : {
-      defineFn: 'defineSparseColorEncodedEdgeAttribute',
-      updateFn: 'updateSparseColorEncodedEdgeAttribute',
-      getFn: 'getSparseColorEncodedEdgeAttributeView',
-    };
-}
-
-function getSparseEncodedDesc(network, scope, attrName) {
-  if (!network || !attrName) return null;
-  const source = attrName === 'index' ? INDEX_SENTINEL : attrName;
-  const encodedName = getSparseEncodedName(scope, source);
-  const api = getSparseEncodedApi(scope);
-  const getter = network?.[api.getFn];
-  if (typeof getter !== 'function') return null;
-  const desc = getter.call(network, encodedName);
-  return desc ?? null;
-}
-
-function ensureSparseEncodedReady(network, scope, attrName) {
-  if (!network || !attrName) return;
-  const source = attrName === 'index' ? INDEX_SENTINEL : attrName;
-  const encodedName = getSparseEncodedName(scope, source);
-  const api = getSparseEncodedApi(scope);
-  if (typeof network?.[api.defineFn] === 'function') {
-    network[api.defineFn](source, encodedName, { format: ENCODE_FORMAT });
-  }
-  if (typeof network?.[api.updateFn] === 'function') {
-    network[api.updateFn](encodedName);
-  }
-}
-
-function getAttributeVersionSafe(network, scope, attrName, owner = null) {
-  if (!network || !attrName) return null;
-  if (attrName === INDEX_SENTINEL || attrName === 'index' || attrName === '$index') return 0;
-  const getter = scope === 'node' ? network.getNodeAttributeVersion : network.getEdgeAttributeVersion;
-  if (typeof getter !== 'function') return null;
-  try {
-    const value = getter.call(network, attrName);
-    return Number.isFinite(value) ? Number(value) : null;
-  } catch (error) {
-    warnOnce(
-      owner ?? network,
-      `attribute-version:${scope}:${attrName}`,
-      `AttributeTracker: failed to read ${scope} attribute version for "${attrName}"; forcing sparse encoded refresh.`,
-      { error },
-    );
-    return nextFallbackVersion();
-  }
-}
-
-function ensureSparseEncodedReadyCached(cache, network, scope, attrName, topologyVersion = 0) {
-  if (!network || !attrName) return;
-  const source = attrName === 'index' ? INDEX_SENTINEL : attrName;
-  const slot = scope === 'node' ? 'node' : 'edge';
-  const topo = Number.isFinite(topologyVersion) ? Number(topologyVersion) : 0;
-  const attrVersion = getAttributeVersionSafe(network, scope, source, cache ?? network);
-  const previous = cache?.[slot] ?? null;
-  if (
-    previous
-    && previous.source === source
-    && previous.topologyVersion === topo
-    && (attrVersion == null || previous.attrVersion === attrVersion)
-  ) {
-    const desc = getSparseEncodedDesc(network, scope, attrName);
-    if (desc?.view) return;
-  }
-  ensureSparseEncodedReady(network, scope, attrName);
-  if (cache) {
-    cache[slot] = {
-      source,
-      topologyVersion: topo,
-      attrVersion,
-    };
-  }
 }
 
 function isSparseGraphLayer(layer) {
@@ -863,189 +702,6 @@ function normalizeNodeSourceEndpoints(value) {
   if (value === 'source' || value === 'from') return 1;
   if (value === 'destination' || value === 'target' || value === 'to') return 2;
   return 0;
-}
-
-function toPackedInteger(value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return null;
-  return Math.trunc(numeric);
-}
-
-function writeEncodedValue(bytes, offset, value) {
-  const packedValue = toPackedInteger(value);
-  if (packedValue == null) {
-    bytes[offset] = 0;
-    bytes[offset + 1] = 0;
-    bytes[offset + 2] = 0;
-    bytes[offset + 3] = 0;
-    return;
-  }
-  const encoded = (packedValue + 1) >>> 0;
-  bytes[offset] = encoded & 0xff;
-  bytes[offset + 1] = (encoded >>> 8) & 0xff;
-  bytes[offset + 2] = (encoded >>> 16) & 0xff;
-  bytes[offset + 3] = (encoded >>> 24) & 0xff;
-}
-
-function mixVersions(primary, secondary = 0) {
-  const a = Number.isFinite(primary) ? Number(primary) : 0;
-  const b = Number.isFinite(secondary) ? Number(secondary) : 0;
-  return ((a >>> 0) * 1315423911 + (b >>> 0)) >>> 0;
-}
-
-function packActiveValues(source, indices, dimension) {
-  if (!source || !indices) return null;
-  const count = indices.length ?? 0;
-  if (!count) return new Float32Array(0);
-  const dim = Math.max(1, Math.floor(dimension || 1));
-  const packed = new Float32Array(count * dim);
-  for (let i = 0; i < count; i += 1) {
-    const sourceIndex = indices[i] ?? 0;
-    const sourceBase = sourceIndex * dim;
-    const targetBase = i * dim;
-    for (let d = 0; d < dim; d += 1) {
-      packed[targetBase + d] = source[sourceBase + d] ?? 0;
-    }
-  }
-  return packed;
-}
-
-function isIdentityIndices(indices, count) {
-  if (!indices) return false;
-  const expected = Math.max(0, count ?? 0);
-  const length = indices.length ?? 0;
-  if (length !== expected) return false;
-  for (let i = 0; i < length; i += 1) {
-    if ((indices[i] ?? 0) !== i) return false;
-  }
-  return true;
-}
-
-function selectActiveValues(source, indices, dimension) {
-  if (!source || !indices) return { view: null, direct: false };
-  const dim = Math.max(1, Math.floor(dimension || 1));
-  const count = indices.length ?? 0;
-  if (!count) return { view: new Float32Array(0), direct: false };
-  const sourceCount = Math.floor((source.length ?? 0) / dim);
-  if (count === sourceCount && isIdentityIndices(indices, count)) {
-    return { view: source, direct: true };
-  }
-  return { view: packActiveValues(source, indices, dim), direct: false };
-}
-
-function packEdgeSegmentsFromSparse(nodePositions, edgeEndpoints, edgeIndices) {
-  if (!nodePositions || !edgeEndpoints || !edgeIndices) return null;
-  const edgeCount = edgeIndices.length ?? 0;
-  if (!edgeCount) return new Float32Array(0);
-  const packed = new Float32Array(edgeCount * 6);
-  for (let i = 0; i < edgeCount; i += 1) {
-    const edgeId = edgeIndices[i] ?? 0;
-    const edgeBase = edgeId * 2;
-    const sourceId = edgeEndpoints[edgeBase] ?? 0;
-    const targetId = edgeEndpoints[edgeBase + 1] ?? 0;
-    const sourceBase = sourceId * 3;
-    const targetBase = targetId * 3;
-    const outBase = i * 6;
-    packed[outBase + 0] = nodePositions[sourceBase + 0] ?? 0;
-    packed[outBase + 1] = nodePositions[sourceBase + 1] ?? 0;
-    packed[outBase + 2] = nodePositions[sourceBase + 2] ?? 0;
-    packed[outBase + 3] = nodePositions[targetBase + 0] ?? 0;
-    packed[outBase + 4] = nodePositions[targetBase + 1] ?? 0;
-    packed[outBase + 5] = nodePositions[targetBase + 2] ?? 0;
-  }
-  return packed;
-}
-
-function packNodeSourcedEdgePairs(nodeValues, edgeEndpoints, edgeIndices, endpointsMode) {
-  if (!nodeValues || !edgeEndpoints || !edgeIndices) return null;
-  const edgeCount = edgeIndices.length ?? 0;
-  if (!edgeCount) return new Float32Array(0);
-  const packed = new Float32Array(edgeCount * 2);
-  for (let i = 0; i < edgeCount; i += 1) {
-    const edgeId = edgeIndices[i] ?? 0;
-    const edgeBase = edgeId * 2;
-    const sourceId = edgeEndpoints[edgeBase] ?? 0;
-    const targetId = edgeEndpoints[edgeBase + 1] ?? 0;
-    const sourceValue = nodeValues[sourceId] ?? 0;
-    const targetValue = nodeValues[targetId] ?? 0;
-    const outBase = i * 2;
-    if (endpointsMode === 1) {
-      packed[outBase + 0] = sourceValue;
-      packed[outBase + 1] = sourceValue;
-    } else if (endpointsMode === 2) {
-      packed[outBase + 0] = targetValue;
-      packed[outBase + 1] = targetValue;
-    } else {
-      packed[outBase + 0] = sourceValue;
-      packed[outBase + 1] = targetValue;
-    }
-  }
-  return packed;
-}
-
-function encodeActiveValues(attrName, attrView, activeIndices) {
-  if (!attrName || !activeIndices) return null;
-  const count = activeIndices.length ?? 0;
-  if (!count) return new Uint8Array(0);
-  const encoded = new Uint8Array(count * 4);
-  const useIndex = attrName === INDEX_SENTINEL || attrName === 'index' || attrName === '$index';
-  for (let i = 0; i < count; i += 1) {
-    const sourceIndex = activeIndices[i] ?? 0;
-    const sourceValue = useIndex ? sourceIndex : attrView?.[sourceIndex];
-    writeEncodedValue(encoded, i * 4, sourceValue);
-  }
-  return encoded;
-}
-
-function encodeActiveValuesUint32(attrName, attrView, activeIndices) {
-  if (!attrName || !activeIndices) return null;
-  const count = activeIndices.length ?? 0;
-  if (!count) return new Uint32Array(0);
-  const encoded = new Uint32Array(count);
-  const useIndex = attrName === INDEX_SENTINEL || attrName === 'index' || attrName === '$index';
-  for (let i = 0; i < count; i += 1) {
-    const sourceIndex = activeIndices[i] ?? 0;
-    const sourceValue = useIndex ? sourceIndex : attrView?.[sourceIndex];
-    const packedValue = toPackedInteger(sourceValue);
-    encoded[i] = packedValue == null ? 0 : ((packedValue + 1) >>> 0);
-  }
-  return encoded;
-}
-
-function packActiveEncodedValues(encodedDesc, activeIndices) {
-  if (!encodedDesc || !activeIndices) return null;
-  const count = activeIndices.length ?? 0;
-  if (!count) return new Uint8Array(0);
-  const source = encodedDesc?.view ?? encodedDesc;
-  if (!source || typeof source.length !== 'number') return null;
-  const packed = new Uint8Array(count * 4);
-
-  if (source.BYTES_PER_ELEMENT === 1) {
-    for (let i = 0; i < count; i += 1) {
-      const sourceIndex = activeIndices[i] ?? 0;
-      const sourceBase = sourceIndex * 4;
-      const outBase = i * 4;
-      packed[outBase + 0] = source[sourceBase + 0] ?? 0;
-      packed[outBase + 1] = source[sourceBase + 1] ?? 0;
-      packed[outBase + 2] = source[sourceBase + 2] ?? 0;
-      packed[outBase + 3] = source[sourceBase + 3] ?? 0;
-    }
-    return packed;
-  }
-
-  if (source.BYTES_PER_ELEMENT === 4) {
-    for (let i = 0; i < count; i += 1) {
-      const sourceIndex = activeIndices[i] ?? 0;
-      const value = source[sourceIndex] ?? 0;
-      packed[i * 4 + 0] = value & 0xff;
-      packed[i * 4 + 1] = (value >>> 8) & 0xff;
-      packed[i * 4 + 2] = (value >>> 16) & 0xff;
-      packed[i * 4 + 3] = (value >>> 24) & 0xff;
-    }
-    return packed;
-  }
-
-  return null;
 }
 
 export class WebGLAttributeRenderer {
@@ -1132,7 +788,6 @@ export class WebGLAttributeRenderer {
       edgeTrackedUint: null,
     };
     this._uploadScratch = new Map();
-    this.sparseEncodedReadyCache = { node: null, edge: null };
   }
 
   initialize(device) {
@@ -1152,19 +807,20 @@ export class WebGLAttributeRenderer {
   initializeNodePrograms() {
     const device = this.device;
     const shape = this.graphLayer?.renderNodeShape ?? 'circle';
+    this.nodeProgramDiscard = Boolean(this.graphLayer?.nodeDiscardEnabled);
     for (const key of ['node', 'nodeOcclusion', 'nodeDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
     this.programs.node = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape, this.nodeProgramDiscard),
       WEBGL_INDIRECT_TRACK_NODE_FRAGMENT(shape),
     );
     this.programs.nodeOcclusion = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape, this.nodeProgramDiscard),
       WEBGL_INDIRECT_TRACK_NODE_OCCLUSION_FRAGMENT(shape),
     );
     this.programs.nodeDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape),
+      WEBGL_INDIRECT_TRACK_NODE_VERTEX(shape, this.nodeProgramDiscard),
       WEBGL_INDIRECT_TRACK_NODE_DEPTH_FRAGMENT(shape),
     );
     const nodeUniformNames = [
@@ -1202,6 +858,7 @@ export class WebGLAttributeRenderer {
       'u_outlineWidthScale',
       'u_nodeNoStateScale',
       'u_nodeStateScale[0]',
+      'u_nodeDiscard',
     ];
     this.uniforms.node = this.resolveUniforms(this.programs.node, nodeUniformNames);
     this.uniforms.nodeOcclusion = this.resolveUniforms(this.programs.nodeOcclusion, nodeUniformNames);
@@ -1223,50 +880,30 @@ export class WebGLAttributeRenderer {
     this.edgeProgramRouting = routing;
     this.edgeProgramLoops = this.graphLayer?.activeLoopMode ?? '';
     this.edgeProgramSelectedDirection = this.graphLayer?.selectedEdgeDirection ?? 'both';
+    this.edgeProgramDiscard = Boolean(this.graphLayer?.edgeDiscardEnabled);
+    const lineVertex = this.edgeProgramDiscard
+      ? WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX('solid', 'off', this.edgeProgramSelectedDirection, '', true, true)
+      : WEBGL_INDIRECT_TRACK_EDGE_VERTEX;
     for (const key of ['edge', 'edgeQuad', 'edgeDepth', 'edgeQuadDepth']) {
       if (this.programs[key]) this.gl.deleteProgram(this.programs[key]);
     }
     this.programs.edge = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
+      lineVertex,
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT('solid'),
     );
     this.programs.edgeQuad = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops, this.edgeProgramDiscard),
       WEBGL_INDIRECT_TRACK_EDGE_FRAGMENT(style, routing, this.edgeProgramLoops),
     );
     this.programs.edgeDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_VERTEX,
+      lineVertex,
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT('solid'),
     );
     this.programs.edgeQuadDepth = device.createProgram(
-      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops),
+      WEBGL_INDIRECT_TRACK_EDGE_QUAD_VERTEX(style, routing, this.edgeProgramSelectedDirection, this.edgeProgramLoops, this.edgeProgramDiscard),
       WEBGL_INDIRECT_TRACK_EDGE_DEPTH_FRAGMENT(style, routing, this.edgeProgramLoops),
     );
 
-    this.uniforms.edge = resolveUniforms(this.programs.edge, [
-      'u_viewProjection',
-      'u_nodePositions',
-      'u_edgeEndpoints',
-      'u_edgeEncoded',
-      'u_edgeTrackedFloat',
-      'u_edgeTrackedInt',
-      'u_edgeTrackedUint',
-      'u_useEdgeIdBuffer',
-      'u_useEncodedTexture',
-      'u_trackedEdgeValueMode',
-    ]);
-    this.uniforms.edgeDepth = resolveUniforms(this.programs.edgeDepth, [
-      'u_viewProjection',
-      'u_nodePositions',
-      'u_edgeEndpoints',
-      'u_edgeEncoded',
-      'u_edgeTrackedFloat',
-      'u_edgeTrackedInt',
-      'u_edgeTrackedUint',
-      'u_useEdgeIdBuffer',
-      'u_useEncodedTexture',
-      'u_trackedEdgeValueMode',
-    ]);
     const edgeQuadUniformNames = [
       'u_edgeArrowConfig', 'u_edgeLaneBase', 'u_decoCameraUp', 'u_decoSemanticScale', 'u_decoClamp',
       'u_viewProjection',
@@ -1305,6 +942,7 @@ export class WebGLAttributeRenderer {
       'u_nodeStateScale[0]',
       'u_edgeNoStateScale',
       'u_edgeStateScale[0]',
+      'u_edgeDiscard',
       'u_edgeWidthBase',
       'u_edgeWidthScale',
       'u_nodeSizeBase',
@@ -1319,6 +957,8 @@ export class WebGLAttributeRenderer {
       'u_zoom2D',
       'u_semanticZoomExponent',
     ];
+    this.uniforms.edge = resolveUniforms(this.programs.edge, edgeQuadUniformNames);
+    this.uniforms.edgeDepth = resolveUniforms(this.programs.edgeDepth, edgeQuadUniformNames);
     this.uniforms.edgeQuad = resolveUniforms(this.programs.edgeQuad, edgeQuadUniformNames);
     this.uniforms.edgeQuadDepth = resolveUniforms(this.programs.edgeQuadDepth, edgeQuadUniformNames);
   }
@@ -1786,17 +1426,7 @@ export class WebGLAttributeRenderer {
   getSharedGraphResources() {
     const provider = this.graphLayer?.getSharedSparseResources;
     if (typeof provider !== 'function') return null;
-    try {
-      return provider.call(this.graphLayer);
-    } catch (error) {
-      warnOnce(
-        this,
-        'shared-sparse-resources:webgl',
-        'AttributeTracker: shared sparse-resource provider failed for WebGL tracking; using local fallback resources.',
-        { error },
-      );
-      return null;
-    }
+    return provider.call(this.graphLayer);
   }
 
   resolveSharedTexture({
@@ -1939,6 +1569,7 @@ export class WebGLAttributeRenderer {
     gl.uniform1f(uniforms.u_nodeOutline, options.nodeOutlineValue ?? 0);
     gl.uniform1f(uniforms.u_outlineWidthBase, this.graphLayer.nodeOutlineWidthBase ?? 0);
     gl.uniform1f(uniforms.u_outlineWidthScale, this.graphLayer.nodeOutlineWidthScale ?? 0);
+    if (uniforms.u_nodeDiscard) gl.uniform2ui(uniforms.u_nodeDiscard, this.graphLayer.nodeDiscardMask, this.graphLayer.nodeHoverScale[3]);
     const nodeNoStateEnabled = this.graphLayer.nodeNoStateStyleEnabled === true;
     set4f(
       uniforms.u_nodeNoStateScale,
@@ -2051,6 +1682,7 @@ export class WebGLAttributeRenderer {
       nodeNoStateEnabled ? this.graphLayer.nodeNoStateScale[3] : 0,
     );
     set4fv(uniforms['u_nodeStateScale[0]'], this.graphLayer.nodeStateScale);
+    if (uniforms.u_edgeDiscard) gl.uniform2ui(uniforms.u_edgeDiscard, this.graphLayer.edgeDiscardMask, this.graphLayer.edgeHoverScale[3]);
     const edgeNoStateEnabled = this.graphLayer.edgeNoStateStyleEnabled === true;
     set4f(
       uniforms.u_edgeNoStateScale,
@@ -2084,12 +1716,13 @@ export class WebGLAttributeRenderer {
       && (!this.programs.node || !this.uniforms.node || !this.uniforms.nodeOcclusion || !this.uniforms.nodeDepth)
     ) {
       this.initializePrograms();
-    } else if (this.device?.createProgram && (this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.renderNodeShape ?? 'circle')) {
+    } else if (this.device?.createProgram && ((this.nodeProgramShape ?? 'circle') !== (this.graphLayer?.renderNodeShape ?? 'circle')
+      || Boolean(this.nodeProgramDiscard) !== Boolean(this.graphLayer?.nodeDiscardEnabled))) {
       this.initializeNodePrograms();
     }
     const style = this.graphLayer?.edgeDecoration ?? 'solid';
     const routing = this.graphLayer?.activeEdgeRouting ?? 'off';
-    if (this.device?.createProgram && ((this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing || (this.edgeProgramLoops ?? '') !== (this.graphLayer?.activeLoopMode ?? '')
+    if (this.device?.createProgram && (Boolean(this.edgeProgramDiscard) !== Boolean(this.graphLayer?.edgeDiscardEnabled) || (this.edgeProgramStyle ?? 'solid') !== style || (this.edgeProgramRouting ?? 'off') !== routing || (this.edgeProgramLoops ?? '') !== (this.graphLayer?.activeLoopMode ?? '')
       || (this.edgeProgramSelectedDirection ?? 'both') !== (this.graphLayer?.selectedEdgeDirection ?? 'both'))) this.initializeEdgePrograms();
     if (this.device?.createProgram && (!this.nodeVao || !this.edgeVao || !this.edgeQuadVao)) {
       this.initializeGeometry();
@@ -2582,7 +2215,7 @@ export class WebGLAttributeRenderer {
 
         const setupEdgeDraw = (program, uniforms) => {
           gl.useProgram(program);
-          if (drawEdgeArgs.useQuads) {
+          if (drawEdgeArgs.useQuads || this.edgeProgramDiscard) {
             this.setEdgeQuadUniforms(uniforms, cameraUniforms, drawEdgeArgs);
           } else {
             if (!this.setEdgeUniforms(uniforms, cameraUniforms, drawEdgeArgs)) return;
@@ -2593,7 +2226,7 @@ export class WebGLAttributeRenderer {
           this.bindTexture(10, drawTextures.edgeTrackedFloat);
           this.bindTexture(11, drawTextures.edgeTrackedInt);
           this.bindTexture(12, drawTextures.edgeTrackedUint);
-          if (drawEdgeArgs.useQuads) {
+          if (drawEdgeArgs.useQuads || this.edgeProgramDiscard) {
             this.bindTexture(5, drawTextures.edgeWidths);
             this.bindTexture(6, drawTextures.edgeEndpointSizes);
             this.bindTexture(7, drawTextures.nodeWidthSource);
@@ -2601,7 +2234,11 @@ export class WebGLAttributeRenderer {
             this.bindTexture(13, drawTextures.edgeStates);
             this.bindTexture(14, drawTextures.nodeStates);
             gl.bindVertexArray(this.edgeQuadVao);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.graphLayer.edgeDecoration, this.graphLayer.edgeArrowHead), drawEdgeCount);
+            if (drawEdgeArgs.useQuads) {
+              gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, edgeStripVertexCount(this.graphLayer.edgeDecoration, this.graphLayer.edgeArrowHead), drawEdgeCount);
+            } else {
+              gl.drawArraysInstanced(gl.LINES, 0, 2, drawEdgeCount);
+            }
           } else {
             gl.bindVertexArray(this.edgeVao);
             gl.drawArraysInstanced(gl.LINES, 0, 2, drawEdgeCount);
@@ -2740,25 +2377,10 @@ export class WebGPUAttributeRenderer {
     this.targetFormat = 'rgba8unorm';
     this.depthColorFormat = 'rgba8unorm';
     this.trackDepth = false;
-    this.nodePipeline = null;
-    this.nodeDepthPipeline = null;
-    this.edgePipeline = null;
-    this.edgeDepthPipeline = null;
-    this.edgeQuadPipeline = null;
-    this.edgeQuadDepthPipeline = null;
-    this.nodeBindGroupLayout = null;
-    this.edgeBindGroupLayout = null;
     this.nodeIndirectBindGroupLayout = null;
     this.nodeIndirectBindGroupLayouts = new Map();
     this.edgeIndirectBindGroupLayout = null;
     this.edgeIndirectBindGroupLayouts = new Map();
-    this.nodeBindGroup = null;
-    this.edgeBindGroup = null;
-	    this.nodeBuffers = {};
-	    this.edgeBuffers = {};
-	    this.nodeCache = {};
-	    this.edgeCache = {};
-    this._outlineFallback = null;
     this._indirectPipelineCache = new Map();
     this._zeroStorageBuffer = null;
     this.cornerBuffer = null;
@@ -2766,7 +2388,6 @@ export class WebGPUAttributeRenderer {
     this.targets = { node: null, edge: null };
     this.depthTargets = { node: null, edge: null };
     this.size = null;
-    this.sparseEncodedReadyCache = { node: null, edge: null };
     this.uniforms = new Map();
     this.uniformDevice = null;
     this.bindingCache = new WebGPUBindGroupCache();
@@ -2843,35 +2464,14 @@ export class WebGPUAttributeRenderer {
       () => slots.map(([name, binding]) => ({ binding, resource: { buffer: sources[name] } })));
   }
 
-  canUseR32UintTarget(gpu) {
-    if (!gpu) return false;
-    try {
-      const probe = gpu.createTexture({
-        size: { width: 1, height: 1, depthOrArrayLayers: 1 },
-        format: 'r32uint',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-      });
-      probe.destroy?.();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   initialize(device) {
     if (this.device) return;
-    if (!device || device.type !== 'webgpu') return;
-    this.device = device;
-    const sparseMode = isSparseGraphLayer(this.graphLayer);
-    if (sparseMode && this.canUseR32UintTarget(device.device)) {
-      this.targetFormat = 'r32uint';
-      this.depthColorFormat = 'rgba8unorm';
-    } else {
-      // Prefer a linear format for attribute targets so encoded indices round-trip without swizzling/gamma.
-      const preferredFormat = (device.format && !device.format.includes('srgb')) ? device.format : null;
-      this.targetFormat = preferredFormat && preferredFormat.startsWith('rgba') ? preferredFormat : 'rgba8unorm';
-      this.depthColorFormat = this.targetFormat;
+    if (device?.type !== 'webgpu' || !device.device) {
+      throw new Error('WebGPU picking requires an initialized GPU device.');
     }
+    this.device = device;
+    this.targetFormat = 'r32uint';
+    this.depthColorFormat = 'rgba8unorm';
     const cache = device.resourceCache?.webgpu;
     const quad = new Float32Array([
       -1, -1,
@@ -2921,19 +2521,6 @@ export class WebGPUAttributeRenderer {
       this.edgeCornerBuffer.unmap();
     }
 
-    this.nodeBindGroupLayout = device.device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-      ],
-    });
-    this.edgeBindGroupLayout = device.device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-      ],
-    });
-
     this.nodeIndirectBindGroupLayouts = new Map();
     this.edgeIndirectBindGroupLayouts = new Map();
     this.nodeIndirectBindGroupLayout = this.resolveNodeIndirectBindGroupLayout({
@@ -2952,8 +2539,6 @@ export class WebGPUAttributeRenderer {
       edgeStateBuffer: false,
     })?.layout ?? null;
 
-    this._pipelineCache = new Map();
-    this._shaderModuleCache = new Map();
     this._indirectPipelineCache = new Map();
   }
 
@@ -3139,179 +2724,6 @@ export class WebGPUAttributeRenderer {
     return result;
   }
 
-  getPipelinesForVariant({
-    nodeSizeUniform,
-    nodeOutlineUniform,
-    edgeWidthUniform,
-    edgeEndpointSizeUniform,
-    nodeIndexEncodedRaw = false,
-    edgeIndexEncodedRaw = false,
-  } = {}) {
-    const gpu = this.device?.device;
-    if (!gpu) return null;
-
-    const key = [
-      this.graphLayer?.renderNodeShape ?? 'circle',
-      nodeSizeUniform ? 'nSizeU' : 'nSizeB',
-      nodeOutlineUniform ? 'nOutU' : 'nOutB',
-      edgeWidthUniform ? 'eWidthU' : 'eWidthB',
-      edgeEndpointSizeUniform ? 'eEndU' : 'eEndB',
-      nodeIndexEncodedRaw ? 'nIdxRaw' : 'nIdxEnc',
-      edgeIndexEncodedRaw ? 'eIdxRaw' : 'eIdxEnc',
-      (this.graphLayer?.getEffectiveEdgeRenderingMode?.() ?? this.graphLayer?.edgeRenderingMode) === 'quad' ? 'quad' : 'line',
-      this.targetFormat,
-      this.depthColorFormat,
-      this.device?.depthFormat ?? 'depth24plus',
-    ].join(':');
-
-    if (this._pipelineCache?.has(key)) return this._pipelineCache.get(key);
-
-    const sources = createAttributeWebGPUSources({
-      node: {
-        shape: this.graphLayer?.renderNodeShape,
-        size: nodeSizeUniform ? 'uniform' : 'buffer',
-        outline: nodeOutlineUniform ? 'uniform' : 'buffer',
-        indexEncodedRaw: nodeIndexEncodedRaw,
-      },
-      edge: {
-        width: edgeWidthUniform ? 'uniform' : 'buffer',
-        endpointSize: edgeEndpointSizeUniform ? 'uniform' : 'buffer',
-        indexEncodedRaw: edgeIndexEncodedRaw,
-      },
-      encodedOutputMode: this.targetFormat === 'r32uint' ? 'uint32' : 'rgba8',
-      encodedInputMode: this.targetFormat === 'r32uint' ? 'uint32' : 'u8x4',
-    });
-
-    const nodeModule = gpu.createShaderModule({ code: sources.nodeWGSL });
-    const edgeModule = gpu.createShaderModule({ code: sources.edgeWGSL });
-
-    const depthFormat = this.device?.depthFormat ?? 'depth24plus';
-
-    const mixedShapes = usesShapeIndex(this.graphLayer?.renderNodeShape);
-    const nodeVertexBuffers = [
-      { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
-      { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
-      ...(!nodeSizeUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
-      { arrayStride: 4, attributes: [{ shaderLocation: 3, offset: 0, format: this.targetFormat === 'r32uint' ? 'uint32' : 'uint8x4' }], stepMode: 'instance' },
-      ...(!nodeOutlineUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
-    ];
-    if (mixedShapes) {
-      nodeVertexBuffers.push({ arrayStride: 4, attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }], stepMode: 'instance' });
-    }
-    const nodeSlots = [
-      'corner',
-      'position',
-      ...(!nodeSizeUniform ? ['size'] : []),
-      'encoded',
-      ...(!nodeOutlineUniform ? ['outline'] : []),
-      ...(mixedShapes ? ['nodeId'] : []),
-    ];
-
-    const edgeLineVertexBuffers = [
-      {
-        arrayStride: 24,
-        attributes: [
-          { shaderLocation: 0, offset: 0, format: 'float32x3' },
-          { shaderLocation: 1, offset: 12, format: 'float32x3' },
-        ],
-        stepMode: 'instance',
-      },
-      ...(!edgeEndpointSizeUniform ? [{ arrayStride: 8, attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x2' }], stepMode: 'instance' }] : []),
-      { arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: this.targetFormat === 'r32uint' ? 'uint32' : 'uint8x4' }], stepMode: 'instance' },
-    ];
-    const edgeLineSlots = [
-      'segments',
-      ...(!edgeEndpointSizeUniform ? ['endpointSizes'] : []),
-      'encoded',
-    ];
-
-    const edgeQuadVertexBuffers = [
-      { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
-      {
-        arrayStride: 24,
-        attributes: [
-          { shaderLocation: 1, offset: 0, format: 'float32x3' },
-          { shaderLocation: 2, offset: 12, format: 'float32x3' },
-        ],
-        stepMode: 'instance',
-      },
-      ...(!edgeWidthUniform ? [{ arrayStride: 8, attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x2' }], stepMode: 'instance' }] : []),
-      ...(!edgeEndpointSizeUniform ? [{ arrayStride: 8, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x2' }], stepMode: 'instance' }] : []),
-      { arrayStride: 4, attributes: [{ shaderLocation: 5, offset: 0, format: this.targetFormat === 'r32uint' ? 'uint32' : 'uint8x4' }], stepMode: 'instance' },
-    ];
-    const edgeQuadSlots = [
-      'edgeCorner',
-      'segments',
-      ...(!edgeWidthUniform ? ['widths'] : []),
-      ...(!edgeEndpointSizeUniform ? ['endpointSizes'] : []),
-      'encoded',
-    ];
-
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
-    const edgeLayout = gpu.createPipelineLayout({ bindGroupLayouts: [this.edgeBindGroupLayout] });
-
-    const nodePipeline = gpu.createRenderPipeline({
-      layout: nodeLayout,
-      vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
-      fragment: { module: nodeModule, entryPoint: 'nodeFragment', targets: [{ format: this.targetFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-    const nodeDepthPipeline = gpu.createRenderPipeline({
-      layout: nodeLayout,
-      vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
-      fragment: { module: nodeModule, entryPoint: 'nodeDepthFragment', targets: [{ format: this.depthColorFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-
-    const edgePipeline = gpu.createRenderPipeline({
-      layout: edgeLayout,
-      vertex: { module: edgeModule, entryPoint: 'edgeVertex', buffers: edgeLineVertexBuffers },
-      fragment: { module: edgeModule, entryPoint: 'edgeFragment', targets: [{ format: this.targetFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'line-list' },
-    });
-    const edgeDepthPipeline = gpu.createRenderPipeline({
-      layout: edgeLayout,
-      vertex: { module: edgeModule, entryPoint: 'edgeVertex', buffers: edgeLineVertexBuffers },
-      fragment: { module: edgeModule, entryPoint: 'edgeDepthFragment', targets: [{ format: this.depthColorFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'line-list' },
-    });
-
-    const edgeQuadPipeline = gpu.createRenderPipeline({
-      layout: edgeLayout,
-      vertex: { module: edgeModule, entryPoint: 'edgeQuadVertex', buffers: edgeQuadVertexBuffers },
-      fragment: { module: edgeModule, entryPoint: 'edgeFragment', targets: [{ format: this.targetFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-    const edgeQuadDepthPipeline = gpu.createRenderPipeline({
-      layout: edgeLayout,
-      vertex: { module: edgeModule, entryPoint: 'edgeQuadVertex', buffers: edgeQuadVertexBuffers },
-      fragment: { module: edgeModule, entryPoint: 'edgeDepthFragment', targets: [{ format: this.depthColorFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-
-    const entry = {
-      key,
-      nodePipeline,
-      nodeDepthPipeline,
-      edgePipeline,
-      edgeDepthPipeline,
-      edgeQuadPipeline,
-      edgeQuadDepthPipeline,
-      nodeSlots,
-      edgeLineSlots,
-      edgeQuadSlots,
-    };
-
-    this._pipelineCache?.set(key, entry);
-    return entry;
-  }
-
   ensureZeroStorageBuffer() {
     if (this._zeroStorageBuffer) return this._zeroStorageBuffer;
     const gpu = this.device?.device;
@@ -3375,6 +2787,7 @@ export class WebGPUAttributeRenderer {
       edgeStateBuffer,
     });
     const key = [
+      Boolean(this.graphLayer?.nodeDiscardEnabled), Boolean(this.graphLayer?.edgeDiscardEnabled),
       this.graphLayer?.renderNodeShape ?? 'circle',
       this.graphLayer?.edgeDecoration ?? 'solid',
       this.graphLayer?.activeEdgeRouting ?? 'off',
@@ -3407,6 +2820,7 @@ export class WebGPUAttributeRenderer {
     const sources = createAttributeWebGPUTrackSources({
       node: {
         shape: this.graphLayer?.renderNodeShape,
+        discard: this.graphLayer?.nodeDiscardEnabled,
         size: nodeSizeUniform ? 'uniform' : 'buffer',
         outline: nodeOutlineUniform ? 'uniform' : 'buffer',
         trackedMode: nodeTrackedMode,
@@ -3414,6 +2828,7 @@ export class WebGPUAttributeRenderer {
       },
       edge: {
         decoration: this.graphLayer?.edgeDecoration,
+        discard: this.graphLayer?.edgeDiscardEnabled,
         routing: this.graphLayer?.activeEdgeRouting,
         loopMode: this.graphLayer?.activeLoopMode,
         selectedEdgeDirection: this.graphLayer?.selectedEdgeDirection,
@@ -3533,127 +2948,11 @@ export class WebGPUAttributeRenderer {
     return map[key];
   }
 
-  uploadVertexBuffer(map, key, source) {
-    if (!source) return null;
-    const bytes = source.byteLength ?? (source.length * source.BYTES_PER_ELEMENT) ?? 0;
-    if (!bytes) return null;
-    const entry = this.ensureVertexBuffer(map, key, bytes);
-    this.device.device.queue.writeBuffer(entry.buffer, 0, source);
-    return entry.buffer;
-  }
-
-	  uploadVertexBufferCached(map, key, source, cache, count, version = null) {
-	    if (!source) return null;
-	    const prev = cache[key];
-	    const sameView = prev
-	      && prev.buffer === source.buffer
-	      && prev.byteOffset === source.byteOffset
-	      && prev.byteLength === source.byteLength;
-	    const sameCount = prev && prev.count === count;
-	    const sameVersion = version == null || (prev && prev.version === version);
-	    if (sameView && sameCount && sameVersion && map[key]?.buffer) {
-	      return map[key].buffer;
-	    }
-	    const buffer = this.uploadVertexBuffer(map, key, source);
-	    cache[key] = {
-	      buffer: source.buffer,
-	      byteOffset: source.byteOffset,
-	      byteLength: source.byteLength,
-	      count,
-	      version,
-	    };
-	    return buffer;
-	  }
-
-  getNodeOcclusionPipelinesForVariant({
-    nodeSizeUniform,
-    nodeOutlineUniform,
-  } = {}) {
-    const gpu = this.device?.device;
-    if (!gpu) return null;
-
-    const key = [
-      this.graphLayer?.renderNodeShape ?? 'circle',
-      'nodeOcc',
-      nodeSizeUniform ? 'nSizeU' : 'nSizeB',
-      nodeOutlineUniform ? 'nOutU' : 'nOutB',
-      this.targetFormat,
-      this.depthColorFormat,
-      this.device?.depthFormat ?? 'depth24plus',
-    ].join(':');
-
-    this._pipelineCache ??= new Map();
-    if (this._pipelineCache.has(key)) return this._pipelineCache.get(key);
-
-    const sources = createAttributeWebGPUSources({
-      node: {
-        shape: this.graphLayer?.renderNodeShape,
-        size: nodeSizeUniform ? 'uniform' : 'buffer',
-        outline: nodeOutlineUniform ? 'uniform' : 'buffer',
-        encoded: 'none',
-      },
-      edge: {
-        width: 'uniform',
-        endpointSize: 'uniform',
-      },
-      encodedOutputMode: this.targetFormat === 'r32uint' ? 'uint32' : 'rgba8',
-      encodedInputMode: this.targetFormat === 'r32uint' ? 'uint32' : 'u8x4',
-    });
-
-    const nodeModule = gpu.createShaderModule({ code: sources.nodeWGSL });
-    const depthFormat = this.device?.depthFormat ?? 'depth24plus';
-
-    const mixedShapes = usesShapeIndex(this.graphLayer?.renderNodeShape);
-    const nodeVertexBuffers = [
-      { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }], stepMode: 'vertex' },
-      { arrayStride: 12, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }], stepMode: 'instance' },
-      ...(!nodeSizeUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
-      ...(!nodeOutlineUniform ? [{ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }], stepMode: 'instance' }] : []),
-    ];
-    if (mixedShapes) {
-      nodeVertexBuffers.push({ arrayStride: 4, attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }], stepMode: 'instance' });
-    }
-    const nodeSlots = [
-      'corner',
-      'position',
-      ...(!nodeSizeUniform ? ['size'] : []),
-      ...(!nodeOutlineUniform ? ['outline'] : []),
-      ...(mixedShapes ? ['nodeId'] : []),
-    ];
-
-    const nodeLayout = gpu.createPipelineLayout({ bindGroupLayouts: nodeRenderStyleLayouts(gpu, this.nodeBindGroupLayout, this.graphLayer?.renderNodeShape) });
-    const nodePipeline = gpu.createRenderPipeline({
-      layout: nodeLayout,
-      vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
-      fragment: { module: nodeModule, entryPoint: 'nodeFragment', targets: [{ format: this.targetFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-    const nodeDepthPipeline = gpu.createRenderPipeline({
-      layout: nodeLayout,
-      vertex: { module: nodeModule, entryPoint: 'nodeVertex', buffers: nodeVertexBuffers },
-      fragment: { module: nodeModule, entryPoint: 'nodeDepthFragment', targets: [{ format: this.depthColorFormat }] },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less-equal' },
-      primitive: { topology: 'triangle-strip' },
-    });
-
-    const entry = {
-      key,
-      nodePipeline,
-      nodeDepthPipeline,
-      nodeSlots,
-    };
-    this._pipelineCache.set(key, entry);
-    return entry;
-  }
-
   destroy() {
     for (const uniform of this.uniforms.values()) uniform.buffer.destroy();
     this.uniforms.clear();
     this.uniformDevice = null;
     this.bindingCache.clear();
-    this.nodeBindGroup = null;
-    this.edgeBindGroup = null;
     const shared = this.device?.resourceCache?.webgpu;
     // Shared buffers are owned by the device cache.
     if (!shared) {
@@ -3667,8 +2966,6 @@ export class WebGPUAttributeRenderer {
       };
       destroyEntry(this.cornerBuffer);
       destroyEntry(this.edgeCornerBuffer);
-      Object.values(this.nodeBuffers).forEach(destroyEntry);
-      Object.values(this.edgeBuffers).forEach(destroyEntry);
     }
     this.cornerBuffer = null;
     this.edgeCornerBuffer = null;
@@ -3732,809 +3029,28 @@ export class WebGPUAttributeRenderer {
   getSharedGraphResources() {
     const provider = this.graphLayer?.getSharedSparseResources;
     if (typeof provider !== 'function') return null;
-    try {
-      return provider.call(this.graphLayer);
-    } catch (error) {
-      warnOnce(
-        this,
-        'shared-sparse-resources:webgpu',
-        'AttributeTracker: shared sparse-resource provider failed for WebGPU tracking; using local fallback resources.',
-        { error },
-      );
-      return null;
-    }
+    return provider.call(this.graphLayer);
   }
 
   resolveSharedWebGPUBuffer(sharedResources, candidate, uploadFallback) {
     const key = candidate?.key;
     if (key) {
       const entry = sharedResources?.buffers?.[key] ?? null;
-      const vertexUsageBit = (typeof GPUBufferUsage !== 'undefined' && Number.isFinite(GPUBufferUsage?.VERTEX))
-        ? GPUBufferUsage.VERTEX
+      const storageUsageBit = (typeof GPUBufferUsage !== 'undefined' && Number.isFinite(GPUBufferUsage?.STORAGE))
+        ? GPUBufferUsage.STORAGE
         : 0;
-      const hasVertexUsage = (vertexUsageBit === 0 || entry?.usage == null)
+      const hasStorageUsage = (storageUsageBit === 0 || entry?.usage == null)
         ? true
-        : ((entry.usage & vertexUsageBit) !== 0);
+        : ((entry.usage & storageUsageBit) !== 0);
       const sameVersion = candidate?.version == null || entry?.version === candidate.version;
       const sameTopology = candidate?.topologyVersion == null || entry?.topologyVersion === candidate.topologyVersion;
       const sameCount = candidate?.count == null || entry?.count === candidate.count;
       const sameByteLength = candidate?.byteLength == null || entry?.byteLength === candidate.byteLength;
-      if (entry?.buffer && hasVertexUsage && sameVersion && sameTopology && sameCount && sameByteLength) {
+      if (entry?.buffer && hasStorageUsage && sameVersion && sameTopology && sameCount && sameByteLength) {
         return entry.buffer;
       }
     }
     return uploadFallback?.() ?? null;
-  }
-
-  buildIndirectPreparedGeometry(network, sparse, config, options = {}) {
-    const {
-      useQuads = true,
-      nodeSizeUniform = false,
-      nodeOutlineUniform = true,
-      edgeWidthUniform = false,
-      edgeEndpointSizeUniform = true,
-      edgeVariant = null,
-      useIntegerEncoding = this.targetFormat === 'r32uint',
-    } = options;
-
-    const nodeIndices = sparse?.nodes?.indices ?? null;
-    const edgeIndices = sparse?.edges?.indices ?? null;
-    const nodeCount = nodeIndices?.length ?? 0;
-    const edgeCount = edgeIndices?.length ?? 0;
-
-    const nodePositionsSelection = selectActiveValues(sparse?.nodes?.positions, nodeIndices, 3);
-    const nodePositions = nodePositionsSelection.view;
-    if (nodeCount && (!nodePositions || nodePositions.length !== nodeCount * 3)) {
-      throw new Error('AttributeTracker: indirect mode requires sparse node positions.');
-    }
-
-    const nodeSizesSelection = !nodeSizeUniform
-      ? selectActiveValues(sparse?.nodes?.sizes, nodeIndices, 1)
-      : null;
-    const nodeOutlineSelection = !nodeOutlineUniform
-      ? selectActiveValues(sparse?.nodes?.outlineWidths, nodeIndices, 1)
-      : null;
-    const nodeSizes = nodeSizesSelection?.view ?? null;
-    const nodeOutlineWidths = nodeOutlineSelection?.view ?? null;
-    if (!nodeSizeUniform && nodeCount && (!nodeSizes || nodeSizes.length !== nodeCount)) {
-      throw new Error('AttributeTracker: indirect mode requires sparse node sizes.');
-    }
-    if (!nodeOutlineUniform && nodeCount && (!nodeOutlineWidths || nodeOutlineWidths.length !== nodeCount)) {
-      throw new Error('AttributeTracker: indirect mode requires sparse node outline widths.');
-    }
-
-    const edgeSegments = (config.edgeAttribute && edgeCount)
-      ? packEdgeSegmentsFromSparse(sparse?.nodes?.positions, sparse?.edges?.endpoints, edgeIndices)
-      : null;
-    if (config.edgeAttribute && edgeCount && (!edgeSegments || edgeSegments.length !== edgeCount * 6)) {
-      throw new Error('AttributeTracker: indirect mode requires sparse edge endpoints and node positions.');
-    }
-
-    const widthFromNode = edgeVariant?.widthSource === 'node';
-    const endpointSizeFromNode = edgeVariant?.endpointSizeSource === 'node';
-    const widthEndpointsMode = normalizeNodeSourceEndpoints(edgeVariant?.widthEndpoints);
-    const endpointSizeEndpointsMode = normalizeNodeSourceEndpoints(edgeVariant?.endpointSizeEndpoints);
-
-    let edgeWidths = null;
-    let edgeWidthsDirect = false;
-    if (config.edgeAttribute && useQuads && !edgeWidthUniform) {
-      if (widthFromNode) {
-        const widthSource = sparse?.nodeEdgeSources?.width?.view ?? sparse?.nodes?.sizes;
-        edgeWidths = packNodeSourcedEdgePairs(widthSource, sparse?.edges?.endpoints, edgeIndices, widthEndpointsMode);
-      } else {
-        const widthSelection = selectActiveValues(sparse?.edges?.widths, edgeIndices, 2);
-        edgeWidths = widthSelection.view;
-        edgeWidthsDirect = widthSelection.direct;
-      }
-      if (edgeCount && (!edgeWidths || edgeWidths.length !== edgeCount * 2)) {
-        throw new Error('AttributeTracker: indirect mode requires edge widths (or node width source) for quad edges.');
-      }
-    }
-
-    let edgeEndpointSizes = null;
-    let edgeEndpointSizesDirect = false;
-    if (config.edgeAttribute && !edgeEndpointSizeUniform) {
-      if (endpointSizeFromNode) {
-        const endpointSource = sparse?.nodeEdgeSources?.endpointSize?.view ?? sparse?.nodes?.sizes;
-        edgeEndpointSizes = packNodeSourcedEdgePairs(
-          endpointSource,
-          sparse?.edges?.endpoints,
-          edgeIndices,
-          endpointSizeEndpointsMode,
-        );
-      } else {
-        const endpointSelection = selectActiveValues(sparse?.edges?.endpointSizes, edgeIndices, 2);
-        edgeEndpointSizes = endpointSelection.view;
-        edgeEndpointSizesDirect = endpointSelection.direct;
-      }
-      if (edgeCount && (!edgeEndpointSizes || edgeEndpointSizes.length !== edgeCount * 2)) {
-        throw new Error('AttributeTracker: indirect mode requires edge endpoint sizes.');
-      }
-    }
-
-    const nodeAttrName = config.nodeAttribute;
-    const edgeAttrName = config.edgeAttribute;
-    const nodeIsIndex = nodeAttrName === INDEX_SENTINEL || nodeAttrName === 'index' || nodeAttrName === '$index';
-    const edgeIsIndex = edgeAttrName === INDEX_SENTINEL || edgeAttrName === 'index' || edgeAttrName === '$index';
-    const sparseNodeEncoded = useIntegerEncoding ? null : getSparseEncodedDesc(network, 'node', nodeAttrName);
-    const sparseEdgeEncoded = useIntegerEncoding ? null : getSparseEncodedDesc(network, 'edge', edgeAttrName);
-
-    const nodeAttr = (nodeAttrName && nodeAttrName !== INDEX_SENTINEL && nodeAttrName !== 'index')
-      ? safeGetAttributeBuffer(network, 'node', nodeAttrName)
-      : null;
-    const edgeAttr = (edgeAttrName && edgeAttrName !== INDEX_SENTINEL && edgeAttrName !== 'index')
-      ? safeGetAttributeBuffer(network, 'edge', edgeAttrName)
-      : null;
-
-    if (nodeAttrName && nodeAttrName !== INDEX_SENTINEL && nodeAttrName !== 'index' && nodeCount && !nodeAttr?.view && !sparseNodeEncoded?.view) {
-      throw new Error(`AttributeTracker: missing sparse node attribute "${nodeAttrName}" for indirect tracking.`);
-    }
-    if (edgeAttrName && edgeAttrName !== INDEX_SENTINEL && edgeAttrName !== 'index' && edgeCount && !edgeAttr?.view && !sparseEdgeEncoded?.view) {
-      throw new Error(`AttributeTracker: missing sparse edge attribute "${edgeAttrName}" for indirect tracking.`);
-    }
-    if (nodeAttrName && nodeAttrName !== INDEX_SENTINEL && nodeAttrName !== 'index' && nodeCount) {
-      if (!isSupportedTrackedIntegerBuffer(nodeAttr)) {
-        throw new Error(
-          `AttributeTracker: indirect WebGPU tracking attribute "${nodeAttrName}" `
-          + 'must be a scalar Integer/UnsignedInteger/Category-style buffer.',
-        );
-      }
-    }
-    if (edgeAttrName && edgeAttrName !== INDEX_SENTINEL && edgeAttrName !== 'index' && edgeCount) {
-      if (!isSupportedTrackedIntegerBuffer(edgeAttr)) {
-        throw new Error(
-          `AttributeTracker: indirect WebGPU tracking attribute "${edgeAttrName}" `
-          + 'must be a scalar Integer/UnsignedInteger/Category-style buffer.',
-        );
-      }
-    }
-
-    const nodeEncodedFromSparse = useIntegerEncoding ? null : packActiveEncodedValues(sparseNodeEncoded, nodeIndices);
-    const edgeEncodedFromSparse = useIntegerEncoding ? null : packActiveEncodedValues(sparseEdgeEncoded, edgeIndices);
-
-    const nodeEncodedRawIndex = Boolean(useIntegerEncoding && nodeIsIndex && nodeIndices);
-    const edgeEncodedRawIndex = Boolean(useIntegerEncoding && edgeIsIndex && edgeIndices);
-
-    const nodeEncodedView = nodeEncodedRawIndex
-      ? nodeIndices
-      : (
-        useIntegerEncoding
-          ? encodeActiveValuesUint32(nodeAttrName, nodeAttr?.view ?? null, nodeIndices)
-          : (nodeEncodedFromSparse ?? encodeActiveValues(nodeAttrName, nodeAttr?.view ?? null, nodeIndices))
-      );
-    const edgeEncodedView = edgeEncodedRawIndex
-      ? edgeIndices
-      : (
-        useIntegerEncoding
-          ? encodeActiveValuesUint32(edgeAttrName, edgeAttr?.view ?? null, edgeIndices)
-          : (edgeEncodedFromSparse ?? encodeActiveValues(edgeAttrName, edgeAttr?.view ?? null, edgeIndices))
-      );
-
-    const nodeTopologyVersion = sparse?.nodes?.versions?.topology ?? 0;
-    const edgeTopologyVersion = sparse?.edges?.versions?.topology ?? 0;
-    const nodeWidthVersion = sparse?.nodeEdgeSources?.width?.version ?? sparse?.nodes?.versions?.sizes ?? 0;
-    const nodeEndpointSizeVersion = sparse?.nodeEdgeSources?.endpointSize?.version ?? sparse?.nodes?.versions?.sizes ?? 0;
-    const edgeSegmentVersion = mixVersions(
-      sparse?.edges?.versions?.endpoints ?? 0,
-      sparse?.nodes?.versions?.positions ?? 0,
-    );
-    const nodePositionVersion = sparse?.nodes?.versions?.positions ?? 0;
-    const nodeSizeVersion = sparse?.nodes?.versions?.sizes ?? 0;
-    const nodeOutlineVersion = sparse?.nodes?.versions?.outlineWidths ?? 0;
-    const edgeWidthVersion = sparse?.edges?.versions?.widths ?? 0;
-    const edgeEndpointSizeVersion = sparse?.edges?.versions?.endpointSizes ?? 0;
-
-    const geometry = {
-      nodes: {
-        indices: nodeIndices,
-        positions: nodePositions,
-        sizes: nodeSizes,
-        outlineWidths: nodeOutlineWidths,
-        count: nodeCount,
-        versions: {
-          positions: sparse?.nodes?.versions?.positions ?? 0,
-          sizes: sparse?.nodes?.versions?.sizes ?? 0,
-          outlineWidths: sparse?.nodes?.versions?.outlineWidths ?? 0,
-          topology: nodeTopologyVersion,
-        },
-      },
-      edges: {
-        segments: edgeSegments,
-        widths: edgeWidths,
-        endpointSizes: edgeEndpointSizes,
-        count: edgeCount,
-        versions: {
-          segments: edgeSegmentVersion,
-          widths: widthFromNode ? nodeWidthVersion : (sparse?.edges?.versions?.widths ?? 0),
-          endpointSizes: endpointSizeFromNode ? nodeEndpointSizeVersion : (sparse?.edges?.versions?.endpointSizes ?? 0),
-          topology: edgeTopologyVersion,
-        },
-      },
-    };
-
-    const encoded = {
-      nodeEncoded: nodeEncodedView
-        ? {
-          view: nodeEncodedView,
-          version: nodeEncodedRawIndex
-            ? (sparse?.nodes?.versions?.indices ?? nodeTopologyVersion)
-            : mixVersions(
-              sparseNodeEncoded?.version ?? nodeAttr?.version ?? nodeTopologyVersion,
-              nodeTopologyVersion,
-            ),
-          rawIndex: nodeEncodedRawIndex,
-        }
-        : null,
-      edgeEncoded: edgeEncodedView
-        ? {
-          view: edgeEncodedView,
-          version: edgeEncodedRawIndex
-            ? (sparse?.edges?.versions?.indices ?? edgeTopologyVersion)
-            : mixVersions(
-              sparseEdgeEncoded?.version ?? edgeAttr?.version ?? edgeTopologyVersion,
-              edgeTopologyVersion,
-            ),
-          rawIndex: edgeEncodedRawIndex,
-        }
-        : null,
-    };
-
-    const shared = {
-      nodePositions: nodePositionsSelection.direct
-        ? {
-          key: 'indirect:node:positions',
-          version: nodePositionVersion,
-          topologyVersion: nodeTopologyVersion,
-          count: nodeCount,
-          byteLength: nodePositions?.byteLength ?? 0,
-        }
-        : null,
-      nodeSizes: nodeSizesSelection?.direct
-        ? {
-          key: 'indirect:node:sizes',
-          version: nodeSizeVersion,
-          topologyVersion: nodeTopologyVersion,
-          count: nodeCount,
-          byteLength: nodeSizes?.byteLength ?? 0,
-        }
-        : null,
-      nodeOutlineWidths: nodeOutlineSelection?.direct
-        ? {
-          key: 'indirect:node:outlineWidths',
-          version: nodeOutlineVersion,
-          topologyVersion: nodeTopologyVersion,
-          count: nodeCount,
-          byteLength: nodeOutlineWidths?.byteLength ?? 0,
-        }
-        : null,
-      nodeIndices: nodeIndices
-        ? {
-          key: 'indirect:node:indices',
-          version: sparse?.nodes?.versions?.indices ?? nodeTopologyVersion,
-          topologyVersion: nodeTopologyVersion,
-          count: nodeCount,
-          byteLength: nodeIndices?.byteLength ?? 0,
-        }
-        : null,
-      edgeWidths: (edgeWidthsDirect && !widthFromNode)
-        ? {
-          key: 'indirect:edge:widths',
-          version: edgeWidthVersion,
-          topologyVersion: edgeTopologyVersion,
-          count: edgeCount,
-          byteLength: edgeWidths?.byteLength ?? 0,
-        }
-        : null,
-      edgeEndpointSizes: (edgeEndpointSizesDirect && !endpointSizeFromNode)
-        ? {
-          key: 'indirect:edge:endpointSizes',
-          version: edgeEndpointSizeVersion,
-          topologyVersion: edgeTopologyVersion,
-          count: edgeCount,
-          byteLength: edgeEndpointSizes?.byteLength ?? 0,
-        }
-        : null,
-      edgeIndices: edgeEncodedRawIndex
-        ? {
-          key: 'indirect:edge:indices',
-          version: sparse?.edges?.versions?.indices ?? edgeTopologyVersion,
-          topologyVersion: edgeTopologyVersion,
-          count: edgeCount,
-          byteLength: edgeIndices?.byteLength ?? 0,
-        }
-        : null,
-    };
-
-    return { geometry, encoded, shared };
-  }
-
-  renderPreparedGeometry(geometry, encoded, config, options = {}) {
-    if (!geometry) return null;
-    const {
-      size,
-      cameraUniforms,
-      useQuads,
-      nodeSizeUniform,
-      nodeOutlineUniform,
-      edgeWidthUniform,
-      edgeEndpointSizeUniform,
-      nodeCfg,
-      edgeCfg,
-      sharedCandidates = null,
-    } = options;
-
-    const nodeSizes = (!nodeSizeUniform) ? geometry.nodes.sizes : null;
-    const nodeOutlineWidths = (!nodeOutlineUniform) ? geometry.nodes.outlineWidths : null;
-    const edgeWidths = (useQuads && !edgeWidthUniform) ? geometry.edges.widths : null;
-    const edgeEndpointSizes = (!edgeEndpointSizeUniform) ? geometry.edges.endpointSizes : null;
-
-    const gpu = this.device.device;
-
-    const pipelines = this.getPipelinesForVariant({
-      nodeSizeUniform,
-      nodeOutlineUniform,
-      edgeWidthUniform,
-      edgeEndpointSizeUniform,
-      nodeIndexEncodedRaw: encoded.nodeEncoded?.rawIndex === true,
-      edgeIndexEncodedRaw: encoded.edgeEncoded?.rawIndex === true,
-    });
-    if (!pipelines) return null;
-
-    const occlusionPipelines = this.getNodeOcclusionPipelinesForVariant({
-      nodeSizeUniform,
-      nodeOutlineUniform,
-    });
-    const is2D = cameraUniforms.mode === '2d';
-    const zoom2D = is2D ? Math.max(1e-3, cameraUniforms.view?.[0] ?? 1) : 1;
-    const semanticZoomExponent = Number.isFinite(this.graphLayer?.semanticZoomExponent)
-      ? this.graphLayer.semanticZoomExponent
-      : 0;
-    const edgeWidthFactor = is2D ? (zoom2D / EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL) : 1.0;
-    const edgeWidthBase = this.graphLayer.edgeWidthBase * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
-    const edgeWidthScale = this.graphLayer.edgeWidthScale * EDGE_WIDTH_SCALE_MULTIPLIER_GLOBAL * edgeWidthFactor;
-
-    const cameraUniform = this.ensureUniform('camera', 48 * 4);
-    const cameraBuffer = cameraUniform.buffer;
-    const cameraArray = cameraUniform.floats;
-    cameraArray.set(cameraUniforms.viewProjection, 0);
-    cameraArray.set(cameraUniforms.view, 16);
-    cameraArray.set(cameraUniforms.position ?? [0, 0, 0], 32);
-    cameraArray[35] = is2D ? 1 : 0;
-    cameraArray.set(cameraUniforms.up ?? [0, 1, 0], 36);
-    cameraArray.set(cameraUniforms.right ?? [1, 0, 0], 40);
-    const viewportWidth = cameraUniforms.viewport?.width ?? size.width ?? 1;
-    const viewportHeight = cameraUniforms.viewport?.height ?? size.height ?? 1;
-    const pixelRatio = cameraUniforms.viewport?.devicePixelRatio ?? size.devicePixelRatio ?? 1;
-    const drawWidth = viewportWidth * pixelRatio;
-    const drawHeight = viewportHeight * pixelRatio;
-    cameraArray[39] = pixelRatio;
-    cameraArray[44] = drawWidth;
-    cameraArray[45] = drawHeight;
-    cameraArray[46] = drawWidth > 0 ? 1 / drawWidth : 0;
-    cameraArray[47] = drawHeight > 0 ? 1 / drawHeight : 0;
-
-    const globalsUniform = this.ensureUniform('globals', 24 * 4);
-    const globalsBuffer = globalsUniform.buffer;
-    const globalsArray = globalsUniform.floats;
-    globalsArray[0] = this.graphLayer.nodeOpacityBase;
-    globalsArray[1] = this.graphLayer.nodeOpacityScale;
-    globalsArray[2] = this.graphLayer.nodeSizeBase;
-    globalsArray[3] = this.graphLayer.nodeSizeScale;
-    globalsArray[4] = this.graphLayer.nodeOutlineWidthBase;
-    globalsArray[5] = this.graphLayer.nodeOutlineWidthScale;
-    globalsArray[6] = this.graphLayer.edgeOpacityBase;
-    globalsArray[7] = this.graphLayer.edgeOpacityScale;
-    globalsArray[8] = edgeWidthBase;
-    globalsArray[9] = edgeWidthScale;
-    globalsArray[10] = nodeSizeUniform ? Number(nodeCfg?.size?.value ?? 0) : 0;
-    globalsArray[11] = nodeOutlineUniform ? Number(nodeCfg?.outline?.value ?? 0) : 0;
-    globalsArray[12] = this.graphLayer.nodeOutlineColor?.[0] ?? 0;
-    globalsArray[13] = this.graphLayer.nodeOutlineColor?.[1] ?? 0;
-    globalsArray[14] = this.graphLayer.nodeOutlineColor?.[2] ?? 0;
-    globalsArray[15] = this.graphLayer.nodeOutlineColor?.[3] ?? 1;
-    globalsArray[16] = this.graphLayer.edgeEndpointTrim;
-    globalsArray[17] = semanticZoomExponent;
-    const edgeWidthPair = edgeCfg?.width?.value;
-    globalsArray[18] = edgeWidthUniform ? Number(edgeWidthPair?.[0] ?? 1) : 1;
-    globalsArray[19] = edgeWidthUniform ? Number(edgeWidthPair?.[1] ?? 1) : 1;
-    const edgeEndpointPair = edgeCfg?.endpointSize?.value;
-    globalsArray[20] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[0] ?? 1) : 1;
-    globalsArray[21] = edgeEndpointSizeUniform ? Number(edgeEndpointPair?.[1] ?? 1) : 1;
-    globalsArray[22] = this.graphLayer.edgeArrowScale ?? 1;
-    globalsArray[23] = EDGE_ARROW_HEADS.indexOf(this.graphLayer.edgeArrowHead ?? 'triangle');
-
-    const uniformBindings = { camera: 0, globals: 1 };
-    const uniformSources = { camera: cameraBuffer, globals: globalsBuffer };
-    this.nodeBindGroup = this.getBufferBindGroup('tracking-direct-node',
-      this.nodeBindGroupLayout, uniformBindings, uniformSources);
-    this.edgeBindGroup = geometry.edges.count
-      ? this.getBufferBindGroup('tracking-direct-edge', this.edgeBindGroupLayout, uniformBindings, uniformSources)
-      : null;
-
-    const encoder = gpu.createCommandEncoder();
-    const passes = [];
-
-    const resourceCache = this.device?.resourceCache?.webgpu;
-    const sharedResources = this.getSharedGraphResources();
-    const vertexUsage = GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST;
-    const uploadVertex = (key, source, meta) => {
-      if (!resourceCache || !source) return null;
-      return resourceCache.uploadBuffer(gpu, gpu.queue, key, source, { ...meta, trackViewIdentity: true }, vertexUsage);
-    };
-
-    const bindVertexSlots = (pass, slots, buffersBySlot) => {
-      for (let i = 0; i < slots.length; i += 1) {
-        const slot = slots[i];
-        const buf = buffersBySlot[slot];
-        if (!buf) return false;
-        pass.setVertexBuffer(i, buf);
-      }
-      return true;
-    };
-
-    const nodePositionBuffer = geometry.nodes.count
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        sharedCandidates?.nodePositions ?? null,
-        () => uploadVertex('attr:webgpu:node:positions', geometry.nodes.positions, {
-          label: 'AttributeTracker node positions',
-          version: geometry.nodes.versions?.positions ?? 0,
-          topologyVersion: geometry.nodes.versions?.topology ?? 0,
-          count: geometry.nodes.count,
-        }),
-      )
-      : null;
-
-    const needNodeSize = pipelines.nodeSlots.includes('size');
-    const needNodeOutline = pipelines.nodeSlots.includes('outline');
-
-    const nodeSizeBuffer = (geometry.nodes.count && needNodeSize)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        sharedCandidates?.nodeSizes ?? null,
-        () => uploadVertex('attr:webgpu:node:sizes', nodeSizes, {
-          label: 'AttributeTracker node sizes',
-          version: geometry.nodes.versions?.sizes ?? 0,
-          topologyVersion: geometry.nodes.versions?.topology ?? 0,
-          count: geometry.nodes.count,
-        }),
-      )
-      : null;
-
-    const nodeOutlineBuffer = (geometry.nodes.count && needNodeOutline)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        sharedCandidates?.nodeOutlineWidths ?? null,
-        () => uploadVertex('attr:webgpu:node:outlineWidths', nodeOutlineWidths, {
-          label: 'AttributeTracker node outline widths',
-          version: geometry.nodes.versions?.outlineWidths ?? 0,
-          topologyVersion: geometry.nodes.versions?.topology ?? 0,
-          count: geometry.nodes.count,
-        }),
-      )
-      : null;
-
-    if (needNodeSize && (!nodeSizes || nodeSizes.length !== geometry.nodes.count)) {
-      throw new Error('AttributeTracker: expected node sizes buffer but it was missing or wrong length');
-    }
-    if (needNodeOutline && (!nodeOutlineWidths || nodeOutlineWidths.length !== geometry.nodes.count)) {
-      throw new Error('AttributeTracker: expected node outlineWidths buffer but it was missing or wrong length');
-    }
-    const nodeEncodedBuffer = (geometry.nodes.count && encoded.nodeEncoded?.view && config.nodeAttribute)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        encoded.nodeEncoded?.rawIndex ? (sharedCandidates?.nodeIndices ?? null) : null,
-        () => resourceCache?.uploadBuffer(
-          gpu,
-          gpu.queue,
-          `attr:webgpu:node:encoded:${config.nodeAttribute || 'index'}`,
-          encoded.nodeEncoded.view,
-          {
-            label: 'AttributeTracker node encoded',
-            version: encoded.nodeEncoded.version ?? 0,
-            topologyVersion: 0,
-            count: geometry.nodes.count,
-            trackViewIdentity: encoded.nodeEncoded?.rawIndex === true,
-          },
-          vertexUsage,
-        ),
-      )
-      : null;
-
-    const edgeSegmentsBuffer = (geometry.edges.count && config.edgeAttribute)
-      ? uploadVertex('attr:webgpu:edge:segments', geometry.edges.segments, {
-        label: 'AttributeTracker edge segments',
-        version: geometry.edges.versions?.segments ?? 0,
-        topologyVersion: geometry.edges.versions?.topology ?? 0,
-        count: geometry.edges.count,
-      })
-      : null;
-
-    const edgeSlots = config.edgeAttribute
-      ? (useQuads ? pipelines.edgeQuadSlots : pipelines.edgeLineSlots)
-      : [];
-    const needEdgeWidths = config.edgeAttribute && edgeSlots.includes('widths');
-    const needEdgeEndpointSizes = config.edgeAttribute && edgeSlots.includes('endpointSizes');
-
-    if (needEdgeWidths) {
-      const expected = (geometry.edges.count ?? 0) * 2;
-      if (!edgeWidths || edgeWidths.length !== expected) {
-        throw new Error('AttributeTracker: expected edge widths buffer (vec2 per edge) but it was missing or wrong length');
-      }
-    }
-    if (needEdgeEndpointSizes) {
-      const expected = (geometry.edges.count ?? 0) * 2;
-      if (!edgeEndpointSizes || edgeEndpointSizes.length !== expected) {
-        throw new Error('AttributeTracker: expected edge endpointSizes buffer (vec2 per edge) but it was missing or wrong length');
-      }
-    }
-
-    const edgeWidthsBuffer = (geometry.edges.count && needEdgeWidths)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        sharedCandidates?.edgeWidths ?? null,
-        () => uploadVertex('attr:webgpu:edge:widths', edgeWidths, {
-          label: 'AttributeTracker edge widths',
-          version: geometry.edges.versions?.widths ?? 0,
-          topologyVersion: geometry.edges.versions?.topology ?? 0,
-          count: geometry.edges.count,
-        }),
-      )
-      : null;
-
-    const edgeEndpointSizeBuffer = (geometry.edges.count && needEdgeEndpointSizes)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        sharedCandidates?.edgeEndpointSizes ?? null,
-        () => uploadVertex('attr:webgpu:edge:endpointSizes', edgeEndpointSizes, {
-          label: 'AttributeTracker edge endpoint sizes',
-          version: geometry.edges.versions?.endpointSizes ?? 0,
-          topologyVersion: geometry.edges.versions?.topology ?? 0,
-          count: geometry.edges.count,
-        }),
-      )
-      : null;
-    const edgeEncodedBuffer = (geometry.edges.count && encoded.edgeEncoded?.view && config.edgeAttribute)
-      ? this.resolveSharedWebGPUBuffer(
-        sharedResources,
-        encoded.edgeEncoded?.rawIndex ? (sharedCandidates?.edgeIndices ?? null) : null,
-        () => resourceCache?.uploadBuffer(
-          gpu,
-          gpu.queue,
-          `attr:webgpu:edge:encoded:${config.edgeAttribute || 'index'}`,
-          encoded.edgeEncoded.view,
-          {
-            label: 'AttributeTracker edge encoded',
-            version: encoded.edgeEncoded.version ?? 0,
-            topologyVersion: 0,
-            count: geometry.edges.count,
-            trackViewIdentity: encoded.edgeEncoded?.rawIndex === true,
-          },
-          vertexUsage,
-        ),
-      )
-      : null;
-
-    // Prepared draws can compact sparse IDs or reorder instances. Bind the
-    // original index stream already used by the graph layer for the by-ID palette.
-    let nodeIdBuffer = null;
-    if (usesShapeIndex(this.graphLayer.renderNodeShape) && geometry.nodes.count) {
-      const ids = sharedCandidates?.nodeIndices;
-      nodeIdBuffer = encoded.nodeEncoded?.rawIndex && nodeEncodedBuffer
-        ? nodeEncodedBuffer
-        : this.resolveSharedWebGPUBuffer(sharedResources, ids, () => resourceCache?.uploadBuffer(
-          gpu, gpu.queue, 'indirect:node:indices', geometry.nodes.indices,
-          { ...ids, trackViewIdentity: true }, vertexUsage | GPUBufferUsage.STORAGE,
-        ));
-    }
-    const nodeBuffersBySlot = {
-      nodeId: nodeIdBuffer,
-      corner: this.cornerBuffer,
-      position: nodePositionBuffer,
-      size: nodeSizeBuffer,
-      encoded: nodeEncodedBuffer,
-      outline: nodeOutlineBuffer,
-    };
-    const canBindNode = geometry.nodes.count && config.nodeAttribute
-      ? pipelines.nodeSlots.every((slot) => Boolean(nodeBuffersBySlot[slot]))
-      : false;
-
-    const edgeLineBuffersBySlot = {
-      segments: edgeSegmentsBuffer,
-      endpointSizes: edgeEndpointSizeBuffer,
-      encoded: edgeEncodedBuffer,
-    };
-    const edgeQuadBuffersBySlot = {
-      edgeCorner: this.edgeCornerBuffer,
-      segments: edgeSegmentsBuffer,
-      widths: edgeWidthsBuffer,
-      endpointSizes: edgeEndpointSizeBuffer,
-      encoded: edgeEncodedBuffer,
-    };
-    const canBindEdge = geometry.edges.count && config.edgeAttribute
-      ? (useQuads
-        ? pipelines.edgeQuadSlots.every((slot) => Boolean(edgeQuadBuffersBySlot[slot]))
-        : pipelines.edgeLineSlots.every((slot) => Boolean(edgeLineBuffersBySlot[slot])))
-      : false;
-
-    if (canBindNode) {
-      passes.push(() => {
-        const pass = encoder.beginRenderPass({
-          colorAttachments: [{
-            view: this.targets.edge.texture.createView(),
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },
-            loadOp: 'clear',
-            storeOp: 'store',
-          }],
-          depthStencilAttachment: {
-            view: this.targets.edge.depthTexture.createView(),
-            depthClearValue: 1,
-            depthLoadOp: 'clear',
-            depthStoreOp: 'store',
-          },
-        });
-        pass.setPipeline(pipelines.nodePipeline);
-        pass.setBindGroup(0, this.nodeBindGroup);
-        this.graphLayer.nodeRenderStyle?.bindGPU(pass);
-        bindVertexSlots(pass, pipelines.nodeSlots, nodeBuffersBySlot);
-        pass.draw(4, geometry.nodes.count, 0, 0);
-        pass.end();
-      });
-
-      passes.push(() => {
-        encoder.copyTextureToTexture(
-          { texture: this.targets.edge.texture, mipLevel: 0, origin: { x: 0, y: 0, z: 0 } },
-          { texture: this.targets.node.texture, mipLevel: 0, origin: { x: 0, y: 0, z: 0 } },
-          { width: this.targets.edge.width, height: this.targets.edge.height, depthOrArrayLayers: 1 },
-        );
-      });
-    }
-
-    if (canBindEdge) {
-      passes.push(() => {
-        const occlusionNodeBuffers = {
-          nodeId: nodeIdBuffer,
-          corner: this.cornerBuffer,
-          position: nodePositionBuffer,
-          size: nodeSizeBuffer,
-          outline: nodeOutlineBuffer,
-        };
-        const canBindOcclusion = Boolean(occlusionPipelines)
-          && occlusionPipelines.nodeSlots.every((slot) => Boolean(occlusionNodeBuffers[slot]));
-        const pass = encoder.beginRenderPass({
-          colorAttachments: [{
-            view: this.targets.edge.texture.createView(),
-            clearValue: { r: 0, g: 0, b: 0, a: 0 },
-            loadOp: 'clear',
-            storeOp: 'store',
-          }],
-          depthStencilAttachment: {
-            view: this.targets.edge.depthTexture.createView(),
-            depthClearValue: 1,
-            depthLoadOp: 'clear',
-            depthStoreOp: 'store',
-          },
-        });
-        if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
-          pass.setPipeline(occlusionPipelines.nodePipeline);
-          pass.setBindGroup(0, this.nodeBindGroup);
-          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
-          bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
-          pass.draw(4, geometry.nodes.count, 0, 0);
-        }
-
-        const useQuad = (this.graphLayer.getEffectiveEdgeRenderingMode?.() ?? this.graphLayer.edgeRenderingMode) === 'quad';
-        pass.setPipeline(useQuad ? pipelines.edgeQuadPipeline : pipelines.edgePipeline);
-        pass.setBindGroup(0, this.edgeBindGroup);
-        if (useQuad) {
-          bindVertexSlots(pass, pipelines.edgeQuadSlots, edgeQuadBuffersBySlot);
-          pass.draw(4, geometry.edges.count, 0, 0);
-        } else {
-          bindVertexSlots(pass, pipelines.edgeLineSlots, edgeLineBuffersBySlot);
-          pass.draw(2, geometry.edges.count, 0, 0);
-        }
-        pass.end();
-      });
-    }
-
-    if (config.trackDepth) {
-      const nodeDepthBuffersBySlot = {
-        ...nodeBuffersBySlot,
-      };
-      const canBindNodeDepth = geometry.nodes.count
-        && this.depthTargets.node
-        && this.nodeBindGroup
-        && pipelines.nodeSlots.every((slot) => Boolean(nodeDepthBuffersBySlot[slot]));
-
-      const canBindEdgeDepth = geometry.edges.count
-        && this.depthTargets.edge
-        && this.edgeBindGroup
-        && (useQuads
-          ? pipelines.edgeQuadSlots.every((slot) => Boolean(edgeQuadBuffersBySlot[slot]))
-          : pipelines.edgeLineSlots.every((slot) => Boolean(edgeLineBuffersBySlot[slot])));
-
-      if (canBindNodeDepth && this.depthTargets.edge) {
-        passes.push(() => {
-          const pass = encoder.beginRenderPass({
-            colorAttachments: [{
-              view: this.depthTargets.edge.texture.createView(),
-              clearValue: { r: 0, g: 0, b: 0, a: 0 },
-              loadOp: 'clear',
-              storeOp: 'store',
-            }],
-            depthStencilAttachment: {
-              view: this.depthTargets.edge.depthTexture.createView(),
-              depthClearValue: 1,
-              depthLoadOp: 'clear',
-              depthStoreOp: 'store',
-            },
-          });
-          pass.setPipeline(pipelines.nodeDepthPipeline);
-          pass.setBindGroup(0, this.nodeBindGroup);
-          this.graphLayer.nodeRenderStyle?.bindGPU(pass);
-          bindVertexSlots(pass, pipelines.nodeSlots, nodeDepthBuffersBySlot);
-          pass.draw(4, geometry.nodes.count, 0, 0);
-          pass.end();
-        });
-
-        passes.push(() => {
-          encoder.copyTextureToTexture(
-            { texture: this.depthTargets.edge.texture, mipLevel: 0, origin: { x: 0, y: 0, z: 0 } },
-            { texture: this.depthTargets.node.texture, mipLevel: 0, origin: { x: 0, y: 0, z: 0 } },
-            { width: this.depthTargets.edge.width, height: this.depthTargets.edge.height, depthOrArrayLayers: 1 },
-          );
-        });
-      }
-
-      if (canBindEdgeDepth) {
-        passes.push(() => {
-          const useQuad = (this.graphLayer.getEffectiveEdgeRenderingMode?.() ?? this.graphLayer.edgeRenderingMode) === 'quad';
-          const occlusionNodeBuffers = {
-            nodeId: nodeIdBuffer,
-            corner: this.cornerBuffer,
-            position: nodePositionBuffer,
-            size: nodeSizeBuffer,
-            outline: nodeOutlineBuffer,
-          };
-          const canBindOcclusion = Boolean(occlusionPipelines)
-            && occlusionPipelines.nodeSlots.every((slot) => Boolean(occlusionNodeBuffers[slot]));
-          const pass = encoder.beginRenderPass({
-            colorAttachments: [{
-              view: this.depthTargets.edge.texture.createView(),
-              clearValue: { r: 0, g: 0, b: 0, a: 0 },
-              loadOp: 'clear',
-              storeOp: 'store',
-            }],
-            depthStencilAttachment: {
-              view: this.depthTargets.edge.depthTexture.createView(),
-              depthClearValue: 1,
-              depthLoadOp: 'clear',
-              depthStoreOp: 'store',
-            },
-          });
-          if (geometry.nodes.count && this.nodeBindGroup && canBindOcclusion) {
-            pass.setPipeline(occlusionPipelines.nodeDepthPipeline);
-            pass.setBindGroup(0, this.nodeBindGroup);
-            this.graphLayer.nodeRenderStyle?.bindGPU(pass);
-            bindVertexSlots(pass, occlusionPipelines.nodeSlots, occlusionNodeBuffers);
-            pass.draw(4, geometry.nodes.count, 0, 0);
-          }
-          pass.setPipeline(useQuad ? pipelines.edgeQuadDepthPipeline : pipelines.edgeDepthPipeline);
-          pass.setBindGroup(0, this.edgeBindGroup);
-          if (useQuad) {
-            bindVertexSlots(pass, pipelines.edgeQuadSlots, edgeQuadBuffersBySlot);
-            pass.draw(4, geometry.edges.count, 0, 0);
-          } else {
-            bindVertexSlots(pass, pipelines.edgeLineSlots, edgeLineBuffersBySlot);
-            pass.draw(2, geometry.edges.count, 0, 0);
-          }
-          pass.end();
-        });
-      }
-    }
-
-    this.runTrackingPasses(encoder, passes, [cameraUniform, globalsUniform]);
-    return { ...this.targets, depthTargets: this.depthTargets };
   }
 
   renderIndirectSparseGeometry(network, sparse, config, options = {}) {
@@ -4608,7 +3124,7 @@ export class WebGPUAttributeRenderer {
       edgeNodeStateBuffer: useEdgeNodeStateBuffer,
       edgeStateBuffer: useEdgeStateBuffer,
     });
-    if (!pipelines) return null;
+    if (!pipelines) throw new Error('WebGPU picking could not create the requested storage pipeline.');
 
     const is2D = cameraUniforms.mode === '2d';
     const zoom2D = is2D ? Math.max(1e-3, cameraUniforms.view?.[0] ?? 1) : 1;
@@ -4676,12 +3192,14 @@ export class WebGPUAttributeRenderer {
     const zeroStorage = this.ensureZeroStorageBuffer();
 
     const uploadStorage = (key, source, meta) => {
-      if (!source || !resourceCache) return null;
-      return resourceCache.uploadBuffer(gpu, gpu.queue, key, source, { trackViewIdentity: false, ...meta }, storageUsage);
+      if (!source || !resourceCache) throw new Error(`WebGPU picking cannot upload required storage "${key}".`);
+      const buffer = resourceCache.uploadBuffer(gpu, gpu.queue, key, source, { trackViewIdentity: false, ...meta }, storageUsage);
+      if (!buffer) throw new Error(`WebGPU picking could not create required storage "${key}".`);
+      return buffer;
     };
 
     const resolveStorage = (candidate, fallback) => {
-      return this.resolveSharedWebGPUBuffer(sharedResources, candidate, fallback) ?? zeroStorage;
+      return this.resolveSharedWebGPUBuffer(sharedResources, candidate, fallback);
     };
 
     const nodeTopology = nodes.versions?.topology ?? 0;
@@ -4935,7 +3453,7 @@ export class WebGPUAttributeRenderer {
       })
       : zeroStorage;
 
-    const trackUniform = this.ensureUniform('track', 1104);
+    const trackUniform = this.ensureUniform('track', 1120);
     const trackConfigBuffer = trackUniform.buffer;
     const trackConfigView = trackUniform.view;
     const writeU32 = (index, value) => trackConfigView.setUint32(index * 4, value >>> 0, true);
@@ -4970,6 +3488,12 @@ export class WebGPUAttributeRenderer {
       const defaultValue = (i % 4) === 3 ? 0 : 1;
       writeF32(20 + (TRACK_STATE_SLOTS * 4) + i, edgeStateScale?.[i] ?? defaultValue);
     }
+
+    const discardOffset = 20 + 2 * TRACK_STATE_SLOTS * 4;
+    writeU32(discardOffset, this.graphLayer.nodeDiscardMask);
+    writeU32(discardOffset + 1, this.graphLayer.edgeDiscardMask);
+    writeU32(discardOffset + 2, this.graphLayer.nodeHoverScale?.[3]);
+    writeU32(discardOffset + 3, this.graphLayer.edgeHoverScale?.[3]);
 
     const nodeBindGroup = this.getBufferBindGroup('tracking-indirect-node',
       pipelines.nodeBindGroupLayout ?? this.nodeIndirectBindGroupLayout, pipelines.nodeBindings, {
@@ -5152,7 +3676,11 @@ export class WebGPUAttributeRenderer {
   }
 
   render(frame, size, config) {
-    if (!this.device || !frame?.network) return null;
+    if (!frame?.network) return null;
+    if (!this.device?.device) throw new Error('WebGPU picking requires an initialized GPU device.');
+    if (!this.nodeIndirectBindGroupLayout || !this.edgeIndirectBindGroupLayouts.size) {
+      throw new Error('WebGPU picking requires initialized node and edge storage layouts.');
+    }
     this.graphLayer.prepareEdgeRouting?.(frame.network);
     this.graphLayer.prepareNodeRenderStyle?.(frame.network);
     const network = frame.network;
@@ -5191,16 +3719,9 @@ export class WebGPUAttributeRenderer {
     };
 
     if (!sparseMode) {
-      console.warn('AttributeTracker: sparse graph layer is required for WebGPU tracking.');
-      return null;
+      throw new Error('WebGPU picking requires a sparse graph layer.');
     }
 
-    const useIntegerEncoding = this.targetFormat === 'r32uint';
-    const canUseDirectIndirectPath = Boolean(
-      this.device?.device
-      && this.nodeIndirectBindGroupLayout
-      && ((this.edgeIndirectBindGroupLayouts?.size ?? 0) > 0),
-    );
     let topologyVersions = { node: 0, edge: 0 };
     if (typeof network.getTopologyVersions === 'function') {
       try {
@@ -5216,25 +3737,6 @@ export class WebGPUAttributeRenderer {
         topologyVersions = { node: fallbackVersion, edge: fallbackVersion };
       }
     }
-    // Only prepare sparse encoded attributes for the legacy prepared-geometry fallback path.
-    // The direct indirect path can encode from tracked int/uint sources in-shader even when
-    // the target format is rgba8 (i.e. when r32uint attachments are unavailable).
-    if (!useIntegerEncoding && !canUseDirectIndirectPath) {
-      ensureSparseEncodedReadyCached(
-        this.sparseEncodedReadyCache,
-        network,
-        'node',
-        config.nodeAttribute,
-        topologyVersions.node,
-      );
-      ensureSparseEncodedReadyCached(
-        this.sparseEncodedReadyCache,
-        network,
-        'edge',
-        config.edgeAttribute,
-        topologyVersions.edge,
-      );
-    }
     const indirectEdgeVariant = this.graphLayer.resolveEdgeVariant?.(visualConfig) ?? null;
     const edgeSourceRequests = this.getIndirectEdgeSourceRequests(indirectEdgeVariant);
     return this.graphLayer.withSparseGraph(
@@ -5244,21 +3746,6 @@ export class WebGPUAttributeRenderer {
       edgeSourceRequests,
       (sparseGeometry) => {
         if (!sparseGeometry) return null;
-        if (!canUseDirectIndirectPath) {
-          const prepared = this.buildIndirectPreparedGeometry(network, sparseGeometry, config, {
-            useQuads,
-            nodeSizeUniform,
-            nodeOutlineUniform,
-            edgeWidthUniform,
-            edgeEndpointSizeUniform,
-            edgeVariant: indirectEdgeVariant,
-            useIntegerEncoding,
-          });
-          return this.renderPreparedGeometry(prepared.geometry, prepared.encoded, config, {
-            ...renderOptions,
-            sharedCandidates: prepared.shared ?? null,
-          });
-        }
         return this.renderIndirectSparseGeometry(network, sparseGeometry, config, {
           ...renderOptions,
           edgeVariant: indirectEdgeVariant,
@@ -5371,6 +3858,9 @@ export class AttributeTracker {
     const edgeWidth = this._attributeVersionIfPresent(network, 'edge', visuals.EDGE_WIDTH_ATTRIBUTE);
     const edgeEndSize = this._attributeVersionIfPresent(network, 'edge', visuals.EDGE_ENDPOINTS_SIZE_ATTRIBUTE);
     const edgeState = this._attributeVersionIfPresent(network, 'edge', visuals.EDGE_STATE_ATTRIBUTE);
+    const edgeVisuals = network.__heliosVisualConfig?.edge;
+    const widthSource = edgeVisuals?.width?.source === 'node' ? edgeVisuals.width.nodeAttribute : null;
+    const sizeSource = edgeVisuals?.endpointSize?.source === 'node' ? edgeVisuals.endpointSize.nodeAttribute : null;
 
     const nodeAttr = this.nodeAttribute ?? '';
     const edgeAttr = this.edgeAttribute ?? '';
@@ -5446,6 +3936,8 @@ export class AttributeTracker {
       graphLayer?.propagateHoveredNodeToEdges === true ? 1 : 0,
       graphLayer?.propagateSelectedNodesToEdges === true ? 1 : 0,
       graphLayer?.selectedEdgeDirection ?? 'both',
+      graphLayer?.nodeHoverScale?.[3] ?? 0,
+      graphLayer?.edgeHoverScale?.[3] ?? 0,
       nodeStateScaleHash,
       edgeStateScaleHash,
       nodeNoStateScaleHash,
@@ -5458,6 +3950,8 @@ export class AttributeTracker {
       nodeOutline,
       edgeWidth,
       edgeEndSize,
+      widthSource, widthSource && this._attributeVersionIfPresent(network, 'node', widthSource),
+      sizeSource, sizeSource && this._attributeVersionIfPresent(network, 'node', sizeSource),
       edgeState,
       // Tracked attributes drive encoded buffers.
       nodeAttr,
@@ -5536,8 +4030,9 @@ export class AttributeTracker {
       didRender = Boolean(this.lastTargets);
     } else if (device.type === 'webgpu') {
       if (!this.webgpu) {
-        this.webgpu = new WebGPUAttributeRenderer(this.graphLayer, this.targetPool, this.runner);
-        this.webgpu.initialize(device);
+        const webgpu = new WebGPUAttributeRenderer(this.graphLayer, this.targetPool, this.runner);
+        webgpu.initialize(device);
+        this.webgpu = webgpu;
       }
       this.lastTargets = this.webgpu.render(frame, this.size ?? this.renderer.size, {
         nodeAttribute: this.nodeAttribute,

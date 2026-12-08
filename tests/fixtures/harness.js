@@ -353,6 +353,7 @@ export async function bootstrapDemoFixture() {
 
     const heliosOptions = {
       container,
+      ...(pickTest ? { cameraControls: { autoFit: false } } : {}),
       mode,
       clearColor: [0, 0, 0, 1],
       projection: 'perspective',

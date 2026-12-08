@@ -1210,7 +1210,7 @@ export class GraphLayer extends Layer {
       : this.propagateSelectedNodesToEdges === true;
     const edgeState = options.fastPath === true
       ? false
-      : (this.edgeDecoration === 'state-bits' || this.hasActiveEdgeStateStyling() || propagateHoveredNodeToEdges || propagateSelectedNodesToEdges);
+      : (this.edgeDecoration === 'state-bits' || this.hasActiveEdgeStateStyling() || this.edgeDiscardEnabled || propagateHoveredNodeToEdges || propagateSelectedNodesToEdges);
     const endpointState = options.fastPath === true
       ? false
       : (((trim || widthClampToNodeDiameter) && this.hasActiveEndpointStateStyling()) || propagateSelectedNodesToEdges);
@@ -1297,6 +1297,8 @@ export class GraphLayer extends Layer {
 
   resetStateStyles() {
     const slots = this.stateSlotCount;
+    this.nodeDiscardMask = 0;
+    this.edgeDiscardMask = 0;
     this.nodeStateForceMaxAlphaMask = 0;
     this.edgeStateForceMaxAlphaMask = 0;
     for (let i = 0; i < slots; i += 1) {
@@ -1363,7 +1365,11 @@ export class GraphLayer extends Layer {
     if (style.sizeMul != null) this.nodeStateScale[o + 0] = Number(style.sizeMul);
     if (style.opacityMul != null) this.nodeStateScale[o + 1] = Number(style.opacityMul);
     if (style.outlineMul != null) this.nodeStateScale[o + 2] = Number(style.outlineMul);
-    if (style.discard != null) this.nodeStateScale[o + 3] = style.discard ? 1 : 0;
+    if (style.discard != null) {
+      this.nodeStateScale[o + 3] = style.discard ? 1 : 0;
+      const bit = 1 << index;
+      this.nodeDiscardMask = (style.discard ? this.nodeDiscardMask | bit : this.nodeDiscardMask & ~bit) >>> 0;
+    }
     if (style.colorMul != null) {
       const v = style.colorMul;
       this.nodeStateColorMul[o + 0] = v[0] ?? this.nodeStateColorMul[o + 0];
@@ -1415,7 +1421,11 @@ export class GraphLayer extends Layer {
     const o = index * 4;
     if (style.widthMul != null) this.edgeStateScale[o + 0] = Number(style.widthMul);
     if (style.opacityMul != null) this.edgeStateScale[o + 1] = Number(style.opacityMul);
-    if (style.discard != null) this.edgeStateScale[o + 3] = style.discard ? 1 : 0;
+    if (style.discard != null) {
+      this.edgeStateScale[o + 3] = style.discard ? 1 : 0;
+      const bit = 1 << index;
+      this.edgeDiscardMask = (style.discard ? this.edgeDiscardMask | bit : this.edgeDiscardMask & ~bit) >>> 0;
+    }
     if (style.colorMul != null) {
       const v = style.colorMul;
       this.edgeStateColorMul[o + 0] = v[0] ?? this.edgeStateColorMul[o + 0];
@@ -1466,9 +1476,17 @@ export class GraphLayer extends Layer {
     }
   }
 
+  get nodeDiscardEnabled() {
+    return Boolean(this.nodeDiscardMask || (this.nodeNoStateStyleEnabled && this.nodeNoStateScale[3]) || this.nodeHoverScale[3]);
+  }
+
+  get edgeDiscardEnabled() {
+    return Boolean(this.edgeDiscardMask || (this.edgeNoStateStyleEnabled && this.edgeNoStateScale[3]) || this.edgeHoverScale[3]);
+  }
+
   getEffectiveEdgeRenderingMode() {
     if (this.activeEdgeRouting !== 'off' || Boolean(this.activeLoopMode) || (this.edgeDecoration ?? 'solid') !== 'solid') return 'quad';
-    return this.isFastEdgeRenderingActive() ? 'line' : this.edgeRenderingMode;
+    return this.edgeFastRendering || this.edgeAdaptiveFastRendering ? 'line' : this.edgeRenderingMode;
   }
 
   setEdgeFastRendering(enabled) {
@@ -1480,7 +1498,8 @@ export class GraphLayer extends Layer {
   }
 
   isFastEdgeRenderingActive() {
-    return !this.activeLoopMode && this.activeEdgeRouting === 'off' && (this.edgeDecoration ?? 'solid') === 'solid' && (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true);
+    return (this.edgeFastRendering === true || this.edgeAdaptiveFastRendering === true) && !this.edgeDiscardEnabled
+      && !this.activeLoopMode && this.activeEdgeRouting === 'off' && (this.edgeDecoration ?? 'solid') === 'solid';
   }
 
   setEdgeTransparencyMode(mode) {

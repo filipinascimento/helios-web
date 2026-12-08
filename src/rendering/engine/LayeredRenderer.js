@@ -49,26 +49,14 @@ export class LayeredRenderer {
   async initialize() {
     if (this.device) return;
     const { forceWebGL, forceWebGPU } = this.options;
-    const webgpuSupported = await WebGPUDevice.isSupported();
-    const shouldTryWebGPU = forceWebGPU || (!forceWebGL && webgpuSupported);
-
-    if (shouldTryWebGPU) {
-      try {
-        this.device = new WebGPUDevice(this.canvas, this.options);
-        await this.device.initialize();
-      } catch (error) {
-        if (forceWebGPU) {
-          throw error;
-        }
-        console.warn('WebGPU initialization failed, falling back to WebGL2', error);
-        this.device = null;
-      }
-    }
-
-    if (!this.device) {
-      this.device = new WebGL2Device(this.canvas, this.options);
-      await this.device.initialize();
-    }
+    const adapter = forceWebGL ? null : await WebGPUDevice.requestAdapter(this.options);
+    if (forceWebGPU && !adapter) throw new Error('WebGPU was requested but no GPU adapter is available.');
+    const device = adapter
+      ? new WebGPUDevice(this.canvas, this.options)
+      : new WebGL2Device(this.canvas, this.options);
+    if (adapter) await device.initialize(adapter);
+    else await device.initialize();
+    this.device = device;
     this.device.resize(this.size);
     if (this.camera && this.size) {
       this.camera.setTarget([0, 0, 0]);

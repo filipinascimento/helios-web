@@ -127,168 +127,41 @@ test('AttributeTracker invalidates cached targets when interpolation state chang
   assert.equal(renderCalls, 4);
 });
 
-test('WebGPUAttributeRenderer uses sparse encoded APIs only for indirect mode', () => {
-  const calls = {
-    sparseDefineNode: 0,
-    sparseUpdateNode: 0,
-  };
+test('pick cache follows edits and switches of endpoint width and size sources', () => {
+  const tracker = new AttributeTracker({ graphLayer: {}, camera: {} });
+  const version = new Map([['w', 1], ['r', 1]]);
+  const width = { source: 'node', nodeAttribute: 'w' };
   const network = {
-    nodeIndices: new Uint32Array(0),
-    edgeIndices: new Uint32Array(0),
-    getTopologyVersions() {
-      return { node: 1, edge: 1 };
-    },
-    defineSparseColorEncodedNodeAttribute() {
-      calls.sparseDefineNode += 1;
-    },
-    updateSparseColorEncodedNodeAttribute() {
-      calls.sparseUpdateNode += 1;
-    },
-    getSparseColorEncodedNodeAttributeView() {
-      return { view: new Uint8Array(0), version: 1 };
-    },
-    withBufferAccess(fn) {
-      return fn();
-    },
+    _nodeAttributes: version,
+    getNodeAttributeVersion: name => version.get(name),
+    __heliosVisualConfig: { edge: { width, endpointSize: { source: 'node', nodeAttribute: 'r' } } },
   };
-  const graphLayer = {
-    edgeRenderingMode: 'line',
-    nodeOutlineUseAttributes: false,
-    getCameraUniforms() {
-      return {
-        mode: '2d',
-        viewProjection: new Float32Array(16),
-        view: new Float32Array(16),
-        position: [0, 0, 1],
-        up: [0, 1, 0],
-        right: [1, 0, 0],
-        viewport: { width: 1, height: 1, devicePixelRatio: 1 },
-      };
-    },
-    resolveEdgeVariant() {
-      return {};
-    },
-    withSparseGraph(_net, _versions, _indices, _edgeSources, fn) {
-      return fn({
-        nodes: {
-          positions: new Float32Array(0),
-          sizes: new Float32Array(0),
-          outlineWidths: new Float32Array(0),
-          indices: new Uint32Array(0),
-          versions: { positions: 1, sizes: 1, outlineWidths: 1, topology: 1 },
-        },
-        edges: {
-          endpoints: new Uint32Array(0),
-          widths: new Float32Array(0),
-          endpointSizes: new Float32Array(0),
-          indices: new Uint32Array(0),
-          versions: { endpoints: 1, widths: 1, endpointSizes: 1, topology: 1 },
-        },
-        nodeEdgeSources: {},
-      });
-    },
-  };
-
-  const renderer = new WebGPUAttributeRenderer(graphLayer, null, null);
-  renderer.device = { type: 'webgpu' };
-  renderer.resize = () => {};
-  renderer.renderPreparedGeometry = () => ({ node: null, edge: null });
-
-  const result = renderer.render(
-    { network, camera: {} },
-    { width: 1, height: 1, devicePixelRatio: 1 },
-    { nodeAttribute: '$index', edgeAttribute: null, resolutionScale: 1, trackDepth: false },
-  );
-
-  assert.ok(result);
-  assert.equal(calls.sparseDefineNode > 0, true);
-  assert.equal(calls.sparseUpdateNode > 0, true);
+  const signature = () => tracker._computeSignature({ network }, { width: 10, height: 10 }, {});
+  const original = signature();
+  version.set('r', 2);
+  assert.notEqual(original, signature());
+  const changed = signature();
+  version.set('w', 2);
+  assert.notEqual(changed, signature());
+  const updated = signature();
+  width.nodeAttribute = 'r';
+  assert.notEqual(updated, signature());
 });
 
-test('WebGPUAttributeRenderer bypasses sparse encoded APIs for indirect r32uint mode', () => {
-  const calls = {
-    sparseDefineNode: 0,
-    sparseUpdateNode: 0,
-    sparseDefineEdge: 0,
-    sparseUpdateEdge: 0,
-  };
-  const network = {
-    nodeIndices: new Uint32Array(0),
-    edgeIndices: new Uint32Array(0),
-    getTopologyVersions() {
-      return { node: 1, edge: 1 };
-    },
-    defineSparseColorEncodedNodeAttribute() {
-      calls.sparseDefineNode += 1;
-    },
-    updateSparseColorEncodedNodeAttribute() {
-      calls.sparseUpdateNode += 1;
-    },
-    defineSparseColorEncodedEdgeAttribute() {
-      calls.sparseDefineEdge += 1;
-    },
-    updateSparseColorEncodedEdgeAttribute() {
-      calls.sparseUpdateEdge += 1;
-    },
-    withBufferAccess(fn) {
-      return fn();
-    },
-  };
-  const graphLayer = {
-    edgeRenderingMode: 'line',
-    nodeOutlineUseAttributes: false,
-    getCameraUniforms() {
-      return {
-        mode: '2d',
-        viewProjection: new Float32Array(16),
-        view: new Float32Array(16),
-        position: [0, 0, 1],
-        up: [0, 1, 0],
-        right: [1, 0, 0],
-        viewport: { width: 1, height: 1, devicePixelRatio: 1 },
-      };
-    },
-    resolveEdgeVariant() {
-      return {};
-    },
-    withSparseGraph(_net, _versions, _indices, _edgeSources, fn) {
-      return fn({
-        nodes: {
-          positions: new Float32Array(0),
-          sizes: new Float32Array(0),
-          outlineWidths: new Float32Array(0),
-          indices: new Uint32Array(0),
-          versions: { positions: 1, sizes: 1, outlineWidths: 1, topology: 1 },
-        },
-        edges: {
-          endpoints: new Uint32Array(0),
-          widths: new Float32Array(0),
-          endpointSizes: new Float32Array(0),
-          indices: new Uint32Array(0),
-          versions: { endpoints: 1, widths: 1, endpointSizes: 1, topology: 1 },
-        },
-        nodeEdgeSources: {},
-      });
-    },
-  };
-
-  const renderer = new WebGPUAttributeRenderer(graphLayer, null, null);
+test('uninitialized WebGPU tracking never prepares CPU edge geometry', () => {
+  const renderer = new WebGPUAttributeRenderer({
+    getCameraUniforms: () => assert.fail('started a pass before storage was ready'),
+    resolveEdgeVariant: () => ({}),
+    withSparseGraph: () => assert.fail('requested graph data before storage was ready'),
+  }, null, null);
   renderer.device = { type: 'webgpu' };
-  renderer.targetFormat = 'r32uint';
   renderer.resize = () => {};
-  renderer.renderPreparedGeometry = () => ({ node: null, edge: null });
-
-  const result = renderer.render(
-    { network, camera: {} },
-    { width: 1, height: 1, devicePixelRatio: 1 },
-    { nodeAttribute: '$index', edgeAttribute: '$index', resolutionScale: 1, trackDepth: false },
-  );
-
-  assert.ok(result);
-  assert.equal(calls.sparseDefineNode, 0);
-  assert.equal(calls.sparseUpdateNode, 0);
-  assert.equal(calls.sparseDefineEdge, 0);
-  assert.equal(calls.sparseUpdateEdge, 0);
+  for (const [device, expected] of [[null, /initialized GPU device/], [{}, /storage layouts/]]) {
+    renderer.device.device = device;
+    assert.throws(() => renderer.render({ network: {}, camera: {} }, { width: 1, height: 1 }, {
+      nodeAttribute: '$index', edgeAttribute: '$index',
+    }), expected);
+  }
 });
 
 test('WebGPUAttributeRenderer specializes indirect WebGPU layouts to omit unused storage buffers', () => {

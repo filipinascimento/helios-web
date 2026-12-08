@@ -55,6 +55,8 @@ export async function createDeterministicHelios(container, renderer = 'webgl') {
     container,
     renderer,
     clearColor: [0, 0, 0, 1],
+    // Pixel comparisons across captures need a stationary camera.
+    cameraControls: { autoFit: false },
     layout: { type: 'static', options: { bounds: [0, 0, 320, 320] } },
     mappers: null,
   });

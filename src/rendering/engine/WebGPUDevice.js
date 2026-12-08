@@ -65,12 +65,17 @@ export class WebGPUDevice {
     return typeof navigator !== 'undefined' && Boolean(navigator.gpu);
   }
 
-  async initialize() {
+  static async requestAdapter(options) {
+    if (!(await WebGPUDevice.isSupported())) return null;
+    return navigator.gpu.requestAdapter(resolveWebGPURequestAdapterArgument(options));
+  }
+
+  async initialize(adapter) {
     if (!(await WebGPUDevice.isSupported())) {
       throw new Error('WebGPU is not available in this environment');
     }
     this.adapterOptions = resolveWebGPUAdapterOptions(this.options);
-    this.adapter = await navigator.gpu.requestAdapter(resolveWebGPURequestAdapterArgument(this.options));
+    this.adapter = adapter ?? await WebGPUDevice.requestAdapter(this.options);
     if (!this.adapter) {
       throw new Error('Unable to acquire GPU adapter');
     }

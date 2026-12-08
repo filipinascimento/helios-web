@@ -204,7 +204,7 @@ This is useful for “dim everything unless highlighted” patterns (then highli
 
 ### `discard`
 
-If `discard: true` is set on a style, matching nodes/edges are discarded in the fragment shader (not drawn at all):
+Set `discard: true` to hide matching nodes or edges from the graph and from picking. A hidden node also leaves the picking depth target clear, so you can pick visible geometry behind it.
 
 ```js
 // Hide everything in NO_STATE (common for filtering).
@@ -212,11 +212,7 @@ helios.nodeNoStateStyle({ discard: true });
 helios.edgeNoStateStyle({ discard: true });
 ```
 
-Performance notes:
-
-- Overhead is small (a couple extra checks per vertex/fragment).
-- If you discard a large fraction of items, it can be faster than drawing fully-transparent pixels (less blending work).
-- Like any branch/discard, it can reduce some GPU optimizations depending on the GPU/driver and scene (measure if it matters).
+The picking shader includes the discard check only while a discard style is configured. Fast lines keep their one-pixel geometry and apply state styling while an edge discard rule is enabled.
 
 You can reset all slots back to neutral transforms with:
 

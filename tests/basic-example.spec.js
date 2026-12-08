@@ -25,6 +25,28 @@ function parseScreenshot(buffer) {
 }
 
 test.describe('main app', () => {
+  test('uses WebGL2 when there is no WebGPU adapter and reports an explicit WebGPU request', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', {
+      value: { requestAdapter: async () => null }, configurable: true,
+    }));
+    await page.goto('/?nodes=100&session=0');
+    expect((await waitForDiagnostics(page)).renderer).toBe('webgl2');
+    await page.goto('/?nodes=100&session=0&renderer=webgpu');
+    await expect(page.getByRole('alert')).toContainText('no GPU adapter is available');
+    expect((await waitForDiagnostics(page)).ready).toBe(false);
+  });
+
+  test('reports a WebGPU device initialization failure in automatic mode', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', {
+      value: { requestAdapter: async () => ({
+        limits: {}, requestDevice: async () => { throw new Error('Test device initialization failure'); },
+      }) }, configurable: true,
+    }));
+    await page.goto('/?nodes=100&session=0');
+    await expect(page.getByRole('alert')).toContainText('Test device initialization failure');
+    expect((await waitForDiagnostics(page)).ready).toBe(false);
+  });
+
   test('uses a generated Watts-Strogatz default network', async ({ page }) => {
     await page.goto('/?renderer=webgl');
 

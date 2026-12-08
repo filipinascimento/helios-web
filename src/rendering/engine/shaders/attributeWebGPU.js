@@ -495,6 +495,7 @@ struct TrackConfig {
   edgeNoStateScale: vec4<f32>,
   nodeStateScale: array<vec4<f32>, ${TRACK_STATE_SLOTS}>,
   edgeStateScale: array<vec4<f32>, ${TRACK_STATE_SLOTS}>,
+  discardStyle: vec4<u32>, // node and edge state masks, then virtual hover discard flags
 };
 
 struct U32Data { data: array<u32>, };
@@ -588,6 +589,10 @@ fn nodeVertex(input : NodeVertexInput) -> NodeVertexOutput {
   if (track.hoverNode.z == 0u && track.hoverNode.x != 0xffffffffu && nodeId == track.hoverNode.x) {
     state = state | track.hoverNode.y;
   }
+  ${node.discard ? `if ((state & track.discardStyle.x) != 0u || (state == 0u && track.nodeNoStateScale.w > 0.5)
+    || (track.discardStyle.z != 0u && track.hoverNode.z != 0u && track.hoverNode.x == nodeId)) {
+    var hidden: NodeVertexOutput; hidden.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return hidden;
+  }` : ''}
   var sizeMul = 1.0;
   var outlineMul = 1.0;
   if (state == 0u) {
@@ -740,6 +745,42 @@ fn nodeDepthFragment(input : NodeVertexOutput) -> NodeDepthFragmentOutput {
   const routed = routing !== 'off';
   const curved = (usesCurveCoverage(routing) || loopMode);
   const decorated = Boolean(loopMode) || routed || (edge.decoration ?? 'solid') !== 'solid';
+  const endpointState = `var sourceState = 0u;
+  var targetState = 0u;
+  ${edgeUseNodeStateBuffer ? `
+  if (track.stateMeta.x == 1u) {
+    sourceState = nodeStates.data[sourceId];
+    targetState = nodeStates.data[targetId];
+  }` : ''}
+  if (track.hoverNode.z == 0u && track.hoverNode.x != 0xffffffffu) {
+    if (sourceId == track.hoverNode.x) {
+      sourceState = sourceState | track.hoverNode.y;
+    }
+    if (targetId == track.hoverNode.x) {
+      targetState = targetState | track.hoverNode.y;
+    }
+  }`;
+  const edgeState = `var state = 0u;
+  ${edgeUseStateBuffer ? `
+  if (track.stateMeta.y == 1u) {
+    state = edgeStates.data[edgeId];
+  }` : ''}
+  ${splitEdgeStyleBits(edge.decoration, true)}
+  if (track.stateMeta.w == 0u && track.hoverEdge.x != 0xffffffffu && edgeId == track.hoverEdge.x) {
+    state = state | track.hoverEdge.y;
+  }
+  if (track.hoverNode.z == 0u && track.hoverEdge.z == 1u && track.hoverNode.x != 0xffffffffu && (sourceId == track.hoverNode.x || targetId == track.hoverNode.x)) {
+    state = state | 4u;
+  }
+  if (track.hoverEdge.w == 1u && (${selectedEndpointExpression(edge.selectedEdgeDirection, 'sourceState', 'targetState')} & 2u) != 0u) {
+    state = state | 2u;
+  }
+  ${edge.discard ? `let virtualHover = (track.stateMeta.w != 0u && track.hoverEdge.x == edgeId)
+    || (track.hoverNode.z != 0u && track.hoverEdge.z == 1u && (sourceId == track.hoverNode.x || targetId == track.hoverNode.x));
+  if ((state & track.discardStyle.y) != 0u || (state == 0u && track.edgeNoStateScale.w > 0.5) || (track.discardStyle.w != 0u && virtualHover)) {
+    var hidden: EdgeLineVertexOutput; hidden.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); return hidden;
+  }` : ''}`;
+
   const edgeWGSL = /* wgsl */ `
 ${COMMON}
 
@@ -798,6 +839,7 @@ fn edgeVertex(@builtin(vertex_index) vertexIndex : u32, @builtin(instance_index)
   let endpoints = edgeEndpoints.data[edgeId];
   let sourceId = endpoints.x;
   let targetId = endpoints.y;
+  ${edge.discard ? endpointState + '\n' + edgeState : ''}
   let sourcePos = loadPos(sourceId);
   let targetPos = loadPos(targetId);
   let dirRaw = targetPos - sourcePos;
@@ -829,21 +871,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   let dirRaw = targetPos - sourcePos;
   let dirLenWorld = max(length(dirRaw), 1e-5);
   let dir = dirRaw / vec3<f32>(dirLenWorld);
-  var sourceState = 0u;
-  var targetState = 0u;
-  ${edgeUseNodeStateBuffer ? `
-  if (track.stateMeta.x == 1u) {
-    sourceState = nodeStates.data[sourceId];
-    targetState = nodeStates.data[targetId];
-  }` : ''}
-  if (track.hoverNode.z == 0u && track.hoverNode.x != 0xffffffffu) {
-    if (sourceId == track.hoverNode.x) {
-      sourceState = sourceState | track.hoverNode.y;
-    }
-    if (targetId == track.hoverNode.x) {
-      targetState = targetState | track.hoverNode.y;
-    }
-  }
+  ${endpointState}
   let endpointPair = edgeEndpointSizePair(edgeId, sourceId, targetId);
   let semanticScale = semanticZoomScale(camera, globals);
   var startSizeMul = 1.0;
@@ -880,21 +908,7 @@ fn edgeQuadVertex(input : EdgeQuadInput) -> EdgeLineVertexOutput {
   let endPos = targetPos - dir * trimEnd;
   let segmentMix = clamp(input.corner.x, 0.0, 1.0);
   let widthPair = edgeWidthPair(edgeId, sourceId, targetId);
-  var state = 0u;
-  ${edgeUseStateBuffer ? `
-  if (track.stateMeta.y == 1u) {
-    state = edgeStates.data[edgeId];
-  }` : ''}
-  ${splitEdgeStyleBits(edge.decoration, true)}
-  if (track.stateMeta.w == 0u && track.hoverEdge.x != 0xffffffffu && edgeId == track.hoverEdge.x) {
-    state = state | track.hoverEdge.y;
-  }
-  if (track.hoverNode.z == 0u && track.hoverEdge.z == 1u && track.hoverNode.x != 0xffffffffu && (sourceId == track.hoverNode.x || targetId == track.hoverNode.x)) {
-    state = state | 4u;
-  }
-  if (track.hoverEdge.w == 1u && (${selectedEndpointExpression(edge.selectedEdgeDirection, 'sourceState', 'targetState')} & 2u) != 0u) {
-    state = state | 2u;
-  }
+  ${edgeState}
   var widthMul = 1.0;
   if (state == 0u) {
     widthMul = widthMul * track.edgeNoStateScale.x;

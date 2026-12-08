@@ -157,6 +157,8 @@ unused difference/log-ratio mode cannot retain a replaced graph or delegate.
 Total storages: min `0`, max `0`.
 
 ## Picking / Attribute Tracking: Nodes
+
+The WebGPU picker writes integer IDs to an `r32uint` target and reads sparse node and edge storage. An initialization error identifies a missing device or storage layout before the picker reads geometry. State-discard picking reuses the bound state buffers and four words of the tracking uniform. WebGL2 uses its existing node and edge state textures.
 | Storage | What | Core | Activates When |
 | --- | --- | --- | --- |
 | `nodeIndices` | Maps instance order to sparse node ids. | Yes | Always. |
