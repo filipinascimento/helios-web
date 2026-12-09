@@ -1039,10 +1039,12 @@ export class TwoHandleRange {
  * @public
  * @apiSection Interface
  * @param {object} [options] - Tooltip configuration.
+ * @param {boolean} [options.compact=false] - Use a close-fitting, opaque tooltip for short icon names.
  * @param {object} [options.scheduler] - Optional timer scheduler for delayed hiding.
  * @returns {{attachTooltip: (element: HTMLElement, hint: string) => (() => void), destroy: () => void}} Attaching a tooltip returns its cleanup function. Destroy removes all tooltips.
  */
 export function createTooltipManager(options?: {
+    compact?: boolean | undefined;
     scheduler?: object;
 }): {
     attachTooltip: (element: HTMLElement, hint: string) => (() => void);

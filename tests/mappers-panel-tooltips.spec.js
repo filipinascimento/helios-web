@@ -51,6 +51,10 @@ test('mapper target icons share one row and show their names on hover and focus'
     await button.hover();
     const tooltip = page.getByRole('tooltip').filter({ hasText: new RegExp('^' + name + '$') });
     await expect(tooltip).toBeVisible();
+    const tip = await tooltip.boundingBox();
+    const icon = await button.boundingBox();
+    expect(tip.y).toBeGreaterThanOrEqual(0);
+    expect(tip.y + tip.height).toBeLessThanOrEqual(icon.y);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     if (name === 'Density') await expect(channel).toBeHidden();

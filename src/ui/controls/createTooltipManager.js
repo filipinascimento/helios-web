@@ -3,11 +3,14 @@
  * @public
  * @apiSection Interface
  * @param {object} [options] - Tooltip configuration.
+ * @param {boolean} [options.compact=false] - Use a close-fitting, opaque tooltip for short icon names.
  * @param {object} [options.scheduler] - Optional timer scheduler for delayed hiding.
  * @returns {{attachTooltip: (element: HTMLElement, hint: string) => (() => void), destroy: () => void}} Attaching a tooltip returns its cleanup function. Destroy removes all tooltips.
  */
 export function createTooltipManager(options = {}) {
   const scheduler = options.scheduler ?? null;
+  const compact = options.compact === true;
+  const gap = compact ? 4 : 8;
   const cleanups = new Set();
 
   const attachTooltip = (anchorEl, hint) => {
@@ -43,8 +46,8 @@ export function createTooltipManager(options = {}) {
       const preferredLeft = rect.left + rect.width / 2 - tipRect.width / 2;
       const left = Math.max(margin, Math.min(vw - margin - tipRect.width, preferredLeft));
 
-      const preferredTop = rect.top - 8 - tipRect.height;
-      const fallbackTop = rect.bottom + 8;
+      const preferredTop = rect.top - gap - tipRect.height;
+      const fallbackTop = rect.bottom + gap;
       const top = preferredTop >= margin ? preferredTop : Math.min(vh - margin - tipRect.height, fallbackTop);
 
       tooltip.style.left = `${left}px`;
@@ -83,6 +86,7 @@ export function createTooltipManager(options = {}) {
 
     tooltip = document.createElement('div');
     tooltip.className = 'helios-ui-tooltip';
+    if (compact) tooltip.classList.add('helios-ui-tooltip--compact');
     tooltip.hidden = true;
     tooltip.dataset.open = 'false';
     tooltip.textContent = hint;

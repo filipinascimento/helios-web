@@ -67,7 +67,7 @@ export class TabbedPanel {
       button.classList.add('helios-ui-tab--icon');
       button.setAttribute('aria-label', title);
       button.appendChild(tab.icon);
-      this._tooltips ??= createTooltipManager();
+      this._tooltips ??= createTooltipManager({ compact: true });
       this._tooltips.attachTooltip(button, title);
     } else {
       button.textContent = title;

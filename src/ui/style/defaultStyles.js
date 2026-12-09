@@ -1596,6 +1596,15 @@ export const defaultStylesText = `
   font: 400 11px/1.25 var(--helios-ui-font);
 }
 
+.helios-ui-tooltip--compact {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #343941;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+}
+
 .helios-ui-tooltip[data-open="false"] { opacity: 0; }
 .helios-ui-tooltip[data-open="true"] { opacity: 1; }
 
