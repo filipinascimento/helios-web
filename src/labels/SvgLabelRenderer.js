@@ -1,4 +1,4 @@
-import { resolveLabelTextStyle, normalizeLabelFontWeight } from './labelStyles.js';
+import { resolveLabelTextStyle, normalizeLabelFontWeight, resolveLabelOutlineColor } from './labelStyles.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEFAULT_FONT_FAMILY = 'ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif';
@@ -359,7 +359,8 @@ export class SvgLabelRenderer {
     this.group.setAttribute('font-family', fontFamily);
     this.group.setAttribute('font-weight', fontWeight);
     this.group.setAttribute('fill', fill);
-    this.group.setAttribute('stroke', stroke);
+    this._baseStroke = resolveLabelOutlineColor(stroke, fill);
+    this.group.setAttribute('stroke', this._baseStroke);
     this.group.setAttribute('stroke-width', strokeWidth);
     this.group.setAttribute('stroke-linejoin', 'round');
     this.group.setAttribute('paint-order', 'stroke fill');
@@ -443,7 +444,7 @@ export class SvgLabelRenderer {
         ['font-style', labelStyle?.fontStyle, 'normal'],
         ['font-weight', labelStyle?.fontWeight, normalizeLabelFontWeight(config.fontWeight ?? 'normal')],
         ['fill', labelStyle?.fill, config.fill],
-        ['stroke', labelStyle?.outlineColor, config.outlineColor],
+        ['stroke', labelStyle?.outlineColor, this._baseStroke],
         ['stroke-width', labelStyle?.outlineWidth, config.outlineWidth],
       ]) {
         const next = value == null || value === inherited ? null : String(value);

@@ -1,3 +1,4 @@
+import { LabelOutlineColor } from '../../apiValues.js';
 import { LABEL_CHANNELS, LABEL_STYLE_VALUES } from '../../labels/labelMappings.js';
 import { NODE_SHAPES } from '../../rendering/engine/shaders/nodeContour.js';
 import { createCategoryAssignments, createRangeAssignments, suggestRangeBoundary } from '../controls/DiscreteAssignmentTable.js';
@@ -432,6 +433,7 @@ export class MappersPanel {
       layout: 'Layout',
       constant: 'Constant',
       inherit: 'Use label settings',
+      [LabelOutlineColor.AutoContrast]: 'Automatic contrast',
       passthrough: 'Passthrough',
       nodeAttribute: 'Node Passthrough',
       nodeToEdge: 'Node Passthrough',
@@ -470,7 +472,7 @@ export class MappersPanel {
 	    const isEditorTransferableConfig = (config) => {
 	      if (!config) return false;
 	      const type = config.type ?? config.mode ?? null;
-	      if (type === 'layout' || type === 'inherit') return true;
+	      if (type === 'layout' || type === 'inherit' || type === LabelOutlineColor.AutoContrast) return true;
 	      if (type === 'nodeToEdge') return true;
 
 	      const rules = Array.isArray(config.rules) ? config.rules : [];
@@ -705,6 +707,7 @@ export class MappersPanel {
     };
 
     const LABEL_DEFAULT_SOURCE = '$label-default';
+    const CONTRAST_SOURCE = '$label-contrast';
     const CONSTANT_SOURCE = '$constant';
     const LAYOUT_SOURCE = '$layout';
 
@@ -712,6 +715,7 @@ export class MappersPanel {
 
     const resolveSourceLabel = (name) => {
       if (name === LABEL_DEFAULT_SOURCE) return 'Label settings';
+      if (name === CONTRAST_SOURCE) return 'Contrast with text color';
       if (name === CONSTANT_SOURCE) return 'Fixed value';
       if (name === LAYOUT_SOURCE) return 'Layout positions';
       if (name === EDGE_STATE_ATTRIBUTE) return 'Edge state flags';
@@ -721,7 +725,7 @@ export class MappersPanel {
     };
 
     const resolveSourceGroupLabel = (name) => {
-      if (name === LABEL_DEFAULT_SOURCE || name === CONSTANT_SOURCE || name === LAYOUT_SOURCE || name === '$index') return 'Special sources';
+      if (name === LABEL_DEFAULT_SOURCE || name === CONTRAST_SOURCE || name === CONSTANT_SOURCE || name === LAYOUT_SOURCE || name === '$index') return 'Special sources';
       if (typeof name === 'string' && name.startsWith('@node.')) return 'Node attributes';
       return 'Attributes';
     };
@@ -760,6 +764,7 @@ export class MappersPanel {
       if (mode === 'node' && channel === 'position') out.push(LAYOUT_SOURCE);
 
       if (acceptsNodeColor(mode, channel)) out.push('color');
+      if (mode === 'label' && channel === 'outlineColor') out.push(CONTRAST_SOURCE);
       out.push(...listAttributeNames(mode, { channel }));
 
       if (mode === 'edge' && typeof network?.getNodeAttributeNames === 'function') {
@@ -794,6 +799,7 @@ export class MappersPanel {
       if (!config) return null;
       const type = config.type ?? config.mode ?? null;
       if (type === 'inherit') return LABEL_DEFAULT_SOURCE;
+      if (type === LabelOutlineColor.AutoContrast) return CONTRAST_SOURCE;
       if (type === 'constant') return CONSTANT_SOURCE;
       if (type === 'layout') return LAYOUT_SOURCE;
       if ((type === 'nodeAttribute' || type === 'nodeToEdge') && typeof config.nodeAttribute === 'string' && config.nodeAttribute.length) {
@@ -819,6 +825,7 @@ export class MappersPanel {
 
     const resolveAllowedTypesForSource = (mode, channel, source, channelTypes = []) => {
       if (mode === 'label' && source === LABEL_DEFAULT_SOURCE) return ['inherit'];
+      if (mode === 'label' && channel === 'outlineColor' && source === CONTRAST_SOURCE) return [LabelOutlineColor.AutoContrast];
       if (source === 'color' && acceptsNodeColor(mode, channel)) return ['passthrough'];
       if (source === CONSTANT_SOURCE) return channelTypes.includes('constant') ? ['constant'] : [];
       if (source === LAYOUT_SOURCE) return channelTypes.includes('layout') ? ['layout'] : [];
@@ -1268,6 +1275,10 @@ export class MappersPanel {
         ? mappersBehavior.getChannelConfig(mode, channel)
         : shallowCloneChannelConfig(resolveCollection(mode)?.defaultMapper?.getChannel?.(channel));
       if (mode === 'label' && (!config || (config.type === 'constant' && config.value == null))) return { name: channel, type: 'inherit' };
+      if (mode === 'label' && channel === 'outlineColor' && config?.type === 'constant'
+        && config.value === LabelOutlineColor.AutoContrast && !config.rules?.length) {
+        return { name: channel, type: LabelOutlineColor.AutoContrast };
+      }
       if (!config && mode === 'node' && channel === 'shape') return { name: channel, type: 'constant', value: helios.nodeShape() };
       if (!config && mode === 'edge' && channel === 'decoration') {
         const value = helios.edgeDecoration();
@@ -1279,6 +1290,7 @@ export class MappersPanel {
 
     const applyConfig = (mode, channel, config) => {
       if (mode === 'label' && config.type === 'inherit') config = { type: 'constant', value: null };
+      if (mode === 'label' && config.type === LabelOutlineColor.AutoContrast) config = { type: 'constant', value: LabelOutlineColor.AutoContrast };
       if (mappersBehavior?.setChannelConfig) {
         return mappersBehavior.setChannelConfig(mode, channel, config);
       }
@@ -1717,7 +1729,7 @@ export class MappersPanel {
         typeSelect.value = availableKeys.includes(currentKey) ? currentKey : (availableKeys[0] ?? '');
 
         const buildPendingForType = (nextType, source = selectedSource) => {
-          if (nextType === 'inherit') return { name: state.channel, type: 'inherit' };
+          if (nextType === 'inherit' || nextType === LabelOutlineColor.AutoContrast) return { name: state.channel, type: nextType };
           const prev = state.pending ?? {};
           const prevSource = inferSourceFromConfig(prev);
           const sourceChanged = Boolean(source && prevSource && source !== prevSource);
@@ -1903,7 +1915,7 @@ export class MappersPanel {
         const isPosition = mode === 'node' && state.channel === 'position';
 
         const isShape = state.channel === 'shape';
-        if (pendingType === 'inherit') { syncApplyEnabled(); return; }
+        if (pendingType === 'inherit' || pendingType === LabelOutlineColor.AutoContrast) { syncApplyEnabled(); return; }
         const labelChoices = mode === 'label' && LABEL_STYLE_VALUES[state.channel];
         const isDiscrete = isShape || state.channel === 'decoration' || labelChoices;
         const title = labelChoices ? LABEL_CHANNELS[state.channel] : isShape ? 'Shape' : 'Decoration';

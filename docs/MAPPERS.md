@@ -55,6 +55,14 @@ helios.labelMapper.channel('outlineColor').from('color').passthrough().done();
 
 Use `channel('color')` in the same example to color the text itself.
 
+For a readable outline across a palette, choose **Contrast with text color** for **Outline color**. Dark labels get a white outline and light labels get a black one. The choice follows the final text fill, including a mapped node color or a selection or hover override. An explicit outline in a state override takes precedence. The outline is opaque even when the fill is translucent.
+
+```js
+helios.labelMapper.channel('outlineColor').constant('auto-contrast').done();
+```
+
+You can also use `helios.labels({ outlineColor: 'auto-contrast' })` as the shared label setting. Both forms accept `LabelOutlineColor.AutoContrast`.
+
 | Channel | Output |
 | --- | --- |
 | `size` | Base font size in CSS pixels, multiplied by the shared font size scale |

@@ -34,6 +34,7 @@ export {
   LabelMode,
   LabelMapperChannel,
   LabelFontStyle,
+  LabelOutlineColor,
   LabelPreset,
   DensityInteractionFilter,
   DensityComparisonMode,

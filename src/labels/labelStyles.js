@@ -1,3 +1,7 @@
+import { color as parseColor } from 'd3-color';
+import { LabelOutlineColor } from '../apiValues.js';
+import { prefersWhiteContrast } from '../colors/contrast.js';
+
 /** @typedef {LabelsBehaviorOptions & { mode: import('../apiValues.js').LabelMode }} LabelsBehaviorState */
 
 /**
@@ -18,7 +22,7 @@
  * @property {LabelStyleOverride|null} [selectedStyle] Style applied to selected labels.
  * @property {LabelStyleOverride|null} [highlightedStyle] Style applied to highlighted labels.
  * @property {string} [fill] Text color.
- * @property {string} [outlineColor] Color of the text outline.
+ * @property {string} [outlineColor] CSS outline color or 'auto-contrast' to choose black or white from the final text fill.
  * @property {number} [outlineWidth] Text outline width in CSS pixels.
  * @property {number} [offsetPx] Distance from the node contour in CSS pixels.
  * @property {number} [maxChars] Text length limit.
@@ -34,7 +38,7 @@
  * @property {'normal'|'italic'|null} [fontStyle] CSS font style.
  * @property {string|null} [fontFamily] CSS font family.
  * @property {string|null} [fill] Text color.
- * @property {string|null} [outlineColor] Text outline color.
+ * @property {string|null} [outlineColor] CSS outline color or 'auto-contrast' to follow the override's text fill.
  * @property {number|null} [outlineWidth] Outline width in CSS pixels.
  */
 
@@ -71,6 +75,17 @@ export function normalizeLabelStyle(value, previous = null) {
   return Object.freeze(result);
 }
 
+export function resolveLabelOutlineColor(outline, fill) {
+  if (outline !== LabelOutlineColor.AutoContrast) return outline;
+  const css = fill ?? '#f4f7ff';
+  const parsed = parseColor(css);
+  // A contextual CSS color (e.g. var(--ink) or currentColor) must be
+  // evaluated in the element's own style context.
+  if (!parsed) return `contrast-color(${css})`;
+  const { r, g, b } = parsed.rgb().clamp();
+  return prefersWhiteContrast(r / 255, g / 255, b / 255) ? '#ffffff' : '#000000';
+}
+
 /** Resolve exactly one state override over the original label style. */
 export function resolveLabelTextStyle(config = {}, candidate = {}, mapped = null) {
   const key = candidate.labelStyleKind === 'hover' ? 'hoverStyle'
@@ -88,7 +103,7 @@ export function resolveLabelTextStyle(config = {}, candidate = {}, mapped = null
     fontStyle: style.fontStyle ?? 'normal',
     fontWeight: normalizeLabelFontWeight(style.fontWeight ?? 'normal'),
     fill: style.fill,
-    outlineColor: style.outlineColor,
+    outlineColor: resolveLabelOutlineColor(style.outlineColor, style.fill),
     outlineWidth: style.outlineWidth,
   };
 }

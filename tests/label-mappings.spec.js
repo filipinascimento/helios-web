@@ -87,6 +87,35 @@ for (const renderer of ['webgl', 'webgpu']) {
       expect(stroke).toBe(fill);
     }
   });
+
+  test(`automatic label outlines track mapped fills and selection on ${renderer} ${renderer === 'webgpu' ? '@webgpu' : ''}`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&nodes=32&mode=2d&layout=none`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    await page.evaluate(async () => {
+      const h = window.__helios;
+      h.labels({ mode: 'auto', source: '$id', minScreenRadiusPx: 0, selectedStyle: { fill: '#111111' } });
+      h.nodeMapper.channel('color').constant('#ffff00').done();
+      h.labelMapper.channel('color').from('color').passthrough().done();
+      h.labelMapper.channel('outlineColor').constant('auto-contrast').done();
+      const state = h.exportVisualizationState({ format: 'string' });
+      h.mappers({ labelMapper: null });
+      await h.restoreVisualizationState(state);
+    });
+    const labels = page.locator('.helios-label-layer text[data-node-id]');
+    await expect(labels.first()).toHaveAttribute('stroke', '#000000');
+    const id = Number(await labels.first().getAttribute('data-node-id'));
+    await page.evaluate(id => { window.__helios.behavior.selection.selectNodes([id]); }, id);
+    await expect(page.locator(`.helios-label-layer text[data-node-id="${id}"]`)).toHaveAttribute('stroke', '#ffffff');
+    for (const svgMode of ['vector', 'hybrid']) {
+      const strokes = await page.evaluate(async svgMode => {
+        const blob = await window.__helios.exportFigureBlob({ format: 'svg', svgMode, includeLabels: true });
+        const doc = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml');
+        return [...doc.querySelectorAll('text[data-node-id]')].map(t => [Number(t.dataset.nodeId), t.getAttribute('stroke')]);
+      }, svgMode);
+      expect(strokes).toContainEqual([id, '#ffffff']);
+      expect(strokes.some(([other, stroke]) => other !== id && stroke === '#000000')).toBe(true);
+    }
+  });
 }
 
 test('edit and clear a categorical font style in the label mapper tab', async ({ page }) => {
@@ -131,4 +160,11 @@ test('choose Node color for either label color channel in the panel', async ({ p
     const config = await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel);
     expect(config).toMatchObject({ type: 'passthrough', attributes: 'color' });
   }
+  const source = panel.locator('.helios-ui-row:visible').filter({ has: page.getByText('Attribute', { exact: true }) }).locator('select');
+  await source.selectOption({ label: 'Contrast with text color' });
+  await panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true }).click();
+  await panel.locator('select').first().selectOption('size');
+  await panel.locator('select').first().selectOption('outlineColor');
+  await expect(source.locator('option:checked')).toHaveText('Contrast with text color');
+
 });

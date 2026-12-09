@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Label outlines can switch between black and white to contrast with each label’s text color.
+
 - Text and outlines can inherit the node fill, including its opacity, with the Node color source in Mappers → Labels.
 
 - Map label size, weight, italic style, fill and outline from node attributes in Mappers → Labels or through `helios.labelMapper`.

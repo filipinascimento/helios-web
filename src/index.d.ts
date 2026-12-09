@@ -268,6 +268,17 @@ export const LabelFontStyle: Readonly<{
     Normal: "normal";
     Italic: "italic";
 }>;
+export type LabelOutlineColor = (typeof LabelOutlineColor)[keyof typeof LabelOutlineColor];
+/**
+ * Automatic outline color for label settings, state overrides and the outlineColor mapper.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelOutlineColor.AutoContrast` = `'auto-contrast'` chooses black or white from the final text fill.
+ */
+export const LabelOutlineColor: Readonly<{
+    AutoContrast: "auto-contrast";
+}>;
 export type LabelPreset = (typeof LabelPreset)[keyof typeof LabelPreset];
 /**
  * Preset for label stability or responsiveness. Use it in the options passed to `helios.labels()`.
@@ -1067,7 +1078,7 @@ export type LabelStyleOverride = {
      */
     fill?: string | null | undefined;
     /**
-     * Text outline color.
+     * CSS outline color or 'auto-contrast' to follow the override's text fill.
      */
     outlineColor?: string | null | undefined;
     /**
@@ -1137,7 +1148,7 @@ export type LabelsBehaviorOptions = {
      */
     fill?: string | undefined;
     /**
-     * Color of the text outline.
+     * CSS outline color or 'auto-contrast' to choose black or white from the final text fill.
      */
     outlineColor?: string | undefined;
     /**

@@ -1,3 +1,4 @@
+import { prefersWhiteContrast } from '../colors/contrast.js';
 import { AttributeType } from 'helios-network';
 
 const AUTO_CONTRAST = Symbol('interaction contrast');
@@ -14,11 +15,7 @@ export function resolveInteractionStyle(style, helios) {
   if (!usesInteractionContrast(style)) return style;
   const { [AUTO_CONTRAST]: amount, ...resolved } = style;
   const [r, g, b] = resolveBackgroundColor(helios);
-  const linear = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-  const blackContrast = (luminance + 0.05) / 0.05;
-  const whiteContrast = 1.05 / (luminance + 0.05);
-  const tint = whiteContrast > blackContrast ? amount : 0;
+  const tint = prefersWhiteContrast(r, g, b) ? amount : 0;
   const scale = 1 - amount;
   return {
     ...resolved,

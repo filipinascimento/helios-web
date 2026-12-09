@@ -223,6 +223,16 @@ export const LabelMapperChannel = Object.freeze({
   Outline: 'outline', OutlineColor: 'outlineColor',
 });
 
+/** @typedef {(typeof LabelOutlineColor)[keyof typeof LabelOutlineColor]} LabelOutlineColor */
+/**
+ * Automatic outline color for label settings, state overrides and the outlineColor mapper.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelOutlineColor.AutoContrast` = `'auto-contrast'` chooses black or white from the final text fill.
+ */
+export const LabelOutlineColor = Object.freeze({ AutoContrast: 'auto-contrast' });
+
 /** @typedef {(typeof LabelFontStyle)[keyof typeof LabelFontStyle]} LabelFontStyle */
 /**
  * CSS slants supported by the label style channel.

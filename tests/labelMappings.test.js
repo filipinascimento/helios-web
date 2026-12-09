@@ -86,3 +86,14 @@ test('label passthrough follows uniform and stored node colors without allocatin
     network.dispose();
   }
 });
+
+test('automatic outlines use the final fill and respect explicit state outlines', () => {
+  const config = { outlineColor: 'auto-contrast', fill: '#777777', selectedStyle: { fill: 'navy' },
+    hoverStyle: { fill: 'navy', outlineColor: '#ff00ff' } };
+  const stroke = (candidate, mapped) => resolveLabelTextStyle(config, candidate, mapped).outlineColor;
+  assert.equal(stroke({}), '#000000');
+  assert.equal(stroke({}, { fill: '#757575' }), '#ffffff');
+  assert.equal(stroke({}, { fill: 'rgba(255,255,0,0.6)' }), '#000000');
+  assert.equal(stroke({ semanticBand: 2 }, { fill: 'white' }), '#ffffff');
+  assert.equal(stroke({ labelStyleKind: 'hover' }), '#ff00ff');
+});

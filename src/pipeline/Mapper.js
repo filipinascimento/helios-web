@@ -1051,7 +1051,9 @@ export class MapperCollection {
    * Label channels are size (CSS pixels), weight, style, color, outline (CSS
    * pixels) and outlineColor. They read node attributes during text placement.
    * Use the 'color' source with passthrough on label color or outlineColor to
-   * follow the node's fixed or mapped base RGBA. A null constant restores the base label setting.
+   * follow the node's fixed or mapped base RGBA. An outlineColor constant of
+   * 'auto-contrast' chooses black or white from the final text color.
+   * A null constant restores the base label setting.
    * @example
    * helios.labelMapper.channel('outlineColor').from('color').passthrough().done();
    * @example
