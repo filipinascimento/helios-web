@@ -8,7 +8,7 @@ Choose **Editable vectors** to open individual nodes and edges in a vector edito
 
 Hover over or focus the warning triangle beside **SVG content** to see the active effects that editable SVG cannot reproduce, such as a density field, node or edge lighting, ambient occlusion, a GPU blend mode, or a custom render layer. You can still export the editable geometry.
 
-Choose **Image with vector overlays** when the figure needs the appearance of the GPU rendering, including shading, density and transparency effects. The graph is one image at the requested raster resolution. Labels and legend text remain editable. Full vector export is available in 3D too. It draws from back to front and splits sloping edges into depth-ordered sections, so the same edge can pass behind one node and in front of another. The sections reference one editable edge and share its dash pattern and gradient. Closely spaced crossings, sphere surfaces and translucent overlaps can still differ from the live rendering. A large full-vector file can take time to open or edit.
+Choose **Image with vector overlays** when the figure needs the appearance of the GPU rendering, including shading, density and transparency effects. The graph is one image at the requested raster resolution. Labels and legend text remain editable. Full vector export is available in 3D too. It draws whole objects from back to front, using the node center or the average depth of the two visible edge endpoints. An edge that crosses several depths has one position in the stack, so some overlaps can differ from the live view. A large full-vector file can take time to open or edit.
 
 ```js
 // Use the current view and choose the representation automatically.

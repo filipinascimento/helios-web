@@ -1,7 +1,6 @@
 import * as visual from '../pipeline/constants.js';
 import { NODE_SHAPES, POLYGONS, SHAPE_SCALES } from '../rendering/engine/shaders/nodeContour.js';
 import { EDGE_DECORATIONS, EDGE_DECORATION_MASK } from '../rendering/engine/shaders/edgeDecoration.js';
-import { appendDepthOrderedEdge, figureNodeDepths } from './vectorDepth.js';
 import { edgeRoute, edgeShaft } from './vectorGeometry.js';
 
 const contours = {
@@ -200,8 +199,6 @@ function writeGraph(network, layer, camera, positions, options) {
         )
       : null;
   const endpoints = network.edgesView;
-  const depths = camera.mode === '3d' ? figureNodeDepths(nodeElements) : null;
-  const multipleEdges = network.edgeCount > 1;
   for (const id of layer.shouldRenderEdges() ? network.edgeIndices : []) {
     const source = endpoints[id * 2],
       target = endpoints[id * 2 + 1];
@@ -298,9 +295,8 @@ function writeGraph(network, layer, camera, positions, options) {
     const head = route.head
       ? `<path data-arrowhead="${layer.edgeArrowHead}" d="${route.head}" fill="${paints[1].color}" fill-opacity="${paints[1].opacity}"/>`
       : '';
-    const xml = `<g id="edge-${id}" data-edge-id="${id}">${shaft}${head}</g>`;
-    if (depths) appendDepthOrderedEdge(edges, defs, id, xml, a, b, options.previewRect, depths, multipleEdges);
-    else edges.push({ xml });
+    // Sort the complete shaft and arrowhead together at the mean projected endpoint depth.
+    edges.push({ z: (a.z + b.z) / 2, xml: `<g id="edge-${id}" data-edge-id="${id}">${shaft}${head}</g>` });
   }
   const elements = edges.concat(nodeElements);
   if (camera.mode === '3d') elements.sort((a, b) => b.z - a.z);
