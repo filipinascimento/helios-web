@@ -26,7 +26,7 @@ for (const mode of ['2d', '3d']) {
     }, mode);
     await expect.poll(async () => (await readBaseIds(page)).length).toBeGreaterThan(20);
     const visible = await readBaseIds(page);
-    await page.getByRole('button', { name: 'Labels', exact: true }).click();
+    await page.locator('helios-panel[heading="Scene"]').getByRole('button', { name: 'Labels', exact: true }).click();
     await page.getByRole('combobox', { name: 'Label Mode', exact: true }).selectOption('selected-only');
     expect(await page.evaluate(() => window.__helios.behavior.labels.mode())).toBe('selected-only');
     await expect.poll(() => readBaseIds(page), { timeout: 2500 }).toEqual([]);

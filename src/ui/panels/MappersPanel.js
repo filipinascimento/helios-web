@@ -1,3 +1,4 @@
+import { LABEL_CHANNELS, LABEL_STYLE_VALUES } from '../../labels/labelMappings.js';
 import { NODE_SHAPES } from '../../rendering/engine/shaders/nodeContour.js';
 import { createCategoryAssignments, createRangeAssignments, suggestRangeBoundary } from '../controls/DiscreteAssignmentTable.js';
 import { validThresholdRanges } from '../../pipeline/Mapper.js';
@@ -36,17 +37,17 @@ function createShapeSelect(label, value, onChange, allowIdCycle = false) {
   return select;
 }
 
-function createDecorationSelect(label, value, onChange) {
+function createStyleSelect(label, value, onChange, choices, allowLegacy = false) {
   const select = document.createElement('select');
   select.className = 'helios-ui-select';
   select.setAttribute('aria-label', label);
-  for (const style of EDGE_DECORATIONS) {
+  for (const style of choices) {
     const option = document.createElement('option');
     option.value = style;
     option.textContent = style.charAt(0).toUpperCase() + style.slice(1).replace('-', ' ');
     select.appendChild(option);
   }
-  if (value === 'by-id') {
+  if (allowLegacy && value === 'by-id') {
     const legacy = document.createElement('option');
     legacy.value = value;
     legacy.textContent = 'Legacy ID cycle';
@@ -430,6 +431,7 @@ export class MappersPanel {
     const MAPPER_TYPE_LABELS = {
       layout: 'Layout',
       constant: 'Constant',
+      inherit: 'Use label settings',
       passthrough: 'Passthrough',
       nodeAttribute: 'Node Passthrough',
       nodeToEdge: 'Node Passthrough',
@@ -451,6 +453,7 @@ export class MappersPanel {
     const customPresetsByMode = {
       node: new Map(),
       edge: new Map(),
+      label: new Map(),
     };
 
     const getCustomPresetMap = (mode, channel) => {
@@ -467,7 +470,7 @@ export class MappersPanel {
 	    const isEditorTransferableConfig = (config) => {
 	      if (!config) return false;
 	      const type = config.type ?? config.mode ?? null;
-	      if (type === 'layout') return true;
+	      if (type === 'layout' || type === 'inherit') return true;
 	      if (type === 'nodeToEdge') return true;
 
 	      const rules = Array.isArray(config.rules) ? config.rules : [];
@@ -701,10 +704,12 @@ export class MappersPanel {
       return unique;
     };
 
+    const LABEL_DEFAULT_SOURCE = '$label-default';
     const CONSTANT_SOURCE = '$constant';
     const LAYOUT_SOURCE = '$layout';
 
     const resolveSourceLabel = (name) => {
+      if (name === LABEL_DEFAULT_SOURCE) return 'Label settings';
       if (name === CONSTANT_SOURCE) return 'Fixed value';
       if (name === LAYOUT_SOURCE) return 'Layout positions';
       if (name === EDGE_STATE_ATTRIBUTE) return 'Edge state flags';
@@ -714,7 +719,7 @@ export class MappersPanel {
     };
 
     const resolveSourceGroupLabel = (name) => {
-      if (name === CONSTANT_SOURCE || name === LAYOUT_SOURCE || name === '$index') return 'Special sources';
+      if (name === LABEL_DEFAULT_SOURCE || name === CONSTANT_SOURCE || name === LAYOUT_SOURCE || name === '$index') return 'Special sources';
       if (typeof name === 'string' && name.startsWith('@node.')) return 'Node attributes';
       return 'Attributes';
     };
@@ -748,7 +753,7 @@ export class MappersPanel {
 
     const listMapperSources = (mode, channel) => {
       const network = net();
-      const out = [CONSTANT_SOURCE];
+      const out = mode === 'label' ? [LABEL_DEFAULT_SOURCE, CONSTANT_SOURCE] : [CONSTANT_SOURCE];
       if (mode === 'edge' && channel === 'decoration') out.push(EDGE_STATE_ATTRIBUTE);
       if (mode === 'node' && channel === 'position') out.push(LAYOUT_SOURCE);
 
@@ -785,6 +790,7 @@ export class MappersPanel {
     const inferSourceFromConfig = (config) => {
       if (!config) return null;
       const type = config.type ?? config.mode ?? null;
+      if (type === 'inherit') return LABEL_DEFAULT_SOURCE;
       if (type === 'constant') return CONSTANT_SOURCE;
       if (type === 'layout') return LAYOUT_SOURCE;
       if ((type === 'nodeAttribute' || type === 'nodeToEdge') && typeof config.nodeAttribute === 'string' && config.nodeAttribute.length) {
@@ -809,6 +815,7 @@ export class MappersPanel {
     };
 
     const resolveAllowedTypesForSource = (mode, channel, source, channelTypes = []) => {
+      if (mode === 'label' && source === LABEL_DEFAULT_SOURCE) return ['inherit'];
       if (source === CONSTANT_SOURCE) return channelTypes.includes('constant') ? ['constant'] : [];
       if (source === LAYOUT_SOURCE) return channelTypes.includes('layout') ? ['layout'] : [];
       if (typeof source !== 'string' || !source.length) return [];
@@ -849,6 +856,7 @@ export class MappersPanel {
 
     const resolveCollection = (mode) => {
       if (!helios) return null;
+      if (mode === 'label') return helios.labelMapper;
       return mode === 'edge' ? helios.edgeMapper : helios.nodeMapper;
     };
 
@@ -876,7 +884,7 @@ export class MappersPanel {
         try {
           const indices = scope === 'network'
             ? [0]
-            : (isNodeProxy || scope === 'node')
+            : (isNodeProxy || scope !== 'edge')
               ? network.nodeIndices
               : network.edgeIndices;
           if (!indices || typeof indices.length !== 'number' || indices.length === 0) return null;
@@ -991,7 +999,7 @@ export class MappersPanel {
       const compute = () => {
         const indices = scope === 'network'
           ? [0]
-          : (isNodeProxy || scope === 'node')
+          : (isNodeProxy || scope !== 'edge')
             ? network.nodeIndices
             : network.edgeIndices;
         if (!indices || typeof indices.length !== 'number') return { counts: new Map(), unknownCount: 0 };
@@ -1107,7 +1115,7 @@ export class MappersPanel {
 	      const compute = () => {
 	        const indices = scope === 'network'
 	          ? [0]
-	          : (isNodeProxy || scope === 'node')
+	          : (isNodeProxy || scope !== 'edge')
 	            ? network.nodeIndices
 	            : network.edgeIndices;
 	        if (!indices || typeof indices.length !== 'number' || indices.length === 0) return null;
@@ -1184,6 +1192,7 @@ export class MappersPanel {
     };
 
     const suggestRangeForChannel = (mode, channel) => {
+      if (mode === 'label') return channel === 'size' ? [10, 24] : [0, 4];
       if (mode === 'node') {
         if (channel === 'size') return [1, 20];
         if (channel === 'outline') return [0, 10];
@@ -1254,6 +1263,7 @@ export class MappersPanel {
       const config = mappersBehavior?.getChannelConfig
         ? mappersBehavior.getChannelConfig(mode, channel)
         : shallowCloneChannelConfig(resolveCollection(mode)?.defaultMapper?.getChannel?.(channel));
+      if (mode === 'label' && (!config || (config.type === 'constant' && config.value == null))) return { name: channel, type: 'inherit' };
       if (!config && mode === 'node' && channel === 'shape') return { name: channel, type: 'constant', value: helios.nodeShape() };
       if (!config && mode === 'edge' && channel === 'decoration') {
         const value = helios.edgeDecoration();
@@ -1264,6 +1274,7 @@ export class MappersPanel {
     };
 
     const applyConfig = (mode, channel, config) => {
+      if (mode === 'label' && config.type === 'inherit') config = { type: 'constant', value: null };
       if (mappersBehavior?.setChannelConfig) {
         return mappersBehavior.setChannelConfig(mode, channel, config);
       }
@@ -1320,7 +1331,7 @@ export class MappersPanel {
       return { wrap, header, titleEl };
     };
 
-      const channels = mode === 'edge' ? edgeChannels : nodeChannels;
+      const channels = mode === 'label' ? Object.keys(LABEL_CHANNELS) : mode === 'edge' ? edgeChannels : nodeChannels;
       if (!channels.includes(state.channel)) state.channel = channels[0];
 
       const editorBody = document.createElement('div');
@@ -1371,6 +1382,7 @@ export class MappersPanel {
 
         if (type === 'constant') {
           const v = state.pending.value;
+          if (mode === 'label' && LABEL_STYLE_VALUES[state.channel]) return LABEL_STYLE_VALUES[state.channel].includes(String(v));
           if (state.channel === 'shape') return NODE_SHAPES.includes(v) || v === 'by-id';
           if (state.channel === 'decoration') return EDGE_DECORATIONS.includes(v);
           const isArrayLike = Array.isArray(v) || ArrayBuffer.isView(v);
@@ -1429,6 +1441,7 @@ export class MappersPanel {
           const range = state.pending.range;
           if (!Array.isArray(domain) || !Array.isArray(range)) return false;
           if (domain.length === 0 || domain.length !== range.length) return false;
+          if (mode === 'label' && LABEL_STYLE_VALUES[state.channel]) return range.every(value => LABEL_STYLE_VALUES[state.channel].includes(String(value)));
           if (state.channel === 'shape') return range.every(value => NODE_SHAPES.includes(value));
           if (state.channel === 'decoration') return range.every((value) => EDGE_DECORATIONS.includes(value));
           const isColorChannel = state.channel === 'color' || state.channel === 'outlineColor';
@@ -1454,6 +1467,7 @@ export class MappersPanel {
       };
 
       const resolveAllowedTypes = (channel) => {
+        if (mode === 'label' && LABEL_STYLE_VALUES[channel]) return ['constant', 'categorical'];
         if (mode === 'node' && channel === 'shape') return ['constant', 'categorical', 'threshold'];
         if (mode === 'edge' && channel === 'decoration') return ['constant', 'categorical', 'threshold', 'passthrough'];
         if (mode === 'node' && channel === 'position') return ['layout', 'constant', 'passthrough'];
@@ -1470,6 +1484,9 @@ export class MappersPanel {
         return ['passthrough'];
       };
 
+      const transformTypes = (source) => mode === 'label' && source !== '$index'
+        ? ['linear', 'log', 'log1p', 'logit', 'power']
+        : ['linear', 'log', 'log1p', 'logit', 'power', 'percentile'];
       const localControls = new Set();
       const registerControl = (control) => {
         if (!control) return;
@@ -1696,6 +1713,7 @@ export class MappersPanel {
         typeSelect.value = availableKeys.includes(currentKey) ? currentKey : (availableKeys[0] ?? '');
 
         const buildPendingForType = (nextType, source = selectedSource) => {
+          if (nextType === 'inherit') return { name: state.channel, type: 'inherit' };
           const prev = state.pending ?? {};
           const prevSource = inferSourceFromConfig(prev);
           const sourceChanged = Boolean(source && prevSource && source !== prevSource);
@@ -1713,6 +1731,12 @@ export class MappersPanel {
           }
           if (nextType === 'constant') {
             base.value = prev.value ?? live?.value;
+            if (mode === 'label' && base.value == null) {
+              const settings = helios.labels();
+              const values = { size: 12, color: settings.fill, outline: settings.outlineWidth,
+                outlineColor: settings.outlineColor, weight: settings.fontWeight, style: 'normal' };
+              base.value = values[state.channel];
+            }
             if (state.channel === 'shape') base.value ??= helios.nodeShape();
             if (state.channel === 'decoration') base.value ??= 'solid';
             if (base.value == null && (state.channel === 'opacity' || state.channel === 'width')) {
@@ -1737,6 +1761,7 @@ export class MappersPanel {
             const prevRange = !sourceChanged && isFiniteNumberPair(prev.range) ? prev.range : null;
             const liveRange = !sourceChanged && isFiniteNumberPair(live?.range) ? live.range : null;
             base.transformType = prev.transformType ?? live?.transformType ?? 'linear';
+            if (mode === 'label' && source !== '$index' && isPercentileTransform(base.transformType)) base.transformType = 'linear';
             base.transformPower = prev.transformPower ?? live?.transformPower ?? 1;
             const hasDomain = Boolean(prevDomain || liveDomain);
             base.domain = prevDomain ?? liveDomain ?? suggestDomainForAttribute(mode, attr);
@@ -1750,6 +1775,7 @@ export class MappersPanel {
             const prevDomain = !sourceChanged && isFiniteNumberPair(prev.domain) ? prev.domain : null;
             const liveDomain = !sourceChanged && isFiniteNumberPair(live?.domain) ? live.domain : null;
             base.transformType = prev.transformType ?? live?.transformType ?? 'linear';
+            if (mode === 'label' && source !== '$index' && isPercentileTransform(base.transformType)) base.transformType = 'linear';
             base.transformPower = prev.transformPower ?? live?.transformPower ?? 1;
             const hasDomain = Boolean(prevDomain || liveDomain);
             base.domain = prevDomain ?? liveDomain ?? suggestDomainForAttribute(mode, attr);
@@ -1779,7 +1805,9 @@ export class MappersPanel {
             base.range = !sourceChanged && Array.isArray(prev.range)
               ? prev.range
               : (!sourceChanged && Array.isArray(live?.range) ? live.range : []);
-            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? (state.channel === 'shape' ? 'circle' : state.channel === 'decoration' ? 'solid' : '#888888ff');
+            const labelDefaults = { style: 'normal', weight: 'normal', size: 12, outline: 0 };
+            const categoricalDefaults = { shape: 'circle', decoration: 'solid', ...(mode === 'label' ? labelDefaults : {}) };
+            base.defaultValue = prev.defaultValue ?? live?.defaultValue ?? categoricalDefaults[state.channel] ?? '#888888ff';
             const meta = { ...(prev.meta && typeof prev.meta === 'object' ? prev.meta : null), ...(live?.meta && typeof live.meta === 'object' ? live.meta : null) };
             const nextMeta = meta && typeof meta === 'object' ? { ...meta } : {};
             const categorical = nextMeta.categorical && typeof nextMeta.categorical === 'object'
@@ -1871,10 +1899,13 @@ export class MappersPanel {
         const isPosition = mode === 'node' && state.channel === 'position';
 
         const isShape = state.channel === 'shape';
-        const isDiscrete = isShape || state.channel === 'decoration';
-        const title = isShape ? 'Shape' : 'Decoration';
-        const choices = isShape ? NODE_SHAPES : EDGE_DECORATIONS;
-        const createSelect = isShape ? createShapeSelect : createDecorationSelect;
+        if (pendingType === 'inherit') { syncApplyEnabled(); return; }
+        const labelChoices = mode === 'label' && LABEL_STYLE_VALUES[state.channel];
+        const isDiscrete = isShape || state.channel === 'decoration' || labelChoices;
+        const title = labelChoices ? LABEL_CHANNELS[state.channel] : isShape ? 'Shape' : 'Decoration';
+        const choices = labelChoices || (isShape ? NODE_SHAPES : EDGE_DECORATIONS);
+        const createSelect = isShape ? createShapeSelect : (label, value, change) =>
+          createStyleSelect(label, value, change, choices, state.channel === 'decoration');
         if (isDiscrete && pendingType === 'threshold') {
           editorBody.appendChild(createRangeAssignments({
             bounds: state.pending.domain, range: state.pending.range, title,
@@ -1885,7 +1916,7 @@ export class MappersPanel {
           return;
         }
         if (isDiscrete && pendingType === 'constant') {
-          const select = createSelect(isShape ? 'Node shape' : 'Edge decoration', state.pending.value, (value) => {
+          const select = createSelect(labelChoices ? title : isShape ? 'Node shape' : 'Edge decoration', state.pending.value, (value) => {
             state.pending.value = value;
             setDirty(true);
           }, isShape);
@@ -2373,7 +2404,7 @@ export class MappersPanel {
           transformSelect.style.flex = '1 1 auto';
           transformSelect.style.maxWidth = 'none';
           transformSelect.style.minWidth = '0';
-          for (const optVal of ['linear', 'log', 'log1p', 'logit', 'power', 'percentile']) {
+          for (const optVal of transformTypes(selectedSource)) {
             const opt = document.createElement('option');
             opt.value = optVal;
             opt.textContent = formatTransformLabel(optVal);
@@ -4012,7 +4043,7 @@ export class MappersPanel {
           transformSelect.style.flex = '1 1 auto';
           transformSelect.style.maxWidth = 'none';
           transformSelect.style.minWidth = '0';
-          for (const optVal of ['linear', 'log', 'log1p', 'logit', 'power', 'percentile']) {
+          for (const optVal of transformTypes(selectedSource)) {
             const opt = document.createElement('option');
             opt.value = optVal;
             opt.textContent = formatTransformLabel(optVal);
@@ -4638,7 +4669,7 @@ export class MappersPanel {
           }
 
           // Ensure visuals update immediately even if the scheduler is currently idle.
-          helios?.scheduler?.requestGeometry?.();
+          if (mode !== 'label') helios?.scheduler?.requestGeometry?.();
           helios?.scheduler?.requestRender?.();
           helios?.requestRender?.();
 
@@ -4707,7 +4738,7 @@ export class MappersPanel {
         if (!network) return;
         const handler = (event) => {
           const scope = event?.detail?.scope;
-          if (scope && scope !== mode) return;
+          if (scope && scope !== (mode === 'label' ? 'node' : mode)) return;
           const type = event?.type ?? '';
           if (type === 'attribute:changed') {
             const op = event?.detail?.op ?? '';
@@ -5429,6 +5460,8 @@ export class MappersPanel {
 
     const nodeTab = createModeTab('node');
     const edgeTab = createModeTab('edge');
+    const labelContent = document.createElement('div');
+    let labelTab;
     const densityTab = createDensityTab();
 
     let activeMode = 'node';
@@ -5438,6 +5471,7 @@ export class MappersPanel {
     tooltips.attachTooltip(channelSelect, 'Select which visual channel to edit.');
 
     const getActiveTab = () => {
+      if (activeMode === 'label') return labelTab;
       if (activeMode === 'edge') return edgeTab;
       if (activeMode === 'density') return null;
       return nodeTab;
@@ -5457,7 +5491,7 @@ export class MappersPanel {
       for (const name of channels) {
         const opt = document.createElement('option');
         opt.value = name;
-        opt.textContent = CHANNEL_LABELS[name] ?? name;
+        opt.textContent = activeMode === 'label' ? LABEL_CHANNELS[name] : CHANNEL_LABELS[name] ?? name;
         channelSelect.appendChild(opt);
       }
       channelSelect.value = channels.includes(state.channel) ? state.channel : channels[0];
@@ -5480,7 +5514,13 @@ export class MappersPanel {
       barRight: channelSelect,
       onActiveChanged: (tabId) => {
         if (tabId === 'edges') activeMode = 'edge';
-        else if (tabId === 'density') activeMode = 'density';
+        else if (tabId === 'labels') {
+          activeMode = 'label';
+          if (!labelTab) {
+            labelTab = createModeTab('label');
+            labelContent.appendChild(labelTab.root);
+          }
+        } else if (tabId === 'density') activeMode = 'density';
         else activeMode = 'node';
         if (activeMode === 'density') densityTab.refresh?.();
         syncChannelSelect();
@@ -5496,6 +5536,7 @@ export class MappersPanel {
           title: 'Edges',
           content: edgeTab.root,
         },
+        { id: 'labels', title: 'Labels', content: labelContent },
         { id: 'density', title: 'Density', content: densityTab.root },
       ],
       variant: 'panel',

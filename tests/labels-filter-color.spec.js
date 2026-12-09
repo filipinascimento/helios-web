@@ -19,6 +19,7 @@ for (const renderer of ['webgl', 'webgpu']) for (const mode of ['2d', '3d']) {
       });
       h.network.bumpNodeAttributeVersion('label_filter_group');
       h.labels({ mode: 'auto', maxVisible: 30 });
+      h.labelMapper.channel('color').from('label_filter_group').threshold([128], ['#115577', '#997733']).done();
       window.__labelTestGpuErrors = [];
       h.renderer.device.device?.addEventListener('uncapturederror', event => window.__labelTestGpuErrors.push(event.error.message));
     }, AttributeType.Float);
@@ -46,9 +47,10 @@ for (const renderer of ['webgl', 'webgpu']) for (const mode of ['2d', '3d']) {
       const after = h.network.withBufferAccess(() => Array.from(h.network.getNodeAttributeBuffer('_helios_visuals_color').view.slice(0, 12)));
       return after.some((value, index) => value !== window.__beforeLabelColor[index]);
     })).toBe(true);
-    await page.evaluate(() => window.__helios.setGraphFilter({ nodeQuery: 'label_filter_group < 0', scope: 'render' }));
+    await expect(page.locator('.helios-label-layer text[data-node-id]').first()).toHaveAttribute('fill', '#115577');
+    await page.evaluate(() => { window.__helios.setGraphFilter({ nodeQuery: 'label_filter_group < 0', scope: 'render' }); });
     await expect.poll(ids, { timeout: 10_000 }).toEqual([]);
-    await page.evaluate(() => window.__helios.clearGraphFilter());
+    await page.evaluate(() => { window.__helios.clearGraphFilter(); });
     await expect.poll(async () => (await ids()).length, { timeout: 10_000 }).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__labelTestGpuErrors)).toEqual([]);
     expect(errors).toEqual([]);

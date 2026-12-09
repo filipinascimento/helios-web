@@ -204,6 +204,36 @@ export const LabelMode = Object.freeze({
   SelectedOnly: 'selected-only',
 });
 
+/** @typedef {(typeof LabelMapperChannel)[keyof typeof LabelMapperChannel]} LabelMapperChannel */
+/**
+ * Appearance channels for `helios.labelMapper.channel(...)`. A size or outline
+ * width is expressed in CSS pixels. Each value also works as a plain string.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelMapperChannel.Color` = `'color'`
+ * - `LabelMapperChannel.Size` = `'size'`
+ * - `LabelMapperChannel.Weight` = `'weight'`
+ * - `LabelMapperChannel.Style` = `'style'`
+ * - `LabelMapperChannel.Outline` = `'outline'`
+ * - `LabelMapperChannel.OutlineColor` = `'outlineColor'`
+ */
+export const LabelMapperChannel = Object.freeze({
+  Color: 'color', Size: 'size', Weight: 'weight', Style: 'style',
+  Outline: 'outline', OutlineColor: 'outlineColor',
+});
+
+/** @typedef {(typeof LabelFontStyle)[keyof typeof LabelFontStyle]} LabelFontStyle */
+/**
+ * CSS slants supported by the label style channel.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelFontStyle.Normal` = `'normal'`
+ * - `LabelFontStyle.Italic` = `'italic'`
+ */
+export const LabelFontStyle = Object.freeze({ Normal: 'normal', Italic: 'italic' });
+
 /** @typedef {(typeof LabelPreset)[keyof typeof LabelPreset]} LabelPreset */
 /**
  * Preset for label stability or responsiveness. Use it in the options passed to `helios.labels()`.
@@ -454,6 +484,7 @@ export const LegendClickAction = Object.freeze({
  * @public
  * @apiSection Constants
  * @remarks
+ * - `LegendChannel.LabelColor` = `'labelColor'`
  * - `LegendChannel.NodeColor` = `'nodeColor'`
  * - `LegendChannel.Density` = `'density'`
  * - `LegendChannel.EdgeColor` = `'edgeColor'`
@@ -462,6 +493,7 @@ export const LegendClickAction = Object.freeze({
  */
 export const LegendChannel = Object.freeze({
   NodeColor: 'nodeColor',
+  LabelColor: 'labelColor',
   Density: 'density',
   EdgeColor: 'edgeColor',
   NodeSize: 'nodeSize',

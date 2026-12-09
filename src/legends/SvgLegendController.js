@@ -24,6 +24,7 @@ const DEFAULT_CONFIG = Object.freeze({
   textOutline: true,
   textOutlineWidth: 1.35,
   showNodeColor: true,
+  showLabelColor: false,
   showDensity: true,
   showEdgeColor: true,
   showNodeSize: false,
@@ -35,6 +36,7 @@ const DEFAULT_CONFIG = Object.freeze({
   titles: Object.freeze({}),
   placements: Object.freeze({
     nodeColor: 'auto',
+    labelColor: 'auto',
     density: 'auto',
     edgeColor: 'auto',
     nodeSize: 'auto',
@@ -42,9 +44,10 @@ const DEFAULT_CONFIG = Object.freeze({
   }),
 });
 
-const LEGEND_ORDER = ['nodeColor', 'edgeColor', 'nodeSize', 'edgeWidth', 'density'];
+const LEGEND_ORDER = ['nodeColor', 'edgeColor', 'labelColor', 'nodeSize', 'edgeWidth', 'density'];
 const LEGEND_SLOT_DEFAULTS = Object.freeze({
   nodeColor: 'top-left',
+  labelColor: 'top-left',
   edgeColor: 'top-right',
   nodeSize: 'bottom-left',
   edgeWidth: 'bottom-left',
@@ -669,7 +672,7 @@ function layoutAnchoredLegends(items, safeRect, config) {
   return positioned.sort((a, b) => LEGEND_ORDER.indexOf(a.kind) - LEGEND_ORDER.indexOf(b.kind));
 }
 
-export function deriveLegendItems({ nodeChannels, edgeChannels, densityConfig, densityRuntime, visualConfig, config, legendRuntime = null, network = null }) {
+export function deriveLegendItems({ nodeChannels, edgeChannels, labelChannels, densityConfig, densityRuntime, visualConfig, config, legendRuntime = null, network = null }) {
   const items = [];
   const edgeColorSource = visualConfig?.edge?.color?.source ?? 'edge';
 
@@ -722,6 +725,7 @@ export function deriveLegendItems({ nodeChannels, edgeChannels, densityConfig, d
 
   if (config?.showNodeColor !== false) pushColorLegend('nodeColor', nodeChannels.get('color'), 'Node Color');
   if (config?.showEdgeColor !== false && edgeColorSource !== 'node') pushColorLegend('edgeColor', edgeChannels.get('color'), 'Edge Color');
+  if (config?.showLabelColor === true) pushColorLegend('labelColor', labelChannels?.get('color'), 'Label Color');
   if (config?.showNodeSize === true) pushScalarLegend('nodeSize', nodeChannels.get('size'), 'Node Size', 'circle');
   if (config?.showEdgeWidth === true) pushScalarLegend('edgeWidth', edgeChannels.get('width'), 'Edge Width', 'line');
 
@@ -953,6 +957,7 @@ export class SvgLegendController {
     if (Object.prototype.hasOwnProperty.call(options, 'panelOpacity')) next.panelOpacity = clamp(options.panelOpacity, 0, 1);
     if (Object.prototype.hasOwnProperty.call(options, 'textOutline')) next.textOutline = options.textOutline !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'textOutlineWidth')) next.textOutlineWidth = clamp(options.textOutlineWidth, 0, 4);
+    if (Object.prototype.hasOwnProperty.call(options, 'showLabelColor')) next.showLabelColor = options.showLabelColor === true;
     if (Object.prototype.hasOwnProperty.call(options, 'showNodeColor')) next.showNodeColor = options.showNodeColor !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'showDensity')) next.showDensity = options.showDensity !== false;
     if (Object.prototype.hasOwnProperty.call(options, 'showEdgeColor')) next.showEdgeColor = options.showEdgeColor !== false;
@@ -1057,6 +1062,7 @@ export class SvgLegendController {
     return deriveLegendItems({
       nodeChannels: combineMapperChannels(this.helios.nodeMapper),
       edgeChannels: combineMapperChannels(this.helios.edgeMapper),
+      labelChannels: config.showLabelColor ? combineMapperChannels(this.helios.labelMapper) : null,
       densityConfig: typeof this.helios.density === 'function' ? this.helios.density() : null,
       densityRuntime: this.helios._densityRuntime ?? null,
       visualConfig: this.helios.network?.__heliosVisualConfig ?? null,

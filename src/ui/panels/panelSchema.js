@@ -1,3 +1,4 @@
+import { LABEL_CHANNELS } from '../../labels/labelMappings.js';
 function normalizeKey(key) {
   return String(key ?? '').trim();
 }
@@ -429,6 +430,7 @@ export const LEGENDS_PANEL_SCHEMA = Object.freeze({
         'legends.enabled',
         'legends.respectDockInsets',
         'legends.showNodeColor',
+        'legends.showLabelColor',
         'legends.showDensity',
         'legends.showEdgeColor',
         'legends.showNodeSize',
@@ -490,6 +492,11 @@ export const MAPPERS_PANEL_SCHEMA = Object.freeze({
         { key: 'mappers.edge.decoration', label: 'Edge Decoration' },
         { key: 'mappers.edge.opacity', label: 'Edge Opacity' },
       ],
+    },
+    {
+      id: 'labels',
+      title: 'Labels',
+      items: Object.entries(LABEL_CHANNELS).map(([channel, label]) => ({ key: `mappers.label.${channel}`, label })),
     },
   ],
 });

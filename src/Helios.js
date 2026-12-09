@@ -2283,7 +2283,7 @@ export const EVENTS = Object.freeze({
  * explicit startup camera pose.
  * @param {object|false} [options.behaviors] - Built-in behavior options, custom
  * behavior instances, or `false` to disable default behaviors.
- * @param {object|null} [options.mappers] - Initial node and edge mapper
+ * @param {object|null} [options.mappers] - Initial node, edge and label mapper
  * configuration. Pass `null` to skip default mapper setup.
  * @param {object|false} [options.interpolation] - Position interpolation
  * controls used when switching layouts or applying saved positions.
@@ -2975,6 +2975,12 @@ export class Helios extends EventTarget {
     this.prewarmPromise = null;
     this.mappersDirty = false;
     this._legendContentVersion = 0;
+    this.markLabelMappersDirty = (change) => {
+      this._legendContentVersion += 1;
+      this.emit?.(EVENTS.MAPPERS_CHANGED, {
+        ...change, mode: 'label', label: serializeMapperCollectionState(this.labelMapper),
+      });
+    };
     this.markMappersDirty = (change) => {
       this.mappersDirty = true;
       this._legendContentVersion += 1;
@@ -3004,9 +3010,12 @@ export class Helios extends EventTarget {
     this.visuals = new VisualAttributes(network, this.debug);
     this.nodeMapper = new MapperCollection('node', network, this.markMappersDirty, this.debug);
     this.edgeMapper = new MapperCollection('edge', network, this.markMappersDirty, this.debug);
+    /** Node-label appearance channels, evaluated for shortlisted labels before collision placement. */
+    this.labelMapper = new MapperCollection('label', network, this.markLabelMappersDirty, this.debug);
     const optionMappers = options.mappers;
     if (optionMappers !== null) {
       const initialMappers = optionMappers ?? createDefaultMappers(network);
+      if (initialMappers?.labelMapper) this.labelMapper.setDefault(initialMappers.labelMapper);
       if (initialMappers?.nodeMapper) {
         this.nodeMapper.setDefault(initialMappers.nodeMapper);
       }
@@ -7042,6 +7051,10 @@ export class Helios extends EventTarget {
     this.visuals.seedMissingPositions(resolveSeedBoundsForLayout(layoutOption, this.layers.size, this.options.mode));
     this._resetInterpolationRuntime({ keepIntervalHistory: false });
 
+    this.labelMapper = keepMappers && options.mappers === undefined
+      ? cloneMapperCollection(this.labelMapper, nextNetwork, this.markLabelMappersDirty, this.debug)
+      : new MapperCollection('label', nextNetwork, this.markLabelMappersDirty, this.debug);
+    if (options.mappers?.labelMapper) this.labelMapper.setDefault(options.mappers.labelMapper);
     if (options.mappers === null) {
       this.nodeMapper = new MapperCollection('node', nextNetwork, this.markMappersDirty, this.debug);
       this.edgeMapper = new MapperCollection('edge', nextNetwork, this.markMappersDirty, this.debug);
@@ -13739,13 +13752,21 @@ export class Helios extends EventTarget {
    * @apiSection Mappers
    * @param {object} [mappers] - Mapper replacements. Omit to read active mapper collections.
    * @param {Mapper} [mappers.nodeMapper] - Replacement default node mapper.
+   * @param {Mapper|null} [mappers.labelMapper] - Replacement label appearance mapper. Pass null to clear label mappings.
    * @param {Mapper} [mappers.edgeMapper] - Replacement default edge mapper.
    * @returns {object|Helios} Current mapper collections when omitted; otherwise this Helios instance.
    */
-  mappers({ nodeMapper, edgeMapper } = {}) {
+  mappers({ nodeMapper, edgeMapper, labelMapper } = {}) {
     if (arguments.length === 0) {
-      return { nodeMapper: this.nodeMapper, edgeMapper: this.edgeMapper };
+      return { nodeMapper: this.nodeMapper, edgeMapper: this.edgeMapper, labelMapper: this.labelMapper };
     }
+    if (labelMapper === null) {
+      this.labelMapper = new MapperCollection('label', this.network, this.markLabelMappersDirty, this.debug);
+      this.markLabelMappersDirty();
+    } else if (labelMapper) {
+      this.labelMapper.setDefault(labelMapper);
+    }
+    if (labelMapper !== undefined && nodeMapper === undefined && edgeMapper === undefined) return this;
     if (nodeMapper === null && edgeMapper === null) {
       this.debug.log('mapper', 'Resetting mappers to defaults');
       this.nodeMapper = new MapperCollection('node', this.network, this.markMappersDirty, this.debug);

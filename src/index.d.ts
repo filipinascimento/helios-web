@@ -233,6 +233,41 @@ export const LabelMode: Readonly<{
     Auto: "auto";
     SelectedOnly: "selected-only";
 }>;
+export type LabelMapperChannel = (typeof LabelMapperChannel)[keyof typeof LabelMapperChannel];
+/**
+ * Appearance channels for `helios.labelMapper.channel(...)`. A size or outline
+ * width is expressed in CSS pixels. Each value also works as a plain string.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelMapperChannel.Color` = `'color'`
+ * - `LabelMapperChannel.Size` = `'size'`
+ * - `LabelMapperChannel.Weight` = `'weight'`
+ * - `LabelMapperChannel.Style` = `'style'`
+ * - `LabelMapperChannel.Outline` = `'outline'`
+ * - `LabelMapperChannel.OutlineColor` = `'outlineColor'`
+ */
+export const LabelMapperChannel: Readonly<{
+    Color: "color";
+    Size: "size";
+    Weight: "weight";
+    Style: "style";
+    Outline: "outline";
+    OutlineColor: "outlineColor";
+}>;
+export type LabelFontStyle = (typeof LabelFontStyle)[keyof typeof LabelFontStyle];
+/**
+ * CSS slants supported by the label style channel.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `LabelFontStyle.Normal` = `'normal'`
+ * - `LabelFontStyle.Italic` = `'italic'`
+ */
+export const LabelFontStyle: Readonly<{
+    Normal: "normal";
+    Italic: "italic";
+}>;
 export type LabelPreset = (typeof LabelPreset)[keyof typeof LabelPreset];
 /**
  * Preset for label stability or responsiveness. Use it in the options passed to `helios.labels()`.
@@ -468,6 +503,7 @@ export type LegendChannel = (typeof LegendChannel)[keyof typeof LegendChannel];
  * @public
  * @apiSection Constants
  * @remarks
+ * - `LegendChannel.LabelColor` = `'labelColor'`
  * - `LegendChannel.NodeColor` = `'nodeColor'`
  * - `LegendChannel.Density` = `'density'`
  * - `LegendChannel.EdgeColor` = `'edgeColor'`
@@ -476,6 +512,7 @@ export type LegendChannel = (typeof LegendChannel)[keyof typeof LegendChannel];
  */
 export const LegendChannel: Readonly<{
     NodeColor: "nodeColor";
+    LabelColor: "labelColor";
     Density: "density";
     EdgeColor: "edgeColor";
     NodeSize: "nodeSize";
@@ -1017,6 +1054,10 @@ export type LabelStyleOverride = {
      * CSS weight, e.g. 'normal', 'bold', or 600.
      */
     fontWeight?: string | number | null | undefined;
+    /**
+     * CSS font style.
+     */
+    fontStyle?: "normal" | "italic" | null | undefined;
     /**
      * CSS font family.
      */
@@ -2418,17 +2459,6 @@ declare module "./types/public-api.js" {
    * @returns {Helios} This Helios instance.
    */
     resetStateStyles(): Helios;
-/**
-   * Read, replace, or reset the default node and edge mapper collections.
-   *
-   * @public
-   * @apiSection Mappers
-   * @param {object} [mappers] - Mapper replacements. Omit to read active mapper collections.
-   * @param {Mapper} [mappers.nodeMapper] - Replacement default node mapper.
-   * @param {Mapper} [mappers.edgeMapper] - Replacement default edge mapper.
-   * @returns {object|Helios} Current mapper collections when omitted; otherwise this Helios instance.
-   */
-    mappers({ nodeMapper, edgeMapper }?: { nodeMapper?: any; edgeMapper?: any; }, ...args: any[]): object | Helios;
 /**
    * Read or replace the active layout instance.
    *

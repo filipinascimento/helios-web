@@ -1,3 +1,4 @@
+import { LABEL_CHANNELS } from '../labels/labelMappings.js';
 import { Behavior } from './Behavior.js';
 import {
   cloneMapperSnapshot,
@@ -11,6 +12,7 @@ import { shallowCloneChannelConfig } from '../ui/utils/channelConfig.js';
 function snapshotState(helios) {
   return {
     node: serializeMapperCollection(helios?.nodeMapper),
+    label: serializeMapperCollection(helios?.labelMapper),
     edge: serializeMapperCollection(helios?.edgeMapper),
   };
 }
@@ -22,15 +24,18 @@ function cloneCollectionSnapshot(snapshot) {
 function cloneBehaviorState(state) {
   return {
     node: cloneCollectionSnapshot(state?.node),
+    label: cloneCollectionSnapshot(state?.label),
     edge: cloneCollectionSnapshot(state?.edge),
   };
 }
 
 function getCollection(helios, mode) {
+  if (mode === 'label') return helios?.labelMapper ?? null;
   return mode === 'edge' ? helios?.edgeMapper ?? null : helios?.nodeMapper ?? null;
 }
 
 const MAPPER_CHANNEL_ENTRIES = Object.freeze({
+  label: LABEL_CHANNELS,
   node: Object.freeze({
     color: 'Node Color',
     size: 'Node Size',
@@ -71,10 +76,10 @@ function createSharedChangeSubscribe(behavior) {
 }
 
 /**
- * Built-in behavior for node and edge visual mappers.
+ * Built-in behavior for node, edge and label appearance mappers.
  *
  * @public
- * @param {object} [options] - Serializable node/edge mapper snapshots or
+ * @param {object} [options] - Serializable node, edge and label mapper snapshots or
  * channel configurations for color, size, opacity, outline, and edge width.
  * @returns {MappersBehavior} Behavior that applies and serializes mapper
  * channel state.
@@ -123,8 +128,10 @@ export class MappersBehavior extends Behavior {
     if (!optionsHasMapperConfig(options)) return this;
     if (options.node) this.setModeSnapshot('node', options.node, { reason: 'options' });
     if (options.edge) this.setModeSnapshot('edge', options.edge, { reason: 'options' });
+    if (options.label) this.setModeSnapshot('label', options.label, { reason: 'options' });
     if (options.nodeChannels) this.replaceDefaultChannels('node', options.nodeChannels, { reason: 'options' });
     if (options.edgeChannels) this.replaceDefaultChannels('edge', options.edgeChannels, { reason: 'options' });
+    if (options.labelChannels) this.replaceDefaultChannels('label', options.labelChannels, { reason: 'options' });
     return this;
   }
 
@@ -136,36 +143,21 @@ export class MappersBehavior extends Behavior {
 
   stateEntries() {
     const subscribe = createSharedChangeSubscribe(this);
-    const entries = {
-      node: {
-        description: 'Node mapper collection snapshot.',
-        default: cloneCollectionSnapshot(this.state.node),
+    const entries = {};
+    for (const mode of Object.keys(MAPPER_CHANNEL_ENTRIES)) {
+      const title = mode[0].toUpperCase() + mode.slice(1);
+      entries[mode] = {
+        description: `${title} mapper collection snapshot.`,
+        default: cloneCollectionSnapshot(this.state[mode]),
         type: 'object',
         scope: 'workspace',
-        aliases: ['mappers.node'],
-        ui: {
-          label: 'Node Mappers',
-          controller: 'custom',
-        },
-        getter: () => cloneCollectionSnapshot(this.state.node),
-        setter: (value) => this.setModeSnapshot('node', value, { reason: 'storage' }),
+        aliases: [`mappers.${mode}`],
+        ui: { label: `${title} Mappers`, controller: 'custom' },
+        getter: () => cloneCollectionSnapshot(this.state[mode]),
+        setter: value => this.setModeSnapshot(mode, value, { reason: 'storage' }),
         subscribe,
-      },
-      edge: {
-        description: 'Edge mapper collection snapshot.',
-        default: cloneCollectionSnapshot(this.state.edge),
-        type: 'object',
-        scope: 'workspace',
-        aliases: ['mappers.edge'],
-        ui: {
-          label: 'Edge Mappers',
-          controller: 'custom',
-        },
-        getter: () => cloneCollectionSnapshot(this.state.edge),
-        setter: (value) => this.setModeSnapshot('edge', value, { reason: 'storage' }),
-        subscribe,
-      },
-    };
+      };
+    }
     for (const [mode, channels] of Object.entries(MAPPER_CHANNEL_ENTRIES)) {
       for (const [channel, label] of Object.entries(channels)) {
         entries[`${mode}.${channel}`] = {
@@ -199,6 +191,10 @@ export class MappersBehavior extends Behavior {
     const options = snapshot?.options && typeof snapshot.options === 'object' ? snapshot.options : {};
     if (options.node) this.setModeSnapshot('node', options.node, { reason: 'restore', trackOverride: false });
     if (options.edge) this.setModeSnapshot('edge', options.edge, { reason: 'restore', trackOverride: false });
+    if (options.label || options.node || options.edge) {
+      // Older full snapshots predate label mappings.
+      this.setModeSnapshot('label', options.label ?? { mappers: {} }, { reason: 'restore', trackOverride: false });
+    }
     this.syncFromHelios({ silent: true });
     this.emitChange('restore');
     return this;
@@ -229,7 +225,7 @@ export class MappersBehavior extends Behavior {
    *
    * @public
    * @apiSection Mapper Configuration
-   * @param {'node'|'edge'} mode - Mapper collection to inspect.
+   * @param {'node'|'edge'|'label'} mode - Mapper collection to inspect.
    * @param {string} channel - Visual channel name such as `color`, `size`,
    * `opacity`, `outline`, or `width`.
    * @returns {object|null} JSON-safe channel configuration, or `null` when
@@ -244,7 +240,7 @@ export class MappersBehavior extends Behavior {
    *
    * @public
    * @apiSection Mapper Configuration
-   * @param {'node'|'edge'} mode - Mapper collection to update.
+   * @param {'node'|'edge'|'label'} mode - Mapper collection to update.
    * @param {string} channel - Visual channel name.
    * @param {object} config - Serializable channel configuration.
    * @returns {boolean} `true` when the channel was applied.
@@ -329,6 +325,8 @@ function optionsHasMapperConfig(options) {
       options.node
       || options.edge
       || options.nodeChannels
+      || options.label
+      || options.labelChannels
       || options.edgeChannels
     )
   );

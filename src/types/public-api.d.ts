@@ -433,6 +433,7 @@ export interface LegendsBehaviorOptions {
   showPanel?: boolean;
   textOutline?: boolean;
   showNodeColor?: boolean;
+  showLabelColor?: boolean;
   showDensity?: boolean;
   showEdgeColor?: boolean;
   showNodeSize?: boolean;
@@ -453,8 +454,8 @@ export interface LegendsBehaviorOptions {
   textOutlineWidth?: number;
   maxScale?: number;
   fontFamily?: string | null;
-  titles?: Partial<Record<'nodeColor' | 'density' | 'edgeColor' | 'nodeSize' | 'edgeWidth', string | null>>;
-  placements?: Partial<Record<'nodeColor' | 'density' | 'edgeColor' | 'nodeSize' | 'edgeWidth', 'auto' | string | LegendPlacement>>;
+  titles?: Partial<Record<'nodeColor' | 'labelColor' | 'density' | 'edgeColor' | 'nodeSize' | 'edgeWidth', string | null>>;
+  placements?: Partial<Record<'nodeColor' | 'labelColor' | 'density' | 'edgeColor' | 'nodeSize' | 'edgeWidth', 'auto' | string | LegendPlacement>>;
 }
 
 export interface NodeHoverStyle {
@@ -677,7 +678,7 @@ export interface MapperChannelConfig {
   divergent?: boolean;
   endpoints?: string;
   nodeAttribute?: string;
-  domain?: number[];
+  domain?: (number | string)[];
   range?: unknown[];
   value?: unknown;
   defaultValue?: unknown;
@@ -694,11 +695,14 @@ export interface MapperModeConfig {
 export interface MappersBehaviorOptions {
   node?: MapperModeConfig;
   edge?: MapperModeConfig;
+  label?: MappersBehaviorState['label'];
   nodeChannels?: Record<string, MapperChannelConfig>;
   edgeChannels?: Record<string, MapperChannelConfig>;
+  labelChannels?: Partial<Record<import('../index.js').LabelMapperChannel, MapperChannelConfig>>;
 }
 
 export interface MappersBehaviorState {
+  label: MappersBehaviorState['node'];
   node: {
     mode: string | null;
     defaultId: string | null;
@@ -715,8 +719,8 @@ export class MappersBehavior extends Behavior<MappersBehaviorOptions, MappersBeh
   static id: 'mappers';
   state: MappersBehaviorState;
   mappers(options?: MappersBehaviorOptions): this | MappersBehaviorState;
-  getSerializedChannelConfig(mode: 'node' | 'edge', channel: string): MapperChannelConfig;
-  setChannelConfig(mode: 'node' | 'edge', channel: string, config: MapperChannelConfig): this;
+  getSerializedChannelConfig(mode: 'node' | 'edge' | 'label', channel: string): MapperChannelConfig;
+  setChannelConfig(mode: 'node' | 'edge' | 'label', channel: string, config: MapperChannelConfig): boolean;
 }
 
 export interface FilterRule {
@@ -914,6 +918,12 @@ export class Helios extends EventTarget {
   static readonly EDGE_DECORATION_FLAGS: typeof import('../index.js').EDGE_DECORATION_FLAGS;
   static STATE_BITS: typeof Helios.STATES;
   static UI_BINDINGS: Readonly<Record<string, unknown>>;
+  nodeMapper: MapperCollection;
+  edgeMapper: MapperCollection;
+  /** Read node attributes to style only the labels considered for placement. */
+  labelMapper: MapperCollection<import('../index.js').LabelMapperChannel>;
+  mappers(): { nodeMapper: MapperCollection; edgeMapper: MapperCollection; labelMapper: MapperCollection<import('../index.js').LabelMapperChannel> };
+  mappers(replacements: { nodeMapper?: Mapper | null; edgeMapper?: Mapper | null; labelMapper?: Mapper | null }): this;
   behavior: HeliosBehaviorNamespace;
   behaviors: BehaviorManager;
   storage: HeliosStorageManager;
@@ -1072,14 +1082,32 @@ export class PositionDelegate {
 
 export class GpuForcePositionDelegate extends PositionDelegate {}
 
-export class Mapper {
-  constructor(...args: any[]);
+export interface MapperChannelBuilder {
+  from(attributes: string | string[]): this;
+  constant(value: unknown): this;
+  linear(domain: number[], range: number[]): this;
+  categorical(domain: unknown[], range: unknown[]): this;
+  threshold(bounds: number[], range: unknown[]): this;
+  colormap(name: string, options?: Partial<MapperChannelConfig>): this;
+  default(value: unknown): this;
+  passthrough(): this;
+  transform(fn: (value: any, item: any, context: any) => unknown): this;
+  scale(fn: (...args: any[]) => unknown): this;
+  rule(config: MapperChannelConfig): this;
+  nodeAttribute(name: string, endpoints?: 'source' | 'destination' | 'both'): this;
+  nodeToEdge(): this;
+  done(): Mapper;
 }
 
-export class MapperCollection {
-  constructor(mode?: 'node' | 'edge', network?: HeliosNetwork | null, onChange?: (() => void) | null, debug?: unknown);
+export class Mapper {
+  constructor(...args: any[]);
+  channel(name: string): MapperChannelBuilder;
+}
+
+export class MapperCollection<Channel extends string = string> {
+  constructor(mode?: 'node' | 'edge' | 'label', network?: HeliosNetwork | null, onChange?: (() => void) | null, debug?: unknown);
   createMapper(id: string): Mapper;
-  channel(name: string): Mapper;
+  channel(name: Channel): MapperChannelBuilder;
 }
 
 export function createDefaultMappers(...args: any[]): unknown;

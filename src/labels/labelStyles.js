@@ -31,6 +31,7 @@
  * @property {number|null} [fontSizePx] Absolute CSS font size; takes precedence over the additive delta.
  * @property {number|null} [fontSizeScale] Override the original label's size scale.
  * @property {string|number|null} [fontWeight] CSS weight, e.g. 'normal', 'bold', or 600.
+ * @property {'normal'|'italic'|null} [fontStyle] CSS font style.
  * @property {string|null} [fontFamily] CSS font family.
  * @property {string|null} [fill] Text color.
  * @property {string|null} [outlineColor] Text outline color.
@@ -55,9 +56,11 @@ export function normalizeLabelStyle(value, previous = null) {
   const result = { ...(previous ?? {}) };
   if (!value || typeof value !== 'object' || Array.isArray(value)) return Object.freeze(result);
   for (const [key, raw] of Object.entries(value)) {
-    if (!Object.hasOwn(RANGES, key) && !STRINGS.has(key) && key !== 'fontWeight') continue;
+    if (!Object.hasOwn(RANGES, key) && !STRINGS.has(key) && key !== 'fontWeight' && key !== 'fontStyle') continue;
     if (raw === null) { delete result[key]; continue; }
-    if (key === 'fontWeight') result[key] = normalizeLabelFontWeight(raw);
+    if (key === 'fontStyle') {
+      if (raw === 'normal' || raw === 'italic') result.fontStyle = raw;
+    } else if (key === 'fontWeight') result[key] = normalizeLabelFontWeight(raw);
     else if (STRINGS.has(key)) {
       if (typeof raw === 'string' && raw.trim()) result[key] = raw.trim();
     } else if (Number.isFinite(Number(raw))) {
@@ -69,19 +72,20 @@ export function normalizeLabelStyle(value, previous = null) {
 }
 
 /** Resolve exactly one state override over the original label style. */
-export function resolveLabelTextStyle(config = {}, candidate = {}) {
+export function resolveLabelTextStyle(config = {}, candidate = {}, mapped = null) {
   const key = candidate.labelStyleKind === 'hover' ? 'hoverStyle'
     : candidate.semanticBand === 2 ? 'selectedStyle'
       : candidate.semanticBand === 1 ? 'highlightedStyle' : null;
   const defaults = key === 'hoverStyle' ? DEFAULT_HOVER_LABEL_STYLE
     : key === 'selectedStyle' ? DEFAULT_SELECTED_LABEL_STYLE : DEFAULT_HIGHLIGHTED_LABEL_STYLE;
   const override = key ? (config[key] === undefined ? defaults : config[key]) : null;
-  const style = { ...config, ...(override ?? {}) };
-  const baseSize = Math.max(6, 12 * Math.min(8, Math.max(0.25, Number(style.fontSizeScale ?? 1))));
+  const style = { ...config, ...mapped, ...override };
+  const baseSize = Math.max(6, (mapped?.fontSizePx ?? 12) * Math.min(8, Math.max(0.25, Number(style.fontSizeScale ?? 1))));
   return {
     fontSizePx: Math.max(6, override?.fontSizePx != null ? Number(override.fontSizePx)
       : baseSize + Number(override?.fontSizeDeltaPt ?? 0) * 96 / 72),
     fontFamily: style.fontFamily,
+    fontStyle: style.fontStyle ?? 'normal',
     fontWeight: normalizeLabelFontWeight(style.fontWeight ?? 'normal'),
     fill: style.fill,
     outlineColor: style.outlineColor,

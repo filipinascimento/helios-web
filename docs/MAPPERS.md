@@ -29,6 +29,35 @@ Available channels include `color`, `size`, `width`, and `opacity` on both node 
 
 Mapper-driven visuals allocate attribute buffers on demand. Channels in constant mode use uniforms and won’t create per-node/edge attributes unless another mapper needs them. Once created, buffers are kept around even if you switch back to constants.
 
+## Label appearance
+
+In **Mappers → Labels**, pick a channel, choose a node attribute, edit its scale or category assignments, and click **Apply**. Choose **Label settings** and apply to restore the shared value. Label visibility and the attribute used as the text are set separately in the label controls.
+
+For a network with a numeric `degree` attribute, give higher-degree nodes larger labels:
+
+```js
+helios.labels({ mode: 'auto' });
+helios.labelMapper.channel('size').from('degree').linear([0, 40], [10, 24]).done();
+```
+
+Add color using a string attribute called `group`. For an attribute stored as a Helios category, use its category IDs in the domain. The panel displays the corresponding names.
+
+```js
+helios.labelMapper.channel('color').from('group')
+  .categorical(['A', 'B'], ['#16807a', '#bb5500']).default('#777777').done();
+```
+
+| Channel | Output |
+| --- | --- |
+| `size` | Base font size in CSS pixels, multiplied by the shared font size scale |
+| `weight` | CSS font weight, such as `400`, `600`, or `'bold'` |
+| `style` | `'normal'` or `'italic'` |
+| `color` | Text fill color |
+| `outline` | Text outline width in CSS pixels |
+| `outlineColor` | Text outline color |
+
+For percentile-based sizing, supply a node attribute containing the precomputed rank. The font family is shared. Hover, selection and highlight overrides apply after the mapping. Helios measures the resulting text before placing it, and uses the same styles in PNG and SVG. To remove a mapping, use `.constant(null).done()` on that channel. To show a legend for a categorical or continuous label color scale, use `helios.legends({ enabled: true, showLabelColor: true })`.
+
 ## Colormap helpers
 
 - `createColormapScale(nameOrFn, { domain, clamp = true, alpha })` – returns a function mapping numeric values to `[r,g,b,a]` in 0–1 space. Accepts any built-in colormap key (CET, cmasher, helios, d3-scale-chromatic) or a custom interpolator function. `clamp` can be a boolean or `{ min, max }` for one-sided clamping (unclamped values return `undefined`).

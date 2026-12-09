@@ -1,6 +1,6 @@
 import { Behavior } from './Behavior.js';
 
-const LEGEND_KINDS = new Set(['nodeColor', 'density', 'edgeColor', 'nodeSize', 'edgeWidth']);
+const LEGEND_KINDS = new Set(['nodeColor', 'labelColor', 'density', 'edgeColor', 'nodeSize', 'edgeWidth']);
 
 function cloneTitles(titles = {}) {
   const next = {};
@@ -49,6 +49,7 @@ function normalizeConfigPatch(options = {}) {
     'showPanel',
     'textOutline',
     'showNodeColor',
+    'showLabelColor',
     'showDensity',
     'showEdgeColor',
     'showNodeSize',
@@ -175,6 +176,7 @@ export class LegendsBehavior extends Behavior {
       'enabled',
       'respectDockInsets',
       'showNodeColor',
+      'showLabelColor',
       'showDensity',
       'showEdgeColor',
     ]);
@@ -227,6 +229,7 @@ export class LegendsBehavior extends Behavior {
       },
       enabled: booleanEntry('enabled', 'Visible'),
       respectDockInsets: booleanEntry('respectDockInsets', 'Dock Aware'),
+      showLabelColor: booleanEntry('showLabelColor', 'Label Colors'),
       showNodeColor: booleanEntry('showNodeColor', 'Node Colors'),
       showDensity: booleanEntry('showDensity', 'Density'),
       showEdgeColor: booleanEntry('showEdgeColor', 'Edge Colors'),

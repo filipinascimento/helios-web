@@ -23,7 +23,7 @@ helios.edgeArrowHead(head);
 | Figure export | `FigureSvgMode` |
 | View and camera | `HeliosMode`, `CameraProjection`, `RendererBackend`, `PowerPreference` |
 | Layout and positions | `LayoutType`, `ForceModel`, `PositionSource`, `InterpolationDurationMode` |
-| Labels, legends and density | `LabelMode`, `LabelPreset`, `LegendChannel`, `LegendClickAction`, `DensityInteractionFilter`, `DensityComparisonMode` |
+| Labels, legends and density | `LabelMode`, `LabelPreset`, `LabelMapperChannel`, `LabelFontStyle`, `LegendChannel`, `LegendClickAction`, `DensityInteractionFilter`, `DensityComparisonMode` |
 | Shading | `AmbientOcclusionMode`, `AmbientOcclusionQuality` |
 | Mapping and filtering | `MapperType`, `MapperTransform`, `EdgeEndpoint`, `ElementScope`, `FilterScope`, `FilterRuleType`, `StringFilterOperator` |
 | Interaction | `SelectionMode`, `StateUpdateMode`, `InteractionPolicy`, `BehaviorId` |

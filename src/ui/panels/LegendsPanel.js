@@ -14,6 +14,7 @@ function toFiniteNumber(value, fallback = null) {
 const LEGEND_CONTROL_HINTS = Object.freeze({
   'legends.enabled': 'Enable or disable the SVG legends overlay.',
   'legends.respectDockInsets': 'Keep legends inside the usable viewport when side panels are docked.',
+  'legends.showLabelColor': 'Show the color scale or category assignments for label text.',
   'legends.showNodeColor': 'Show node colormap or categorical color legends.',
   'legends.showDensity': 'Show the density legend when density mode is active.',
   'legends.showEdgeColor': 'Show edge color legends when edges are not node-color passthrough.',

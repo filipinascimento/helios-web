@@ -1,3 +1,4 @@
+import { createLabelMapping } from '../labels/labelMappings.js';
 import { Behavior } from './Behavior.js';
 import { HeliosLabelHost } from '../labels/HeliosLabelHost.js';
 import { LabelSystem } from '../labels/LabelSystem.js';
@@ -202,11 +203,37 @@ export class LabelsBehavior extends Behavior {
     this.addCleanup(context.subscribe(helios, 'renderer:changed', (event) => {
       this._system?.onRendererChanged(event?.detail ?? {});
     }));
+    let unbindSources = () => {};
+    const syncMapping = () => {
+      unbindSources();
+      unbindSources = () => {};
+      const mapping = createLabelMapping(helios);
+      this._host.labelMapping = mapping;
+      if (!mapping?.sources.size) return;
+      const changed = event => {
+        const { scope, name } = event.detail ?? event;
+        if (scope === 'node' && mapping.sources.has(name)) this._system?.invalidateLabelMapping();
+      };
+      const subscriptions = ['attribute:defined', 'attribute:removed', 'attribute:changed']
+        .map(type => context.subscribe(helios.network, type, changed));
+      unbindSources = () => subscriptions.forEach(unsubscribe => unsubscribe());
+    };
+    syncMapping();
+    this.addCleanup(() => unbindSources());
+    this.addCleanup(context.subscribe(helios, 'mappers:changed', event => {
+      if (event.detail?.mode === 'label') {
+        syncMapping();
+        this._system?.invalidateLabelMapping();
+      } else {
+        this._system?.markSceneDirty();
+      }
+    }));
     this.addCleanup(context.subscribe(helios, 'network:replaced', () => {
+      syncMapping();
       this._system?.onNetworkReplaced();
       this.emitChange('network-replaced', { trackOverride: false });
     }));
-    for (const eventName of ['graph:filter-changed', 'mappers:changed', 'resize', 'mode:changed']) {
+    for (const eventName of ['graph:filter-changed', 'resize', 'mode:changed']) {
       this.addCleanup(context.subscribe(helios, eventName, () => this._system?.markSceneDirty()));
     }
     this.addCleanup(context.subscribe(helios, 'node:hover', (event) => {

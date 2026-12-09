@@ -696,10 +696,12 @@ export class LabelSystem {
     this.snapshotProvider = new LabelSceneSnapshotProvider(host);
     this.reducer = new CpuLabelCandidateReducer();
     this.selector = new LabelCanonicalSelector();
+    this.resolveMappedStyles = candidates => host.labelMapping?.resolve(candidates);
     this.renderer = new SvgLabelRenderer(host.svgLayer, {
+      resolveMappedStyles: this.resolveMappedStyles,
       maxDomNodes: Math.max(64, Math.floor((config.maxVisible ?? 120) * 3 + 8)),
     });
-    this.hoverOverlay = new HoverLabelOverlay(host.svgLayer);
+    this.hoverOverlay = new HoverLabelOverlay(host.svgLayer, { resolveMappedStyles: this.resolveMappedStyles });
     this.observer = new TrackedLabelObserver(host, {
       maxTrackedObservations: Math.max(16, Math.floor((config.maxVisible ?? 120) * 4 + 8)),
     });
@@ -903,6 +905,11 @@ export class LabelSystem {
       return true;
     }
     return false;
+  }
+
+  invalidateLabelMapping() {
+    this._configVersion = nextVersion(this._configVersion);
+    this.markSceneDirty();
   }
 
   markSceneDirty() {
@@ -1617,6 +1624,7 @@ export class LabelSystem {
     if (!snapshot) return null;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const renderer = new SvgLabelRenderer(svg, {
+      resolveMappedStyles: this.resolveMappedStyles,
       maxDomNodes: Math.max(1, Math.floor(exportConfig.maxVisible ?? 120)),
     });
     try {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Map label size, weight, italic style, fill and outline from node attributes in Mappers → Labels or through `helios.labelMapper`.
+
 - The figure preview waits for interaction to finish and refreshes at most every five seconds during an unattended layout.
 
 - Editable 3D SVG sorts complete nodes and edges from back to front. Each edge retains its original editable geometry.

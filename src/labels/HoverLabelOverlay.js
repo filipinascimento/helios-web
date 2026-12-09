@@ -8,6 +8,7 @@ export class HoverLabelOverlay {
   constructor(svg, options = {}) {
     this.renderer = new SvgLabelRenderer(svg, {
       className: 'helios-label-hover-layer',
+      resolveMappedStyles: options.resolveMappedStyles,
       maxDomNodes: Math.max(1, Math.floor(options.maxDomNodes ?? 1)),
       maxTextMetrics: options.maxTextMetrics ?? 256,
     });

@@ -20,7 +20,7 @@ for (const mode of ['2d', '3d']) {
       await h.setMode(mode, { animate: false });
     }, mode);
     await expect.poll(async () => (await lines(page)).length).toBeGreaterThan(20);
-    await page.getByRole('button', { name: 'Labels', exact: true }).click();
+    await page.locator('helios-panel[heading="Scene"]').getByRole('button', { name: 'Labels', exact: true }).click();
     const setRow = async (title, value) => {
       const input = page.locator(`.helios-ui-row:has(.helios-ui-label__title:has-text("${title}"))`).first().locator('input[type="number"]').first();
       await input.fill(String(value));
@@ -45,7 +45,7 @@ for (const mode of ['2d', '3d']) {
       const all = await lines(page);
       return all.length > 20 && all.every(entry => entry.lines.length === 1 && entry.lines[0] === `node-${entry.id}`);
     }, { timeout: 6000 }).toBe(true);
-    await page.evaluate(() => window.__helios.labels({ source: () => 'First\nSecond\nThird', maxChars: 0, maxRows: 2 }));
+    await page.evaluate(() => { window.__helios.labels({ source: () => 'First\nSecond\nThird', maxChars: 0, maxRows: 2 }); });
     await expect.poll(async () => {
       const all = await lines(page);
       return all.length > 10 && all.every(entry => JSON.stringify(entry.lines) === '["First","Second…"]');

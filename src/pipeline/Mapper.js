@@ -1,3 +1,4 @@
+import { LabelMapperChannel } from '../apiValues.js';
 import { validateNodeShape } from '../rendering/engine/shaders/nodeContour.js';
 import { EDGE_DECORATIONS, validateEdgeDecoration } from '../rendering/engine/shaders/edgeDecoration.js';
 import { AttributeType } from 'helios-network';
@@ -20,6 +21,8 @@ const { DEFAULT_NODE_OUTLINE_COLOR, DEFAULT_NODE_OUTLINE_WIDTH, DEFAULT_NODE_SIZ
 const INDEX_ATTRIBUTE = '$index';
 const DEFAULT_CATEGORICAL_COLOR = '#888888ff';
 const WARNING_KEYS_BY_OWNER = new WeakMap();
+
+const labelChannels = new Set(Object.values(LabelMapperChannel));
 
 function warnOnce(owner, key, message, detail = undefined) {
   if (typeof console === 'undefined' || typeof console.warn !== 'function') return;
@@ -477,11 +480,13 @@ function buildNodeToEdgeValue(inputs) {
   return { source: inputs, target: inputs };
 }
 
-function computeChannelValue(config, item, context) {
+function computeChannelValue(config, item, context, mode) {
   const inputs = collectInputs(config.attributes, item, context);
   if (config.type === 'constant') {
     return config.value;
   }
+  if (mode === 'label' && config.attributes != null &&
+      (inputs == null || (typeof inputs === 'number' && !Number.isFinite(inputs)))) return config.defaultValue;
   if (config.type === 'passthrough') {
     if (Array.isArray(inputs)) return inputs.length === 1 ? inputs[0] : inputs;
     return inputs;
@@ -502,7 +507,9 @@ function computeChannelValue(config, item, context) {
     return buildNodeToEdgeValue(inputs);
   }
 
-  const base = typeof config.transform === 'function' ? config.transform(inputs, item, context) : inputs;
+  const value = mode === 'label' && typeof inputs === 'bigint' && ['linear', 'colormap'].includes(config.type)
+    ? Number(inputs) : inputs;
+  const base = typeof config.transform === 'function' ? config.transform(value, item, context) : value;
   const scaled = applyScale(config, base, inputs, item, context);
   if (!config.rules?.length) {
     return isNil(scaled) ? config.defaultValue : scaled;
@@ -853,10 +860,10 @@ const CHANNEL_DEFS = {
 };
 
 /**
- * Low-level mapper for one node or edge visual mode.
+ * Low-level mapper for node, edge, or label appearance.
  *
  * @public
- * @param {object} [options] - Mapper mode (`node` or `edge`), network, and
+ * @param {object} [options] - Mapper mode (`node`, `edge`, or `label`), network, and
  * optional bookkeeping dependencies.
  * @returns {Mapper} Mapper with an initially empty channel set.
  * @remarks Most applications should use `MapperCollection` or
@@ -875,6 +882,12 @@ export class Mapper {
   }
 
   setChannel(name, config) {
+    if (this.mode === 'label') {
+      if (!labelChannels.has(name)) throw new RangeError(`Unknown label mapper channel: ${name}`);
+      if (isPercentileTransformType(config?.transformType) && (config.attributes ?? config.from) !== '$index') {
+        throw new RangeError('For percentile-based labels, map a node attribute containing the precomputed rank.');
+      }
+    }
     const normalized = normalizeChannelConfig(name, config ?? {});
     this.ensurePercentileLookup(normalized);
     this.ensureBuffersForChannel(normalized);
@@ -890,7 +903,7 @@ export class Mapper {
     const result = {};
     for (const [name, config] of channels) {
       this.ensurePercentileLookup(config);
-      result[name] = computeChannelValue(config, item, context);
+      result[name] = computeChannelValue(config, item, context, this.mode);
     }
     return result;
   }
@@ -1035,6 +1048,11 @@ export class MapperCollection {
    * a constant, categorical, or threshold channel. For edge decoration, map category codes to
    * 'solid', 'dashed', 'arrow', or 'dashed-arrow'. A passthrough with no source
    * reads bits 28 (dash) and 29 (arrow) of the existing edge state attribute.
+   * Label channels are size (CSS pixels), weight, style, color, outline (CSS
+   * pixels) and outlineColor. They read node attributes during text placement.
+   * A null constant restores the base label setting.
+   * @example
+   * helios.labelMapper.channel('size').from('score').linear([0, 1], [10, 24]).done();
    * @example
    * helios.edgeMapper.channel('decoration').from('relationship')
    *   .categorical([1, 2], ['dashed', 'arrow']).default('solid').done();
@@ -1063,6 +1081,7 @@ export class MapperCollection {
     } else {
       mapper = this.buildFromDescriptor(entry);
     }
+    if (this.mode === 'label' && mapper.mode !== 'label') throw new TypeError('Label mappings require a mapper with mode "label".');
     const key = name ?? entry?.name ?? `mapper-${this.mappers.size + 1}`;
     this.mappers.set(key, mapper);
     this.debug?.log('mapper', `Added ${this.mode} mapper`, { name: key });
@@ -1076,6 +1095,7 @@ export class MapperCollection {
    */
   setDefault(mapper) {
     if (!(mapper instanceof Mapper)) return;
+    if (this.mode === 'label' && mapper.mode !== 'label') throw new TypeError('Label mappings require a mapper with mode "label".');
     this.defaultMapper = mapper;
     this.mappers.set('default', mapper);
     this.debug?.log('mapper', `Replaced default ${this.mode} mapper`);

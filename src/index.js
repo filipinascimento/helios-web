@@ -32,6 +32,8 @@ export {
   PowerPreference,
   CameraProjection,
   LabelMode,
+  LabelMapperChannel,
+  LabelFontStyle,
   LabelPreset,
   DensityInteractionFilter,
   DensityComparisonMode,

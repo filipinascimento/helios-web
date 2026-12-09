@@ -1,12 +1,16 @@
 // @ts-check
 import Helios, {
-  EdgeArrowHead, EdgeDecoration, NodeShape, LabelMode, EdgeGeometry,
+  EdgeArrowHead, EdgeDecoration, NodeShape, LabelMode, LabelMapperChannel, LabelFontStyle, EdgeGeometry,
   RendererBackend, HeliosMode, EDGE_ARROW_HEADS, EDGE_DECORATION_FLAGS, EVENTS,
 } from 'helios-web';
 
 const view = new Helios(null, { mode: HeliosMode.TwoD, renderer: RendererBackend.Auto });
 /** @type {import('helios-web').EdgeArrowHead} */
 const head = view.edgeArrowHead();
+view.labelMapper.channel(LabelMapperChannel.Size).from('score').linear([0, 1], [10, 24]).done();
+view.labelMapper.channel('style').constant(LabelFontStyle.Italic).done();
+// @ts-expect-error Font family is a shared label setting.
+view.labelMapper.channel('fontFamily');
 view.nodeShape(NodeShape.ById).edgeDecoration(EdgeDecoration.StateBits)
   .edgeArrowHead(EdgeArrowHead.Diamond).edgeArrowScale(1.5);
 for (const shape of EDGE_ARROW_HEADS) view.edgeArrowHead(shape);

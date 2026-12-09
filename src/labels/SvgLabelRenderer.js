@@ -73,6 +73,7 @@ function wrapLines(value, maxChars, maxRows) {
 /** Passive bounded SVG DOM renderer and bounded text-metrics cache. */
 export class SvgLabelRenderer {
   constructor(svg, options = {}) {
+    this.resolveMappedStyles = options.resolveMappedStyles;
     this.svg = svg ?? null;
     this.className = options.className ?? 'helios-label-layer';
     this.maxDomNodes = Math.max(1, Math.floor(options.maxDomNodes ?? 512));
@@ -106,19 +107,20 @@ export class SvgLabelRenderer {
   measureCandidates(candidates, texts, config = {}) {
     const measured = [];
     const styles = new Map();
+    const mapped = this.resolveMappedStyles?.(candidates);
     const maxChars = Math.max(0, Math.floor(config.maxChars ?? 45));
     const maxRows = Math.max(1, Math.floor(config.maxRows ?? 2));
     for (const candidate of candidates ?? []) {
       const styleKey = candidate?.labelStyleKind === 'hover' ? 3 : candidate?.semanticBand === 2 ? 2
         : candidate?.semanticBand === 1 ? 1 : 0;
-      if (!styles.has(styleKey)) styles.set(styleKey, resolveLabelTextStyle(config, candidate));
-      const labelStyle = styles.get(styleKey);
+      if (!mapped && !styles.has(styleKey)) styles.set(styleKey, resolveLabelTextStyle(config, candidate));
+      const labelStyle = mapped ? resolveLabelTextStyle(config, candidate, mapped.get(candidate.id)) : styles.get(styleKey);
       const fontSizePx = labelStyle.fontSizePx;
       const id = Number(candidate?.id);
       const rawText = texts?.get?.(id) ?? candidate?.text ?? null;
       const lines = wrapLines(rawText, maxChars, maxRows);
       if (!lines.length) continue;
-      const metrics = this.measureLines(lines, fontSizePx, labelStyle.fontFamily, labelStyle.fontWeight);
+      const metrics = this.measureLines(lines, fontSizePx, labelStyle.fontFamily, labelStyle.fontWeight, labelStyle.fontStyle);
       const extraOutline = 2 * Math.max(0, Number(labelStyle.outlineWidth ?? 2) - 2);
       measured.push({
         ...candidate,
@@ -135,10 +137,10 @@ export class SvgLabelRenderer {
     return measured;
   }
 
-  measureLines(lines, fontSizePx, fontFamily, fontWeight = 'normal') {
+  measureLines(lines, fontSizePx, fontFamily, fontWeight = 'normal', fontStyle = 'normal') {
     const family = fontFamily || DEFAULT_FONT_FAMILY;
     const weight = normalizeLabelFontWeight(fontWeight);
-    const key = `${fontSizePx}|${family}|${weight}|${lines.join('\n')}`;
+    const key = `${fontSizePx}|${family}|${weight}|${fontStyle}|${lines.join('\n')}`;
     const cached = this._metrics.get(key);
     if (cached) {
       this._metrics.delete(key);
@@ -148,7 +150,7 @@ export class SvgLabelRenderer {
     const lineHeightPx = Math.max(8, fontSizePx * 1.25);
     let widthPx = 0;
     const context = this._getCanvasContext();
-    if (context) context.font = `${weight} ${fontSizePx}px ${family}`;
+    if (context) context.font = `${fontStyle === 'italic' ? 'italic ' : ''}${weight} ${fontSizePx}px ${family}`;
     for (const line of lines) {
       const width = context?.measureText?.(line)?.width;
       widthPx = Math.max(widthPx, Number.isFinite(width) ? width : String(line).length * fontSizePx * 0.58);
@@ -438,6 +440,7 @@ export class SvgLabelRenderer {
       signatures.basePaint = this._paintSignature;
       for (const [attribute, value, inherited] of [
         ['font-family', labelStyle?.fontFamily, config.fontFamily],
+        ['font-style', labelStyle?.fontStyle, 'normal'],
         ['font-weight', labelStyle?.fontWeight, normalizeLabelFontWeight(config.fontWeight ?? 'normal')],
         ['fill', labelStyle?.fill, config.fill],
         ['stroke', labelStyle?.outlineColor, config.outlineColor],
