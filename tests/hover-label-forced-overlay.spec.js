@@ -456,9 +456,42 @@ for (const mode of ['2d', '3d']) {
       return (pose.zoom > zoom || pose.distance < distance)
         && !h._cameraControlRuntime.controlPoseActive && !h._picking.suppressHover;
     }, beforeZoom);
-    const hits = await findExactNodeHits(page, [], 1000);
+    let marginIds = [];
+    if (mode === '2d') {
+      // Align four nodes to the resized camera, independent of the grid spacing.
+      marginIds = await page.evaluate(() => {
+        const h = window.__helios;
+        const camera = h.renderer.camera;
+        const { width, height } = camera.viewport;
+        const inset = 24;
+        const marginPoints = [
+          [inset, height / 2], [width - inset, height / 2],
+          [width / 2, inset], [width / 2, height - inset],
+        ];
+        const firstId = h.network.nodeCount - marginPoints.length;
+        h.network.withBufferAccess(() => {
+          const positions = h.network.getNodeAttributeBuffer('_helios_visuals_position');
+          marginPoints.forEach(([x, y], index) => {
+            positions.view.set([
+              (x - width / 2 - camera.pan2D[0]) / camera.zoom,
+              (height / 2 - y - camera.pan2D[1]) / camera.zoom,
+              0,
+            ], (firstId + index) * 3);
+          });
+          positions.bumpVersion();
+        });
+        h.scheduler.requestGeometry();
+        return marginPoints.map((_, index) => firstId + index);
+      });
+      await page.waitForFunction(() => !window.__helios.scheduler._needsGeometry);
+    }
+    const hits = await findExactNodeHits(page, marginIds, 1000, true);
     expect(hits.length).toBeGreaterThan(10);
-    const selected = [
+    const selected = marginIds.length ? marginIds.map(id => {
+      const hit = hits.find(candidate => candidate.id === id);
+      expect(hit, `pickable margin node ${id}`).toBeDefined();
+      return hit;
+    }) : [
       hits.reduce((a, b) => a.x < b.x ? a : b),
       hits.reduce((a, b) => a.x > b.x ? a : b),
       hits.reduce((a, b) => a.y < b.y ? a : b),
