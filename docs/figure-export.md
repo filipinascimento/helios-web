@@ -4,7 +4,7 @@ Open **Data → Figure**, choose **SVG**, then choose the content. Automatic use
 
 Choose **Editable vectors** to open individual nodes and edges in a vector editor. The file retains the node contours, curves, self-loops, arrowheads and dash patterns. Each graph element has a `data-node-id` or `data-edge-id` attribute with its network ID. Enable **Labels** or **Legends** to include them. Zooming or resizing the exported figure preserves the geometry.
 
-A warning triangle beside **SVG content** lists the active effects that editable SVG cannot reproduce, such as a density field, node or edge lighting, ambient occlusion, a GPU blend mode, or a custom render layer. You can still export the editable geometry.
+Hover over or focus the warning triangle beside **SVG content** to see the active effects that editable SVG cannot reproduce, such as a density field, node or edge lighting, ambient occlusion, a GPU blend mode, or a custom render layer. You can still export the editable geometry.
 
 Choose **Image with vector overlays** when the figure needs the appearance of the GPU rendering, including shading, density and transparency effects. The graph is one image at the requested raster resolution. Labels and legend text remain editable. Full vector export is available in 3D too. It projects the geometry and orders objects by depth, so intersecting objects and transparent surfaces can look different. A large full-vector file can take time to open or edit.
 

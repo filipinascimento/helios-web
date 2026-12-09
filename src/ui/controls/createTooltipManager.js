@@ -117,6 +117,7 @@ export function createTooltipManager(options = {}) {
     window.addEventListener('resize', onScrollOrResize);
 
     const cleanup = () => {
+      cleanups.delete(cleanup);
       if (hideTooltipTimer != null) {
         if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(hideTooltipTimer);
         else window.clearTimeout(hideTooltipTimer);

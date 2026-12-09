@@ -62,11 +62,19 @@ test('Figure panel reports active effects for full SVG and clears the warning fo
     window.__helios.densityEnabled(true);
   });
   await expect(warning).toBeVisible();
-  await expect(warning).toHaveAttribute('title', /density field/);
+  await expect(panel).not.toContainText('density field');
+  const tooltip = page.getByRole('tooltip').filter({ hasText: /density field/ });
+  await expect(tooltip).toBeHidden();
+  await warning.hover();
+  await expect(tooltip).toBeVisible();
   await page.evaluate(() => {
     window.__helios.shadedEnabled(true);
   });
-  await expect(warning).toHaveAttribute('title', /node lighting/);
+  await expect(warning).toHaveAccessibleName(/node lighting/);
+  await warning.focus();
+  await expect(tooltip).toContainText('node lighting');
+  await warning.press('Escape');
+  await expect(tooltip).toBeHidden();
   await panel.getByLabel('SVG content', { exact: true }).selectOption('hybrid');
   await expect(warning).toBeHidden();
   await panel.getByLabel('SVG content', { exact: true }).selectOption('vector');

@@ -2355,23 +2355,26 @@ export class HeliosUI {
         for (const [value, label] of [['auto', 'Automatic'], ['vector', 'Editable vectors'], ['hybrid', 'Image with vector overlays']]) {
           svgModeSelect.add(new Option(label, value));
         }
-        const svgWarningIcon = formatWarning.cloneNode(true);
+        const svgWarningIcon = document.createElement('span');
+        svgWarningIcon.className = formatWarning.className;
+        svgWarningIcon.setAttribute('role', 'img');
+        svgWarningIcon.appendChild(warningIcon.cloneNode(true));
+        svgWarningIcon.hidden = true;
         svgWarningIcon.setAttribute('aria-label', 'SVG export warning');
         svgWarningIcon.tabIndex = 0;
         const svgModeControls = document.createElement('div');
         svgModeControls.className = 'helios-ui-row__controls';
         svgModeControls.append(svgModeSelect, svgWarningIcon);
         const svgModeRow = createAlignedRow({ title: 'SVG content', controls: svgModeControls }).row;
-        const svgWarning = document.createElement('div');
-        svgWarning.setAttribute('role', 'status');
-        const syncSvgWarning = ({svgWarning: message = ''}) => {
-          if (svgWarning.textContent !== message) svgWarning.textContent = message;
-          svgWarning.hidden = !message;
+        let currentSvgWarning = '';
+        let detachSvgTooltip;
+        const syncSvgWarning = ({ svgWarning: message = '' }) => {
+          if (message === currentSvgWarning) return;
+          currentSvgWarning = message;
+          detachSvgTooltip?.();
           svgWarningIcon.hidden = !message;
-          if (svgWarningIcon.title !== message) {
-            svgWarningIcon.title = message;
-            svgWarningIcon.setAttribute('aria-label', message ? `SVG export warning. ${message}` : 'SVG export warning');
-          }
+          svgWarningIcon.setAttribute('aria-label', message ? `SVG export warning. ${message}` : 'SVG export warning');
+          detachSvgTooltip = message ? tooltips.attachTooltip(svgWarningIcon, message) : undefined;
         };
 
         const exportExtEl = document.createElement('span');
@@ -3230,7 +3233,7 @@ export class HeliosUI {
           hint: 'PNG exports a bitmap. SVG can keep the graph editable. Automatic uses vectors for small 2D views.',
           controls: exportFormatSelect,
         }).row);
-        exportTabContent.append(svgModeRow, svgWarning);
+        exportTabContent.appendChild(svgModeRow);
         exportTabContent.appendChild(createAlignedRow({
           title: 'Size',
           hint: 'Pick a preset based on the figure size. Window presets use the current view size.',
