@@ -13,6 +13,18 @@ function hexToNormalizedRgba(hex) {
   return [0, 2, 4, 6].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255);
 }
 
+async function waitForMappedColor(page) {
+  const expected = hexToNormalizedRgba(expectedColorsByLabel.Engineering);
+  await expect.poll(() => page.evaluate((expected) => {
+    const network = window.__helios.network;
+    return network.withBufferAccess(() => {
+      const firstId = network.nodeIndices[0];
+      const colors = network.getNodeAttributeBuffer('_helios_visuals_color')?.view;
+      return expected.every((channel, i) => Math.abs(colors?.[firstId * 4 + i] - channel) < 1e-5);
+    }, { nodeIndices: true });
+  }, expected), { timeout: 30_000 }).toBe(true);
+}
+
 test.describe('UI-free categorical color example', () => {
   test('categorizes strings and renders the requested custom colors', async ({ page }) => {
     await page.goto('/docs/examples/categorical-colors-no-ui/?renderer=webgl');
@@ -21,20 +33,7 @@ test.describe('UI-free categorical color example', () => {
       && window.__categoricalColorExample?.colorApplied,
     ));
 
-    await expect.poll(async () => page.evaluate(() => {
-      const network = window.__helios?.network;
-      if (!network) return false;
-      try {
-        let ready = false;
-        network.withBufferAccess(() => {
-          const colors = network.getNodeAttributeBuffer('_helios_visuals_color')?.view;
-          ready = Boolean(colors?.length >= network.nodeCount * 4);
-        });
-        return ready;
-      } catch (_) {
-        return false;
-      }
-    }), { timeout: 30000 }).toBe(true);
+    await waitForMappedColor(page);
 
     const value = await page.evaluate(() => {
       const helios = window.__helios;
@@ -98,6 +97,7 @@ test.describe('UI-free categorical color example', () => {
       window.__helios?.ready
       && window.__categoricalColorExample?.colorApplied,
     ), null, { timeout: 60000 });
+    await waitForMappedColor(page);
 
     const value = await page.evaluate(() => {
       const helios = window.__helios;

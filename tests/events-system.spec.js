@@ -1,13 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+test.use({ deviceScaleFactor: 1 });
+
 async function setupStandalone(page) {
-  await page.goto('/tests/fixtures/standalone-pick.html');
-  await page.waitForFunction(() => window.__helios || window.__heliosError, { timeout: 5000 });
+  await page.goto('/tests/fixtures/standalone-pick.html?renderer=webgl');
+  await page.waitForFunction(() => window.__helios || window.__heliosError, null, { timeout: 5000 });
   const ok = await page.evaluate(() => Boolean(window.__helios));
   if (!ok) {
     const err = await page.evaluate(() => window.__heliosError);
     throw new Error(`Helios did not initialize: ${err}`);
   }
+  await page.addStyleTag({ content: '.helios-ui { visibility: hidden; }' });
 }
 
 async function findNodeHitInCanvasCoords(page) {
@@ -32,11 +35,14 @@ async function findNodeHitInCanvasCoords(page) {
     });
     const bytes = all instanceof Uint8Array ? all : new Uint8Array(all);
     let hit = null;
-    for (let y = 0; y < targets.node.height && !hit; y += 1) {
-      for (let x = 0; x < targets.node.width; x += 1) {
+    const inset = 4;
+    for (let y = inset; y < targets.node.height - inset && !hit; y += 1) {
+      for (let x = inset; x < targets.node.width - inset; x += 1) {
         const idx = (y * targets.node.width + x) * 4;
         const value = decode(bytes, idx);
-        if (value >= 0) {
+        if (value >= 0 && [idx - inset * 4, idx + inset * 4,
+          idx - inset * targets.node.width * 4, idx + inset * targets.node.width * 4]
+          .every((offset) => decode(bytes, offset) === value)) {
           hit = { x, y, value };
           break;
         }
@@ -79,8 +85,8 @@ async function findBlankInCanvasCoords(page) {
     // Sample a coarse grid to find a blank pixel quickly.
     const stepX = Math.max(1, Math.floor(targets.node.width / 24));
     const stepY = Math.max(1, Math.floor(targets.node.height / 24));
-    for (let y = 0; y < targets.node.height && !blank; y += stepY) {
-      for (let x = 0; x < targets.node.width; x += stepX) {
+    for (let y = stepY; y < targets.node.height - stepY && !blank; y += stepY) {
+      for (let x = stepX; x < targets.node.width - stepX; x += stepX) {
         const idx = (y * targets.node.width + x) * 4;
         const value = decode(bytes, idx);
         if (value === -1) {
@@ -138,6 +144,9 @@ test('EventTarget API + picking events + AbortController teardown', async ({ pag
     }, { signal: abort.signal });
     helios.on('camera:move', () => { counts.camera += 1; }, { signal: abort.signal });
 
+    helios.cameraControls({ autoFit: false });
+    helios.stopCameraTransition();
+    helios.nodeSizeBase(20);
     helios.enableNodePicking({ resolutionScale: 1, trackDepth: true, maxFps: 60 });
   });
 
@@ -177,7 +186,7 @@ test('EventTarget API + picking events + AbortController teardown', async ({ pag
   // Sub-threshold pointer drift should remain a click, not a camera gesture.
   const beforeTinyMove = await page.evaluate(() => ({
     bgClick: window.__events?.bgClick ?? 0,
-    camera: window.__events?.camera ?? 0,
+    pose: window.__helios.cameraPose(),
   }));
   await page.evaluate(({ blank, box }) => {
     const canvas = document.querySelector('canvas');
@@ -190,11 +199,7 @@ test('EventTarget API + picking events + AbortController teardown', async ({ pag
     canvas.dispatchEvent(new MouseEvent('click', { clientX: clientX + 2, clientY: clientY + 1, button: 0, bubbles: true }));
   }, { blank, box });
   await page.waitForFunction(({ start }) => (window.__events?.bgClick ?? 0) > start, { start: beforeTinyMove.bgClick }, { timeout: 5000 });
-  const afterTinyMove = await page.evaluate(() => ({
-    bgClick: window.__events?.bgClick ?? 0,
-    camera: window.__events?.camera ?? 0,
-  }));
-  expect(afterTinyMove.camera).toBe(beforeTinyMove.camera);
+  expect(await page.evaluate(() => window.__helios.cameraPose())).toEqual(beforeTinyMove.pose);
 
   // Background clicks/double-clicks should still emit graph events (kind === null).
   const bgBefore = await page.evaluate(() => ({ bgClick: window.__events?.bgClick ?? 0, bgDblClick: window.__events?.bgDblClick ?? 0 }));
@@ -204,17 +209,19 @@ test('EventTarget API + picking events + AbortController teardown', async ({ pag
   await page.waitForFunction(({ start }) => (window.__events?.bgDblClick ?? 0) > start, { start: bgBefore.bgDblClick }, { timeout: 5000 });
 
   // Force a camera change to ensure camera:move is emitted (coalesced to rAF).
-  await page.evaluate(() => {
-    const helios = window.__helios;
-    const camera = helios.renderer?.camera;
-    if (!camera) return;
-    // Use a public API that always triggers a change notification.
-    camera.setTarget?.([camera.target?.[0] ?? 0, camera.target?.[1] ?? 0, camera.target?.[2] ?? 0]);
+  const previousCameraCount = await page.evaluate(() => {
+    const camera = window.__helios.renderer.camera;
+    const [x, y, z] = camera.target;
+    const count = window.__events.camera;
+    camera.setTarget([x + 1, y, z]);
+    return count;
   });
-  await page.waitForFunction(() => window.__events?.camera > 0, null, { timeout: 5000 });
+  await page.waitForFunction((count) => window.__events.camera > count, previousCameraCount, { timeout: 5000 });
 
-  const beforeAbort = await page.evaluate(() => ({ ...window.__events }));
-  await page.evaluate(() => window.__abort.abort());
+  const beforeAbort = await page.evaluate(() => {
+    window.__abort.abort();
+    return { ...window.__events };
+  });
   await page.waitForTimeout(50);
   await page.mouse.move(box.x + hit.x + 1, box.y + hit.y + 1);
   await page.mouse.click(box.x + hit.x + 1, box.y + hit.y + 1);

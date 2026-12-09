@@ -10,6 +10,7 @@ const runFullWebGpuMatrix = process.env.HELIOS_WEBGPU_ALL === '1';
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: '**/*.spec.js',
   timeout: 30_000,
   fullyParallel: true,
   retries: process.env.CI ? 2 : 0,
@@ -56,7 +57,7 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
+    command: `npm run dev -- --mode test --host 127.0.0.1 --port ${port}`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

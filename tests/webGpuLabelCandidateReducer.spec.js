@@ -70,7 +70,7 @@ test.describe('WebGPU label candidate reducer @webgpu', () => {
     expect(result.pipelineError).toBeNull();
   });
 
-  test('default localhost path produces bounded nonzero GPU candidates', async ({ page }) => {
+  test('standalone demo with automatic labels produces bounded nonzero GPU candidates', async ({ page }) => {
     test.setTimeout(60_000);
     const gpuMessages = [];
     page.on('console', (message) => {
@@ -85,6 +85,10 @@ test.describe('WebGPU label candidate reducer @webgpu', () => {
       window.__helios?.ready
       && window.__helios?.behavior?.labels?.getDiagnostics,
     ));
+    await page.evaluate(async () => {
+      await window.__helios.ready;
+      window.__helios.labels({ mode: 'auto' });
+    });
     await page.waitForFunction(() => {
       const diagnostics = window.__helios.behavior.labels.getDiagnostics();
       const hasVisibleLabel = Array.from(

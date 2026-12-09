@@ -676,6 +676,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
     );
     expect(shadedLightDirectionLength).toBeCloseTo(1, 3);
 
+    await shadedLightDirectionPad.scrollIntoViewIfNeeded();
     const directionBox = await shadedLightDirectionPad.boundingBox();
     expect(directionBox).not.toBeNull();
     await page.mouse.move(directionBox.x + directionBox.width / 2, directionBox.y + directionBox.height / 2);
@@ -1056,6 +1057,9 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     const cameraPanel = panelByTitle(page, 'Camera');
     await expect(cameraPanel).toBeVisible();
+    if (await cameraPanel.getAttribute('data-collapsed') === 'true') {
+      await cameraPanel.locator('.helios-ui-panel__actions button').first().click();
+    }
 
     const orbitHeader = cameraPanel.getByRole('button', { name: 'Orbit' }).first();
     await expect(orbitHeader).toBeVisible();
@@ -1138,6 +1142,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     await orbitToggle.click();
     await expect(orbitToggle).toHaveAttribute('aria-checked', 'false');
+    await orbitAxisPad.scrollIntoViewIfNeeded();
     const axisBox = await orbitAxisPad.boundingBox();
     expect(axisBox).not.toBeNull();
     await page.mouse.move(axisBox.x + axisBox.width * 0.5, axisBox.y + axisBox.height * 0.9);

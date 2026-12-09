@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.12.0
+
+- Layout workers resolve relative to the installed library when building a Vite application.
 
 - The Mappers panel keeps the four target icons and the channel selector on one row. Hover or focus an icon for its name.
 

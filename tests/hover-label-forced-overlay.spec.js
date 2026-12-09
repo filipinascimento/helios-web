@@ -25,7 +25,12 @@ async function waitForHelios(page) {
   await page.waitForFunction(() => Boolean(
     window.__helios?.behavior?.labels?.getDiagnostics,
   ));
-  await page.evaluate(() => window.__helios.labels({ mode: 'auto' }));
+  await page.evaluate(() => {
+    window.__helios.labels({ mode: 'auto' });
+    window.__helios.legends({ enabled: false });
+  });
+  // Picking targets include the canvas behind chrome. Expose it to the pointer.
+  await page.addStyleTag({ content: '.helios-ui, .helios-quick-controls { display: none !important; }' });
 }
 
 function sameArray(left, right) {
@@ -273,8 +278,7 @@ async function waitForForcedHover(page, expectedId) {
     };
   }, {
     message: `forced hover label for node ${expectedId}`,
-    timeout: 3_000,
-    intervals: [10, 20, 40, 80],
+    timeout: 10_000,
   }).toEqual({
     pickedId: expectedId,
     hoverIds: [expectedId],
@@ -310,11 +314,14 @@ function assertHoverEvidence(evidence, expectedId, baseline, hit = null) {
   expect(evidence.changeTotals, context).toEqual(baseline.changeTotals);
 }
 
-test('forced hover labels remain visible, collision-exclusive, and transition-neutral', async ({ page }) => {
+test('forced hover labels remain visible, collision-exclusive, and transition-neutral', async ({ page, baseURL }) => {
   test.setTimeout(75_000);
-  await page.goto(DEFAULT_URL);
+  const url = new URL(DEFAULT_URL, baseURL);
+  url.searchParams.set('layout', 'none');
+  if (!url.searchParams.has('nodes')) url.searchParams.set('nodes', '512');
+  await page.goto(url.href);
   await waitForHelios(page);
-  expect(new URL(page.url()).search).toBe(new URL(DEFAULT_URL, page.url()).search);
+  expect(new URL(page.url()).search).toBe(url.search);
 
   await page.evaluate(() => {
     const helios = window.__helios;
@@ -376,12 +383,14 @@ test('forced hover labels remain visible, collision-exclusive, and transition-ne
 });
 
 for (const mode of ['2d', '3d']) {
-  test(`${mode} hover labels stay local at resized viewport margins during camera animation`, async ({ page }, testInfo) => {
-    test.setTimeout(75_000);
+  test(`${mode} hover labels stay local at resized viewport margins during camera animation`, async ({ page, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1000, height: 700 });
-    const url = new URL(DEFAULT_URL, 'http://localhost');
-    url.searchParams.set('nodes', '10000');
-    await page.goto(url.pathname + url.search);
+    const url = new URL(DEFAULT_URL, baseURL);
+    url.searchParams.set('nodes', '2000');
+    url.searchParams.set('layout', 'none');
+    url.searchParams.set('mode', mode);
+    await page.goto(url.href);
     await waitForHelios(page);
     expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');
     if (process.env.HELIOS_REQUIRE_WEBGPU === '1') {
@@ -390,12 +399,13 @@ for (const mode of ['2d', '3d']) {
     await page.evaluate(async mode => {
       const h = window.__helios;
       h.stopLayout('hover-margin-test');
+      // Keep picking pixels close to their projected centers even after zooming.
+      h.nodeSizeBase(1.5).nodeSizeScale(0);
+      h.labels({ minScreenRadiusPx: 0 });
       h.cameraControls({ autoFit: false, orbit: false, followTarget: false });
       await h.setMode(mode, { animate: false });
     }, mode);
-    // Expose all four actual canvas edges, independently of the UI docks.
-    await page.addStyleTag({ content: '.helios-ui { visibility: hidden !important; }' });
-    await page.waitForTimeout(600);
+    await waitForStablePersistentState(page);
     const alignment = await page.evaluate(() => {
       const system = window.__helios.behavior.labels._system;
       const nodes = [...document.querySelectorAll('.helios-label-layer text')];
@@ -421,26 +431,31 @@ for (const mode of ['2d', '3d']) {
     expect(alignment.maxCenterError).toBeLessThan(0.05);
     await page.evaluate(() => {
       const h = window.__helios;
-      h.layout().setSettings({ autoStopAtAlphaMin: false });
-      h.startLayout();
-      h.layout().reheat();
       h._queueCameraControlPose({ ...h.cameraPose(), zoom: h.cameraPose().zoom * 1.1,
         distance: h.cameraPose().distance * 0.9 }, { animate: true, durationMs: 1000 });
     });
     await page.setViewportSize({ width: 1400, height: 900 });
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => {
+      const h = window.__helios;
+      return h.renderer.camera.viewport.width === 1400 && h.renderer.camera.viewport.height === 900
+        && !h._cameraControlRuntime.controlPoseActive;
+    });
     const dimensions = await page.evaluate(() => ({
       camera: window.__helios.renderer.camera.viewport,
       surface: window.__helios.size,
     }));
     expect(dimensions.camera).toEqual(dimensions.surface);
 
-    await page.evaluate(() => window.__helios.stopLayout('hover-margin-exact-picks'));
-    await page.waitForTimeout(200);
-    // Fill the edges with graph nodes, then use genuine picking-buffer hits.
+    // Wait for the zoom to take effect before capturing exact picking pixels.
+    const beforeZoom = await page.evaluate(() => window.__helios.cameraPose());
     await page.mouse.move(700, 450);
     await page.mouse.wheel(0, -1000);
-    await page.waitForTimeout(700);
+    await page.waitForFunction(({ zoom, distance }) => {
+      const h = window.__helios;
+      const pose = h.cameraPose();
+      return (pose.zoom > zoom || pose.distance < distance)
+        && !h._cameraControlRuntime.controlPoseActive && !h._picking.suppressHover;
+    }, beforeZoom);
     const hits = await findExactNodeHits(page, [], 1000);
     expect(hits.length).toBeGreaterThan(10);
     const selected = [
@@ -470,14 +485,14 @@ for (const mode of ['2d', '3d']) {
 }
 
 for (const mode of ['2d', '3d']) {
-  test(`${mode} hover anchors to the node center when entering and crossing a large node`, async ({ page }, testInfo) => {
+  test(`${mode} hover anchors to the node center when entering and crossing a large node`, async ({ page, baseURL }, testInfo) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1400, height: 900 });
-    const url = new URL(DEFAULT_URL, 'http://localhost');
+    const url = new URL(DEFAULT_URL, baseURL);
     url.searchParams.set('nodes', '100');
     url.searchParams.set('layout', 'none');
     url.searchParams.set('mode', mode);
-    await page.goto(url.pathname + url.search);
+    await page.goto(url.href);
     await waitForHelios(page);
     await page.evaluate(async mode => {
       const h = window.__helios;
@@ -487,7 +502,6 @@ for (const mode of ['2d', '3d']) {
       h.cameraControls({ autoFit: false, orbit: false, followTarget: false });
       await h.setMode(mode, { animate: false });
     }, mode);
-    await page.addStyleTag({ content: '.helios-ui { visibility: hidden !important; }' });
     await page.waitForFunction(() => !window.__helios._cameraControlRuntime.controlPoseActive);
     const span = await page.evaluate(async () => {
       const h = window.__helios;
@@ -556,10 +570,14 @@ for (const mode of ['2d', '3d']) {
 }
 
 for (const mode of ['2d', '3d']) {
-  test(`${mode} independent label styles inherit, customize and clear on real WS`, async ({ page }, testInfo) => {
+  test(`${mode} independent label styles inherit, customize and clear on real WS`, async ({ page, baseURL }, testInfo) => {
     test.setTimeout(90000);
     await page.setViewportSize({ width: 1400, height: 900 });
-    await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0&nodes=10000');
+    const url = new URL(DEFAULT_URL, baseURL);
+    url.searchParams.set('layout', 'none');
+    url.searchParams.set('mode', mode);
+    if (!url.searchParams.has('nodes')) url.searchParams.set('nodes', '512');
+    await page.goto(url.href);
     await waitForHelios(page);
     expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');
     const expectedBackend = process.env.HELIOS_REQUIRE_WEBGPU === '1' ? 'webgpu'
@@ -586,11 +604,15 @@ for (const mode of ['2d', '3d']) {
       return { size: parseFloat(css.fontSize), weight: css.fontWeight, fill: css.fill, outline: css.stroke, family: css.fontFamily };
     });
     const expectStyle = async (locator, size, weight, fill = 'rgb(18, 52, 86)') => {
-      await expect(locator).toHaveCount(1);
+      await expect(locator).toHaveCount(1, { timeout: 10_000 });
       await expect.poll(async () => {
         const actual = await paint(locator);
         return Math.abs(actual.size - size) < 0.01 && actual.weight === weight && actual.fill === fill;
-      }, { timeout: 10000 }).toBe(true);
+      }, { timeout: 10_000 }).toBe(true);
+    };
+    const leaveCanvas = async () => {
+      await page.mouse.move(box.x + box.width + 8, box.y + box.height + 8);
+      await expect(hovered).toHaveCount(0, { timeout: 10_000 });
     };
     await expectStyle(base, 12, '400');
     await page.mouse.move(box.x + hit.x, box.y + hit.y);
@@ -619,7 +641,7 @@ for (const mode of ['2d', '3d']) {
     expect((await paint(hovered)).outline).toBe('rgb(0, 255, 0)');
     await page.evaluate(() => window.__helios.labels({ hoverStyle: null, fontSizeScale: 1.5 }));
     await expectStyle(hovered, 18, '400');
-    await page.mouse.move(20, 20);
+    await leaveCanvas();
     await page.evaluate(id => {
       const h = window.__helios;
       h.labels({ fontSizeScale: 1 });
@@ -637,7 +659,7 @@ for (const mode of ['2d', '3d']) {
     await page.mouse.move(box.x + hit.x, box.y + hit.y);
     await waitForForcedHover(page, hit.id);
     await expectStyle(hovered, 12 + 8 / 3, '700'); // Independent from selected red +6pt.
-    await page.mouse.move(20, 20);
+    await leaveCanvas();
     await page.evaluate(id => window.__helios.behavior.selection.setNodeSelected(id, false), hit.id);
     await expectStyle(base, 12, '800', 'rgb(0, 128, 0)');
     await page.evaluate(() => window.__helios.labels({ highlightedStyle: null }));

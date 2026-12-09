@@ -42,7 +42,7 @@ for (const renderer of ['webgl', 'webgpu']) for (const mode of ['2d', '3d']) {
     await expect.poll(async () => {
       const current = await ids(); return current.length > 0 && current.every(id => id < 128);
     }, { timeout: 10_000 }).toBe(true);
-    expect(await page.evaluate(() => {
+    await expect.poll(() => page.evaluate(() => {
       const h = window.__helios;
       const after = h.network.withBufferAccess(() => Array.from(h.network.getNodeAttributeBuffer('_helios_visuals_color').view.slice(0, 12)));
       return after.some((value, index) => value !== window.__beforeLabelColor[index]);

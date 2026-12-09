@@ -43,6 +43,18 @@ npm install helios-web helios-network
 
 The npm package includes TypeScript declarations for editor completion and type checking. Settings accept strings and their [named constants](./docs/option-values.md).
 
+If you use Vite, exclude both Helios packages from dependency prebundling in
+`vite.config.js` so the dev server resolves worker scripts relative to the
+installed packages.
+
+```js
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  optimizeDeps: { exclude: ['helios-web', 'helios-network'] },
+});
+```
+
 ## Basic Usage
 
 Create an element for the renderer:

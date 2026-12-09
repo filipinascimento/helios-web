@@ -14,7 +14,8 @@ export default defineConfig(({ mode }) => {
   const useHttps = mode === 'https' || process.env.HTTPS === 'true';
 
   return {
-    base: '/',
+    // Keep worker URLs relative to the library entry when another app bundles it.
+    base: './',
     plugins: [],
     resolve: {
       // When `helios-network` is brought in via `npm link`, it's a symlink to a
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       https: useHttps ? true : undefined,
+      hmr: mode === 'test' ? false : undefined,
       fs: {
         // Keep the default root allow-list PLUS allow common linked-dep paths.
         // (Specifying `allow` overrides Vite defaults, so include the app root.)

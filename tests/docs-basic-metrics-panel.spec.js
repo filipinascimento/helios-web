@@ -65,9 +65,12 @@ test.describe('docs main app metrics panel', () => {
     // Ensure the run starts (or finishes extremely quickly).
     await expect(status).toHaveText(/Running…|Done|Canceled|Session canceled/i, { timeout: 20_000 });
 
-    const canCancel = ((await runButton.textContent()) ?? '').toLowerCase().includes('cancel');
-    if (canCancel) {
-      await runButton.click();
+    const canceled = await runButton.evaluate((button) => {
+      if (!button.textContent?.toLowerCase().includes('cancel')) return false;
+      button.click();
+      return true;
+    });
+    if (canceled) {
       await expect(status).toHaveText(/Canceled|Session canceled/i, { timeout: 20_000 });
     } else {
       // If the run finished before we could cancel, it must have produced results.
