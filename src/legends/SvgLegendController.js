@@ -569,7 +569,6 @@ function legendMetrics(config, options = {}) {
     tickGap: 3 * scale,
     labelGap: 4 * scale,
     continuousTitleGap: 8 * scale,
-    continuousRightClearance: 36 * scale,
     scalarWidth: 84 * scale,
     scalarGap: 8 * scale,
     scalarBaselineOffset: 8 * scale,
@@ -613,12 +612,18 @@ function setSvgPaintAttributes(element, attrName, value, fallback) {
   else element.removeAttribute(opacityAttr);
 }
 
-function safeRectFromSize(size, insets, config) {
+function safeRectFromSize(size, insets, config, toolbar) {
   const width = Math.max(1, Math.floor(size?.width ?? 1));
   const height = Math.max(1, Math.floor(size?.height ?? 1));
   const useInsets = config?.respectDockInsets !== false;
   const appliedInsets = useInsets ? normalizeInsets(insets) : { top: 0, right: 0, bottom: 0, left: 0 };
   return {
+    toolbar: useInsets && toolbar ? {
+      left: width - toolbar.right - toolbar.width - toolbar.gap - toolbar.extraOffset,
+      right: width - toolbar.right + toolbar.gap,
+      top: toolbar.top - toolbar.gap,
+      bottom: toolbar.top + toolbar.height + toolbar.gap,
+    } : null,
     x: appliedInsets.left,
     y: appliedInsets.top,
     width: Math.max(1, width - appliedInsets.left - appliedInsets.right),
@@ -633,14 +638,21 @@ function layoutAnchoredLegends(items, safeRect, config) {
   const groups = new Map();
   const positioned = [];
 
+  function place(item, preferredX, preferredY) {
+    let x = clamp(preferredX, safeRect.x, safeRect.x + safeRect.width - item.box.width);
+    const y = clamp(preferredY, safeRect.y, safeRect.y + safeRect.height - item.box.height);
+    const toolbar = safeRect.toolbar;
+    if (toolbar && y < toolbar.bottom && y + item.box.height > toolbar.top
+      && x < toolbar.right && x + item.box.width > toolbar.left) {
+      x = Math.max(safeRect.x, toolbar.left - item.box.width);
+    }
+    positioned.push({ ...item, x, y });
+  }
+
   for (const item of items) {
     const placement = placements[item.kind] ?? 'auto';
     if (placement && typeof placement === 'object') {
-      positioned.push({
-        ...item,
-        x: clamp(safeRect.x + placement.x, safeRect.x, safeRect.x + safeRect.width - item.box.width),
-        y: clamp(safeRect.y + placement.y, safeRect.y, safeRect.y + safeRect.height - item.box.height),
-      });
+      place(item, safeRect.x + placement.x, safeRect.y + placement.y);
       continue;
     }
     const slot = placement === 'auto' ? LEGEND_SLOT_DEFAULTS[item.kind] : placement;
@@ -660,11 +672,7 @@ function layoutAnchoredLegends(items, safeRect, config) {
       const itemX = slot.endsWith('right')
         ? safeRect.x + safeRect.width - margin - item.box.width
         : safeRect.x + margin;
-      positioned.push({
-        ...item,
-        x: clamp(itemX, safeRect.x, safeRect.x + safeRect.width - item.box.width),
-        y: clamp(cursorY, safeRect.y, safeRect.y + safeRect.height - item.box.height),
-      });
+      place(item, itemX, cursorY);
       cursorY += item.box.height + gap;
     }
   }
@@ -781,7 +789,6 @@ export function deriveLegendItems({ nodeChannels, edgeChannels, labelChannels, d
 }
 
 export function layoutLegendItems(items, safeRect, config) {
-  const placements = normalizePlacements(config?.placements);
   const measured = items.map((item) => {
     const metrics = legendMetrics(config, {
       ignoreScale: item.legendType === 'scalar' && Boolean(item.preview) && config?.scalePreviewLegends !== true,
@@ -851,11 +858,6 @@ export function layoutLegendItems(items, safeRect, config) {
     const tickLabels = Array.isArray(item.tickLabels) ? item.tickLabels : [];
     const tickWidth = Math.max(0, ...tickLabels.map((line) => estimateTextWidthPx(line, fontSize - 1)));
     const titleColumn = titleLines.length ? fontSize + metrics.continuousTitleGap : 0;
-    const placement = placements[item.kind] ?? 'auto';
-    const slot = placement === 'auto' ? LEGEND_SLOT_DEFAULTS[item.kind] : placement;
-    const rightClearance = typeof slot === 'string' && slot.endsWith('right')
-      ? metrics.continuousRightClearance
-      : 0;
     const strokeOverflow = Math.ceil(Math.max(2 * metrics.scale, resolveTextOutlineStrokeWidth(config, fontSize - 1) * 0.5));
     const width = Math.ceil(
       metrics.paddingX * 2
@@ -866,15 +868,14 @@ export function layoutLegendItems(items, safeRect, config) {
       + metrics.tickLength
       + metrics.labelGap
       + tickWidth
-      + strokeOverflow
-      + rightClearance,
+      + strokeOverflow,
     );
     const height = Math.ceil((metrics.paddingY * 2) + Math.max(metrics.barHeight, titleSpan));
     return {
       ...item,
       titleLines,
       box: {
-        width: Math.max(88, width),
+        width,
         height: Math.max(108, height),
       },
     };
@@ -1082,8 +1083,9 @@ export class SvgLegendController {
     const size = this.helios.size ?? this.helios.layers?.size ?? { width: 1, height: 1 };
     const safeRect = safeRectFromSize(
       size,
-      typeof this.helios.overlayInsets === 'function' ? this.helios.overlayInsets() : null,
+      this.helios._baseOverlayInsets ?? this.helios.overlayInsets?.(),
       this._config,
+      this.helios._quickControls?.legendExclusion,
     );
     const updateInputSignature = this._updateInputSignature(this._config, size, safeRect);
     if (updateInputSignature === this._lastUpdateInputSignature && this._lastSignature) {
@@ -1101,7 +1103,6 @@ export class SvgLegendController {
     const signature = JSON.stringify({
       positioned,
       safeRect,
-      insets: typeof this.helios.overlayInsets === 'function' ? this.helios.overlayInsets() : null,
       background: this.helios.background?.() ?? null,
       config: this._config,
       interaction: this._legendInteractionSignature(items),
@@ -1120,6 +1121,7 @@ export class SvgLegendController {
       size,
       options.insets ?? null,
       config,
+      options.toolbar,
     );
     const items = this.deriveItems({ ...options, config, size });
     if (!items.length) return null;

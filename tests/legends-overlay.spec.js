@@ -25,6 +25,28 @@ async function readLegends(page) {
 }
 
 test.describe('legends overlay', () => {
+  test('density scale stays against the right edge below the toolbar and clears it in a shorter view', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32');
+    await waitForHelios(page);
+    await page.evaluate(() => {
+      document.querySelector('#app').style.width = '310px';
+      window.__helios.density({ enabled: true, property: 'Uniform' });
+      window.__helios.legends({ showDensity: true, showNodeColor: false });
+    });
+    for (const height of [390, 280, 390]) {
+      await page.locator('#app').evaluate((app, h) => { app.style.height = h + 'px'; }, height);
+      await expect.poll(() => page.evaluate((h) => {
+        const legend = document.querySelector('.helios-legend[data-legend-kind="density"]')?.getBoundingClientRect();
+        const toolbar = document.querySelector('.helios-quick-controls')?.getBoundingClientRect();
+        const view = document.querySelector('.helios-layer-svg')?.getBoundingClientRect();
+        if (!legend || !toolbar || view?.height !== h) return false;
+        return h === 390
+          ? legend.top > toolbar.bottom && view.right - legend.right < 30
+          : legend.top < toolbar.bottom && legend.right <= toolbar.left && toolbar.left - legend.right < 30;
+      }, height)).toBe(true);
+    }
+  });
+
   test('continuous legend ramps preserve the native colormap between ticks', async ({ page }) => {
     await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32');
     await waitForHelios(page);

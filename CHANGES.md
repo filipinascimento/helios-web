@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Density and color legends stay at their chosen edge when there is room below the quick controls.
+
 - D3 colormaps accept short names such as `viridis`, `rdbu`, and `tableau10`.
 
 ## 0.12.0

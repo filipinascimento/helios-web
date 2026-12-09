@@ -771,7 +771,7 @@ test('layoutLegendItems keeps auto-placed legends inside the safe rect', () => {
   assert.ok(density.x + density.box.width <= 1000 - 12);
 });
 
-test('layoutLegendItems offsets right-side continuous legends away from controls', () => {
+test('continuous legends use the same measured width at either edge', () => {
   const item = {
     kind: 'edgeColor',
     legendType: 'continuous',
@@ -805,8 +805,8 @@ test('layoutLegendItems offsets right-side continuous legends away from controls
 
   assert.ok(left);
   assert.ok(right);
-  assert.ok(right.box.width >= left.box.width + 28);
-  assert.ok(right.x + left.box.width <= safeRect.x + safeRect.width - baseConfig.margin - 28);
+  assert.equal(right.box.width, left.box.width);
+  assert.equal(right.x + right.box.width, safeRect.x + safeRect.width - baseConfig.margin);
 });
 
 test('layoutLegendItems gives node size legends enough width for nested samples and labels', () => {

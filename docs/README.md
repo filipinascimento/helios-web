@@ -566,6 +566,8 @@ gray outline. Disable this with `legends({ interactiveCategorical: false })`,
 or tune hover and click separately with `legendHoverHighlight` and
 `legendClickSelect`.
 
+The density color scale sits at the bottom right by default. It stays against the plot margin when it fits below the quick controls. In shorter views, legends that overlap the toolbar move beside it. Docked panels still reserve their own space.
+
 Density uses `interactionFilter: 'auto'` by default: selected nodes contribute
 when any are selected, otherwise real highlighted nodes contribute when present,
 otherwise the active/render-filtered graph contributes. Virtual `HOVER` does not

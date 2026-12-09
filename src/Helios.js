@@ -1347,7 +1347,7 @@ const QUICK_CONTROL_DEFAULTS = Object.freeze({
   buttonSize: 34,
   gap: 6,
   margin: 12,
-  legendOffset: 64,
+  legendOffset: 0,
   zoomFactor: 1.25,
 });
 const QUICK_CONTROL_HELIOS_URL = 'https://heliosweb.io/';
@@ -8245,17 +8245,10 @@ export class Helios extends EventTarget {
       }
     }
     if (options.includeLegends) {
-      const exportInsets = options.includeInterface === true
-        ? {
-            top: Math.max(0, Number(this._overlayInsets?.top ?? 0)),
-            right: Math.max(0, Number(this._overlayInsets?.right ?? 0)),
-            bottom: Math.max(0, Number(this._overlayInsets?.bottom ?? 0)),
-            left: Math.max(0, Number(this._overlayInsets?.left ?? 0)),
-          }
-        : { top: 0, right: 0, bottom: 0, left: 0 };
       const legendGroup = this._legends?.createSnapshot?.({
         size: targetSize,
-        insets: exportInsets,
+        insets: options.includeInterface ? this._baseOverlayInsets : null,
+        toolbar: options.includeInterface ? this._quickControls?.legendExclusion : null,
         viewportHeight: options.height * Number(options.legendScale ?? 1),
         config: {
           enabled: true,
@@ -8765,6 +8758,7 @@ export class Helios extends EventTarget {
 
     this.removeResizeListener = this.layers.onResize((size) => {
       this.size = size;
+      this._updateQuickControlsPlacement();
       if (this.renderer?.resize) {
         this.renderer.resize(size);
       }
@@ -12421,6 +12415,7 @@ export class Helios extends EventTarget {
   --helios-quick-shadow: 0 12px 30px rgba(31, 35, 40, 0.12);
 }
 .helios-quick-controls__button {
+  box-sizing: border-box;
   width: var(--helios-quick-size, 44px);
   height: var(--helios-quick-size, 44px);
   display: grid;
@@ -12824,6 +12819,16 @@ export class Helios extends EventTarget {
     };
     root.style.top = `${placement.top + config.margin}px`;
     root.style.right = `${placement.right + config.margin}px`;
+    // SVG coordinates start at the inset viewport, while the toolbar is mounted on the root.
+    const count = Object.keys(this._quickControls.buttons).length;
+    this._quickControls.legendExclusion = config.reserveLegendSpace ? {
+      top: placement.top - viewport.top + config.margin,
+      right: placement.right - viewport.right + config.margin,
+      width: config.buttonSize,
+      height: count * config.buttonSize + (count - 1) * config.gap,
+      gap: config.gap,
+      extraOffset: config.legendOffset,
+    } : null;
   }
 
   _updateQuickControlsOverlayInsets() {
