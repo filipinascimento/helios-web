@@ -3326,7 +3326,8 @@ export class MappersPanel {
               };
 
               const applyPaletteUi = (keyRaw) => {
-                const key = String(keyRaw ?? '').trim() || defaultCategoricalPalette;
+                const input = String(keyRaw ?? '').trim() || defaultCategoricalPalette;
+                const key = resolveColormap(input)?.name ?? input;
                 selectedPaletteName = key;
                 paletteDisplayLabel.textContent = resolvePaletteDisplay(key);
                 paletteDisplay.title = paletteDisplayLabel.textContent;

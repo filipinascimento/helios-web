@@ -31,6 +31,23 @@ function rowByTitle(page, panel, title) {
 }
 
 test.describe('mappers panel colormap picker', () => {
+  test('selects the canonical palette row for a mapper nickname', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
+    await waitForDiagnostics(page);
+    await page.evaluate(() => {
+      const helios = window.__helios;
+      helios.behavior.mappers.setChannelConfig('node', 'color', {
+        type: 'colormap', attributes: '$index', colormap: 'viridis', domain: [0, 49],
+      });
+    });
+    const panel = await ensureMappersPanelVisible(page);
+    const display = panel.locator('button.helios-ui-colormap-picker__display').first();
+    await expect(display).toHaveAttribute('data-colormap-key', 'interpolateViridis');
+    await display.click();
+    const selected = page.locator('.helios-ui-colormap-popover:visible [data-selected="true"]');
+    await expect(selected).toHaveAttribute('data-key', 'interpolateViridis');
+  });
+
   test('shows searchable list with thumbnails', async ({ page }) => {
     await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
     const diagnostics = await waitForDiagnostics(page);

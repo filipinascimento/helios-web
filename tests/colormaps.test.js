@@ -41,6 +41,28 @@ test('d3 interpolator resolves by name and scales across domain', () => {
   assert.ok(start[2] > end[2], 'expected less blue at the end of the scale');
 });
 
+test('D3 nicknames use the canonical descriptor and prefer continuous ramps', () => {
+  for (const [name, descriptor] of Object.entries(colormaps.d3)) {
+    const short = name.replace(/^(interpolate|scheme)/, '');
+    const expected = colormaps.d3[`interpolate${short}`] ?? descriptor;
+    assert.equal(colormapToInterpolator(short), expected.interpolate, name);
+    assert.equal(colormapToInterpolator(` D3: ${short.toUpperCase()} `), expected.interpolate);
+    assert.equal(colormapToInterpolator(name), descriptor.interpolate);
+  }
+  assert.deepEqual(colormapToScheme('tableau10', 10), colormapToScheme('schemeTableau10', 10));
+  assert.throws(() => colormapToInterpolator('not-a-palette'), /Unknown colormap/);
+});
+
+test('a visits mapper accepts viridis and keeps its domain and clamping', () => {
+  const mapper = new Mapper();
+  const options = { domain: [20, 90], clamp: true };
+  mapper.channel('color').from('visits').colormap('viridis', options).done();
+  const canonical = createColormapScale('interpolateViridis', options);
+  for (const visits of [0, 20, 55, 90, 100]) {
+    assert.deepEqual(mapper.mapItem({ visits }).color, canonical(visits));
+  }
+});
+
 test('continuous colormap can be sampled as categorical scheme', () => {
   const scheme = colormapToScheme(colormaps.d3.interpolatePlasma, 6);
   assert.equal(scheme.length, 6);

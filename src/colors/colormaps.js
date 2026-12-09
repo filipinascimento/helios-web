@@ -386,13 +386,15 @@ export const DEFAULT_NODE_COLORMAP = 'CET_L08-NeonBurst';
 
 /**
  * Resolve a colormap name, descriptor, or function to a descriptor.
+ * D3 names accept case-insensitive nicknames such as `viridis` and `tableau10`.
+ * When a ramp and scheme share a nickname, the nickname selects the ramp.
  *
  * @public
  * @apiSection Colormaps
  * @param {string|Function|object} input - Colormap reference.
  * @returns {object|null} Resolved descriptor, or `null` when not found.
  * @example
- * const viridis = resolveColormap('interpolateViridis');
+ * const viridis = resolveColormap('viridis'); // interpolateViridis
  */
 export function resolveColormap(input) {
   if (!input) return null;
@@ -435,7 +437,7 @@ export function resolveColormap(input) {
     .replace(/^cet:\s*/, 'cet_');
   if (registry.has(key)) return registry.get(key);
   if (registry.has(normalizedInput.toLowerCase())) return registry.get(normalizedInput.toLowerCase());
-  return null;
+  return registry.get(`interpolate${key}`) ?? registry.get(`scheme${key}`) ?? null;
 }
 
 /**

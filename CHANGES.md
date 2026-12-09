@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- D3 colormaps accept short names such as `viridis`, `rdbu`, and `tableau10`.
+
 ## 0.12.0
 
 - Layout workers resolve relative to the installed library when building a Vite application.

@@ -96,6 +96,7 @@ The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:
 - [Edge routing and self-loops](./docs/README.md#parallel-edges)
 - API reference: <https://heliosweb.io/docs/api/>
 - Persistence: <https://heliosweb.io/docs/guides/persistence/>
+- [Mappers and colormaps](docs/MAPPERS.md)
 - [Mapping node attributes to edge endpoints](docs/MAPPERS.md#read-node-values-at-edge-endpoints)
 - [Mapping label appearance](docs/MAPPERS.md#label-appearance)
 - [Mapping node shapes](docs/README.md#node-shapes)

@@ -31,6 +31,15 @@ Available channels include `color`, `size`, `width`, and `opacity` on both node 
 
 Mapper-driven visuals allocate attribute buffers on demand. Channels in constant mode use uniforms and won’t create per-node/edge attributes unless another mapper needs them. Once created, buffers are kept around even if you switch back to constants.
 
+## Colormap nicknames
+
+You can omit the D3 prefix when passing a name to a mapper or scale. For example, `viridis`, `magma`, and `plasma` select continuous ramps, and `tableau10` selects the Tableau categorical palette. Names ignore case. If D3 provides both forms, `blues` selects the continuous `interpolateBlues` ramp. Use `schemeBlues` for its discrete steps.
+
+```js
+helios.nodeMapper.channel('color').from('visits')
+  .colormap('viridis', { domain: [20, 90], clamp: true }).done();
+```
+
 ## Label appearance
 
 In **Mappers → Labels**, pick a channel, choose a node attribute, edit its scale or category assignments, and click **Apply**. Choose **Label settings** and apply to restore the shared value. Label visibility and the attribute used as the text are set separately in the label controls.

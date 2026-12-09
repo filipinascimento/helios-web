@@ -1,3 +1,4 @@
+import { resolveColormap } from '../../colors/colormaps.js';
 import { colormapToCssGradient } from '../utils/colormapPreview.js';
 
 const DEFAULT_GROUP_ORDER = ['d3', 'cmasher', 'CET', 'helios', 'other'];
@@ -245,7 +246,8 @@ export class ColormapPickerControl {
   }
 
   applySelectionToUi(keyRaw) {
-    const key = String(keyRaw ?? '').trim() || this.fallbackValue;
+    const input = String(keyRaw ?? '').trim() || this.fallbackValue;
+    const key = resolveColormap(input)?.name ?? input;
     this.value = key;
     const entry = this.resolveEntry(key);
     const text = this.formatDisplay(entry, key);
