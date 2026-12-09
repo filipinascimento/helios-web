@@ -70,6 +70,7 @@ import {
 } from './rendering/engine/GraphLayer.js';
 import { normalizeAmbientOcclusionMode } from './rendering/engine/AmbientOcclusionMode.js';
 import { normalizeAmbientOcclusionQuality } from './rendering/engine/AmbientOcclusionQuality.js';
+import { renderVectorGraph } from './export/vectorFigure.js';
 import {
   buildFigureExportPresetList,
   getFigureExportCapability,
@@ -7935,6 +7936,8 @@ export class Helios extends EventTarget {
     const supersampling = Number(options.supersampling ?? 1);
     const capability = getFigureExportCapability(this.renderer, supersampling);
     return resolveFigureExportOptions(options, {
+      network: options.format === 'svg' ? this._getRenderNetwork?.() ?? this.network : null,
+      densityEnabled: this._densityConfig?.enabled === true,
       renderer: this.renderer,
       capability,
       windowSize: this.layers?.size ?? this.size ?? { width: 1, height: 1 },
@@ -8199,6 +8202,8 @@ export class Helios extends EventTarget {
           exportUniforms = renderer.camera.getUniforms?.() ?? null;
         }
         const labelGroup = await labelsBehavior?.createSnapshot?.({
+          scale: options.format === 'svg' && options.resolvedSvgMode === 'vector'
+            ? options.width / exportFigureLogicalViewport.width : 1,
           timestamp: this.scheduler?.now?.() ?? 0,
           uniforms: exportUniforms,
           config: {
@@ -8245,6 +8250,7 @@ export class Helios extends EventTarget {
           scale: legendScale,
           maxScale: 64,
           scalePreviewLegends: true,
+          vectorColorRamp: options.format === 'svg' && options.resolvedSvgMode === 'vector',
           illustratorCompatible: options.format === 'svg',
           fontFamily: options.format === 'svg' ? ILLUSTRATOR_EXPORT_FONT_FAMILY : legendBaseConfig.fontFamily,
         },
@@ -8288,8 +8294,7 @@ export class Helios extends EventTarget {
     return canvasToBlob(outputCanvas, 'image/png');
   }
 
-  _composeFigureSvg(canvas, overlaySvg, options) {
-    const bitmapHref = canvas.toDataURL('image/png');
+  _composeFigureSvg(graphMarkup, overlaySvg, options) {
     const overlays = overlaySvg
       ? Array.from(overlaySvg.childNodes).map((node) => elementToMarkup(node)).join('')
       : '';
@@ -8299,7 +8304,7 @@ export class Helios extends EventTarget {
     const svgText = [
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${options.width}" height="${options.height}" viewBox="0 0 ${options.width} ${options.height}">`,
       backgroundRect,
-      `<image width="${options.width}" height="${options.height}" href="${bitmapHref}" xlink:href="${bitmapHref}" />`,
+      graphMarkup,
       overlays,
       '</svg>',
     ].join('');
@@ -8311,8 +8316,8 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Figure Export
-   * @param {object} [options] - Figure export options including `format`,
-   * `preset`, `width`, `height`, `supersampling`, `includeLabels`,
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [options] - Figure export options including `format`,
+   * `svgMode` (auto, vector or hybrid), `preset`, `width`, `height`, `supersampling`, `includeLabels`,
    * `includeLegends`, `includeInterface`, `transparentBackground`, and
    * `legendScale`.
    * @returns {Promise<Blob>} Image blob for the requested figure.
@@ -8345,11 +8350,18 @@ export class Helios extends EventTarget {
     }
     try {
       const frame = await this._prepareFigureExportFrame();
+      if (exportOptions.format === 'svg' && exportOptions.resolvedSvgMode === 'vector') {
+        const graph = await renderVectorGraph(this, frame, exportOptions);
+        return this._composeFigureSvg(graph, await this._captureFigureOverlay(exportOptions), exportOptions);
+      }
       const bitmapCanvas = await this._captureFigureBitmap(exportOptions, frame);
       const overlaySvg = await this._captureFigureOverlay(exportOptions);
-      return exportOptions.format === 'svg'
-        ? this._composeFigureSvg(bitmapCanvas, overlaySvg, exportOptions)
-        : await this._composeFigurePng(bitmapCanvas, overlaySvg, exportOptions);
+      if (exportOptions.format === 'svg') {
+        const href = bitmapCanvas.toDataURL('image/png');
+        const image = `<image width="${resolved.width}" height="${resolved.height}" href="${href}" xlink:href="${href}" />`;
+        return this._composeFigureSvg(image, overlaySvg, exportOptions);
+      }
+      return await this._composeFigurePng(bitmapCanvas, overlaySvg, exportOptions);
     } finally {
       this.scheduler?.requestRender?.();
     }
@@ -8360,7 +8372,7 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Figure Export
-   * @param {object} [options] - Full export options that should be previewed.
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [options] - Full export options that should be previewed.
    * @param {{maxWidth?:number,maxHeight?:number,supersampling?:number|string}} [previewOptions]
    * Preview output constraints.
    * @returns {Promise<Blob>} PNG preview blob.
@@ -8380,6 +8392,15 @@ export class Helios extends EventTarget {
     };
     const previewRequest = resolveFigurePreviewThumbnailOptions(fullExportOptions, previewOptions);
     const previewResolved = this._resolveFigureExportOptions(previewRequest);
+    if (resolved.format === 'svg' && resolved.resolvedSvgMode === 'vector') {
+      const svg = await this.exportFigureBlob(resolved);
+      const image = await loadSvgImage(await svg.text());
+      const canvas = document.createElement('canvas');
+      canvas.width = previewResolved.width;
+      canvas.height = previewResolved.height;
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvasToBlob(canvas, 'image/png');
+    }
     const previewExportOptions = {
       ...previewResolved,
       format: 'png',
@@ -8432,9 +8453,9 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Figure Export
-   * @param {string|object} [filenameOrOptions] - Download filename or figure
+   * @param {string|import("./types/public-api.js").ExporterBehaviorOptions} [filenameOrOptions] - Download filename or figure
    * export options.
-   * @param {object} [maybeOptions] - Figure export options when the first
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [maybeOptions] - Figure export options when the first
    * argument is a filename.
    * @returns {Promise<object>} Download metadata containing `blob`, `filename`,
    * `format`, logical dimensions, bitmap dimensions, and supersampling.

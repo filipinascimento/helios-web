@@ -19,6 +19,7 @@ export { EDGE_ARROW_HEADS, EDGE_DECORATIONS, EDGE_DECORATION_FLAGS } from './ren
 export { NODE_SHAPES } from './rendering/engine/shaders/nodeContour.js';
 
 export {
+  FigureSvgMode,
   EdgeArrowHead,
   EdgeRouting,
   SelectedEdgeDirection,

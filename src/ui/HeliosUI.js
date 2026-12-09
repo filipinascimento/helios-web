@@ -2349,6 +2349,31 @@ export class HeliosUI {
           exportFormatSelect.appendChild(opt);
         }
 
+        const svgModeSelect = document.createElement('select');
+        svgModeSelect.className = 'helios-ui-select';
+        svgModeSelect.setAttribute('aria-label', 'SVG content');
+        for (const [value, label] of [['auto', 'Automatic'], ['vector', 'Editable vectors'], ['hybrid', 'Image with vector overlays']]) {
+          svgModeSelect.add(new Option(label, value));
+        }
+        const svgWarningIcon = formatWarning.cloneNode(true);
+        svgWarningIcon.setAttribute('aria-label', 'SVG export warning');
+        svgWarningIcon.tabIndex = 0;
+        const svgModeControls = document.createElement('div');
+        svgModeControls.className = 'helios-ui-row__controls';
+        svgModeControls.append(svgModeSelect, svgWarningIcon);
+        const svgModeRow = createAlignedRow({ title: 'SVG content', controls: svgModeControls }).row;
+        const svgWarning = document.createElement('div');
+        svgWarning.setAttribute('role', 'status');
+        const syncSvgWarning = ({svgWarning: message = ''}) => {
+          if (svgWarning.textContent !== message) svgWarning.textContent = message;
+          svgWarning.hidden = !message;
+          svgWarningIcon.hidden = !message;
+          if (svgWarningIcon.title !== message) {
+            svgWarningIcon.title = message;
+            svgWarningIcon.setAttribute('aria-label', message ? `SVG export warning. ${message}` : 'SVG export warning');
+          }
+        };
+
         const exportExtEl = document.createElement('span');
         exportExtEl.className = 'helios-ui-network__ext';
 
@@ -2943,7 +2968,7 @@ export class HeliosUI {
             maxWidth: 320,
             maxHeight: 180,
           });
-          const signature = JSON.stringify(thumbnailOptions);
+          const signature = JSON.stringify([thumbnailOptions, resolved.format, resolved.resolvedSvgMode, resolved.width, resolved.height]);
           if (!force && previewCapturedSignature === signature && previewCapturedSceneVersion === previewSceneVersion) {
             previewDirty = false;
             renderPreviewSummary(resolved, thumbnailOptions);
@@ -3024,6 +3049,7 @@ export class HeliosUI {
           if (!state) return;
           if (exportNameInput.value !== state.baseName) exportNameInput.value = state.baseName;
           if (exportFormatSelect.value !== state.format) exportFormatSelect.value = state.format;
+          svgModeSelect.value = state.svgMode ?? 'auto';
           if (presetSelect.value !== String(state.preset ?? '')) presetSelect.value = String(state.preset ?? '');
           if (customWidthInput.value !== String(state.width ?? customWidthInput.value)) customWidthInput.value = String(state.width ?? customWidthInput.value);
           if (customHeightInput.value !== String(state.height ?? customHeightInput.value)) customHeightInput.value = String(state.height ?? customHeightInput.value);
@@ -3058,13 +3084,15 @@ export class HeliosUI {
           const presets = capability?.presets ?? [];
           const previous = presetSelect.value || capability?.defaultPreset || 'window';
           presetSelect.replaceChildren();
+          const resolved = resolveFigureState();
+          const raster = resolved.format !== 'svg' || resolved.resolvedSvgMode === 'hybrid';
           let firstAvailable = 'custom';
           for (const entry of presets) {
             const opt = document.createElement('option');
             opt.value = entry.id;
-            opt.textContent = entry.available === false ? `${entry.label} (unavailable)` : entry.label;
-            opt.disabled = entry.available === false;
-            if (entry.available !== false && firstAvailable === 'custom') firstAvailable = entry.id;
+            opt.textContent = raster && entry.available === false ? `${entry.label} (unavailable)` : entry.label;
+            opt.disabled = raster && entry.available === false;
+            if (!opt.disabled && firstAvailable === 'custom') firstAvailable = entry.id;
             presetSelect.appendChild(opt);
           }
           presetSelect.value = Array.from(presetSelect.options).some((opt) => opt.value === previous && !opt.disabled)
@@ -3080,6 +3108,7 @@ export class HeliosUI {
           return resolveFigureExportOptions({
             filename: exportNameInput.value,
             format: exportFormatSelect.value,
+            svgMode: svgModeSelect.value,
             preset: presetSelect.value,
             width: customWidthInput.value,
             height: customHeightInput.value,
@@ -3092,6 +3121,8 @@ export class HeliosUI {
             alphaMode: alphaModeControl.value,
           }, {
             renderer: this.helios?.renderer,
+            network: this.helios?._getRenderNetwork?.() ?? this.helios?.network,
+            densityEnabled: this.helios?.densityEnabled?.(),
             capability,
             windowSize: this.helios?.layers?.size ?? this.helios?.size ?? { width: 1, height: 1 },
           });
@@ -3113,6 +3144,8 @@ export class HeliosUI {
           applyExporterStateToControls();
           syncExportExtension();
           const resolved = resolveFigureState();
+          svgModeRow.style.display = resolved.format === 'svg' ? '' : 'none';
+          syncSvgWarning(resolved);
           const isCustom = resolved.preset === 'custom';
           customWidthInput.disabled = !isCustom;
           customHeightInput.disabled = !isCustom;
@@ -3132,6 +3165,10 @@ export class HeliosUI {
           }
         };
 
+        svgModeSelect.addEventListener('change', () => {
+          pushExporterUiState({ svgMode: svgModeSelect.value });
+          syncExportUi();
+        });
         exportFormatSelect.addEventListener('change', () => {
           pushExporterUiState({ format: exportFormatSelect.value });
           syncExportUi();
@@ -3189,9 +3226,10 @@ export class HeliosUI {
         const exportTabContent = document.createElement('div');
         exportTabContent.appendChild(createAlignedRow({
           title: 'Format',
-          hint: 'PNG exports a bitmap. SVG embeds the bitmap and keeps labels/legends as vectors.',
+          hint: 'PNG exports a bitmap. SVG can keep the graph editable. Automatic uses vectors for small 2D views.',
           controls: exportFormatSelect,
         }).row);
+        exportTabContent.append(svgModeRow, svgWarning);
         exportTabContent.appendChild(createAlignedRow({
           title: 'Size',
           hint: 'Pick a preset based on the figure size. Window presets use the current view size.',
@@ -3410,7 +3448,16 @@ export class HeliosUI {
         attachAttributeListeners();
         this._controlCleanups.add(() => attributeEventsUnsub?.());
 
+        // Effects and projection may change through the API with the Figure tab open.
+        let warningTimer = null;
+        this._controlCleanups.add(() => clearTimeout(warningTimer));
         const onAfterRender = () => {
+          if (figureTabActive && exportFormatSelect.value === 'svg' && warningTimer == null) {
+            warningTimer = setTimeout(() => {
+              warningTimer = null;
+              if (figureTabActive) syncSvgWarning(resolveFigureState());
+            }, 250);
+          }
           if (previewIgnoreRenderEvents > 0) {
             previewIgnoreRenderEvents -= 1;
             return;

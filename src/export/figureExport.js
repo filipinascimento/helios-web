@@ -1,3 +1,4 @@
+import { FigureSvgMode } from '../apiValues.js';
 /**
  * Built-in figure size presets for Helios exports.
  *
@@ -197,6 +198,33 @@ export function getFigureExportCapability(renderer, supersampling = 1) {
   };
 }
 
+// Count drawable objects, because a dense graph can have few nodes and many edges.
+const AUTO_VECTOR_OBJECT_LIMIT = 10_000;
+
+export function normalizeFigureSvgMode(value = 'auto') {
+  if (Object.values(FigureSvgMode).includes(value)) return value;
+  throw new RangeError(`Unknown SVG mode: ${value}`);
+}
+
+// List only enabled effects on graph primitives that can contribute to the figure.
+function vectorEffectDifferences(context, spatial) {
+  const layer = context.renderer?.graphLayer;
+  const nodes = context.network?.nodeCount > 0;
+  const edges = context.network?.edgeCount > 0 && layer?.shouldRenderEdges?.() !== false;
+  const effects = [];
+  if (context.densityEnabled) effects.push('density field');
+  if (nodes && layer?.isNodeShadingEnabled?.()) effects.push('node lighting');
+  if (edges && layer?.isEdgeShadingEnabled?.()) effects.push('edge lighting');
+  if (spatial && ((nodes && layer?.isAmbientOcclusionNodesEnabled?.()) || (edges && layer?.isAmbientOcclusionEdgesEnabled?.()))) {
+    effects.push('ambient occlusion');
+  }
+  const blend = layer?.edgeTransparencyMode;
+  if (blend && blend !== 'alpha' && (edges || (nodes && layer.nodeBlendWithEdges))) {
+    effects.push(`${blend} blending`);
+  }
+  return effects;
+}
+
 /**
  * Normalize figure export options into concrete dimensions and capture flags.
  *
@@ -215,6 +243,17 @@ export function resolveFigureExportOptions(options = {}, context = {}) {
   const windowDevicePixelRatio = normalizePositiveNumber(context.windowDevicePixelRatio, 1);
   const preset = requestedPreset || (options.width || options.height ? 'custom' : getDefaultFigureExportPreset(windowDevicePixelRatio));
   const format = normalizeFigureExportFormat(options.format, 'png');
+  const svgMode = normalizeFigureSvgMode(options.svgMode);
+  const large = (context.network?.nodeCount ?? 0) + (context.network?.edgeCount ?? 0) > AUTO_VECTOR_OBJECT_LIMIT;
+  const spatial = context.renderer?.camera?.mode === '3d';
+  const resolvedSvgMode = svgMode === 'auto' ? (large || spatial ? 'hybrid' : 'vector') : svgMode;
+  const editable = format === 'svg' && resolvedSvgMode === 'vector';
+  const svgEffects = editable ? vectorEffectDifferences(context, spatial) : [];
+  const svgWarning = editable ? [
+    large ? 'This SVG may be large and slow to open in a vector editor.' : '',
+    spatial ? '3D exports use projected shapes. Overlapping objects can appear in a different order.' : '',
+    svgEffects.length ? `Choose “Image with vector overlays” to preserve these effects: ${svgEffects.join(', ')}.` : '',
+  ].filter(Boolean).join(' ') : '';
   const windowSize = context.windowSize ?? {};
   const baseName = sanitizeFigureExportBaseName(options.baseName ?? options.name ?? options.filename ?? 'figure');
   const supersampling = resolveFigureExportSupersampling(options.supersampling, 1);
@@ -260,11 +299,16 @@ export function resolveFigureExportOptions(options = {}, context = {}) {
   const framebufferHeight = bitmapHeight;
   const cropX = 0;
   const cropY = 0;
-  const fitsCapability = bitmapWidth <= capability.maxBitmapDimension && bitmapHeight <= capability.maxBitmapDimension;
+  const fitsCapability = (format === 'svg' && resolvedSvgMode === 'vector')
+    || (bitmapWidth <= capability.maxBitmapDimension && bitmapHeight <= capability.maxBitmapDimension);
 
   return {
     preset: dimensions.preset,
     format,
+    svgMode,
+    resolvedSvgMode,
+    svgWarning,
+    svgEffects,
     baseName,
     filename: normalizeFigureExportFilename(options.filename ?? baseName, format, baseName),
     includeLegends: options.includeLegends !== false,

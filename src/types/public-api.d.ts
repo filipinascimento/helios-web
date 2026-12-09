@@ -1,5 +1,5 @@
 // Explicit public contracts for overloads, generics and option objects.
-import type { NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
+import type { FigureSvgMode, NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
 
 export type SerializablePrimitive = string | number | boolean | null;
@@ -765,6 +765,8 @@ export interface ExporterBehaviorOptions {
   name?: string;
   filename?: string;
   format?: 'png' | 'jpeg' | 'webp' | 'svg' | string;
+  /** Choose how the graph is represented inside the SVG file. */
+  svgMode?: FigureSvgMode;
   preset?: string | null;
   width?: number | null;
   height?: number | null;
@@ -797,6 +799,12 @@ export interface ExporterBehaviorState extends ExporterBehaviorOptions {
 export class ExporterBehavior extends Behavior<ExporterBehaviorOptions, ExporterBehaviorState> {
   static id: 'exporter';
   state: ExporterBehaviorState;
+  getResolvedOptions(overrides?: ExporterBehaviorOptions): ExporterBehaviorOptions & {
+    resolvedSvgMode: 'vector' | 'hybrid';
+    svgEffects: string[];
+    svgWarning: string;
+    fitsCapability: boolean;
+  };
   exporter(options?: ExporterBehaviorOptions): this | ExporterBehaviorState;
   baseName(value?: string): string | this;
   format(value?: string): string | this;

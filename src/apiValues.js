@@ -851,3 +851,16 @@ export const BehaviorId = Object.freeze({
   Mappers: 'mappers',
   Selection: 'selection',
 });
+
+/** @typedef {(typeof FigureSvgMode)[keyof typeof FigureSvgMode]} FigureSvgMode */
+/**
+ * SVG graph representation. Automatic exports editable geometry for 2D views
+ * with up to 10,000 nodes and edges combined. Hybrid embeds the rendered graph.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FigureSvgMode.Auto` = `'auto'`
+ * - `FigureSvgMode.Vector` = `'vector'`
+ * - `FigureSvgMode.Hybrid` = `'hybrid'`
+ */
+export const FigureSvgMode = Object.freeze({ Auto: 'auto', Vector: 'vector', Hybrid: 'hybrid' });

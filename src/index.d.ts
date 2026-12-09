@@ -16,6 +16,22 @@ export const EDGE_DECORATION_FLAGS: Readonly<{
 }>;
 /** The array index is the stored shape code. Append new variants to preserve existing codes. */
 export const NODE_SHAPES: readonly ("triangle" | "diamond" | "circle" | "square" | "cross" | "star" | "wye")[];
+export type FigureSvgMode = (typeof FigureSvgMode)[keyof typeof FigureSvgMode];
+/**
+ * SVG graph representation. Automatic exports editable geometry for 2D views
+ * with up to 10,000 nodes and edges combined. Hybrid embeds the rendered graph.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `FigureSvgMode.Auto` = `'auto'`
+ * - `FigureSvgMode.Vector` = `'vector'`
+ * - `FigureSvgMode.Hybrid` = `'hybrid'`
+ */
+export const FigureSvgMode: Readonly<{
+    Auto: "auto";
+    Vector: "vector";
+    Hybrid: "hybrid";
+}>;
 export type EdgeArrowHead = (typeof EdgeArrowHead)[keyof typeof EdgeArrowHead];
 /**
  * Shape at the target end of every arrow. Set it with `helios.edgeArrowHead()`.
@@ -1278,8 +1294,8 @@ declare module "./types/public-api.js" {
    *
    * @public
    * @apiSection Figure Export
-   * @param {object} [options] - Figure export options including `format`,
-   * `preset`, `width`, `height`, `supersampling`, `includeLabels`,
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [options] - Figure export options including `format`,
+   * `svgMode` (auto, vector or hybrid), `preset`, `width`, `height`, `supersampling`, `includeLabels`,
    * `includeLegends`, `includeInterface`, `transparentBackground`, and
    * `legendScale`.
    * @returns {Promise<Blob>} Image blob for the requested figure.
@@ -1294,20 +1310,20 @@ declare module "./types/public-api.js" {
    *   includeLegends: true,
    * });
    */
-    exportFigureBlob(options?: object): Promise<Blob>;
+    exportFigureBlob(options?: import("./types/public-api.js").ExporterBehaviorOptions): Promise<Blob>;
 /**
    * Capture a scaled PNG preview for a full-size figure export request.
    *
    * @public
    * @apiSection Figure Export
-   * @param {object} [options] - Full export options that should be previewed.
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [options] - Full export options that should be previewed.
    * @param {{maxWidth?:number,maxHeight?:number,supersampling?:number|string}} [previewOptions]
    * Preview output constraints.
    * @returns {Promise<Blob>} PNG preview blob.
    * @remarks Preview capture keeps the full export's framing and overlay intent
    * while using smaller raster dimensions for UI previews.
    */
-    exportFigurePreviewBlob(options?: object, previewOptions?: { maxWidth?: number; maxHeight?: number; supersampling?: number | string; }): Promise<Blob>;
+    exportFigurePreviewBlob(options?: import("./types/public-api.js").ExporterBehaviorOptions, previewOptions?: { maxWidth?: number; maxHeight?: number; supersampling?: number | string; }): Promise<Blob>;
 /**
    * Capture a small PNG thumbnail from the current interaction canvas.
    *
@@ -1326,16 +1342,16 @@ declare module "./types/public-api.js" {
    *
    * @public
    * @apiSection Figure Export
-   * @param {string|object} [filenameOrOptions] - Download filename or figure
+   * @param {string|import("./types/public-api.js").ExporterBehaviorOptions} [filenameOrOptions] - Download filename or figure
    * export options.
-   * @param {object} [maybeOptions] - Figure export options when the first
+   * @param {import("./types/public-api.js").ExporterBehaviorOptions} [maybeOptions] - Figure export options when the first
    * argument is a filename.
    * @returns {Promise<object>} Download metadata containing `blob`, `filename`,
    * `format`, logical dimensions, bitmap dimensions, and supersampling.
    * @remarks In non-browser runtimes the method still creates the figure blob
    * and returns metadata, but no download link is clicked.
    */
-    exportFigure(filenameOrOptions?: string | object, maybeOptions?: object): Promise<object>;
+    exportFigure(filenameOrOptions?: string | import("./types/public-api.js").ExporterBehaviorOptions, maybeOptions?: import("./types/public-api.js").ExporterBehaviorOptions): Promise<object>;
 /**
    * Add an event listener and receive an unsubscribe function.
    *

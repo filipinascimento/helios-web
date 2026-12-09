@@ -608,3 +608,7 @@ The Vite dev server serves `index.html`, which bootstraps the main app under `do
 - Geometry buffers live directly on the `helios-network` object to avoid copies between layout, visuals, and renderer stages.
 
 Use this directory as the canonical reference when publishing or sharing package usage instructions.
+
+## Figure export
+
+[Export editable SVG geometry, hybrid SVG, or PNG](figure-export.md).

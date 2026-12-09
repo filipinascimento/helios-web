@@ -415,6 +415,7 @@ test.describe('figure export', () => {
 
       const blob = await window.__helios.exportFigureBlob({
         format: 'svg',
+        svgMode: 'hybrid',
         preset: 'window',
         includeLabels: true,
         includeLegends: true,
@@ -929,6 +930,7 @@ test.describe('figure export', () => {
       });
       const svgBlob = await helios.exportFigureBlob({
         format: 'svg',
+        svgMode: 'hybrid',
         preset: 'custom',
         width: 720,
         height: 720,

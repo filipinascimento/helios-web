@@ -1,0 +1,19 @@
+# Export a figure
+
+Open **Data → Figure**, choose **SVG**, then choose the content. Automatic uses editable vectors for a 2D network with up to 10,000 visible nodes and edges combined. It uses a rendered graph image for larger networks and for 3D views. Filter a network to export just the visible graph.
+
+Choose **Editable vectors** to open individual nodes and edges in a vector editor. The file retains the node contours, curves, self-loops, arrowheads and dash patterns. Each graph element has a `data-node-id` or `data-edge-id` attribute with its network ID. Enable **Labels** or **Legends** to include them. Zooming or resizing the exported figure preserves the geometry.
+
+A warning triangle beside **SVG content** lists the active effects that editable SVG cannot reproduce, such as a density field, node or edge lighting, ambient occlusion, or a GPU blend mode. You can still export the editable geometry.
+
+Choose **Image with vector overlays** when the figure needs the appearance of the GPU rendering, including shading, density and transparency effects. The graph is one image at the requested raster resolution. Labels and legend text remain editable. Full vector export is available in 3D too. It projects the geometry and orders objects by depth, so intersecting objects and transparent surfaces can look different. A large full-vector file can take time to open or edit.
+
+```js
+// Use the current view and choose the representation automatically.
+await helios.exportFigure({ format: 'svg', includeLabels: true });
+
+// Request editable paths explicitly, including for a 3D view.
+const svg = await helios.exportFigureBlob({ format: 'svg', svgMode: 'vector' });
+```
+
+Use `svgMode: 'hybrid'` to request a rendered graph image in SVG. The same options accept `FigureSvgMode.Auto`, `FigureSvgMode.Vector` and `FigureSvgMode.Hybrid` from `helios-web`. Export reads the current view and can run while the layout is moving.

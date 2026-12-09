@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- SVG export defaults to editable geometry for small 2D networks and a rendered graph with vector overlays for larger or 3D views. Choose either mode in Data → Figure or with `svgMode`.
+
 - Moving layouts now sample graph-wide camera bounds at the configured auto-fit interval.
 
 - Picking and depth tracking respect discarded states, including directional selection and virtual hover. WebGPU picking uses sparse GPU storage. The app reports initialization errors and uses WebGL2 when no WebGPU adapter is available.

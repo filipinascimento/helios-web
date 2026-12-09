@@ -1738,7 +1738,7 @@ export class SvgLegendController {
         rotation: -90,
       });
     }
-    if (config.illustratorCompatible === true) {
+    if (config.illustratorCompatible === true && !config.vectorColorRamp) {
       const href = createContinuousLegendRampHref(item, Math.max(32, Math.round(barHeight)));
       const image = document.createElementNS(SVG_NS, 'image');
       image.setAttribute('x', `${barX}`);
@@ -1765,7 +1765,14 @@ export class SvgLegendController {
         const stop = document.createElementNS(SVG_NS, 'stop');
         const value = (item.domain[0] ?? 0) + ((item.domain[1] ?? 1) - (item.domain[0] ?? 0)) * step;
         stop.setAttribute('offset', `${step * 100}%`);
-        stop.setAttribute('stop-color', rgbaArrayToCss(scale(value)));
+        const rgba = rgbaArrayToCss(scale(value));
+        if (config.vectorColorRamp) {
+          const paint = colorStringToSvgPaint(rgba, '#000000');
+          stop.setAttribute('stop-color', paint.color);
+          if (paint.opacity != null) stop.setAttribute('stop-opacity', String(paint.opacity));
+        } else {
+          stop.setAttribute('stop-color', rgba);
+        }
         gradient.appendChild(stop);
       }
       defs?.appendChild?.(gradient);

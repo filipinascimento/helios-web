@@ -246,3 +246,36 @@ test('resolveFigureRelativeOverlayScale keeps overlay sizing proportional to the
     1.5,
   );
 });
+
+test('SVG selects by visible object count and camera, with explicit overrides', () => {
+  const resolve = (edges, mode, svgMode, format = 'svg') => resolveFigureExportOptions({
+    format, svgMode, width: 4096, height: 4096,
+  }, {
+    network: { nodeCount: 100, edgeCount: edges }, renderer: { camera: { mode } },
+    capability: { maxBitmapDimension: 1024 },
+  });
+  assert.equal(resolve(9900, '2d').resolvedSvgMode, 'vector');
+  assert.equal(resolve(9900, '2d').fitsCapability, true);
+  assert.equal(resolve(9901, '2d').resolvedSvgMode, 'hybrid');
+  assert.equal(resolve(1, '3d').resolvedSvgMode, 'hybrid');
+  assert.equal(resolve(1, '2d', 'hybrid').fitsCapability, false);
+  assert.equal(resolve(1, '2d', 'vector', 'png').fitsCapability, false);
+  assert.match(resolve(9901, '3d', 'vector').svgWarning, /large.*3D/);
+  assert.throws(() => resolve(1, '2d', 'invalid'), RangeError);
+});
+
+test('only full SVG reports the active effects that require raster rendering', () => {
+  const graphLayer = {
+    shouldRenderEdges: () => true, isNodeShadingEnabled: () => true, isEdgeShadingEnabled: () => false,
+    isAmbientOcclusionNodesEnabled: () => true, edgeTransparencyMode: 'additive',
+  };
+  const context = {network:{nodeCount:3, edgeCount:2}, densityEnabled:true, renderer:{graphLayer, camera:{mode:'3d'}}};
+  const resolve = (svgMode, format = 'svg') => resolveFigureExportOptions({format, svgMode}, context);
+  assert.deepEqual(resolve('vector').svgEffects, ['density field','node lighting','ambient occlusion','additive blending']);
+  for (const mode of ['auto','hybrid']) assert.equal(resolve(mode).svgWarning, '');
+  assert.deepEqual(resolve('vector','png').svgEffects,[]);
+  context.renderer.camera.mode = '2d';
+  assert.ok(!resolve('auto').svgEffects.includes('ambient occlusion'));
+  context.network.edgeCount = 0;
+  assert.ok(!resolve('auto').svgEffects.includes('additive blending'));
+});

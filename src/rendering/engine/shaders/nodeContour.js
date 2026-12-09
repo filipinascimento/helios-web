@@ -70,7 +70,7 @@ export function nodeContourDistance(shape, p, shapeIndex) {
 
 // Workbench D3 symbol outlines, normalized to the billboard and expressed in
 // camera coordinates (positive y is up). Only the chosen contour is emitted.
-const POLYGONS = {
+export const POLYGONS = {
   cross: [
     [-1, 1/3], [-1/3, 1/3], [-1/3, 1], [1/3, 1], [1/3, 1/3], [1, 1/3],
     [1, -1/3], [1/3, -1/3], [1/3, -1], [-1/3, -1], [-1/3, -1/3], [-1, -1/3],
@@ -98,7 +98,7 @@ function polygonArea(points) {
 
 const areas = { circle: Math.PI, square: 4, diamond: 2 / Math.sqrt(3), triangle: 3 * Math.sqrt(3) / 4 };
 for (const [shape, points] of Object.entries(POLYGONS)) areas[shape] = polygonArea(points);
-const SHAPE_SCALES = Object.fromEntries(Object.entries(areas).map(([shape, area]) => [shape, Math.sqrt(Math.PI / area)]));
+export const SHAPE_SCALES = Object.fromEntries(Object.entries(areas).map(([shape, area]) => [shape, Math.sqrt(Math.PI / area)]));
 // Pull the five long tips inward by 15% relative to the equal-area star.
 SHAPE_SCALES.star *= 0.85;
 

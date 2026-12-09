@@ -2,6 +2,7 @@ import { Behavior } from './Behavior.js';
 import {
   buildFigureExportPresetList,
   normalizeFigureExportFormat,
+  normalizeFigureSvgMode,
   resolveFigureExportAlphaMode,
   resolveFigureExportOptions,
   resolveFigureExportSupersampling,
@@ -13,6 +14,7 @@ import {
 const STABLE_CONFIG_KEYS = Object.freeze([
   'baseName',
   'format',
+  'svgMode',
   'preset',
   'width',
   'height',
@@ -63,6 +65,9 @@ function normalizeConfigPatch(options = {}) {
 
   if (Object.prototype.hasOwnProperty.call(options, 'format')) {
     next.format = normalizeFigureExportFormat(options.format, 'png');
+  }
+  if (Object.prototype.hasOwnProperty.call(options, 'svgMode')) {
+    next.svgMode = normalizeFigureSvgMode(options.svgMode);
   }
   if (Object.prototype.hasOwnProperty.call(options, 'preset')) {
     next.preset = normalizePreset(options.preset, null);
@@ -158,6 +163,7 @@ export class ExporterBehavior extends Behavior {
     this.config = {
       baseName: 'figure',
       format: 'png',
+      svgMode: 'auto',
       preset: null,
       width: null,
       height: null,
@@ -318,6 +324,12 @@ export class ExporterBehavior extends Behavior {
     };
   }
 
+  /**
+   * Resolve the export settings for the current graph and camera. For SVG,
+   * `resolvedSvgMode` is the selected representation and `svgWarning` contains
+   * the panel warning. `svgEffects` lists active GPU effects that require hybrid output.
+   * @param {import('../types/public-api.js').ExporterBehaviorOptions} [overrides]
+   */
   getResolvedOptions(overrides = {}) {
     const helios = this.context?.helios ?? null;
     const patch = normalizeConfigPatch(overrides);
@@ -329,6 +341,7 @@ export class ExporterBehavior extends Behavior {
       baseName: nextConfig.baseName,
       filename: nextConfig.baseName,
       format: nextConfig.format,
+      svgMode: nextConfig.svgMode,
       preset: nextConfig.preset,
       width: nextConfig.width,
       height: nextConfig.height,
