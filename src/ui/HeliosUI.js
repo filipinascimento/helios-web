@@ -3123,6 +3123,7 @@ export class HeliosUI {
             renderer: this.helios?.renderer,
             network: this.helios?._getRenderNetwork?.() ?? this.helios?.network,
             densityEnabled: this.helios?.densityEnabled?.(),
+            densityLayer: this.helios?._densityLayer,
             capability,
             windowSize: this.helios?.layers?.size ?? this.helios?.size ?? { width: 1, height: 1 },
           });

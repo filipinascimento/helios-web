@@ -212,7 +212,7 @@ function vectorEffectDifferences(context, spatial) {
   const nodes = context.network?.nodeCount > 0;
   const edges = context.network?.edgeCount > 0 && layer?.shouldRenderEdges?.() !== false;
   const effects = [];
-  if (context.densityEnabled) effects.push('density field');
+  if (nodes && context.densityEnabled) effects.push('density field');
   if (nodes && layer?.isNodeShadingEnabled?.()) effects.push('node lighting');
   if (edges && layer?.isEdgeShadingEnabled?.()) effects.push('edge lighting');
   if (spatial && ((nodes && layer?.isAmbientOcclusionNodesEnabled?.()) || (edges && layer?.isAmbientOcclusionEdgesEnabled?.()))) {
@@ -221,6 +221,11 @@ function vectorEffectDifferences(context, spatial) {
   const blend = layer?.edgeTransparencyMode;
   if (blend && blend !== 'alpha' && (edges || (nodes && layer.nodeBlendWithEdges))) {
     effects.push(`${blend} blending`);
+  }
+  for (const custom of context.renderer?.layers ?? []) {
+    if (custom === layer || custom === context.densityLayer || typeof custom?.render !== 'function') continue;
+    if (custom.enabled === false || custom.visible === false || custom.config?.enabled === false) continue;
+    effects.push(custom.name ? `custom layer “${custom.name}”` : 'custom render layer');
   }
   return effects;
 }

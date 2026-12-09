@@ -278,4 +278,8 @@ test('only full SVG reports the active effects that require raster rendering', (
   assert.ok(!resolve('auto').svgEffects.includes('ambient occlusion'));
   context.network.edgeCount = 0;
   assert.ok(!resolve('auto').svgEffects.includes('additive blending'));
+  const densityLayer = {render() {}};
+  context.densityLayer = densityLayer;
+  context.renderer.layers = [graphLayer, densityLayer, {name:'contours', render() {}}, {name:'off', enabled:false, render() {}}];
+  assert.deepEqual(resolve('auto').svgEffects, ['density field','node lighting','custom layer “contours”']);
 });

@@ -74,6 +74,7 @@ import { renderVectorGraph } from './export/vectorFigure.js';
 import {
   buildFigureExportPresetList,
   getFigureExportCapability,
+  normalizeFigureExportFormat,
   resolveFigureExportOptions,
   resolveFigureRelativeOverlayScale,
   resolveFigurePreviewThumbnailOptions,
@@ -7936,8 +7937,9 @@ export class Helios extends EventTarget {
     const supersampling = Number(options.supersampling ?? 1);
     const capability = getFigureExportCapability(this.renderer, supersampling);
     return resolveFigureExportOptions(options, {
-      network: options.format === 'svg' ? this._getRenderNetwork?.() ?? this.network : null,
+      network: normalizeFigureExportFormat(options.format) === 'svg' ? this._getRenderNetwork?.() ?? this.network : null,
       densityEnabled: this._densityConfig?.enabled === true,
+      densityLayer: this._densityLayer,
       renderer: this.renderer,
       capability,
       windowSize: this.layers?.size ?? this.size ?? { width: 1, height: 1 },
