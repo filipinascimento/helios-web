@@ -55,6 +55,38 @@ for (const renderer of ['webgl', 'webgpu']) {
     await expect(labels.first()).toHaveAttribute('font-size', '12');
     await expect(labels.first()).not.toHaveAttribute('font-style', 'italic');
   });
+
+  test(`label text and outline follow the node color on ${renderer} ${renderer === 'webgpu' ? '@webgpu' : ''}`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&nodes=32&mode=2d&layout=none`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    await page.evaluate(() => {
+      const h = window.__helios;
+      h.labels({ mode: 'auto', source: '$id', minScreenRadiusPx: 0, outlineWidth: 2 });
+      h.labelMapper.channel('color').from('color').passthrough().done();
+      h.labelMapper.channel('outlineColor').from('color').passthrough().done();
+      h.nodeMapper.channel('color').constant([1, 0, 0, 0.5]).done();
+    });
+    const first = page.locator('.helios-label-layer text[data-node-id]').first();
+    await expect(first).toHaveAttribute('fill', 'rgba(255,0,0,0.5)');
+    await expect(first).toHaveAttribute('stroke', 'rgba(255,0,0,0.5)');
+    await page.evaluate(() => { window.__helios.nodeMapper.channel('color').constant('#ff00ff').done(); });
+    await expect(first).toHaveAttribute('fill', 'rgba(255,0,255,1)');
+    await page.evaluate(() => {
+      window.__helios.nodeMapper.channel('color').from('$index').threshold([10], ['#00ff00', '#0000ff']).done();
+    });
+    await expect(first).toHaveAttribute('stroke', /^rgba\(0,(255,0|0,255),1\)$/);
+    const exported = await page.evaluate(async () => {
+      const blob = await window.__helios.exportFigureBlob({ format: 'svg', svgMode: 'vector', includeLabels: true });
+      const doc = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml');
+      return [...doc.querySelectorAll('text[data-node-id]')].map(t =>
+        ({ id: Number(t.dataset.nodeId), fill: t.getAttribute('fill'), stroke: t.getAttribute('stroke') }));
+    });
+    expect(exported.length).toBeGreaterThan(0);
+    for (const { id, fill, stroke } of exported) {
+      expect(fill).toBe(id < 10 ? 'rgba(0,255,0,1)' : 'rgba(0,0,255,1)');
+      expect(stroke).toBe(fill);
+    }
+  });
 }
 
 test('edit and clear a categorical font style in the label mapper tab', async ({ page }) => {
@@ -79,4 +111,24 @@ test('edit and clear a categorical font style in the label mapper tab', async ({
   await source.selectOption('$label-default');
   await apply.click();
   expect(await config()).toMatchObject({ type: 'constant', value: null });
+});
+
+test('choose Node color for either label color channel in the panel', async ({ page }) => {
+  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.evaluate(() => {
+    const ui = window.__helios.behavior.interface;
+    ui.openControlsSurface?.();
+    ui.activateControl?.('helios-ui-mappers');
+  });
+  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
+  await panel.getByRole('button', { name: 'Labels', exact: true }).click();
+  for (const channel of ['color', 'outlineColor']) {
+    await panel.locator('select').first().selectOption(channel);
+    const source = panel.locator('.helios-ui-row:visible').filter({ has: page.getByText('Attribute', { exact: true }) }).locator('select');
+    await source.selectOption({ label: 'Node color' });
+    await panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true }).click();
+    const config = await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel);
+    expect(config).toMatchObject({ type: 'passthrough', attributes: 'color' });
+  }
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Text and outlines can inherit the node fill, including its opacity, with the Node color source in Mappers → Labels.
+
 - Map label size, weight, italic style, fill and outline from node attributes in Mappers → Labels or through `helios.labelMapper`.
 
 - The figure preview waits for interaction to finish and refreshes at most every five seconds during an unattended layout.

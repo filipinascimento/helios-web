@@ -47,6 +47,14 @@ helios.labelMapper.channel('color').from('group')
   .categorical(['A', 'B'], ['#16807a', '#bb5500']).default('#777777').done();
 ```
 
+To match the node fill, choose **Node color** as the source for **Text color** or **Outline color**. Each label follows its node’s base color, including alpha, whenever the node color mapping changes. Set a positive outline width to see the outline.
+
+```js
+helios.labelMapper.channel('outlineColor').from('color').passthrough().done();
+```
+
+Use `channel('color')` in the same example to color the text itself.
+
 | Channel | Output |
 | --- | --- |
 | `size` | Base font size in CSS pixels, multiplied by the shared font size scale |

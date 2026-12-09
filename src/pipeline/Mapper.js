@@ -1050,7 +1050,10 @@ export class MapperCollection {
    * reads bits 28 (dash) and 29 (arrow) of the existing edge state attribute.
    * Label channels are size (CSS pixels), weight, style, color, outline (CSS
    * pixels) and outlineColor. They read node attributes during text placement.
-   * A null constant restores the base label setting.
+   * Use the 'color' source with passthrough on label color or outlineColor to
+   * follow the node's fixed or mapped base RGBA. A null constant restores the base label setting.
+   * @example
+   * helios.labelMapper.channel('outlineColor').from('color').passthrough().done();
    * @example
    * helios.labelMapper.channel('size').from('score').linear([0, 1], [10, 24]).done();
    * @example

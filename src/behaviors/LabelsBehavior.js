@@ -221,8 +221,12 @@ export class LabelsBehavior extends Behavior {
     syncMapping();
     this.addCleanup(() => unbindSources());
     this.addCleanup(context.subscribe(helios, 'mappers:changed', event => {
-      if (event.detail?.mode === 'label') {
+      const { mode, channel } = event.detail ?? {};
+      if (mode === 'label') {
         syncMapping();
+        this._system?.invalidateLabelMapping();
+      } else if (this._host.labelMapping?.usesNodeColor && (!mode || mode === 'node') && (!channel || channel === 'color')) {
+        // Uniform color changes do not emit an attribute change.
         this._system?.invalidateLabelMapping();
       } else {
         this._system?.markSceneDirty();

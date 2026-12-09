@@ -54,3 +54,35 @@ test('a mapped label color scale has an opt-in legend', () => {
   assert.equal(item.title, 'score');
   assert.deepEqual(item.domain, [0, 100]);
 });
+
+test('label passthrough follows uniform and stored node colors without allocating a label buffer', async () => {
+  const network = await HeliosNetwork.create();
+  try {
+    const [a, b] = network.addNodes(2);
+    const visuals = new VisualAttributes(network);
+    const labelMapper = new MapperCollection('label', network);
+    const nodeMapper = new MapperCollection('node', network);
+    labelMapper.channel('outlineColor').from('color').passthrough().done();
+    const mapping = createLabelMapping({ network, visuals, labelMapper });
+    const apply = () => visuals.applyMappers({ nodeMapper: nodeMapper.toCombinedMapper() });
+    const sample = () => mapping.resolve([{ id: b }, { id: a }]);
+    nodeMapper.channel('color').constant([0, 1, 0, 0.5]).done();
+    apply();
+    assert.deepEqual(sample().get(b), { outlineColor: 'rgba(0,255,0,0.5)' });
+    assert.equal(network.hasNodeAttribute('_helios_visuals_color'), false);
+
+    nodeMapper.channel('color').from('$index').threshold([b], ['#ff0000', '#0000ff']).done();
+    apply();
+    const names = network.getNodeAttributeNames();
+    const mapped = sample();
+    assert.deepEqual(mapped.get(a), { outlineColor: 'rgba(255,0,0,1)' });
+    assert.deepEqual(mapped.get(b), { outlineColor: 'rgba(0,0,255,1)' });
+    assert.deepEqual(network.getNodeAttributeNames(), names);
+
+    nodeMapper.channel('color').constant('#ff00ff').done();
+    apply();
+    assert.deepEqual(sample().get(b), { outlineColor: 'rgba(255,0,255,1)' });
+  } finally {
+    network.dispose();
+  }
+});

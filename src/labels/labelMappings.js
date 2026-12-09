@@ -28,10 +28,17 @@ export function createLabelMapping(helios) {
   const { network, visuals } = helios;
   const names = visuals.collectAttributeNames(mapper, 'node', active).node;
   const sources = new Set([...names].filter(name => name !== '$index').map(name => visuals.normalizeLookupName(name)));
+  const usesNodeColor = names.has('color');
+  const namesWithoutColor = usesNodeColor ? [...names].filter(name => name !== 'color') : names;
   return {
     sources,
+    usesNodeColor,
     resolve(candidates) {
-      const prepared = visuals.prepareNodeAttributeLookups(names, { allowMissing: true });
+      // The renderer can switch between a uniform and a WASM-backed color
+      // attribute. A buffer left over from a previous mapper can be stale.
+      const nodeColor = usesNodeColor ? network.__heliosVisualConfig?.node?.color : null;
+      const uniform = nodeColor?.mode === 'uniform';
+      const prepared = visuals.prepareNodeAttributeLookups(uniform ? namesWithoutColor : names, { allowMissing: true });
       const strings = prepared.filter(entry => entry.info?.type === AttributeType.String);
       const buffers = prepared.filter(entry => entry.info?.type !== AttributeType.String);
       const styles = new Map();
@@ -39,6 +46,7 @@ export function createLabelMapping(helios) {
         const views = visuals.resolveNodeAttributeBuffers(buffers);
         for (const { id } of candidates) {
           const attributes = visuals.buildAttributeObject(views, id);
+          if (uniform) attributes.color = nodeColor.value;
           for (const { name, lookup } of strings) attributes[name] = network.getNodeStringAttribute(lookup, id);
           const value = mapper.mapItem({ id, attributes }, { index: id }, active);
           const style = {};

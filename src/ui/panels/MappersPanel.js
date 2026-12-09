@@ -708,6 +708,8 @@ export class MappersPanel {
     const CONSTANT_SOURCE = '$constant';
     const LAYOUT_SOURCE = '$layout';
 
+    const acceptsNodeColor = (mode, channel) => mode === 'label' && (channel === 'color' || channel === 'outlineColor');
+
     const resolveSourceLabel = (name) => {
       if (name === LABEL_DEFAULT_SOURCE) return 'Label settings';
       if (name === CONSTANT_SOURCE) return 'Fixed value';
@@ -724,14 +726,14 @@ export class MappersPanel {
       return 'Attributes';
     };
 
-    const appendGroupedSourceOptions = (select, sources) => {
+    const appendGroupedSourceOptions = (select, sources, showNodeColor) => {
       const groups = new Map([
         ['Special sources', []],
         ['Attributes', []],
         ['Node attributes', []],
       ]);
       for (const source of sources) {
-        const group = resolveSourceGroupLabel(source);
+        const group = showNodeColor && source === 'color' ? 'Special sources' : resolveSourceGroupLabel(source);
         const list = groups.get(group) ?? [];
         list.push(source);
         groups.set(group, list);
@@ -744,7 +746,7 @@ export class MappersPanel {
         for (const source of values) {
           const opt = document.createElement('option');
           opt.value = source;
-          opt.textContent = resolveSourceLabel(source);
+          opt.textContent = showNodeColor && source === 'color' ? 'Node color' : resolveSourceLabel(source);
           optgroup.appendChild(opt);
         }
         select.appendChild(optgroup);
@@ -757,6 +759,7 @@ export class MappersPanel {
       if (mode === 'edge' && channel === 'decoration') out.push(EDGE_STATE_ATTRIBUTE);
       if (mode === 'node' && channel === 'position') out.push(LAYOUT_SOURCE);
 
+      if (acceptsNodeColor(mode, channel)) out.push('color');
       out.push(...listAttributeNames(mode, { channel }));
 
       if (mode === 'edge' && typeof network?.getNodeAttributeNames === 'function') {
@@ -816,6 +819,7 @@ export class MappersPanel {
 
     const resolveAllowedTypesForSource = (mode, channel, source, channelTypes = []) => {
       if (mode === 'label' && source === LABEL_DEFAULT_SOURCE) return ['inherit'];
+      if (source === 'color' && acceptsNodeColor(mode, channel)) return ['passthrough'];
       if (source === CONSTANT_SOURCE) return channelTypes.includes('constant') ? ['constant'] : [];
       if (source === LAYOUT_SOURCE) return channelTypes.includes('layout') ? ['layout'] : [];
       if (typeof source !== 'string' || !source.length) return [];
@@ -1647,7 +1651,7 @@ export class MappersPanel {
 
         const sourceSelect = document.createElement('select');
         sourceSelect.className = 'helios-ui-select';
-        appendGroupedSourceOptions(sourceSelect, sources);
+        appendGroupedSourceOptions(sourceSelect, sources, acceptsNodeColor(mode, state.channel));
         sourceSelect.value = selectedSource;
 
         let allowedTypes = resolveAllowedTypesForSource(mode, state.channel, selectedSource, channelAllowedTypes);
