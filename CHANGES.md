@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Editable 3D SVG orders sections of sloping edges against nearby nodes and other edges using the current camera projection.
+
 - SVG export defaults to editable geometry for small 2D networks and a rendered graph with vector overlays for larger or 3D views. Choose either mode in Data → Figure or with `svgMode`.
 
 - Moving layouts now sample graph-wide camera bounds at the configured auto-fit interval.
