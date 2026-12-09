@@ -79,7 +79,7 @@ async function ensureToggleDisabled(scope, selector) {
 async function enableDensityFromPanel(page) {
   const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
 
-  const densityTabButton = panel.locator('button', { hasText: 'Density' }).first();
+  const densityTabButton = panel.getByRole('button', { name: 'Density', exact: true });
   await densityTabButton.click();
 
   const enabledRow = panel.locator('.helios-ui-row', {
@@ -126,7 +126,7 @@ test.describe('density map panel', () => {
     expect(String(diagnostics.renderer).toLowerCase()).toContain('webgl');
 
     const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
-    await panel.locator('button', { hasText: 'Density' }).first().click();
+    await panel.getByRole('button', { name: 'Density', exact: true }).click();
     const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
     await expect(densityTab).toBeVisible();
 

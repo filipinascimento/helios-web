@@ -2,6 +2,8 @@
 
 Visual mappings convert your graph attributes into colors, sizes, widths, and opacities. Helios ships flexible mapper utilities plus a library of colormaps so you can get sensible visuals without hand-tuning every value.
 
+In the Mappers panel, the four icons switch between Nodes, Edges, Labels, and Density. Hover over an icon or focus it with the keyboard to see its name.
+
 ## Quick start
 
 ```js

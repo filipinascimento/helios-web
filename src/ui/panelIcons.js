@@ -43,7 +43,18 @@ export function createPanelIcon(doc, source = {}, options = {}) {
     svg.appendChild(path);
   };
 
-  if (iconKind === 'data') {
+  if (iconKind === 'nodes') {
+    addPath('M12 6a6 6 0 1 1 0 12 6 6 0 1 1 0-12Z', { fill: 'currentColor' });
+  } else if (iconKind === 'edges') {
+    addPath('M7.5 16.5l9-9');
+    addPath('M6 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM18 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6Z', { fill: 'currentColor' });
+  } else if (iconKind === 'labels') {
+    addPath('M2 18 7 5l5 13M4 13h6M14 11c1-2 6-2 6 1v6m0-5c-8-2-8 7-2 5l2-1');
+  } else if (iconKind === 'density') {
+    addPath('M3 14c0-4 4-5 6-9s10-4 12 3c2 7-3 12-9 13-5 1-9-2-9-7Z');
+    addPath('M7 14c0-2 3-4 5-7s6-1 6 3c0 5-4 8-7 8-3 0-4-2-4-4Z');
+    addPath('M11 14c0-1 2-4 3-4s1 2 0 4-3 2-3 0Z');
+  } else if (iconKind === 'data') {
     addPath('M5 7.5C5 6.12 8.13 5 12 5s7 1.12 7 2.5S15.87 10 12 10 5 8.88 5 7.5Z');
     addPath('M5 7.5v4C5 12.88 8.13 14 12 14s7-1.12 7-2.5v-4');
     addPath('M5 11.5v5C5 17.88 8.13 19 12 19s7-1.12 7-2.5v-5');

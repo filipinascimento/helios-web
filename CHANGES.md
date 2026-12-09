@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Mappers panel keeps the four target icons and the channel selector on one row. Hover or focus an icon for its name.
+
 - Label outlines can switch between black and white to contrast with each label’s text color.
 
 - Text and outlines can inherit the node fill, including its opacity, with the Node color source in Mappers → Labels.

@@ -1,3 +1,5 @@
+import { createTooltipManager } from '../controls/createTooltipManager.js';
+
 function resolveContainer(element) {
   if (element instanceof HTMLElement) return element;
   const div = document.createElement('div');
@@ -18,7 +20,7 @@ function resolveVariantClassName(variant) {
  * @public
  * @apiSection User Interface
  * @param {object} [options] - Tab panel options.
- * @param {Array<object>} [options.tabs] - Initial tabs.
+ * @param {Array<object>} [options.tabs] - Initial tabs. A tab with an icon element displays its title as a tooltip and accessible name.
  * @param {string} [options.activeId] - Initially active tab id.
  */
 export class TabbedPanel {
@@ -60,7 +62,16 @@ export class TabbedPanel {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'helios-ui-tab';
-    button.textContent = tab.title ?? tab.id;
+    const title = tab.title ?? tab.id;
+    if (tab.icon) {
+      button.classList.add('helios-ui-tab--icon');
+      button.setAttribute('aria-label', title);
+      button.appendChild(tab.icon);
+      this._tooltips ??= createTooltipManager();
+      this._tooltips.attachTooltip(button, title);
+    } else {
+      button.textContent = title;
+    }
     button.addEventListener('click', () => this.setActive(tab.id));
 
     const panel = document.createElement('div');
@@ -82,6 +93,7 @@ export class TabbedPanel {
     for (const [tabId, tab] of this._tabs.entries()) {
       const active = tabId === id;
       tab.button.dataset.active = active ? 'true' : 'false';
+      tab.button.setAttribute('aria-pressed', String(active));
       tab.panel.dataset.active = active ? 'true' : 'false';
     }
     if (this._onActiveChanged) {
@@ -98,6 +110,7 @@ export class TabbedPanel {
   }
 
   destroy() {
+    this._tooltips?.destroy();
     this.element.remove();
     this._tabs.clear();
     this._activeId = null;

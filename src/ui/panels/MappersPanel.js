@@ -4,6 +4,7 @@ import { NODE_SHAPES } from '../../rendering/engine/shaders/nodeContour.js';
 import { createCategoryAssignments, createRangeAssignments, suggestRangeBoundary } from '../controls/DiscreteAssignmentTable.js';
 import { validThresholdRanges } from '../../pipeline/Mapper.js';
 import { AttributeType } from 'helios-network';
+import { createPanelIcon } from '../panelIcons.js';
 import { PanelStack } from './PanelStack.js';
 import { createAlignedRowEl } from '../controls/createAlignedRowEl.js';
 import { createTooltipManager } from '../controls/createTooltipManager.js';
@@ -5484,6 +5485,7 @@ export class MappersPanel {
 
     const channelSelect = document.createElement('select');
     channelSelect.className = 'helios-ui-select helios-ui-select--compact';
+    channelSelect.setAttribute('aria-label', 'Visual channel');
     tooltips.attachTooltip(channelSelect, 'Select which visual channel to edit.');
 
     const getActiveTab = () => {
@@ -5542,19 +5544,11 @@ export class MappersPanel {
         syncChannelSelect();
       },
       tabs: [
-        {
-          id: 'nodes',
-          title: 'Nodes',
-          content: nodeTab.root,
-        },
-        {
-          id: 'edges',
-          title: 'Edges',
-          content: edgeTab.root,
-        },
+        { id: 'nodes', title: 'Nodes', content: nodeTab.root },
+        { id: 'edges', title: 'Edges', content: edgeTab.root },
         { id: 'labels', title: 'Labels', content: labelContent },
         { id: 'density', title: 'Density', content: densityTab.root },
-      ],
+      ].map(tab => ({ ...tab, icon: createPanelIcon(document, tab.id) })),
       variant: 'panel',
       panelSchema: MAPPERS_PANEL_SCHEMA,
     });

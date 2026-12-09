@@ -2819,6 +2819,29 @@ export const defaultStylesText = `
   border-bottom: 2px solid transparent;
 }
 
+.helios-ui-tabs--panel .helios-ui-tab--icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.helios-ui-tab--icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.helios-ui-tabs__bar-left:has(> .helios-ui-tab--icon) {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.helios-ui-tabs__bar-left:has(> .helios-ui-tab--icon) + .helios-ui-tabs__bar-right {
+  min-width: 0;
+}
+
 .helios-ui-tabs--panel .helios-ui-tab:hover {
   color: inherit;
   background: color-mix(in srgb, var(--helios-ui-bg-solid) 82%, transparent);
