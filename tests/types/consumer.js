@@ -58,3 +58,5 @@ const nickname = (session) => session.nickname;
 const resume = (ui) => ui.resumeSession();
 /** @param {BrowserStorageManager | RemoteStorageManager} storage */
 const restore = (storage) => storage.restoreActiveSession();
+
+view.density({ enabled: true, property: 'Uniform', bandwidth: 10, weight: 25, qualityScale: 0.45 }).densityWeight();

@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.12.1
+
+- Set density intensity with `weight` in either `helios.density({ ... })` or the constructor’s `density` options.
 
 - Density and color legends stay at their chosen edge when there is room below the quick controls.
 

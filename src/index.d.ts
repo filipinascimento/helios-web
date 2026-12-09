@@ -2107,21 +2107,6 @@ declare module "./types/public-api.js" {
    */
     supersampling(value?: "auto" | "on" | "off" | boolean, ...args: any[]): string | Helios;
 /**
-   * Read or update the screen-space density overlay configuration.
-   *
-   * @public
-   * @apiSection Density And Labels
-   * @param {object|false|null} [options] - Density configuration, or `false`/`null` to disable the overlay.
-   * @param {boolean} [options.enabled] - Enable density rendering.
-   * @param {number} [options.qualityScale] - Density texture scale relative to the viewport.
-   * @param {string} [options.property] - Node attribute used as the primary density weight.
-   * @param {string} [options.compareProperty] - Optional comparison attribute for diverging/log-ratio density.
-   * @param {string} [options.colormap] - Sequential colormap name.
-   * @param {string} [options.divergingColormap] - Diverging colormap name.
-   * @returns {object|Helios} Current density snapshot when omitted; otherwise this Helios instance.
-   */
-    density(options?: object | false | null, ...args: any[]): object | Helios;
-/**
    * Read or set whether the density overlay is enabled.
    *
    * @public

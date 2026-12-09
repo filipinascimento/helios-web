@@ -566,6 +566,12 @@ gray outline. Disable this with `legends({ interactiveCategorical: false })`,
 or tune hover and click separately with `legendHoverHighlight` and
 `legendClickSelect`.
 
+To set the smoothing bandwidth and intensity together, pass them to `density()`. The same options work under `density` in the Helios constructor.
+
+```js
+helios.density({ enabled: true, property: 'Uniform', bandwidth: 10, weight: 25, qualityScale: 0.45 });
+```
+
 The density color scale sits at the bottom right by default. It stays against the plot margin when it fits below the quick controls. In shorter views, legends that overlap the toolbar move beside it. Docked panels still reserve their own space.
 
 Density uses `interactionFilter: 'auto'` by default: selected nodes contribute

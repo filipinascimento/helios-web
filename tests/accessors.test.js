@@ -77,6 +77,18 @@ test('renderer accessors store pending values before renderer exists', () => {
   assert.deepEqual(helios._pendingRendererProps.get('clearColor'), [1, 1, 1, 1]);
 });
 
+test('density weight shorthand uses the existing intensity and preserves explicit scale overrides', () => {
+  const view = Object.create(Helios.prototype);
+  assert.equal(view.density({ enabled: true, weight: 25 }), view);
+  assert.equal(view.densityWeight(), 25);
+  view.density({ qualityScale: 0.45 });
+  assert.equal(view.density().weightScale, 25);
+  view.density({ weight: 10, weightScale: 7 });
+  assert.equal(view.densityWeight(), 7);
+  view.density({ weight: -1 });
+  assert.equal(view.densityWeight(), 0);
+});
+
 test('density() only keeps log-ratio mode when a comparison target is selected', () => {
   const calls = { render: 0 };
   const helios = Object.create(Helios.prototype);

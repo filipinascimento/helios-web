@@ -96,6 +96,30 @@ async function enableDensityFromPanel(page) {
   return panel;
 }
 
+test('constructor forwards density options to the rendering layer', async ({ page }) => {
+  await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=8');
+  await waitForDiagnostics(page);
+  const config = await page.evaluate(async () => {
+    const { Helios } = await import('/src/index.js');
+    const network = await window.__helios.network.constructor.create();
+    const container = document.body.appendChild(document.createElement('div'));
+    container.style.cssText = 'width:200px;height:200px';
+    network.addNodes(2);
+    const view = new Helios(network, {
+      container, renderer: 'webgl', ui: false, layout: { type: 'static' },
+      density: { enabled: true, property: 'Uniform', bandwidth: 10, weight: 25, qualityScale: 0.45 },
+    });
+    try {
+      await view.ready;
+      return view._densityLayer.config;
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+  expect(config).toMatchObject({ enabled: true, bandwidth: 10, weightScale: 25, qualityScale: 0.45 });
+});
+
 test.describe('density map panel', () => {
   test('exposes density focus interaction filter control', async ({ page }) => {
     const errors = captureBrowserErrors(page);

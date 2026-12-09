@@ -970,6 +970,10 @@ export class Helios extends EventTarget {
   highlightConnectedEdges(value: boolean): this;
   interactionRenderOrder(): boolean;
   interactionRenderOrder(value: boolean): this;
+  /** Read the active density configuration with its canonical weightScale. */
+  density(): DensitySettings & { diverging: boolean; activeColormap: string; valueDomain: number[] | null };
+  /** Update density in one call, or pass false or null to disable the overlay. */
+  density(options: DensityOptions | false | null): this;
   setNodeHoverStyle(style: NodeHoverStyle): this;
   setEdgeHoverStyle(style: EdgeHoverStyle): this;
   setHoverStyleFromHighlight(value: boolean): this;
@@ -977,6 +981,33 @@ export class Helios extends EventTarget {
   mode(): HeliosMode;
   setMode(mode: HeliosMode, options?: Record<string, unknown>): Promise<this>;
   loadNetwork(source: Blob | File | ArrayBuffer | Uint8Array | string, options?: Record<string, unknown>): Promise<unknown>;
+}
+
+export interface DensitySettings {
+  enabled: boolean;
+  property: string;
+  compareProperty: string;
+  qualityScale: number;
+  bandwidth: number;
+  weightScale: number;
+  topographic: boolean;
+  scaleWithZoom: boolean;
+  comparisonMode: 'difference' | 'logRatio';
+  normalizeVs: boolean;
+  epsilon: number;
+  logRatioRange: number;
+  maskThreshold: number;
+  logRatioZScore: boolean;
+  logRatioSupportCorrection: boolean;
+  colormap: string;
+  logRatioColormap: string;
+  divergingColormap: string;
+  interactionFilter: string;
+}
+
+export interface DensityOptions extends Partial<DensitySettings>, Record<string, unknown> {
+  /** Overall density intensity, also available as weightScale. */
+  weight?: number;
 }
 
 export interface HeliosOptions extends Record<string, unknown> {
@@ -1007,6 +1038,7 @@ export interface HeliosOptions extends Record<string, unknown> {
   disposeNetworkOnDestroy?: boolean;
   legends?: LegendsBehaviorOptions;
   labels?: LabelsBehaviorOptions;
+  density?: boolean | DensityOptions;
   densityInteractionFilter?: DensityInteractionFilter;
   quickControls?: boolean | HeliosQuickControlsOptions;
   ui?: boolean | HeliosUIAutoOptions;

@@ -2298,7 +2298,7 @@ export const EVENTS = Object.freeze({
  * @param {object} [options.legends] - Initial legend overlay options handled by
  * `LegendsBehavior`.
  * @param {boolean|object} [options.density=false] - Density layer enablement or
- * density layer options.
+ * density options accepted by `density()`, e.g. `{ enabled: true, weight: 25 }`.
  * @param {string} [options.transparencyModeEdges='weighted'] - Edge
  * transparency mode. The default weighted mode accumulates overlapping edges
  * without forcing every edge through the same alpha curve.
@@ -3355,6 +3355,9 @@ export class Helios extends EventTarget {
         ? options.densityInteractionFilter
         : DENSITY_DEFAULTS.interactionFilter,
     };
+    if (options.density && typeof options.density === 'object') {
+      this._densityConfig = this._resolveDensityOptions(options.density);
+    }
     this._densityRuntime = { diverging: false, valueDomain: null };
     this._densityLayer = null;
     this.behaviors = new BehaviorManager(this, createDefaultBehaviorRegistry());
@@ -11946,6 +11949,13 @@ export class Helios extends EventTarget {
    * @param {object|false|null} [options] - Density configuration, or `false`/`null` to disable the overlay.
    * @param {boolean} [options.enabled] - Enable density rendering.
    * @param {number} [options.qualityScale] - Density texture scale relative to the viewport.
+   * @param {number} [options.bandwidth] - Smoothing bandwidth of each node's contribution.
+   * @param {number} [options.weight] - Overall density intensity, equivalent to `densityWeight(value)`.
+   * @param {number} [options.weightScale] - Canonical intensity field returned by the getter. Overrides `weight` when both are supplied.
+   * @param {'difference'|'logRatio'} [options.comparisonMode] - How to compare the primary and comparison fields.
+   * @param {number} [options.logRatioRange] - Half-width of the symmetric log-ratio color scale.
+   * @param {number} [options.epsilon] - Value added to both densities before taking their ratio.
+   * @param {boolean} [options.logRatioSupportCorrection] - Fade log ratios in areas with little combined density.
    * @param {string} [options.property] - Node attribute used as the primary density weight.
    * @param {string} [options.compareProperty] - Optional comparison attribute for diverging/log-ratio density.
    * @param {string} [options.colormap] - Sequential colormap name.
@@ -11982,6 +11992,18 @@ export class Helios extends EventTarget {
       throw new TypeError('density(options) expects an object, null, or false');
     }
 
+    const next = this._resolveDensityOptions(options);
+    this._densityConfig = next;
+    if (next.comparisonMode !== 'logRatio') {
+      this._densityRuntime = { ...this._densityRuntime, diverging: false, valueDomain: null };
+    }
+    this._legendContentVersion += 1;
+    this._applyDensityConfigToLayer();
+    this.scheduler?.requestRender?.();
+    return this;
+  }
+
+  _resolveDensityOptions(options) {
     const current = this._densityConfig ?? DENSITY_DEFAULTS;
     const next = { ...current };
 
@@ -12003,6 +12025,9 @@ export class Helios extends EventTarget {
     }
     if (Object.prototype.hasOwnProperty.call(options, 'bandwidth')) {
       next.bandwidth = clamp(toFiniteNumber(options.bandwidth, next.bandwidth), 0.05, 1000);
+    }
+    if (Object.prototype.hasOwnProperty.call(options, 'weight')) {
+      next.weightScale = clamp(toFiniteNumber(options.weight, next.weightScale), 0, 1e8);
     }
     if (Object.prototype.hasOwnProperty.call(options, 'weightScale')) {
       next.weightScale = clamp(toFiniteNumber(options.weightScale, next.weightScale), 0, 1e8);
@@ -12097,14 +12122,7 @@ export class Helios extends EventTarget {
     next.compareProperty = resolveDensityCompareProperty(next.property, next.compareProperty);
     next.comparisonMode = resolveDensityComparisonMode(next.compareProperty, next.comparisonMode);
 
-    this._densityConfig = next;
-    if (next.comparisonMode !== 'logRatio') {
-      this._densityRuntime = { ...this._densityRuntime, diverging: false, valueDomain: null };
-    }
-    this._legendContentVersion += 1;
-    this._applyDensityConfigToLayer();
-    this.scheduler?.requestRender?.();
-    return this;
+    return next;
   }
 
   /**
