@@ -2,6 +2,8 @@
 
 Open **Data → Figure**, choose **SVG**, then choose the content. Automatic uses editable vectors for a 2D network with up to 10,000 visible nodes and edges combined. It uses a rendered graph image for larger networks and for 3D views. Filter a network to export just the visible graph.
 
+The preview holds its last image while you pan, zoom or adjust a control, then refreshes after you pause. While a layout runs unattended, it refreshes at most once every five seconds.
+
 Choose **Editable vectors** to open individual nodes and edges in a vector editor. The file retains the node contours, curves, self-loops, arrowheads and dash patterns. Each graph element has a `data-node-id` or `data-edge-id` attribute with its network ID. Enable **Labels** or **Legends** to include them. Zooming or resizing the exported figure preserves the geometry.
 
 Hover over or focus the warning triangle beside **SVG content** to see the active effects that editable SVG cannot reproduce, such as a density field, node or edge lighting, ambient occlusion, a GPU blend mode, or a custom render layer. You can still export the editable geometry.

@@ -1164,3 +1164,39 @@ test.describe('figure export', () => {
     expect(result.centerMae).toBeLessThan(10);
   });
 });
+
+test('Figure preview holds the previous image throughout a drag, including an in-flight capture', async ({ page }) => {
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&session=0');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  const panel = page.locator('helios-panel[heading="Data"]').first();
+  await panel.getByRole('button', { name: 'Figure', exact: true }).click();
+  const img = panel.getByAltText('Figure export preview');
+  await expect(img).toHaveAttribute('src', /^blob:/);
+  const previous = await img.getAttribute('src');
+  await page.evaluate(() => {
+    const behavior = window.__helios.behavior.exporter;
+    const original = behavior.exportPreviewBlob.bind(behavior);
+    const probe = window.__previewProbe = { calls: 0 };
+    behavior.exportPreviewBlob = async (...args) => {
+      const blob = await original(...args);
+      if (++probe.calls === 1) await new Promise(resolve => { probe.release = resolve; });
+      return blob;
+    };
+    window.__helios.requestRender();
+  });
+  const canvas = page.locator('canvas.helios-layer-canvas3d').first();
+  const box = await canvas.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.waitForFunction(() => typeof window.__previewProbe.release === 'function');
+  await page.mouse.down();
+  await page.mouse.move(x + 15, y + 10, { steps: 3 });
+  await page.evaluate(() => window.__previewProbe.release());
+  // Keep the pointer held and stationary beyond the old one-second refresh.
+  await page.waitForTimeout(1250);
+  expect(await img.getAttribute('src')).toBe(previous);
+  expect(await page.evaluate(() => window.__previewProbe.calls)).toBe(1);
+  await page.mouse.up();
+  await expect(img).not.toHaveAttribute('src', previous, { timeout: 3000 });
+});

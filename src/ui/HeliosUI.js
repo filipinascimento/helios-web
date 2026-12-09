@@ -1,3 +1,4 @@
+import { createFigurePreviewSchedule } from './controls/figurePreviewSchedule.js';
 import { AttributeType } from 'helios-network';
 import { PanelManager } from './panels/PanelManager.js';
 import { UIAttribute } from './state/UIAttribute.js';
@@ -2934,11 +2935,7 @@ export class HeliosUI {
         const previewExpanded = () => previewPanel?.dataset.collapsed !== 'true';
 
         let previewUrl = null;
-        let previewDirty = true;
-        let previewBusy = false;
         let previewIgnoreRenderEvents = 0;
-        let previewTimer = null;
-        let previewCaptureGeneration = 0;
         let previewSceneVersion = 0;
         let previewCapturedSceneVersion = -1;
         let previewCapturedSignature = '';
@@ -2955,17 +2952,7 @@ export class HeliosUI {
           previewStatus.textContent = message;
         };
 
-        const markPreviewDirty = () => {
-          previewDirty = true;
-        };
-
-        const renderPreviewSummary = (resolved, thumbnail) => {
-          void thumbnail;
-          setPreviewStatus(`${resolved.width}×${resolved.height}`);
-        };
-
-        const refreshFigurePreview = async ({ force = false } = {}) => {
-          if (!this.helios || !figureTabActive || !previewExpanded() || previewBusy || (!force && !previewDirty)) return;
+        const refreshFigurePreview = async (isCurrent, force) => {
           const resolved = resolveFigureState();
           const thumbnailOptions = resolveFigurePreviewThumbnailOptions(resolved, {
             maxWidth: 320,
@@ -2973,16 +2960,12 @@ export class HeliosUI {
           });
           const signature = JSON.stringify([thumbnailOptions, resolved.format, resolved.resolvedSvgMode, resolved.width, resolved.height]);
           if (!force && previewCapturedSignature === signature && previewCapturedSceneVersion === previewSceneVersion) {
-            previewDirty = false;
-            renderPreviewSummary(resolved, thumbnailOptions);
             return;
           }
-          previewBusy = true;
-          previewDirty = false;
-          renderPreviewSummary(resolved, thumbnailOptions);
-          const generation = ++previewCaptureGeneration;
+          const sceneVersion = previewSceneVersion;
+          let nextUrl = null;
           try {
-            previewIgnoreRenderEvents += 1;
+            previewIgnoreRenderEvents = 1;
             const blob = exporterBehavior
               ? await exporterBehavior.exportPreviewBlob({}, {
                 maxWidth: 320,
@@ -2992,41 +2975,65 @@ export class HeliosUI {
                 maxWidth: 320,
                 maxHeight: 180,
               });
-            const nextUrl = URL.createObjectURL(blob);
+            if (!isCurrent()) return;
+            nextUrl = URL.createObjectURL(blob);
             await new Promise((resolve, reject) => {
               const image = new Image();
               image.onload = () => resolve();
               image.onerror = () => reject(new Error('Failed to decode preview image'));
               image.src = nextUrl;
             });
-            if (generation !== previewCaptureGeneration) return;
+            if (!isCurrent()) return;
             const prevUrl = previewUrl;
             previewUrl = nextUrl;
             previewImage.src = nextUrl;
+            nextUrl = null;
             previewCapturedSignature = signature;
-            previewCapturedSceneVersion = previewSceneVersion;
+            previewCapturedSceneVersion = sceneVersion;
+            setPreviewStatus(`${resolved.width}×${resolved.height}`);
             if (prevUrl) URL.revokeObjectURL(prevUrl);
-            renderPreviewSummary(resolved, thumbnailOptions);
           } catch (error) {
-            if (generation !== previewCaptureGeneration) return;
+            if (!isCurrent()) return;
             setPreviewStatus(error instanceof Error ? error.message : 'Failed to render preview.');
           } finally {
-            previewBusy = false;
+            if (nextUrl) URL.revokeObjectURL(nextUrl);
           }
         };
 
-        const startPreviewTimer = () => {
-          if (previewTimer != null) return;
-          previewTimer = this._scheduleInterval(() => {
-            void refreshFigurePreview();
-          }, 1000);
-        };
-        const stopPreviewTimer = () => {
-          if (previewTimer == null) return;
-          this._clearScheduledInterval(previewTimer);
-          previewTimer = null;
-        };
-        this._controlCleanups.add(() => stopPreviewTimer());
+        const previewSchedule = createFigurePreviewSchedule({
+          now: () => performance.now(),
+          schedule: (callback, delay) => this._scheduleTimeout(callback, delay),
+          cancel: (timer) => this._clearScheduledTimeout(timer),
+          layoutRunning: () => this.helios?.scheduler?.getLayoutState?.() === 'running',
+          capture: refreshFigurePreview,
+        });
+        const syncPreviewVisibility = () => previewSchedule.setVisible(figureTabActive && previewExpanded());
+        const previewInputs = new AbortController();
+        const inputOptions = { capture: true, passive: true, signal: previewInputs.signal };
+        const graphRoot = this.helios?.layers?.root;
+        const roots = graphRoot?.contains(this.container) ? [graphRoot] : [graphRoot, this.container].filter(Boolean);
+        const inputWindow = this.container.ownerDocument.defaultView;
+        for (const root of roots) {
+          root.addEventListener('pointerdown', event => previewSchedule.hold(event.pointerId), inputOptions);
+          for (const type of ['wheel', 'input', 'change']) {
+            root.addEventListener(type, previewSchedule.input, inputOptions);
+          }
+          root.addEventListener('gesturestart', () => previewSchedule.hold('pinch'), inputOptions);
+          root.addEventListener('keydown', event => previewSchedule.hold(event.code || event.key), inputOptions);
+        }
+        this.helios?.layers?.canvas?.addEventListener('pointermove', previewSchedule.input, inputOptions);
+        for (const type of ['pointerup', 'pointercancel']) {
+          inputWindow.addEventListener(type, event => previewSchedule.release(event.pointerId), inputOptions);
+        }
+        inputWindow.addEventListener('gestureend', () => previewSchedule.release('pinch'), inputOptions);
+        inputWindow.addEventListener('keyup', event => previewSchedule.release(event.code || event.key), inputOptions);
+        inputWindow.addEventListener('blur', previewSchedule.releaseAll, { signal: previewInputs.signal });
+        const offLayoutStop = this.helios?.on?.('layout:stop', previewSchedule.layoutStopped);
+        this._controlCleanups.add(() => {
+          previewInputs.abort();
+          offLayoutStop?.();
+          previewSchedule.setVisible(false);
+        });
 
         const syncExportExtension = () => {
           exportExtEl.textContent = `.${exportFormatSelect.value}`;
@@ -3160,13 +3167,8 @@ export class HeliosUI {
             : `Requested raster pass ${resolved.bitmapWidth}×${resolved.bitmapHeight} exceeds the current renderer limit of ${resolved.capability.maxBitmapDimension}px.`;
           syncExportFrame(resolved);
           setPreviewStatus(`${resolved.width}×${resolved.height}`);
-          markPreviewDirty();
-          if (figureTabActive && previewExpanded()) {
-            startPreviewTimer();
-            if (!previewImage.src) void refreshFigurePreview({ force: true });
-          } else {
-            stopPreviewTimer();
-          }
+          syncPreviewVisibility();
+          previewSchedule.invalidate();
         };
 
         svgModeSelect.addEventListener('change', () => {
@@ -3467,7 +3469,7 @@ export class HeliosUI {
             return;
           }
           previewSceneVersion += 1;
-          markPreviewDirty();
+          previewSchedule.invalidate();
         };
         let unsubAfterRender = null;
         if (this.helios?.on) {
@@ -3481,15 +3483,7 @@ export class HeliosUI {
         const unsubResize = this.helios?.layers?.onResize?.(() => syncExportUi());
         if (unsubResize) this._controlCleanups.add(unsubResize);
 
-        previewEntry?.header.addEventListener('click', () => {
-          if (figureTabActive && previewExpanded()) {
-            markPreviewDirty();
-            startPreviewTimer();
-            if (!previewImage.src) void refreshFigurePreview({ force: true });
-          } else {
-            stopPreviewTimer();
-          }
-        });
+        previewEntry?.header.addEventListener('click', syncPreviewVisibility);
 
         const dataTabs = [
           { id: 'network', title: 'Network', content: networkTab },

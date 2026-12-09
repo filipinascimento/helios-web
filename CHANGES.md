@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The figure preview waits for interaction to finish and refreshes at most every five seconds during an unattended layout.
+
 - Editable 3D SVG orders sections of sloping edges against nearby nodes and other edges using the current camera projection.
 
 - SVG export defaults to editable geometry for small 2D networks and a rendered graph with vector overlays for larger or 3D views. Choose either mode in Data → Figure or with `svgMode`.
