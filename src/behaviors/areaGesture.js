@@ -1,7 +1,8 @@
+import { mountToolInput } from './toolNavigation.js';
+
 const svgNS = 'http://www.w3.org/2000/svg';
 
-// Mounted only while a tool is armed. The sibling overlay owns capture, so
-// clicks and drags never reach the canvas camera or the ordinary pick handlers.
+// One pointer draws the selection. The shared input handler owns navigation.
 export function mountAreaGesture(selection, tool) {
   const helios = selection.context.helios;
   const { viewport, htmlOverlay } = helios.layers;
@@ -34,13 +35,11 @@ export function mountAreaGesture(selection, tool) {
       (event.clientY - box.top) * helios.size.height / box.height];
   };
   const reset = () => {
-    const captured = pointerId;
     pointerId = null;
     points = [];
     if (frame !== null) win.cancelAnimationFrame(frame);
     frame = null;
     shape.removeAttribute('d');
-    if (captured !== null && surface.hasPointerCapture(captured)) surface.releasePointerCapture(captured);
   };
   const draw = () => {
     frame = null;
@@ -56,16 +55,15 @@ export function mountAreaGesture(selection, tool) {
     if (event.key === 'Escape') selection.areaTool('off');
   };
   doc.addEventListener('keydown', keyDown);
-  surface.addEventListener('pointerdown', event => {
+  function down(event) {
     if (pointerId !== null) { reset(); return; }
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     pointerId = event.pointerId;
     points = [position(event)];
     dragged = false;
-    surface.setPointerCapture(pointerId);
-  });
-  surface.addEventListener('pointermove', event => {
+  }
+  function move(event) {
     if (event.pointerId !== pointerId) return;
     const point = position(event);
     dragged ||= movedFromStart(point);
@@ -76,8 +74,8 @@ export function mountAreaGesture(selection, tool) {
       points.push(point);
     }
     if (frame === null) frame = win.requestAnimationFrame(draw);
-  });
-  surface.addEventListener('pointerup', event => {
+  }
+  function up(event) {
     if (event.pointerId !== pointerId) return;
     const start = points[0];
     const end = position(event);
@@ -98,12 +96,10 @@ export function mountAreaGesture(selection, tool) {
       helios.emit('selection:area-error', { error });
       console.error('Helios could not select the drawn area.', error);
     });
-  });
-  surface.addEventListener('pointercancel', event => { if (pointerId === event.pointerId) reset(); });
-  surface.addEventListener('lostpointercapture', event => { if (pointerId === event.pointerId) reset(); });
+  }
+  const input = mountToolInput(helios, surface, { down, move, up, cancel: reset });
   return () => {
-    reset();
+    input.destroy();
     doc.removeEventListener('keydown', keyDown);
-    surface.remove();
   };
 }

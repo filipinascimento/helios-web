@@ -15529,6 +15529,9 @@ export class Helios extends EventTarget {
       g.moved = false;
       g.cameraMoved = false;
       g.maxDisplacementPx = 0;
+    } else if (event.pointerType === 'touch') {
+      // A second contact starts navigation even if both fingers lift before moving.
+      g.moved = true;
     }
     g.active = true;
     g.pointers.set(event.pointerId, {
@@ -15721,6 +15724,7 @@ export class Helios extends EventTarget {
     const editRevision = editor?.revision;
     if (editor && editor.tool !== 'pointer') {
       g.firstNodeClick = null;
+      if (g.cameraMoved || g.moved) return;
       if ((!isDouble || synthetic) && (event.button ?? 0) === 0) {
         await editor.click(x, y, rect, event.shiftKey === true);
       }

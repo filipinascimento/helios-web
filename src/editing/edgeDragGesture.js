@@ -1,3 +1,4 @@
+import { mountToolInput } from '../behaviors/toolNavigation.js';
 import { NODE_POSITION_ATTRIBUTE } from '../pipeline/constants.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -35,7 +36,6 @@ export function mountEdgeDragGesture(editor) {
     win.cancelAnimationFrame(drag.frame);
     line.removeAttribute('d');
     halo.removeAttribute('d');
-    if (surface.hasPointerCapture(drag.pointer)) surface.releasePointerCapture(drag.pointer);
   }
   function point(event, box) {
     return [(event.clientX - box.left) * h.size.width / box.width,
@@ -100,9 +100,7 @@ export function mountEdgeDragGesture(editor) {
     draw(drag);
     startPreview(drag);
   }
-  surface.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    event.preventDefault();
+  function down(event, navigate) {
     clear();
     editor.setShift(event.shiftKey);
     const box = surface.getBoundingClientRect();
@@ -110,12 +108,11 @@ export function mountEdgeDragGesture(editor) {
     surface.setAttribute('viewBox', '0 0 ' + h.size.width + ' ' + h.size.height);
     const drag = active = {
       pointer: event.pointerId, revision: editor.revision, graph: h.network,
-      startX: event.clientX, startY: event.clientY, tip: anchor, anchor, deleting: event.shiftKey,
+      startX: event.clientX, startY: event.clientY, tip: anchor, anchor, deleting: event.shiftKey, navigate,
     };
-    surface.setPointerCapture(drag.pointer);
     if (drag.deleting) return;
     drag.pick = h._pickInspectorTarget(...anchor).then(hit => {
-      if (hit?.kind !== 'node') return null;
+      if (hit?.kind !== 'node') { navigate(); return null; }
       if (active === drag && !drag.released) {
         drag.source = hit.index;
         draw(drag);
@@ -124,13 +121,15 @@ export function mountEdgeDragGesture(editor) {
       return hit.index;
     });
     drag.pick.catch(error => { if (active === drag) { clear(); fail(error, drag.revision); } });
-  });
-  surface.addEventListener('pointermove', event => {
+  }
+  function move(event) {
     const drag = active;
     editor.setShift(event.shiftKey);
-    if (drag?.pointer === event.pointerId) update(drag, event, surface.getBoundingClientRect());
-  });
-  surface.addEventListener('pointerup', async event => {
+    if (drag?.pointer !== event.pointerId) return;
+    update(drag, event, surface.getBoundingClientRect());
+    if (drag.deleting && drag.moved) drag.navigate();
+  }
+  async function up(event) {
     const drag = active;
     if (drag?.pointer !== event.pointerId) return;
     const box = surface.getBoundingClientRect();
@@ -152,9 +151,7 @@ export function mountEdgeDragGesture(editor) {
         h.addEdge(source, hit.index);
       }
     } catch (error) { fail(error, drag.revision); }
-  });
-  const cancelPointer = event => { if (active?.pointer === event.pointerId) clear(); };
-  surface.addEventListener('pointercancel', cancelPointer);
-  surface.addEventListener('lostpointercapture', cancelPointer);
-  return { surface, cancel: clear, destroy() { clear(); surface.remove(); } };
+  }
+  const input = mountToolInput(h, surface, { down, move, up, cancel: clear });
+  return { surface, cancel: input.cancel, destroy: input.destroy };
 }

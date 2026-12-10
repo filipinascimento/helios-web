@@ -1,3 +1,5 @@
+import { mountToolInput } from '../behaviors/toolNavigation.js';
+
 // One CSS pixel in each screen direction, expressed in world coordinates at
 // the grabbed node's depth. Using displacement keeps the original grab offset.
 export function dragAxes(camera, rect, position) {
@@ -12,6 +14,13 @@ export function dragAxes(camera, rect, position) {
   const sy = -2 * w / (rect.height * camera.projectionMatrix[5]);
   const v = camera.viewMatrix;
   return [[sx * v[0], sx * v[4], sx * v[8]], [sy * v[1], sy * v[5], sy * v[9]]];
+}
+
+function projectGrabPoint(camera, rect, position) {
+  const m = camera.viewProjectionMatrix;
+  const clip = i => m[i] * position[0] + m[i + 4] * position[1] + m[i + 8] * position[2] + m[i + 12];
+  const w = clip(3);
+  return [rect.left + (1 + clip(0) / w) * rect.width / 2, rect.top + (1 - clip(1) / w) * rect.height / 2];
 }
 
 // The browser moves the badge with the pointer, even between layout frames.
@@ -42,7 +51,6 @@ export function mountNodeMoveGesture(helios) {
     active = null;
     if (!drag) return;
     if (drag.frame != null) win.cancelAnimationFrame(drag.frame);
-    if (surface.hasPointerCapture(drag.id)) surface.releasePointerCapture(drag.id);
     surface.style.cursor = 'grab';
   }
   function cancel() {
@@ -74,7 +82,7 @@ export function mountNodeMoveGesture(helios) {
     const hit = await drag.pick;
     if (active !== drag) return;
     if (hit?.kind !== 'node' || !helios.network.hasNodeIndex(hit.index)) {
-      clear();
+      drag.navigate();
       return;
     }
     const selected = helios.behaviors?.get('selection')?.state.selectedNodes;
@@ -90,7 +98,10 @@ export function mountNodeMoveGesture(helios) {
     if (!handle) { clear(); return; }
     drag.handle = handle;
     if (drag.lock && !drag.released) surface.style.cursor = pinCursor;
-    drag.axes = dragAxes(helios.renderer.camera, drag.rect, handle.positions);
+    const camera = helios.renderer.camera;
+    drag.axes = dragAxes(camera, drag.rect, handle.positions);
+    const [x, y] = projectGrabPoint(camera, drag.rect, handle.positions);
+    drag.offset = [drag.startX - x, drag.startY - y];
     apply(drag);
   }
   function failed(drag, error) {
@@ -132,44 +143,46 @@ export function mountNodeMoveGesture(helios) {
       }
     }
   }
-  surface.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    event.preventDefault();
+  function down(event, navigate) {
     cancel();
     const rect = helios._getInteractionCanvas().getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const drag = {
       id: event.pointerId, startX: event.clientX, startY: event.clientY,
-      rect, x: event.clientX, y: event.clientY, released: false, started: false,
+      rect, navigate, x: event.clientX, y: event.clientY, released: false, started: false,
     };
     active = drag;
-    surface.setPointerCapture(drag.id);
     drag.pick = helios._pickInspectorTarget(
       (event.clientX - rect.left) * helios.size.width / rect.width,
       (event.clientY - rect.top) * helios.size.height / rect.height,
     );
     // Handle pick failures even for a tap, which never starts a move.
     drag.pick.catch(error => failed(drag, error));
-  });
-  surface.addEventListener('pointermove', event => update(event));
-  surface.addEventListener('pointerup', event => update(event, true));
-  surface.addEventListener('pointercancel', event => { if (active?.id === event.pointerId) cancel(); });
-  surface.addEventListener('lostpointercapture', event => {
-    // Automatic capture release also follows a successful pointerup. The GPU
-    // read may still be in flight and must apply that last, completed drag.
-    if (active?.id === event.pointerId && !active.released) cancel();
+  }
+  function zoom() {
+    const drag = active;
+    if (!drag?.handle || drag.released) return;
+    // Reproject the initial grab after zooming so subsequent moves, including
+    // perspective drags, still land under the pointer at the grabbed depth.
+    const camera = helios.renderer.camera;
+    drag.axes = dragAxes(camera, drag.rect, drag.handle.positions);
+    const [x, y] = projectGrabPoint(camera, drag.rect, drag.handle.positions);
+    drag.startX = x + drag.offset[0];
+    drag.startY = y + drag.offset[1];
+    if (drag.frame != null) win.cancelAnimationFrame(drag.frame);
+    apply(drag);
+  }
+  const input = mountToolInput(helios, surface, {
+    down, move: update, up: event => update(event, true), cancel, zoom,
   });
   win.addEventListener('keydown', onModifier);
   win.addEventListener('keyup', onModifier);
-  win.addEventListener('blur', cancel);
   return {
-    cancel,
+    cancel: input.cancel,
     destroy() {
-      cancel();
+      input.destroy();
       win.removeEventListener('keydown', onModifier);
       win.removeEventListener('keyup', onModifier);
-      win.removeEventListener('blur', cancel);
-      surface.remove();
     },
   };
 }

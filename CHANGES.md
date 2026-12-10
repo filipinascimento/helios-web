@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Zoom with any editing or selection tool active. Drag empty space with an editing tool to pan in 2D or rotate in 3D.
+
 - Draw an edge by dragging from its source node to its target. A preview line follows the pointer during the drag.
 
 - Drag individual nodes or move a selection as a group in 2D and 3D. Hold Alt (Option on Mac) to see a pushpin beside the pointer, then release to pin the nodes in the running layout.

@@ -179,3 +179,45 @@ test('removing and reusing the hit ID invalidates an in-flight GPU pick', async 
   expect(await page.evaluate(() => window.moveBegins)).toBe(0);
   expect((await snapshot(page))[0].pos).toEqual([30, 10, 0]);
 });
+
+for (const mode of ['2d', '3d']) {
+  test('wheel zoom during a mouse drag keeps the grabbed node under the pointer in ' + mode, async ({ page }) => {
+    await openGraph(page, mode);
+    const [node] = await snapshot(page);
+    await page.mouse.move(node.x, node.y);
+    await page.mouse.down();
+    await page.mouse.move(node.x + 35, node.y + 15);
+    await expect.poll(async () => (await snapshot(page))[0].x).toBeCloseTo(node.x + 35, 0);
+    const cameraSize = () => page.evaluate(() => {
+      const c = window.__helios.renderer.camera;
+      return c.mode === '2d' ? c.zoom : c.distance;
+    });
+    const before = await cameraSize();
+    await page.mouse.wheel(0, -180);
+    await expect.poll(cameraSize).not.toBe(before);
+    await page.mouse.move(node.x + 55, node.y - 10);
+    await page.mouse.up();
+    const [after] = await snapshot(page);
+    expect(Math.abs(after.x - node.x - 55)).toBeLessThan(1.5);
+    expect(Math.abs(after.y - node.y + 10)).toBeLessThan(1.5);
+  });
+}
+
+test('a touchscreen pinch restores a node already being moved', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Uses the Chromium touch input protocol.');
+  await openGraph(page, '2d');
+  const [node] = await snapshot(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, dxs) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: dxs.map((dx, i) => ({ id: i + 1, x: node.x + dx, y: node.y })),
+  });
+  const initialZoom = await page.evaluate(() => window.__helios.renderer.camera.zoom);
+  await touch('touchStart', [0]);
+  await touch('touchMove', [28]);
+  await expect.poll(async () => (await snapshot(page))[0].pos).not.toEqual(node.pos);
+  await touch('touchStart', [28, 82]);
+  await touch('touchMove', [10, 98]);
+  await touch('touchEnd', []);
+  expect((await snapshot(page))[0].pos).toEqual(node.pos);
+  expect(await page.evaluate(() => window.__helios.renderer.camera.zoom)).toBeGreaterThan(initialZoom);
+});

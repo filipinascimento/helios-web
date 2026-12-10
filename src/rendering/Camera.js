@@ -4,6 +4,14 @@ import {
 } from './touchGestureMath.js';
 
 const TRACKPAD_GESTURE_EVENTS = ['gesturestart', 'gesturechange', 'gestureend'];
+// Canvas and graph-tool overlays accept the same zoom events. UI panels
+// outside these surfaces retain their own scrolling.
+export function listenForCameraZoom(surface, listener) {
+  const types = ['wheel', ...TRACKPAD_GESTURE_EVENTS];
+  for (const type of types) surface.addEventListener(type, listener, { passive: false });
+  return () => { for (const type of types) surface.removeEventListener(type, listener); };
+}
+
 const isTouchPointer = (pointer) => pointer.pointerType === 'touch';
 
 function clamp(value, min, max) {
@@ -426,9 +434,8 @@ export class Camera {
     this._boundMove = (event) => this.handlePointerMove(event);
     this._boundUp = (event) => this.handlePointerUp(event);
     this._boundCancel = (event) => this.handlePointerUp(event);
-    this._boundWheel = (event) => this.handleWheel(event);
+    this._boundZoom = event => this._handleZoomInput(event);
     this._trackpadScale = null;
-    this._boundTrackpadGesture = (event) => this._handleTrackpadGesture(event);
     this._clearTrackpadGesture = () => { this._trackpadScale = null; };
     this._firstStateLogged = false;
     this._arcballLast = null;
@@ -492,12 +499,15 @@ export class Camera {
 
   attachInput() {
     if (!this.canvas || typeof this.canvas.addEventListener !== 'function') return;
+    this._inputAttached = true;
     this.canvas.addEventListener('pointerdown', this._boundPointerDown);
-    this.canvas.addEventListener('wheel', this._boundWheel, { passive: false });
-    for (const type of TRACKPAD_GESTURE_EVENTS) {
-      this.canvas.addEventListener(type, this._boundTrackpadGesture, { passive: false });
-    }
+    this._removeCanvasZoom = listenForCameraZoom(this.canvas, this._boundZoom);
     this._getInputEventTarget()?.addEventListener?.('blur', this._clearTrackpadGesture);
+  }
+
+  _handleZoomInput(event) {
+    if (event.type === 'wheel') this.handleWheel(event);
+    else this._handleTrackpadGesture(event);
   }
 
   _getInputEventTarget() {
@@ -509,11 +519,9 @@ export class Camera {
   }
 
   destroy() {
+    this._inputAttached = false;
     const target = this._getInputEventTarget();
-    this.canvas?.removeEventListener?.('wheel', this._boundWheel);
-    for (const type of TRACKPAD_GESTURE_EVENTS) {
-      this.canvas?.removeEventListener?.(type, this._boundTrackpadGesture);
-    }
+    this._removeCanvasZoom?.();
     target?.removeEventListener?.('blur', this._clearTrackpadGesture);
     this._clearTrackpadGesture();
     this.canvas?.removeEventListener?.('pointerdown', this._boundPointerDown);
@@ -647,9 +655,10 @@ export class Camera {
     this.updateMatrices();
   }
 
-  handlePointerDown(event) {
-    if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.button !== 0) return;
-    if (event.pointerType === 'mouse' && this._activePointers.size > 0) return;
+  // Editing surfaces own DOM pointer capture and share the same camera gesture state.
+  _beginPointer(event) {
+    if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.button !== 0) return false;
+    if (event.pointerType === 'mouse' && this._activePointers.size > 0) return false;
     if (event.pointerType === 'touch') this._clearTrackpadGesture();
     if (this.suppressBrowserGestures && event.pointerType === 'touch') {
       event.preventDefault?.();
@@ -665,6 +674,11 @@ export class Camera {
     this._syncGestureSnapshot();
     this._resetGestureStart();
     this._updateArcballAnchor();
+    return true;
+  }
+
+  handlePointerDown(event) {
+    if (!this._beginPointer(event)) return;
     const target = this._getInputEventTarget();
     this.canvas?.setPointerCapture?.(event.pointerId);
     target?.addEventListener?.('pointermove', this._boundMove);
@@ -766,13 +780,17 @@ export class Camera {
     this.updateMatrices();
   }
 
-  handlePointerUp(event) {
-    if (!this._activePointers.has(event.pointerId)) return;
-    this._activePointers.delete(event.pointerId);
-    this.canvas?.releasePointerCapture?.(event.pointerId);
+  _endPointer(event) {
+    if (!this._activePointers.delete(event.pointerId)) return false;
     this._syncGestureSnapshot();
     this._resetGestureStart();
     this._updateArcballAnchor();
+    return true;
+  }
+
+  handlePointerUp(event) {
+    if (!this._endPointer(event)) return;
+    this.canvas?.releasePointerCapture?.(event.pointerId);
     if (this._activePointers.size > 0) return;
     const target = this._getInputEventTarget();
     target?.removeEventListener?.('pointermove', this._boundMove);
