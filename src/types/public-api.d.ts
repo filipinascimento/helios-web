@@ -1,5 +1,5 @@
 // Explicit public contracts for overloads, generics and option objects.
-import type { FigureSvgMode, NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
+import type { AreaSelectionTool, FigureSvgMode, NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
 
 export type SerializablePrimitive = string | number | boolean | null;
@@ -50,6 +50,7 @@ export interface HeliosQuickControlsOptions extends Record<string, unknown> {
   fit?: boolean;
   layout?: boolean;
   zoom?: boolean;
+  areaSelection?: boolean;
   reserveLegendSpace?: boolean;
   theme?: string;
   buttonSize?: number;
@@ -57,6 +58,20 @@ export interface HeliosQuickControlsOptions extends Record<string, unknown> {
   margin?: number;
   zoomFactor?: number;
 }
+
+/** One public network attribute at a single sparse node or edge ID. */
+export interface InspectedAttribute {
+  name: string;
+  type: string;
+  dimension: number;
+  editable: boolean;
+  value: unknown;
+  choices?: ReadonlyArray<{ id: number; label: string }>;
+}
+
+export type InspectedElement =
+  | { scope: 'node'; id: number; attributes: InspectedAttribute[] }
+  | { scope: 'edge'; id: number; source: number; target: number; attributes: InspectedAttribute[] };
 
 export interface HeliosNetworkSource {
   name: string | null;
@@ -347,6 +362,9 @@ export interface SelectionTone {
   amount?: number;
 }
 
+/** Rectangle corners or lasso vertices in graph viewport CSS pixels. */
+export type NodeSelectionArea = { rectangle: [number, number, number, number] } | { polygon: [number, number][] };
+
 export interface SelectionBehaviorOptions {
   enableNodeSelection?: boolean;
   nodeClick?: boolean;
@@ -379,6 +397,9 @@ export interface SelectionBehaviorState extends SelectionBehaviorOptions {
 export class SelectionBehavior extends Behavior<SelectionBehaviorOptions, SelectionBehaviorState> {
   static id: 'selection';
   state: SelectionBehaviorState;
+  areaTool(): AreaSelectionTool;
+  areaTool(tool: AreaSelectionTool): this;
+  selectArea(area: NodeSelectionArea, options?: { mode?: 'replace' | 'add' | 'remove' }): Promise<{ added: number; removed: number; total: number }>;
   clearSelection(options?: { preserveBinding?: boolean; preserveCameraFollow?: boolean; silent?: boolean }): void;
   selectNodes(indices: Iterable<number> | ArrayLike<number>, options?: { mode?: 'replace' | 'add' | 'remove'; silent?: boolean }): this;
   selectEdges(indices: Iterable<number> | ArrayLike<number>, options?: { mode?: 'replace' | 'add' | 'remove'; silent?: boolean }): this;
@@ -909,6 +930,14 @@ export interface AttributeTracker {
 }
 
 export class Helios extends EventTarget {
+  editing(): boolean;
+  editing(enabled: boolean): this;
+  deleteSelection(): { nodes: number; edges: number };
+  inspectElement(scope: 'node' | 'edge', id: number): InspectedElement | null;
+  setElementAttribute(scope: 'node' | 'edge', id: number, name: string, value: unknown): this;
+  addNode(options?: { position?: [number, number, number] }): number;
+  addEdge(source: number, target: number): number;
+  getNodeIndicesInArea(area: NodeSelectionArea): Promise<number[]>;
   static STATES: Readonly<{
     FILTERED: number;
     SELECTED: number;
@@ -1040,6 +1069,7 @@ export interface HeliosOptions extends Record<string, unknown> {
   labels?: LabelsBehaviorOptions;
   density?: boolean | DensityOptions;
   densityInteractionFilter?: DensityInteractionFilter;
+  editing?: boolean;
   quickControls?: boolean | HeliosQuickControlsOptions;
   ui?: boolean | HeliosUIAutoOptions;
   /**
@@ -1414,9 +1444,20 @@ export function panelSchemaSectionStatus(schema?: Record<string, unknown>, secti
 export function panelSchemaStatus(schema?: Record<string, unknown>, storage?: HeliosStorageManager | null): Record<string, unknown>;
 export function resolvePanelItemLabel(item?: unknown, storage?: HeliosStorageManager | null): string;
 
+export interface InspectorPanelOptions {
+  id?: string;
+  title?: string;
+  editable?: boolean;
+  dock?: string;
+  position?: { x: number; y: number };
+  collapsed?: boolean;
+}
+
 export class HeliosUI {
   helios: Helios | null;
   constructor(options?: Record<string, unknown>);
+  /** Inspect clicked nodes and edges. Enable editable to offer the Edit network switch. */
+  createInspectorPanel(options?: InspectorPanelOptions): { id: string; element: HTMLElement; setCollapsed(value: boolean): void };
   serializeState(): HeliosUIState;
   restoreState(state?: Partial<HeliosUIState>, options?: Record<string, unknown>): this;
 }

@@ -47,6 +47,7 @@ export {
   ElementScope,
   FilterScope,
   SelectionMode,
+  AreaSelectionTool,
   StateUpdateMode,
   MapperTransform,
   LegendClickAction,

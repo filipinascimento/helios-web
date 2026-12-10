@@ -1237,7 +1237,7 @@ export class HeliosLabelHost {
     const fallback = Array.isArray(fallbackSources) && fallbackSources.length
       ? fallbackSources
       : DEFAULT_FALLBACK_SOURCES;
-    const key = `${topology}|${fallback.join('\u0000')}`;
+    const key = `${topology}|${this.helios?._networkAttributeSchemaRevision ?? 0}|${fallback.join('\u0000')}`;
     if (this._sourceNameCache.network === network && this._sourceNameCache.key === key) {
       return this._sourceNameCache.names;
     }

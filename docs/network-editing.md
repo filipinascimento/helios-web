@@ -1,0 +1,88 @@
+# Edit and inspect a network
+
+Open **Inspector** in the Helios app, then click a node or edge. The panel shows the element’s ID and attributes. For an edge, it also shows the source and target. You can inspect a specific element by choosing **Node** or **Edge**, entering its ID, and clicking **Inspect**. On a narrow screen, choose **Pick on graph**, then tap an element to return to its details.
+
+## Change the graph
+
+Turn on **Edit network** in the inspector. Changes apply to the network on screen.
+
+- **Add node** lets you place a node by clicking the graph. In 3D, the new node starts on the camera’s focus plane. A running layout can move it afterward.
+- **Add edge** asks you to click the source and then the target. The network determines whether the edge is directed.
+- To change an attribute, inspect the element, edit the field, and apply the value. Categories offer the choices defined in the network. Numeric vectors expose one input per component.
+- To delete individual nodes or edges, inspect each one and use **Select**. **Delete selection** removes the selected nodes and edges after confirmation. Removing a node also removes every edge connected to it, including unselected edges. An edge-only deletion leaves both endpoints in the graph.
+
+## Select nodes by area
+
+Click **Rectangle selection** or **Lasso selection** beside zoom, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. Click the active tool again or press Escape to resume normal navigation.
+
+A node is selected when the gesture contains one of its visible pixels in the picking buffer. The current filters, camera, and picking resolution matter. In 3D, a node completely hidden behind another node cannot be selected by drawing around it.
+
+## Add editing to an embedded view
+
+The framework lets you expose inspection, editing, and area controls independently. For a small directed graph, start with a page containing a sized element with the ID `graph`.
+
+```js
+import HeliosNetwork, { AttributeType } from 'helios-network';
+import { Helios, HeliosUI } from 'helios-web';
+
+const network = await HeliosNetwork.create({ directed: true });
+network.defineNodeAttribute('label', AttributeType.String);
+network.defineEdgeAttribute('weight', AttributeType.Float);
+
+const helios = new Helios(network, {
+  container: document.querySelector('#graph'),
+  quickControls: { areaSelection: true },
+});
+await helios.ready;
+
+const ui = new HeliosUI({ helios });
+ui.createInspectorPanel({ dock: 'top-right', editable: true });
+```
+
+Omit `editable: true` for a read-only inspector. Passing it exposes the **Edit network** switch. For an editor that starts with editing enabled, pass `editing: true` to the Helios constructor.
+
+## Edit from JavaScript
+
+```js
+helios.editing(true);
+const source = helios.addNode({ position: [-20, 0] });
+const target = helios.addNode({ position: [20, 0] });
+const edge = helios.addEdge(source, target);
+
+// These fields were defined when we created the network.
+helios.setElementAttribute('node', source, 'label', 'Start');
+helios.setElementAttribute('edge', edge, 'weight', 0.75);
+console.log(helios.inspectElement('edge', edge));
+
+// Start with no selected nodes, then remove just this edge.
+helios.behavior.selection.selectNodes([], { mode: 'replace' });
+helios.behavior.selection.selectEdges([edge], { mode: 'replace' });
+const removed = helios.deleteSelection();
+console.log(removed); // { nodes: 0, edges: 1 }
+```
+
+`deleteSelection()` acts on the current node **and** edge selections and returns the actual removal counts, including incident edges. A programmatic caller decides whether to ask for confirmation. Use `helios.editing(false)` to turn off these editing commands. Reading attributes and changing the selection work with editing off.
+
+You can also query nodes in a rectangle without changing the selection, or apply a polygon to it. Coordinates are CSS pixels measured from the top-left corner of the graph viewport.
+
+```js
+const ids = await helios.getNodeIndicesInArea({ rectangle: [10, 20, 150, 140] });
+await helios.behavior.selection.selectArea({
+  polygon: [[10, 20], [150, 30], [100, 140]],
+}, { mode: 'add' });
+```
+
+## Change the backing network directly
+
+`helios.network` is the graph that the view draws. Its public mutation methods notify attached views. For example, `helios.network.removeEdges([edgeId])` updates the graph even when the layout is paused. Multiple notifications in one synchronous batch share a visual refresh.
+
+For a raw numeric attribute write, take the WASM view inside `withBufferAccess`, then notify the network after writing. Here `weight` is an existing scalar edge attribute.
+
+```js
+network.withBufferAccess(() => {
+  network.getEdgeAttributeBuffer('weight').view[edgeId] = 0.5;
+});
+network.bumpEdgeAttributeVersion('weight');
+```
+
+Use `setElementAttribute` for single-row edits when possible. It validates the field and supplies the row ID for visual updates. For the underlying graph API, see [Helios Network](https://github.com/filipinascimento/helios-network).

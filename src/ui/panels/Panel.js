@@ -13,6 +13,7 @@ export class Panel {
     this.title = options.title ?? options.id;
     this._baseDraggable = Boolean(options.draggable ?? true);
     this.draggable = this._baseDraggable;
+    this._onDestroy = options.onDestroy;
     this.onDockChange = typeof options.onDockChange === 'function' ? options.onDockChange : null;
     this.onHeaderPointerDown = typeof options.onHeaderPointerDown === 'function' ? options.onHeaderPointerDown : null;
     this.position = { ...(options.position ?? DEFAULT_POSITION) };
@@ -432,6 +433,8 @@ export class Panel {
   }
 
   destroy() {
+    this._onDestroy?.();
+    this._onDestroy = null;
     this.header?.removeEventListener('pointerdown', this._onPointerDown);
     this.resizeHandle?.removeEventListener('pointerdown', this._onResizePointerDown);
     this.element.remove();

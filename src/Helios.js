@@ -1,3 +1,6 @@
+import { hasElement, inspectNetworkElement, writeElementAttribute } from './editing/networkElements.js';
+import { observeNetwork } from './editing/observeNetwork.js';
+import { areaPolygon, readAreaNodeIds } from './rendering/areaPicking.js';
 import { EDGE_ARROW_HEADS, validateEdgeArrowHead, validateEdgeArrowScale, validateEdgeDecoration, EDGE_DECORATION_MASK, EDGE_DECORATION_FLAGS } from './rendering/engine/shaders/edgeDecoration.js';
 import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
@@ -1342,6 +1345,7 @@ const QUICK_CONTROL_DEFAULTS = Object.freeze({
   autoFit: true,
   layout: true,
   zoom: true,
+  areaSelection: false,
   reserveLegendSpace: true,
   theme: 'dark',
   buttonSize: 34,
@@ -1776,6 +1780,7 @@ function normalizeQuickControlsConfig(value, options = {}) {
     autoFit: patch.autoFit !== false && patch.fit !== false,
     layout: patch.layout !== false,
     zoom: patch.zoom !== false,
+    areaSelection: patch.areaSelection === true,
     reserveLegendSpace: patch.reserveLegendSpace !== false,
     buttonSize: normalizePositiveInteger(patch.buttonSize, QUICK_CONTROL_DEFAULTS.buttonSize, 28, 96),
     gap: normalizeNonNegativeNumber(patch.gap, QUICK_CONTROL_DEFAULTS.gap, 0, 32),
@@ -1783,7 +1788,7 @@ function normalizeQuickControlsConfig(value, options = {}) {
     legendOffset: normalizeNonNegativeNumber(patch.legendOffset, QUICK_CONTROL_DEFAULTS.legendOffset, 0, 160),
     zoomFactor: normalizeNonNegativeNumber(patch.zoomFactor, QUICK_CONTROL_DEFAULTS.zoomFactor, 1.01, 8),
   };
-  if (!config.autoFit && !config.layout && !config.zoom) config.enabled = false;
+  if (!config.autoFit && !config.layout && !config.zoom && !config.areaSelection) config.enabled = false;
   return config;
 }
 
@@ -2223,6 +2228,8 @@ export const EVENTS = Object.freeze({
   EDGE_HOVER_IN: 'edge:hover:in',
   EDGE_HOVER_OUT: 'edge:hover:out',
 
+  SELECTION_AREA_TOOL: 'selection:area-tool',
+  SELECTION_AREA_ERROR: 'selection:area-error',
   GRAPH_CLICK: 'graph:click',
   GRAPH_DBLCLICK: 'graph:dblclick',
 
@@ -2241,6 +2248,7 @@ export const EVENTS = Object.freeze({
   CAMERA_MOVE: 'camera:move',
   CAMERA_CONTROL_CHANGE: 'camera:control-change',
   NETWORK_REPLACED: 'network:replaced',
+  EDITING_CHANGED: 'editing:changed',
   MAPPERS_CHANGED: 'mappers:changed',
   GRAPH_FILTER_CHANGED: 'graph:filter-changed',
 });
@@ -2297,6 +2305,7 @@ export const EVENTS = Object.freeze({
  * Highlighted label overrides; defaults to bold without a size increase.
  * @param {object} [options.legends] - Initial legend overlay options handled by
  * `LegendsBehavior`.
+ * @param {boolean} [options.editing=false] - Enable individual editor commands on this view. Direct mutations on the graph store remain available.
  * @param {boolean|object} [options.density=false] - Density layer enablement or
  * density options accepted by `density()`, e.g. `{ enabled: true, weight: 25 }`.
  * @param {string} [options.transparencyModeEdges='weighted'] - Edge
@@ -2318,6 +2327,8 @@ export const EVENTS = Object.freeze({
  * @param {boolean|object} [options.quickControls=true] - Compact top-right
  * auto-fit, layout pause/run, and zoom controls. Pass `false` to disable all
  * controls, or disable individual groups with `autoFit`, `layout`, or `zoom`.
+ * @param {boolean} [options.quickControls.areaSelection=false] - Show rectangle and lasso
+ * selection buttons beside zoom. The standalone app enables these buttons.
  * @param {boolean|object} [options.ui=false] - Optional HeliosUI creation.
  * Pass `true` to create the standard panel set, or an object with HeliosUI
  * options and `panels` set to a panel name, array of names, `true`, or `false`.
@@ -3453,6 +3464,7 @@ export class Helios extends EventTarget {
     this._initializeBehaviors(options.behaviors);
     this._setupAutoThemeDefaults();
     this.ui = null;
+    this._observeBackingNetwork();
     this.ready = this.initialize();
   }
 
@@ -7032,6 +7044,7 @@ export class Helios extends EventTarget {
 
     this.scheduler?.stop?.();
     this._detachPickingListeners();
+    this._disposeInspectorTracker();
     this.indexPickingTracker?.destroy?.();
     this.indexPickingTracker = null;
     this.attributeTracker?.destroy?.();
@@ -7046,6 +7059,8 @@ export class Helios extends EventTarget {
     this._layout?.dispose?.();
 
     const prevNetwork = this.network;
+    this._stopObservingNetwork?.();
+    this._stopObservingNetwork = null;
     this.network = nextNetwork;
     this._ensureGraphFilterState().renderNetwork = nextNetwork;
     this._ensureGraphFilterState().layoutNetwork = nextNetwork;
@@ -7077,6 +7092,7 @@ export class Helios extends EventTarget {
     }
 
     this.firstGeometryUpdateComplete = false;
+    this._observeBackingNetwork();
 
     this._layout = this._bindLayoutToHelios(this.createLayout(layoutOption));
     this._syncLayoutNetworkFromFilter();
@@ -7359,6 +7375,7 @@ export class Helios extends EventTarget {
   async saveNetwork(format = 'bxnet', options = {}) {
     const normalized = String(format).toLowerCase();
     if (!this.network) throw new Error('saveNetwork requires an active network');
+    this._stopObservingNetwork?.flush?.();
     // Ensure visuals exist and mappers have been applied before serializing.
     this.visuals?.seedMissingPositions?.(this.layers?.size);
     this._applyMappersSafely();
@@ -12663,6 +12680,19 @@ export class Helios extends EventTarget {
       root.appendChild(buttons.zoomOut);
     }
 
+    if (config.areaSelection) {
+      buttons.rectangle = this._quickControlButton(doc, {
+        name: 'rectangle', label: 'Rectangle selection',
+        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1" stroke-dasharray="3 3"/></svg>',
+      });
+      buttons.lasso = this._quickControlButton(doc, {
+        name: 'lasso', label: 'Lasso selection',
+        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16c-3-1-5-3-5-6 0-4 4-6 9-6s9 3 9 7-4 7-10 7c-3 0-5-1-5-3 0-1 1-2 2-2 3 0 3 4 2 6l-2 3"/></svg>',
+      });
+      root.appendChild(buttons.rectangle);
+      root.appendChild(buttons.lasso);
+    }
+
     const addCleanup = (cleanup) => {
       if (typeof cleanup === 'function') this._quickControlCleanups.push(cleanup);
     };
@@ -12709,6 +12739,23 @@ export class Helios extends EventTarget {
     });
     listenButton(buttons.zoomIn, 'click', () => this._applyQuickZoom(1));
     listenButton(buttons.zoomOut, 'click', () => this._applyQuickZoom(-1));
+
+    if (config.areaSelection) {
+      const syncTool = (tool) => {
+        for (const name of ['rectangle', 'lasso']) {
+          buttons[name].setAttribute('aria-pressed', String(tool === name));
+          buttons[name].classList.toggle('is-active', tool === name);
+        }
+      };
+      for (const name of ['rectangle', 'lasso']) {
+        listenButton(buttons[name], 'click', () => {
+          const selection = this.behavior.selection;
+          selection.areaTool(selection.areaTool() === name ? 'off' : name);
+        });
+      }
+      syncTool(this.behaviors?.get('selection')?.areaTool());
+      addCleanup(this.on(EVENTS.SELECTION_AREA_TOOL, (event) => syncTool(event.detail.tool)));
+    }
 
     addCleanup(this.on?.(EVENTS.CAMERA_CONTROL_CHANGE, () => this._syncQuickControls()));
     addCleanup(this.on?.(EVENTS.LAYOUT_START, () => this._syncQuickControls()));
@@ -13003,6 +13050,119 @@ export class Helios extends EventTarget {
     });
   }
 
+  _observeBackingNetwork() {
+    this._stopObservingNetwork = observeNetwork(this, this.network, () =>
+      resolveSeedBoundsForLayout(this.options.layout, this.layers.size, this.options.mode));
+  }
+
+  /**
+   * Read or change permission for interactive editing and the individual editing commands.
+   * @public
+   * @apiSection Network And Persistence
+   * @param {boolean} [enabled] - Enable the editor.
+   * @returns {boolean|Helios} Current permission when called without arguments, otherwise this view.
+   */
+  editing(enabled) {
+    if (!arguments.length) return this.options.editing === true;
+    if (typeof enabled !== 'boolean') throw new TypeError('editing expects a boolean');
+    if (this.editing() !== enabled) {
+      this.options.editing = enabled;
+      this.emit(EVENTS.EDITING_CHANGED, { enabled });
+    }
+    return this;
+  }
+
+  /**
+   * Read a node or edge and its public attributes from the backing graph. An edge also includes its endpoint IDs.
+   * @public
+   * @apiSection Network And Persistence
+   * @param {'node'|'edge'} scope - Element scope.
+   * @param {number} id - Sparse graph ID.
+   * @returns {object|null} Detached attribute descriptors and values, or null for an inactive ID.
+   */
+  inspectElement(scope, id) {
+    return inspectNetworkElement(this.network, scope, id);
+  }
+
+  /**
+   * Change one existing user attribute. Numeric vectors must match their declared dimension.
+   * @public
+   * @apiSection Network And Persistence
+   * @param {'node'|'edge'} scope - Element scope.
+   * @param {number} id - Active graph ID.
+   * @param {string} name - User attribute name.
+   * @param {*} value - New typed value. Category values use dictionary IDs.
+   * @returns {Helios} This view.
+   */
+  setElementAttribute(scope, id, name, value) {
+    if (!this.editing()) throw new Error('Network editing is disabled');
+    writeElementAttribute(this.network, scope, id, name, value);
+    return this;
+  }
+
+  /**
+   * Add a node at optional world coordinates. Running layouts may subsequently move it.
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [options] - Initial node options.
+   * @param {number[]} [options.position] - Two or three finite world coordinates.
+   * @returns {number} New node ID.
+   */
+  addNode({ position } = {}) {
+    if (!this.editing()) throw new Error('Network editing is disabled');
+    if (position !== undefined && ((!Array.isArray(position) && !ArrayBuffer.isView(position))
+      || ![2, 3].includes(position.length) || !Array.from(position).every(x => Number.isFinite(x) && Number.isFinite(Math.fround(x))))) {
+      throw new TypeError('position must contain two or three finite coordinates');
+    }
+    return this.addNodes(1, position && ((ids, visuals) => {
+      visuals.withBufferAccess(() => {
+        visuals.nodePositions.set([position[0], position[1], position[2] ?? 0], ids[0] * 3);
+      });
+    }))[0];
+  }
+
+  /**
+   * Connect two active node IDs, using the directionality of the backing graph.
+   * @public
+   * @apiSection Network And Persistence
+   * @param {number} source - Source node ID.
+   * @param {number} target - Target node ID.
+   * @returns {number} New edge ID.
+   */
+  addEdge(source, target) {
+    if (!this.editing()) throw new Error('Network editing is disabled');
+    if (!hasElement(this.network, 'node', source) || !hasElement(this.network, 'node', target)) {
+      throw new RangeError('Both edge endpoints must be active node IDs');
+    }
+    return this.addEdges([[source, target]])[0];
+  }
+
+  /**
+   * Remove the selected edges and nodes from the backing network. Removing a node also removes its incident edges.
+   * @public
+   * @apiSection Network And Persistence
+   * @returns {{nodes:number, edges:number}} Actual removal counts, including incident edges.
+   */
+  deleteSelection() {
+    if (!this.editing()) throw new Error('Network editing is disabled');
+    const selection = this.behaviors?.get?.('selection');
+    const network = this.network;
+    const nodes = Array.from(selection?.state.selectedNodes ?? []).filter(id => hasElement(network, 'node', id));
+    const edges = Array.from(selection?.state.selectedEdges ?? []).filter(id => hasElement(network, 'edge', id));
+    const nodeCount = network.nodeCount;
+    const edgeCount = network.edgeCount;
+    if (edges.length) network.removeEdges(edges);
+    if (nodes.length) network.removeNodes(nodes);
+    // A restored or programmatically supplied selection may already contain inactive IDs.
+    if (selection) {
+      const staleNodes = Array.from(selection.state.selectedNodes).filter(id => !hasElement(network, 'node', id));
+      const staleEdges = Array.from(selection.state.selectedEdges).filter(id => !hasElement(network, 'edge', id));
+      if (staleNodes.length) selection.selectNodes(staleNodes, { mode: 'remove', preserveBinding: true });
+      if (staleEdges.length) selection.selectEdges(staleEdges, { mode: 'remove', preserveBinding: true });
+    }
+    return { nodes: nodeCount - network.nodeCount, edges: edgeCount - network.edgeCount };
+  }
+
   /**
    * Add nodes to the backing network and initialize their visual state.
    *
@@ -13014,6 +13174,14 @@ export class Helios extends EventTarget {
    */
   addNodes(count, initializer) {
     const nodes = this.network.addNodes(count);
+    if (this._stopObservingNetwork) {
+      if (initializer) {
+        initializer(nodes, this.visuals);
+        const changed = [NODE_POSITION_ATTRIBUTE, NODE_SIZE_ATTRIBUTE].filter(name => this.network.hasNodeAttribute(name));
+        this.visuals.bumpMapperOutputs('node', changed, nodes);
+      }
+      return nodes;
+    }
     this.debug.log('helios', 'Adding nodes', { count });
     this.visuals.applyNodeDefaults(nodes);
     this.visuals.seedMissingPositions(resolveSeedBoundsForLayout(this.options.layout, this.layers.size, this.options.mode));
@@ -13042,6 +13210,10 @@ export class Helios extends EventTarget {
    */
   addEdges(edges, initializer) {
     const edgeIndices = this.network.addEdges(edges);
+    if (this._stopObservingNetwork) {
+      initializer?.(edgeIndices, this.visuals);
+      return edgeIndices;
+    }
     this.debug.log('helios', 'Adding edges', { count: edgeIndices?.length ?? 0 });
     this.visuals.applyEdgeDefaults(edgeIndices);
     if (initializer) {
@@ -15159,7 +15331,8 @@ export class Helios extends EventTarget {
     const nodeEnabled = this._picking.node.enabled;
     const edgeEnabled = this._picking.edge.enabled;
     if (!nodeEnabled && !edgeEnabled) {
-      this._detachPickingListeners();
+      if (this._inspectorPickingUsers) this._attachPickingListeners();
+      else this._detachPickingListeners();
       this._resetHover('disabled');
       this.indexPickingTracker?.destroy?.();
       this.indexPickingTracker = null;
@@ -15422,13 +15595,45 @@ export class Helios extends EventTarget {
     }, isDouble, { synthetic: true });
   }
 
+  _retainInspectorPicking() {
+    this._inspectorPickingUsers = (this._inspectorPickingUsers ?? 0) + 1;
+    this._attachPickingListeners();
+    return () => {
+      if (--this._inspectorPickingUsers > 0) return;
+      this._disposeInspectorTracker();
+      if (!this.indexPickingTracker) this._detachPickingListeners();
+    };
+  }
+
+  _disposeInspectorTracker() {
+    this._inspectorTracker?.destroy();
+    this._inspectorTracker = null;
+  }
+
   async _pickClickTarget(x, y) {
+    const tracker = this.indexPickingTracker;
+    if (!tracker || this.network?.nodeCount === 0) return null;
     await this._ensureIndexPickingTargets();
-    return this._resolvePrimaryHit(await this.indexPickingTracker.pick(x, y));
+    if (tracker !== this.indexPickingTracker) return null;
+    return this._resolvePrimaryHit(await tracker.pick(x, y));
+  }
+
+  async _pickInspectorTarget(x, y) {
+    if (!this._getRenderNetwork()?.nodeCount) return null;
+    const tracker = this._inspectorTracker ??= new AttributeTracker(this.renderer);
+    const trackDepth = this._picking.options.trackDepth === true;
+    if (!tracker.nodeAttribute || tracker.options.trackDepth !== trackDepth) {
+      tracker.enable('$index', '$index', { resolutionScale: 1, trackDepth, autoRender: false });
+    }
+    if (tracker.size !== this.size) tracker.resize(this.size);
+    await this._ensureIndexPickingTargets({ tracker });
+    if (tracker !== this._inspectorTracker) return null;
+    const hit = await tracker.pick(x, y);
+    return tracker === this._inspectorTracker ? this._resolvePrimaryHit(hit, true) : null;
   }
 
   async _handlePointerClick(event, isDouble, options = {}) {
-    if (!this.indexPickingTracker) return;
+    if (!this.indexPickingTracker && !this._inspectorPickingUsers) return;
     const synthetic = options.synthetic === true;
     const clickRequiresStationary = this._picking.options.clickRequiresStationary !== false;
     const g = this._picking.gesture;
@@ -15457,6 +15662,7 @@ export class Helios extends EventTarget {
     const continuation = secondClick && g.firstNodeClick?.synthetic === synthetic
       ? g.firstNodeClick.hit : null;
     if (isDouble) g.firstNodeClick = null;
+    const graphTracker = this.indexPickingTracker;
     let hit;
     if (continuation) {
       const first = await continuation;
@@ -15490,12 +15696,24 @@ export class Helios extends EventTarget {
       button: event.button,
     };
 
-    this.emit(isDouble ? EVENTS.GRAPH_DBLCLICK : EVENTS.GRAPH_CLICK, baseDetail);
+    if (graphTracker) {
+      this.emit(isDouble ? EVENTS.GRAPH_DBLCLICK : EVENTS.GRAPH_CLICK, baseDetail);
+      if (resolved.kind === 'node' && resolved.index >= 0) {
+        this.emit(isDouble ? EVENTS.NODE_DBLCLICK : EVENTS.NODE_CLICK, baseDetail);
+      } else if (resolved.kind === 'edge' && resolved.index >= 0) {
+        this.emit(isDouble ? EVENTS.EDGE_DBLCLICK : EVENTS.EDGE_CLICK, baseDetail);
+      }
+    }
 
-    if (resolved.kind === 'node' && resolved.index >= 0) {
-      this.emit(isDouble ? EVENTS.NODE_DBLCLICK : EVENTS.NODE_CLICK, baseDetail);
-    } else if (resolved.kind === 'edge' && resolved.index >= 0) {
-      this.emit(isDouble ? EVENTS.EDGE_DBLCLICK : EVENTS.EDGE_CLICK, baseDetail);
+    if (!isDouble && this._inspectorPickingUsers && network === this.network) {
+      // Selection and ordinary click events keep their configured picking scope
+      // and resolution. Only a visible inspector may request the missing scope.
+      const canReuseHit = graphTracker?.nodeAttribute && (graphTracker.edgeAttribute ||
+        (hit?.kind === 'node' && !this._picking.options.trackDepth));
+      const inspectorHit = canReuseHit ? hit : await this._pickInspectorTarget(x, y);
+      if (network === this.network && this._inspectorPickingUsers) {
+        this.emit('inspector:pick', { x, y, kind: inspectorHit?.kind ?? null, index: inspectorHit?.index ?? -1 });
+      }
     }
   }
 
@@ -15585,7 +15803,8 @@ export class Helios extends EventTarget {
   }
 
   async _ensureIndexPickingTargets(options = {}) {
-    if (!this.indexPickingTracker) return;
+    const tracker = options.tracker ?? this.indexPickingTracker;
+    if (!tracker) return;
     const base = this.scheduler?.currentFrame ?? null;
     const renderNetwork = this._getRenderNetwork();
     // Scheduler.currentFrame may exist before the renderer/camera is ready.
@@ -15599,13 +15818,52 @@ export class Helios extends EventTarget {
     // Clicks and explicit callers retain the forced freshness guarantee. Hover
     // uses signature-aware rendering so Scheduler auto-updates and repicks do
     // not duplicate the same picking pass during passive camera motion.
-    await this.indexPickingTracker.render(frame, options.force !== false);
+    await tracker.render(frame, options.force !== false);
   }
 
-  _resolvePrimaryHit(picked) {
+  /**
+   * Query node IDs whose picking pixels intersect a rectangle or lasso in canvas CSS pixels.
+   * The node picking pass uses the configured picking resolution. Completely occluded nodes
+   * have no hit pixels. The query does not change the current selection.
+   * @public
+   * @apiSection Rendering And Picking
+   * @param {object} area - Pass `{ rectangle: [x0, y0, x1, y1] }` or `{ polygon: [[x, y], ...] }`.
+   * @returns {Promise<number[]>} Distinct node IDs. A network replacement, topology edit, or view destruction during readback aborts the query.
+   */
+  async getNodeIndicesInArea(area) {
+    const polygon = areaPolygon(area);
+    await this.ready;
+    if (this._destroyed) throw new DOMException('The view was destroyed', 'AbortError');
+    const network = this._getRenderNetwork();
+    if (!network?.nodeCount || !(this.size.width > 0 && this.size.height > 0)) return [];
+    const topology = network.getTopologyVersions().node;
+    const renderer = this.renderer;
+    const existing = this.indexPickingTracker?.nodeAttribute === '$index' ? this.indexPickingTracker : null;
+    const tracker = existing ?? new AttributeTracker(renderer);
+    try {
+      if (!existing) {
+        tracker.enable('$index', null, { resolutionScale: this._picking.options.resolutionScale });
+        tracker.resize(this.size);
+      }
+      await this._ensureIndexPickingTargets({ tracker });
+      const target = tracker.lastTargets?.node;
+      if (!target) throw new Error('Node picking target is unavailable');
+      const { width, height } = tracker.size;
+      const ids = await readAreaNodeIds(renderer.device, target, polygon, target.width / width, target.height / height);
+      if (this._destroyed || this.renderer !== renderer || this._getRenderNetwork() !== network ||
+          network.getTopologyVersions().node !== topology) {
+        throw new DOMException('The graph changed during area selection', 'AbortError');
+      }
+      return ids;
+    } finally {
+      if (!existing) tracker.destroy();
+    }
+  }
+
+  _resolvePrimaryHit(picked, inspectBoth = false) {
     if (!picked) return null;
-    const nodeEnabled = this._picking.node.enabled;
-    const edgeEnabled = this._picking.edge.enabled;
+    const nodeEnabled = inspectBoth || this._picking.node.enabled;
+    const edgeEnabled = inspectBoth || this._picking.edge.enabled;
     const nodeHit = nodeEnabled ? picked.node : -1;
     const edgeHit = edgeEnabled ? picked.edge : -1;
     const nodeDepth = picked.nodeDepth;
@@ -15802,6 +16060,7 @@ export class Helios extends EventTarget {
       filters: 'createFilterPanel',
       camera: 'createCameraPanel',
       selection: 'createSelectionPanel',
+      inspector: 'createInspectorPanel',
       metrics: 'createMetricsPanel',
       debug: 'createDebugPanel',
     };
@@ -15823,6 +16082,8 @@ export class Helios extends EventTarget {
   destroy() {
     if (this._destroyed) return;
     this._destroyed = true;
+    this._stopObservingNetwork?.();
+    this._stopObservingNetwork = null;
     this._disconnectAutoCleanup();
     this._networkFileDropCleanup?.();
     this._networkFileDropCleanup = null;
@@ -15854,6 +16115,7 @@ export class Helios extends EventTarget {
     this._beforeUnloadUnsavedChangesCleanup?.();
     this._beforeUnloadUnsavedChangesCleanup = null;
     this._detachPickingListeners();
+    this._disposeInspectorTracker();
     this._clearScheduledTimeout(this._picking?.cameraIdleTimer);
     this._clearScheduledTimeout(this._picking?.hoverThrottleTimer);
     this._destroyQuickControls();

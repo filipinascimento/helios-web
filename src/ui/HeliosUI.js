@@ -28,6 +28,7 @@ import { MappersPanel } from './panels/MappersPanel.js';
 import { LayoutPanel } from './panels/LayoutPanel.js';
 import { LegendsPanel } from './panels/LegendsPanel.js';
 import { CameraPanel } from './panels/CameraPanel.js';
+import { createInspectorPanel } from './panels/InspectorPanel.js';
 import { SelectionPanel } from './panels/SelectionPanel.js';
 import { createAttributeRuleEditor } from './panels/AttributeRuleEditor.js';
 import { createPanelIcon, resolvePanelIconKind } from './panelIcons.js';
@@ -9607,6 +9608,18 @@ export class HeliosUI {
    */
   createCameraPanel(options = {}) {
     return new CameraPanel(this, options).create();
+  }
+
+  /**
+   * Inspect a clicked node or edge, including its typed network attributes.
+   * @public
+   * @apiSection User Interface
+   * @param {object} [options] - Standard panel placement and lifecycle options.
+   * @param {boolean} [options.editable=false] - Offer an Edit network switch and editing tools.
+   * @returns {Panel} Inspector panel. Removing it releases its click-picking resources.
+   */
+  createInspectorPanel(options = {}) {
+    return createInspectorPanel(this, options);
   }
 
   /**

@@ -616,6 +616,36 @@ export const defaultStylesText = `
   line-height: 1;
 }
 
+.helios-ui-inspector-prompt:not([hidden]) {
+  display: flex; gap: 8px; align-items: center; position: absolute; bottom: 12px;
+  left: 50%; transform: translateX(-50%); padding: 6px 8px; max-width: 90%;
+  background: var(--helios-ui-bg-solid); border: 1px solid var(--helios-ui-border);
+  border-radius: 6px; pointer-events: auto;
+}
+.helios-ui-inspector { display: grid; gap: 8px; }
+.helios-ui-inspector [hidden] { display: none; }
+.helios-ui-inspector__pick { display: none; }
+.helios-ui[data-interface-mode="fullscreen"] .helios-ui-inspector__pick { display: block; }
+.helios-ui-inspector > label, .helios-ui-inspector__tools, .helios-ui-inspector__lookup,
+.helios-ui-inspector__summary, .helios-ui-inspector__values { display: flex; align-items: center; gap: 5px; }
+.helios-ui-inspector__tools { flex-wrap: wrap; }
+.helios-ui-inspector__summary, .helios-ui-inspector > label { justify-content: space-between; }
+.helios-ui-inspector__lookup input, .helios-ui-inspector__values { flex: 1; min-width: 0; }
+.helios-ui-inspector input, .helios-ui-inspector select {
+  max-width: 100%; min-width: 0; width: 100%; box-sizing: border-box; padding: 3px 5px;
+  font: inherit; color: inherit; background: var(--helios-ui-control-bg);
+  border: 1px solid var(--helios-ui-control-border); border-radius: 4px;
+}
+.helios-ui-inspector__lookup select { width: auto; }
+.helios-ui-inspector__field {
+  display: grid; grid-template-columns: minmax(4em, 2fr) minmax(4em, 3fr) auto;
+  gap: 5px; padding: 4px 0; align-items: center; border-top: 1px solid var(--helios-ui-border);
+}
+.helios-ui-inspector__field > span { overflow-wrap: anywhere; }
+.helios-ui-inspector__tools [aria-pressed="true"] { border-color: var(--helios-ui-accent); }
+.helios-ui-inspector [role="status"] { color: var(--helios-ui-muted); }
+.helios-ui-inspector [role="status"]:empty { display: none; }
+
 .helios-ui-button--danger {
   border-color: color-mix(in srgb, var(--helios-ui-danger) 56%, var(--helios-ui-border));
   background: color-mix(in srgb, var(--helios-ui-danger) 18%, var(--helios-ui-bg-solid));

@@ -1740,38 +1740,29 @@ function buildTopologyPayload(topologyInputs, options, scratch, packedAdjacency)
   scratch.packedPositions = packedPositions;
   const packedOutputPositions = ensureFloat32Capacity(scratch.packedOutputPositions, valueCount);
   scratch.packedOutputPositions = packedOutputPositions;
-  for (let nodeId = 0; nodeId < nodeCapacity; nodeId += 1) {
-    const sourceOffset = nodeId * 3;
-    const targetOffset = nodeId * 3;
-    const x = useExplicitInitialPositions ? positionView?.[sourceOffset] : undefined;
-    const y = useExplicitInitialPositions ? positionView?.[sourceOffset + 1] : undefined;
-    const z = useExplicitInitialPositions ? positionView?.[sourceOffset + 2] : undefined;
-    const fallbackX = center[0] + (Math.random() - 0.5) * radius;
-    const fallbackY = center[1] + (Math.random() - 0.5) * radius;
-    const fallbackZ = is3D
-      ? center[2] + (Math.random() - 0.5) * depth
-      : center[2];
-
-    const seedX = Number.isFinite(x) ? x : fallbackX;
-    const seedY = Number.isFinite(y) ? y : fallbackY;
-    const seedZ = Number.isFinite(z)
-      ? (is3D ? z : center[2])
-      : fallbackZ;
-
-    packedOutputPositions[targetOffset] = seedX;
-    packedOutputPositions[targetOffset + 1] = seedY;
-    packedOutputPositions[targetOffset + 2] = seedZ;
-
-    if (normalizeInputByOutputScale) {
-      packedPositions[targetOffset] = center[0] + ((seedX - center[0]) / outputScale);
-      packedPositions[targetOffset + 1] = center[1] + ((seedY - center[1]) / outputScale);
-      packedPositions[targetOffset + 2] = is3D
-        ? (center[2] + ((seedZ - center[2]) / outputScale))
+  const haloStrength = Math.max(0, toFinite(options.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength));
+  const useHalo = !umapModel && componentMetadata.componentForcesActive === true
+    && componentMetadata.componentCount > 1 && haloStrength > 0;
+  // A live edit seeds only new IDs. Halo targets additionally use the original
+  // coordinates of every component to compute their centroids.
+  const seedRanges = (!useHalo && options.editedRanges) || [[0, nodeCapacity]];
+  for (const [start, end] of seedRanges) {
+    for (let id = start; id < Math.min(end, nodeCapacity); id++) {
+      const offset = id * 3;
+      const x = useExplicitInitialPositions ? positionView?.[offset] : undefined;
+      const y = useExplicitInitialPositions ? positionView?.[offset + 1] : undefined;
+      const z = useExplicitInitialPositions ? positionView?.[offset + 2] : undefined;
+      const seedX = Number.isFinite(x) ? x : center[0] + (Math.random() - 0.5) * radius;
+      const seedY = Number.isFinite(y) ? y : center[1] + (Math.random() - 0.5) * radius;
+      const seedZ = is3D
+        ? (Number.isFinite(z) ? z : center[2] + (Math.random() - 0.5) * depth)
         : center[2];
-    } else {
-      packedPositions[targetOffset] = seedX;
-      packedPositions[targetOffset + 1] = seedY;
-      packedPositions[targetOffset + 2] = seedZ;
+      packedOutputPositions[offset] = seedX;
+      packedOutputPositions[offset + 1] = seedY;
+      packedOutputPositions[offset + 2] = seedZ;
+      packedPositions[offset] = normalizeInputByOutputScale ? center[0] + (seedX - center[0]) / outputScale : seedX;
+      packedPositions[offset + 1] = normalizeInputByOutputScale ? center[1] + (seedY - center[1]) / outputScale : seedY;
+      packedPositions[offset + 2] = normalizeInputByOutputScale ? center[2] + (seedZ - center[2]) / outputScale : seedZ;
     }
   }
 
@@ -1820,7 +1811,7 @@ function buildTopologyPayload(topologyInputs, options, scratch, packedAdjacency)
     }
   }
 
-  if (is3D && activeCount > 1) {
+  if (is3D && activeCount > 1 && !options.editedRanges) {
     let minZ = Infinity;
     let maxZ = -Infinity;
     for (let i = 0; i < activeCount; i += 1) {
@@ -1897,13 +1888,7 @@ function buildTopologyPayload(topologyInputs, options, scratch, packedAdjacency)
   let componentHaloEnabled = false;
   let componentHaloRecentered = false;
   let componentHaloSyncMs = 0;
-  const haloStrength = Math.max(0, toFinite(options.componentHaloStrength, DEFAULT_OPTIONS.componentHaloStrength));
-  if (
-    !umapModel
-    && componentMetadata.componentForcesActive === true
-    && componentMetadata.componentCount > 1
-    && haloStrength > 0
-  ) {
+  if (useHalo) {
     const componentHaloStart = readbackNow();
     const halo = buildComponentHaloTargets({
       positions: packedPositions,
@@ -3766,7 +3751,7 @@ class WebGLTextureComputePath {
   _ensureFloatTextureAt(textures, index, width, height) {
     let texture = textures[index] ?? null;
     const gl = this.gl;
-    const sizeKey = `float:${index}`;
+    const sizeKey = `${textures === this.positionTextures ? "position" : "velocity"}:${index}`;
     const previousSize = this._textureSizes.get(sizeKey) ?? null;
     const needsAllocation = !texture || !previousSize || previousSize.width !== width || previousSize.height !== height;
     if (!texture) {
@@ -4027,6 +4012,9 @@ class WebGLTextureComputePath {
     if (!payload || !this.gl) return false;
     const preserveDynamicState = options?.preserveDynamicState === true;
     const previousNodeCapacity = this.nodeCapacity;
+    const previousLayout = this.nodeLayout;
+    const keepPositions = preserveDynamicState && previousNodeCapacity > 0 &&
+      (previousNodeCapacity === payload.nodeCapacity || options.addedRanges?.length > 0);
     const useUmap = payload.umapModel === true;
     const useLinearScalar = !useUmap && payload.linearScalarInputs === true;
     const useLinearNormalized = !useUmap && !useLinearScalar && payload.linearNormalizedInputs === true;
@@ -4043,11 +4031,39 @@ class WebGLTextureComputePath {
       : 0;
     this.scalarLayout = resolveWebGLTextureLayout(this.gl, Math.max(1, scalarValueCount));
 
+    let oldTextures;
+    if (keepPositions && (previousLayout.width !== this.nodeLayout.width || previousLayout.height !== this.nodeLayout.height)) {
+      oldTextures = [...this.positionTextures, ...this.velocityTextures, this.outputPositionTexture];
+      this.positionTextures = [null, null];
+      this.velocityTextures = [null, null];
+      this.outputPositionTexture = null;
+    }
     this._ensureFloatTextureAt(this.positionTextures, 0, this.nodeLayout.width, this.nodeLayout.height);
     this._ensureFloatTextureAt(this.positionTextures, 1, this.nodeLayout.width, this.nodeLayout.height);
     this._ensureFloatTextureAt(this.velocityTextures, 0, this.nodeLayout.width, this.nodeLayout.height);
     this._ensureFloatTextureAt(this.velocityTextures, 1, this.nodeLayout.width, this.nodeLayout.height);
     this._ensureFloatTexture('outputPositionTexture', this.nodeLayout.width, this.nodeLayout.height);
+    if (oldTextures) {
+      const gl = this.gl;
+      const readFbo = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.readbackFramebuffer);
+      const destinations = [...this.positionTextures, ...this.velocityTextures, this.outputPositionTexture];
+      // Width changes only while the smaller layout fits in one row.
+      const width = Math.min(previousLayout.width, this.nodeLayout.width);
+      const height = Math.min(previousLayout.height, this.nodeLayout.height);
+      try {
+        for (let i = 0; i < destinations.length; i++) {
+          gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, oldTextures[i], 0);
+          gl.bindTexture(gl.TEXTURE_2D, destinations[i]);
+          gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+        }
+      } finally {
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFbo);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        oldTextures.forEach(texture => gl.deleteTexture(texture));
+      }
+    }
     this._ensureUintTexture('activeIdsTexture', this.activeLayout.width, this.activeLayout.height);
     this._ensureUintTexture('activeMaskTexture', this.nodeLayout.width, this.nodeLayout.height);
     this._ensureUintTexture('neighborStartsTexture', this.nodeLayout.width, this.nodeLayout.height);
@@ -4134,10 +4150,10 @@ class WebGLTextureComputePath {
       this._releaseUmapTextures();
     }
 
-    const canPreserveDynamicState = preserveDynamicState
-      && previousNodeCapacity === this.nodeCapacity
-      && this.nodeCapacity > 0;
-    if (!canPreserveDynamicState) {
+    if (keepPositions && options.addedRanges?.length) {
+      this._seedAddedNodes(payload, options.addedRanges);
+      this.textureVersion++;
+    } else if (!keepPositions) {
       const positionPacked = this._packVec3Source(payload.packedPositions, this.nodeCapacity, '_positionUploadScratch');
       const outputPacked = this._packVec3Source(
         payload.packedOutputPositions ?? payload.packedPositions,
@@ -4156,6 +4172,77 @@ class WebGLTextureComputePath {
       this.textureVersion += 1;
     }
     return true;
+  }
+
+  // Upload existing vec3 ranges as vertex attributes. Each vertex initializes one
+  // texel in the layout MRTs, without packing sparse positions into RGBA on the CPU.
+  _seedAddedNodes(payload, ranges) {
+    const gl = this.gl;
+    if (!this._seedProgram) {
+      this._seedProgram = createWebGLProgram(gl, `#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 outputPosition;
+uniform int first;
+uniform ivec2 extent;
+out vec3 sim;
+out vec3 displayed;
+void main() {
+  int id = first + gl_VertexID;
+  vec2 pixel = vec2(id % extent.x, id / extent.x) + 0.5;
+  gl_Position = vec4(2.0 * pixel / vec2(extent) - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  sim = position;
+  displayed = outputPosition;
+}`, `#version 300 es
+precision highp float;
+in vec3 sim;
+in vec3 displayed;
+layout(location=0) out vec4 p;
+layout(location=1) out vec4 v;
+layout(location=2) out vec4 o;
+void main() {
+  p = vec4(sim,1.0);
+  v = vec4(0.0);
+  o = vec4(displayed,1.0);
+}`);
+      this._seedFirst = gl.getUniformLocation(this._seedProgram, 'first');
+      this._seedExtent = gl.getUniformLocation(this._seedProgram, 'extent');
+      this._seedVao = gl.createVertexArray();
+      this._seedBuffers = [gl.createBuffer(), gl.createBuffer()];
+    }
+    const state = this._saveState();
+    const arrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const scissor = gl.isEnabled(gl.SCISSOR_TEST);
+    try {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(this._seedProgram);
+      gl.bindVertexArray(this._seedVao);
+      const { width, height } = this.nodeLayout;
+      gl.uniform2i(this._seedExtent, width, height);
+      gl.viewport(0, 0, width, height);
+      const sources = [payload.packedPositions, payload.packedOutputPositions];
+      for (const [start, end] of ranges) {
+        const count = Math.min(end, this.nodeCapacity) - start;
+        if (count <= 0) continue;
+        gl.uniform1i(this._seedFirst, start);
+        for (let i = 0; i < sources.length; i++) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, this._seedBuffers[i]);
+          gl.bufferData(gl.ARRAY_BUFFER, sources[i], gl.STREAM_DRAW, start * 3, count * 3);
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0);
+        }
+        for (let i = 0; i < 2; i++) {
+          this._prepareMainFramebuffer(this.positionTextures[i], this.velocityTextures[i], this.outputPositionTexture);
+          gl.drawArrays(gl.POINTS, 0, count);
+        }
+      }
+    } finally {
+      if (scissor) gl.enable(gl.SCISSOR_TEST);
+      gl.bindBuffer(gl.ARRAY_BUFFER, arrayBuffer);
+      this._restoreState(state);
+    }
   }
 
   _runReduction(positionTexture, is3D, center) {
@@ -4654,6 +4741,11 @@ class WebGLTextureComputePath {
     if (this.framebuffer) gl.deleteFramebuffer(this.framebuffer);
     if (this.readbackFramebuffer) gl.deleteFramebuffer(this.readbackFramebuffer);
     if (this.fullscreenVao) gl.deleteVertexArray(this.fullscreenVao);
+    if (this._seedProgram) {
+      gl.deleteProgram(this._seedProgram);
+      gl.deleteVertexArray(this._seedVao);
+      this._seedBuffers.forEach(buffer => gl.deleteBuffer(buffer));
+    }
     if (this.computePrograms.linear) gl.deleteProgram(this.computePrograms.linear);
     if (this.computePrograms.linearHalo) gl.deleteProgram(this.computePrograms.linearHalo);
     if (this.computePrograms.linearNormalized) gl.deleteProgram(this.computePrograms.linearNormalized);
@@ -5049,14 +5141,19 @@ class WebGPUForceComputeBackend {
     });
   }
 
-  _ensureBuffer(field, size, usage, label) {
+  _ensureBuffer(field, size, usage, label, preserve = false) {
     const normalizedSize = Math.max(4, Math.ceil((size ?? 0) / 4) * 4);
     const current = this[field] ?? null;
     if (current?.size >= normalizedSize) {
       return current;
     }
-    current?.destroy?.();
     const created = this.device.createBuffer({ size: normalizedSize, usage, label });
+    if (current && preserve) {
+      const encoder = this.device.createCommandEncoder();
+      encoder.copyBufferToBuffer(current, 0, created, 0, current.size);
+      this.device.queue.submit([encoder.finish()]);
+    }
+    current?.destroy?.();
     this[field] = created;
     return created;
   }
@@ -5315,14 +5412,16 @@ class WebGPUForceComputeBackend {
     this.nodeCapacity = Math.max(0, nodeCapacity | 0);
     this.activeCount = Math.max(0, activeCount | 0);
 
+    const keepPositions = preserveDynamicState && previousNodeCapacity > 0 &&
+      (previousNodeCapacity === this.nodeCapacity || options.addedRanges?.length > 0);
     const nodeVec3Bytes = Math.max(1, this.nodeCapacity) * 12;
     const nodeU32Bytes = Math.max(1, this.nodeCapacity) * 4;
 
-    this._ensureBuffer('positionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:positions');
-    this._ensureBuffer('outputPositionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:positions-output');
-    this._ensureBuffer('velocityBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:velocities');
-    this._ensureBuffer('scratchPositionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:scratch-positions');
-    this._ensureBuffer('scratchVelocityBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:scratch-velocities');
+    this._ensureBuffer('positionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:positions', keepPositions);
+    this._ensureBuffer('outputPositionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:positions-output', keepPositions);
+    this._ensureBuffer('velocityBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:velocities', keepPositions);
+    this._ensureBuffer('scratchPositionBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:scratch-positions', keepPositions);
+    this._ensureBuffer('scratchVelocityBuffer', nodeVec3Bytes, this.storageUsage, 'layout:gpu-force:scratch-velocities', keepPositions);
 
     this._ensureBuffer('activeIdsBuffer', Math.max(1, activeIds.length) * 4, this.storageUsage, 'layout:gpu-force:active-ids');
     this._ensureBuffer('nodeTopologyBuffer', nodeU32Bytes * 3, this.storageUsage, 'layout:gpu-force:node-topology');
@@ -5371,14 +5470,22 @@ class WebGPUForceComputeBackend {
     this._ensureBuffer('recenterParamsBuffer', 64, this.uniformUsage, 'layout:gpu-force:recenter-params');
 
     const queue = this.device.queue;
-    const canPreserveDynamicState = preserveDynamicState
-      && previousNodeCapacity === this.nodeCapacity
-      && this.positionBuffer
-      && this.outputPositionBuffer
-      && this.velocityBuffer
-      && this.scratchPositionBuffer
-      && this.scratchVelocityBuffer;
-    if (!canPreserveDynamicState) {
+    if (keepPositions && options.addedRanges?.length) {
+      const encoder = this.device.createCommandEncoder();
+      for (const [start, end] of options.addedRanges) {
+        const count = Math.min(end, this.nodeCapacity) - start;
+        if (count <= 0) continue;
+        const offset = start * 12;
+        const bytes = count * 12;
+        for (const buffer of [this.positionBuffer, this.scratchPositionBuffer]) {
+          queue.writeBuffer(buffer, offset, packedPositions.buffer, packedPositions.byteOffset + offset, bytes);
+        }
+        queue.writeBuffer(this.outputPositionBuffer, offset, packedOutputPositions.buffer, packedOutputPositions.byteOffset + offset, bytes);
+        encoder.clearBuffer(this.velocityBuffer, offset, bytes);
+        encoder.clearBuffer(this.scratchVelocityBuffer, offset, bytes);
+      }
+      queue.submit([encoder.finish()]);
+    } else if (!keepPositions) {
       const positionBytes = Math.max(4, Math.min(packedPositions.byteLength, Math.max(1, this.nodeCapacity) * 12));
       queue.writeBuffer(this.positionBuffer, 0, packedPositions.buffer, packedPositions.byteOffset, positionBytes);
       queue.writeBuffer(
@@ -6133,6 +6240,21 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     this._sampleDebugFrameInterval = 30;
   }
 
+  // Node IDs can be reused without growing capacity. Retain only the ranges
+  // added since the last topology upload, never views into WASM memory.
+  queueTopologyEdit() {
+    this._addedNodeRanges ??= [];
+  }
+
+  queueAddedNodes(ids) {
+    const ranges = this._addedNodeRanges ??= [];
+    for (const id of ids) {
+      const last = ranges[ranges.length - 1];
+      if (last && id === last[1]) last[1]++;
+      else ranges.push([id, id + 1]);
+    }
+  }
+
   markTopologyDirty(reason = 'manual') {
     if (reason !== 'component-metadata-debounce') {
       this._cancelComponentMetadataDebounce();
@@ -6162,8 +6284,12 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       ...context,
     };
     const scheduler = refreshContext.scheduler ?? refreshContext.helios?.scheduler ?? this._context?.scheduler ?? null;
+    const liveEdit = this._addedNodeRanges != null;
     const run = () => {
       this._componentMetadataDebounceTimer = null;
+      // A delayed component refresh belongs to the same edit. Rebuilding
+      // its halo targets must preserve the coordinates reached during the delay.
+      if (liveEdit) this.queueTopologyEdit();
       this.markTopologyDirty('component-metadata-debounce');
       scheduler?.requestLayout?.('component-metadata-debounce');
       scheduler?.requestRender?.();
@@ -6287,6 +6413,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
 
   dispose() {
     this._cancelComponentMetadataDebounce();
+    this._addedNodeRanges = null;
     this._webgpu?.dispose?.();
     this._webgl?.dispose?.();
     this._webgpu = null;
@@ -6574,9 +6701,14 @@ export class GpuForcePositionDelegate extends PositionDelegate {
         cursor: createEmptyUintArray(),
       });
     }
+    const shouldPreferPreserve = !['attach', 'backend-change', 'network:replaced', 'position-seed', 'init'].includes(synchronizeReason);
+    const hasLivePositions = Boolean(this._webgpu?.getPositionBuffer() || this._webgl?.getPositionTexture());
+    const editedRanges = shouldPreferPreserve && hasLivePositions ? this._addedNodeRanges : null;
     const payloadOptions = {
       ...this.options,
-      forceInitialPositions: context.forceInitialPositions === true,
+      editedRanges,
+      forceInitialPositions: context.forceInitialPositions === true || Boolean(editedRanges),
+      componentHaloRecenter: editedRanges ? false : this.options.componentHaloRecenter,
       ...(deferComponentMetadata && {
         componentForces: 'off',
         componentSeeding: false,
@@ -6621,19 +6753,13 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       }
       const resetForComponentSeeding = payload.componentSeedingApplied === true
         && (synchronizeReason !== 'version-change' || activeSelectionChanged);
-      const shouldPreferPreserve = synchronizeReason !== 'attach'
-        && synchronizeReason !== 'backend-change'
-        && synchronizeReason !== 'network:replaced'
-        && synchronizeReason !== 'position-seed'
-        && synchronizeReason !== 'init';
-      const preserveDynamicState = Boolean(shouldPreferPreserve
-        && this._nodeCapacity > 0
-        && !resetForComponentSeeding
-        && (
-          this._webgpu?.getPositionBuffer()
-          || this._webgl?.getPositionTexture()
-        ));
-      (this._webgpu ?? this._webgl).syncTopology(payload, { preserveDynamicState });
+      const preserveDynamicState = Boolean(shouldPreferPreserve && hasLivePositions
+        && this._nodeCapacity > 0 && (!resetForComponentSeeding || editedRanges));
+      (this._webgpu ?? this._webgl).syncTopology(payload, {
+        preserveDynamicState,
+        addedRanges: this._addedNodeRanges,
+      });
+      this._addedNodeRanges = null;
     };
     if (typeof network.withBufferAccess === 'function') {
       network.withBufferAccess(materializeAndUpload, {

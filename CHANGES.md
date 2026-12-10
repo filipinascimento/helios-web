@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Inspect node and edge attributes, opt into editing, and add nodes and edges, and delete a mixed selection from the active network.
+- Select visible nodes using rectangle and lasso tools beside the app’s zoom buttons.
+
 ## 0.12.1
 
 - Set density intensity with `weight` in either `helios.density({ ... })` or the constructor’s `density` options.

@@ -1,4 +1,5 @@
-import { SelectedEdgeDirection } from '../apiValues.js';
+import { mountAreaGesture } from './areaGesture.js';
+import { AreaSelectionTool, SelectedEdgeDirection } from '../apiValues.js';
 import { AttributeType } from 'helios-network';
 import { HeliosFilter } from '../filters/HeliosFilter.js';
 import { Behavior } from './Behavior.js';
@@ -134,6 +135,9 @@ export class SelectionBehavior extends Behavior {
       scope: 'render',
     });
     this._networkAttributeUnsub = null;
+    this._areaTool = 'off';
+    this._removeAreaGesture = null;
+    this._areaRequest = 0;
     this.update(options);
   }
 
@@ -154,6 +158,8 @@ export class SelectionBehavior extends Behavior {
   }
 
   detach() {
+    this.areaTool('off');
+    this._areaRequest++;
     this.clearSelection({ preserveBinding: true, preserveCameraFollow: false, silent: true });
     const graphLayer = this.context?.helios?.renderer?.graphLayer ?? null;
     if (graphLayer) graphLayer.propagateSelectedNodesToEdges = false;
@@ -589,6 +595,49 @@ export class SelectionBehavior extends Behavior {
     return { added: toAdd.length, removed: toRemove.length, total: this.state.selectedEdges.size };
   }
 
+  /**
+   * Arm a persistent rectangle or lasso tool, or return the current tool.
+   * Drag to replace the node selection, Shift-drag to add, Alt-drag to subtract.
+   * Escape exits the tool. Coordinates always refer to the graph viewport.
+   * @param {'off'|'rectangle'|'lasso'} [tool] - Gesture to enable.
+   * @returns {SelectionBehavior|string} The behavior when setting, otherwise the current tool.
+   */
+  areaTool(tool) {
+    if (!arguments.length) return this._areaTool;
+    if (!Object.values(AreaSelectionTool).includes(tool)) throw new RangeError('Unknown area selection tool');
+    if (tool === this._areaTool) return this;
+    if (tool !== 'off' && !this.context?.helios?.layers?.viewport) {
+      throw new Error('Attach the selection behavior before enabling an area tool');
+    }
+    this._areaRequest++;
+    this._removeAreaGesture?.();
+    this._removeAreaGesture = tool === 'off' ? null : mountAreaGesture(this, tool);
+    this._areaTool = tool;
+    this.emitChange('area-tool', { tool, trackOverride: false });
+    this.context?.helios?.emit?.('selection:area-tool', { tool });
+    return this;
+  }
+
+  /**
+   * Apply visible node hits in a canvas rectangle or polygon to the node selection.
+   * A newer area request, tool change or graph replacement cancels an outstanding one.
+   * @param {object} area - A rectangle or polygon accepted by Helios.getNodeIndicesInArea().
+   * @param {object} [options] - Selection options.
+   * @param {'replace'|'add'|'remove'} [options.mode='replace'] - How to update existing selected nodes.
+   * @returns {Promise<object>} Added, removed, and total selected node counts.
+   */
+  async selectArea(area, { mode = 'replace' } = {}) {
+    if (!['replace', 'add', 'remove'].includes(mode)) throw new RangeError('Unknown area selection mode');
+    const helios = this.context?.helios;
+    if (!helios) throw new Error('Attach the selection behavior before selecting an area');
+    const request = ++this._areaRequest;
+    const ids = await helios.getNodeIndicesInArea(area);
+    if (request !== this._areaRequest || this.context?.helios !== helios) {
+      throw new DOMException('Area selection was superseded', 'AbortError');
+    }
+    return this.selectNodes(ids, { mode });
+  }
+
   selectNodes(indices, options = {}) {
     return this.applyNodeSelectionSet(indices, options.mode ?? 'add', options);
   }
@@ -797,6 +846,8 @@ export class SelectionBehavior extends Behavior {
   }
 
   handleNetworkReplaced() {
+    this.areaTool('off');
+    this._areaRequest++;
     this.clearSelection({ preserveBinding: true, silent: true });
     this.state.savedSelectionAttribute = CURRENT_SELECTION_VALUE;
     this.state.lastNamedSelectionAttribute = '';

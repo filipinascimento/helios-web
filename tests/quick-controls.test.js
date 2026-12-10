@@ -242,6 +242,7 @@ test('quick controls render by default and reserve right-side legend space', () 
   assert.ok(controls.querySelector('[data-helios-quick-control="layout"]'));
   assert.ok(controls.querySelector('[data-helios-quick-control="zoom-in"]'));
   assert.ok(controls.querySelector('[data-helios-quick-control="zoom-out"]'));
+  assert.equal(controls.querySelector('[data-helios-quick-control="rectangle"]'), null);
   assert.ok(controls.querySelector('[data-helios-quick-control="helios"]'));
   assert.equal(helios.overlayInsets().right, 116);
 
@@ -316,6 +317,39 @@ test('quick control buttons toggle fit, layout, and zoom', () => {
   assert.ok(helios.renderer.camera.zoom > 1);
   assert.deepEqual(helios.setCameraPoseCalls.at(-1)?.options, { source: 'ui' });
   assert.ok(helios.scheduler.renderRequests > 0);
+});
+
+test('optional area buttons share one active tool with the selection behavior', () => {
+  const { helios } = createHarness();
+  helios._quickControlsConfig.areaSelection = true;
+  const listeners = new Map();
+  let active = 'off';
+  helios.on = (type, cb) => {
+    listeners.set(type, cb);
+    return () => listeners.delete(type);
+  };
+  helios.behavior = { selection: {
+    areaTool(tool) {
+      if (tool === undefined) return active;
+      active = tool;
+      listeners.get('selection:area-tool')({ detail: { tool } });
+    },
+  } };
+  const controls = helios._setupQuickControls();
+  const rectangle = controls.querySelector('[data-helios-quick-control="rectangle"]');
+  const lasso = controls.querySelector('[data-helios-quick-control="lasso"]');
+  assert.equal(rectangle.getAttribute('aria-pressed'), 'false');
+  rectangle.click();
+  assert.equal(active, 'rectangle');
+  lasso.click();
+  assert.equal(rectangle.getAttribute('aria-pressed'), 'false');
+  assert.equal(lasso.getAttribute('aria-pressed'), 'true');
+  lasso.click();
+  assert.equal(active, 'off');
+  helios.behavior.selection.areaTool('rectangle');
+  assert.equal(rectangle.getAttribute('aria-pressed'), 'true');
+  helios._destroyQuickControls();
+  assert.equal(listeners.has('selection:area-tool'), false);
 });
 
 test('core startup spinner remains visible on light backgrounds', () => {

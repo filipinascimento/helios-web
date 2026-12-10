@@ -2,6 +2,8 @@
 
 Helios Web wraps the [`helios-network`](https://www.npmjs.com/package/helios-network) core in a renderer that prefers WebGPU and gracefully falls back to WebGL2. This directory collects library-focused documentation so the package can be consumed without digging through the source tree.
 
+Learn how to [inspect attributes, edit a network and select nodes by area](./network-editing.md).
+
 ## Performance review
 
 The [October 2026 rendering optimization review](./rendering-optimization-review-2026-10-19.md) identifies source-backed opportunities in shaders, geometry, uploads, picking, density, and ambient occlusion, with priorities and feature-preservation checks.

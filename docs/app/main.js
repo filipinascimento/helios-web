@@ -879,7 +879,10 @@ async function bootstrap() {
       ? { edgeWeightAttribute: edgeAttribute }
       : {}),
   };
+  const appParams = new URLSearchParams(window.location.search);
   const heliosOptions = {
+    editing: appParams.get('editing') === '1',
+    quickControls: { areaSelection: appParams.get('areaSelection') !== '0' },
     container: target,
     layout: layoutType === 'none'
       ? { type: 'static', options: { bounds: [-500, -500, 500, 500] } }
@@ -1011,6 +1014,9 @@ async function bootstrap() {
   heliosUI.createMappersPanel({ dock: 'top-right', position: { x: 16, y: 16 } });
   heliosUI.createLayoutPanel({ dock: 'top-right', position: { x: 16, y: 360 } });
   heliosUI.createLegendsPanel({ dock: 'top-right', position: { x: 16, y: 560 } });
+  if (appParams.get('inspector') !== '0') {
+    heliosUI.createInspectorPanel({ dock: 'top-right', editable: true });
+  }
   heliosUI.createFilterPanel({ dock: 'top-right' });
   heliosUI.createCameraPanel({ dock: 'top-right' });
   const selectionPanel = heliosUI.createSelectionPanel({

@@ -1,5 +1,17 @@
 // Named spellings for public options. Each value is also accepted as a plain string.
 
+/** @typedef {(typeof AreaSelectionTool)[keyof typeof AreaSelectionTool]} AreaSelectionTool */
+/**
+ * Pointer gesture selected by the selection behavior. Off leaves camera gestures active.
+ * @remarks
+ * - `AreaSelectionTool.Off` = `'off'`
+ * - `AreaSelectionTool.Rectangle` = `'rectangle'`
+ * - `AreaSelectionTool.Lasso` = `'lasso'`
+ * @public
+ * @apiSection Constants
+ */
+export const AreaSelectionTool = Object.freeze({ Off: 'off', Rectangle: 'rectangle', Lasso: 'lasso' });
+
 /** @typedef {(typeof SelectedEdgeDirection)[keyof typeof SelectedEdgeDirection]} SelectedEdgeDirection */
 /**
  * Which edges inherit the selected style from their endpoints on directed networks.
@@ -843,6 +855,7 @@ export const StringFilterOperator = Object.freeze({
  * - `HeliosUIPanelName.Layout` = `'layout'`
  * - `HeliosUIPanelName.Legends` = `'legends'`
  * - `HeliosUIPanelName.Mappers` = `'mappers'`
+ * - `HeliosUIPanelName.Inspector` = `'inspector'`
  * - `HeliosUIPanelName.Selection` = `'selection'`
  * - `HeliosUIPanelName.Metrics` = `'metrics'`
  * - `HeliosUIPanelName.Filter` = `'filter'`
@@ -858,6 +871,7 @@ export const HeliosUIPanelName = Object.freeze({
   Legends: 'legends',
   Mappers: 'mappers',
   Selection: 'selection',
+  Inspector: 'inspector',
   Metrics: 'metrics',
   Filter: 'filter',
   Filters: 'filters',

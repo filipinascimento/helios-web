@@ -21,6 +21,7 @@ export function resolvePanelIconKind(source = {}) {
   if (token.includes('legend')) return 'legends';
   if (token.includes('filter')) return 'filter';
   if (token.includes('camera')) return 'camera';
+  if (token.includes('inspector')) return 'inspector';
   if (token.includes('selection')) return 'selection';
   return 'panel';
 }
@@ -105,6 +106,8 @@ export function createPanelIcon(doc, source = {}, options = {}) {
   } else if (iconKind === 'camera') {
     addPath('M5 8.5h3l1.4-2h5.2l1.4 2H19a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17v-7A1.5 1.5 0 0 1 5 8.5Z');
     addPath('M12 10a3.25 3.25 0 1 1 0 6.5a3.25 3.25 0 0 1 0-6.5');
+  } else if (iconKind === 'inspector') {
+    addPath('M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 5 6 6M8 10h4');
   } else if (iconKind === 'selection') {
     addPath('M12 5v3');
     addPath('M12 16v3');

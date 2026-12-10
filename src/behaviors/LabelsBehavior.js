@@ -214,7 +214,7 @@ export class LabelsBehavior extends Behavior {
         const { scope, name } = event.detail ?? event;
         if (scope === 'node' && mapping.sources.has(name)) this._system?.invalidateLabelMapping();
       };
-      const subscriptions = ['attribute:defined', 'attribute:removed', 'attribute:changed']
+      const subscriptions = ['attribute:defined', 'attribute:removed', 'attribute:changed', 'category:changed']
         .map(type => context.subscribe(helios.network, type, changed));
       unbindSources = () => subscriptions.forEach(unsubscribe => unsubscribe());
     };

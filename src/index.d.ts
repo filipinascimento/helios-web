@@ -4,7 +4,7 @@ import type HeliosNetwork from "helios-network";
 export * from "./types/public-api.js";
 export { default } from "./types/public-api.js";
 
-export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
+export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; SELECTION_AREA_TOOL: "selection:area-tool"; SELECTION_AREA_ERROR: "selection:area-error"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; EDITING_CHANGED: "editing:changed"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
 /** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS: readonly ("triangle" | "diamond" | "bar")[];
 /** Ordered fixed edge styles for menus. For per-edge styles use EdgeDecoration.StateBits. */
@@ -455,6 +455,21 @@ export const SelectionMode: Readonly<{
     Add: "add";
     Remove: "remove";
 }>;
+export type AreaSelectionTool = (typeof AreaSelectionTool)[keyof typeof AreaSelectionTool];
+/**
+ * Pointer gesture selected by the selection behavior. Off leaves camera gestures active.
+ * @remarks
+ * - `AreaSelectionTool.Off` = `'off'`
+ * - `AreaSelectionTool.Rectangle` = `'rectangle'`
+ * - `AreaSelectionTool.Lasso` = `'lasso'`
+ * @public
+ * @apiSection Constants
+ */
+export const AreaSelectionTool: Readonly<{
+    Off: "off";
+    Rectangle: "rectangle";
+    Lasso: "lasso";
+}>;
 export type StateUpdateMode = (typeof StateUpdateMode)[keyof typeof StateUpdateMode];
 /**
  * How `nodeState()` and `edgeState()` combine a bit mask with existing state bits.
@@ -816,6 +831,7 @@ export type HeliosUIPanelName = (typeof HeliosUIPanelName)[keyof typeof HeliosUI
  * - `HeliosUIPanelName.Layout` = `'layout'`
  * - `HeliosUIPanelName.Legends` = `'legends'`
  * - `HeliosUIPanelName.Mappers` = `'mappers'`
+ * - `HeliosUIPanelName.Inspector` = `'inspector'`
  * - `HeliosUIPanelName.Selection` = `'selection'`
  * - `HeliosUIPanelName.Metrics` = `'metrics'`
  * - `HeliosUIPanelName.Filter` = `'filter'`
@@ -831,6 +847,7 @@ export const HeliosUIPanelName: Readonly<{
     Legends: "legends";
     Mappers: "mappers";
     Selection: "selection";
+    Inspector: "inspector";
     Metrics: "metrics";
     Filter: "filter";
     Filters: "filters";

@@ -1,6 +1,6 @@
 import { NODE_SHAPES } from '../rendering/engine/shaders/nodeContour.js';
 import { decorationBits, EDGE_DECORATION_MASK } from '../rendering/engine/shaders/edgeDecoration.js';
-import { recordAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
+import { bumpAttributeRange } from '../rendering/resources/AttributeUploadRanges.js';
 import { AttributeType } from 'helios-network';
 import { NODE_SHAPE_MASK, VISUAL_ATTRIBUTE_NAMES, DEFAULT_VISUALS, VISUAL_ATTRIBUTE_MAP } from './constants.js';
 import { resolveEdgeMapperForNodeConstants, resolveEdgeNodeAttribute } from './Mapper.js';
@@ -151,6 +151,9 @@ function computeSeedPosition(nodeId, nodeCount, bounds = {}) {
     cz,
   ];
 }
+
+const mapperWrites = new WeakSet();
+export const isWritingMapperOutputs = network => mapperWrites.has(network);
 
 /**
  * Ensures required visual attributes exist on the Helios network, seeds defaults,
@@ -463,7 +466,7 @@ export class VisualAttributes {
     return edgeConfig;
   }
 
-  applyNodeMapper(mapper, visualConfig) {
+  applyNodeMapper(mapper, visualConfig, rows = null) {
     if (!mapper?.channels?.size) return;
     const nodeCount = this.network?.nodeCount ?? 0;
     const nodeChannels = [...mapper.channels.keys()];
@@ -488,8 +491,8 @@ export class VisualAttributes {
         nodes: nodeCount,
       });
     }
-    this.withBufferAccess(() => {
-      const nodeIndices = this.network?.nodeIndices;
+    this.withMapperBufferAccess(() => {
+      const nodeIndices = rows ?? this.network?.nodeIndices;
       const buffers = this.resolveNodeAttributeBuffers(preparedInputNodeBuffers);
       const visuals = {
         color: this.getPreparedNodeAttributeView(preparedNodeVisualBuffers, NODE_COLOR_ATTRIBUTE),
@@ -524,7 +527,7 @@ export class VisualAttributes {
       if (visuals.size) bumpNode.push(NODE_SIZE_ATTRIBUTE);
       if (visuals.outline) bumpNode.push(NODE_OUTLINE_WIDTH_ATTRIBUTE);
       if (visuals.outlineColor) bumpNode.push(NODE_OUTLINE_COLOR_ATTRIBUTE);
-      this.bumpNodeAttributes(...bumpNode);
+      this.bumpMapperOutputs('node', bumpNode, rows);
     });
     for (const channel of nodeChannels) {
       this.debug?.log('mapper', 'Applying node channel finish', {
@@ -535,9 +538,9 @@ export class VisualAttributes {
     this.debug?.log('mapper', 'Node mapper applied', { nodes: nodeCount });
   }
 
-  applyEdgeMapper(mapper, visualConfig, releaseDecorationBits = false) {
+  applyEdgeMapper(mapper, visualConfig, releaseDecorationBits = false, rows = null) {
     if (!mapper?.channels?.size) {
-      if (releaseDecorationBits) this.withBufferAccess(() => {
+      if (releaseDecorationBits) this.withMapperBufferAccess(() => {
         const view = this.network.getEdgeAttributeBuffer(EDGE_STATE_ATTRIBUTE).view;
         for (const id of this.network.edgeIndices) {
           view[id] &= typeof view[id] === 'bigint' ? ~BigInt(EDGE_DECORATION_MASK) : ~EDGE_DECORATION_MASK;
@@ -572,8 +575,8 @@ export class VisualAttributes {
         edges: edgeCount,
       });
     }
-    this.withBufferAccess(() => {
-      const edgeIndices = this.network?.edgeIndices;
+    this.withMapperBufferAccess(() => {
+      const edgeIndices = rows ?? this.network?.edgeIndices;
       const edgeBuffers = this.resolveEdgeAttributeBuffers(preparedEdgeBuffers);
       const visuals = {
         color: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_COLOR_ATTRIBUTE),
@@ -613,7 +616,7 @@ export class VisualAttributes {
       if (visuals.opacity) bumpEdge.push(EDGE_OPACITY_ATTRIBUTE);
       if (visuals.width) bumpEdge.push(EDGE_WIDTH_ATTRIBUTE);
       if (visuals.endpointSize) bumpEdge.push(EDGE_ENDPOINTS_SIZE_ATTRIBUTE);
-      if (bumpEdge.length) this.bumpEdgeAttributes(...bumpEdge);
+      this.bumpMapperOutputs('edge', bumpEdge, rows);
     });
     for (const channel of edgeChannels) {
       this.debug?.log('mapper', 'Applying edge channel finish', {
@@ -624,6 +627,30 @@ export class VisualAttributes {
     this.debug?.log('mapper', 'Edge mapper applied', { edges: edgeCount });
   }
 
+
+  withMapperBufferAccess(write) {
+    const nested = mapperWrites.has(this.network);
+    mapperWrites.add(this.network);
+    try {
+      return this.withBufferAccess(write);
+    } finally {
+      if (!nested) mapperWrites.delete(this.network);
+    }
+  }
+
+  bumpMapperOutputs(scope, names, rows) {
+    if (!names.length) return;
+    if (rows?.length) {
+      let start = Infinity;
+      let end = -1;
+      for (const id of rows) {
+        start = Math.min(start, id);
+        end = Math.max(end, id + 1);
+      }
+      for (const name of names) this._bumpAttributeRange(scope, name, start, end);
+    } else if (scope === 'node') this.bumpNodeAttributes(...names);
+    else this.bumpEdgeAttributes(...names);
+  }
 
   ensureVisualAttributesForConfig({ nodeMapper, edgeMapper, visualConfig } = {}) {
     if (!this.network) return;
@@ -741,10 +768,7 @@ export class VisualAttributes {
       });
       return;
     }
-    const version = scope === 'node'
-      ? this.network?.bumpNodeAttributeVersion?.(name)
-      : this.network?.bumpEdgeAttributeVersion?.(name);
-    recordAttributeRange(this.network, scope, name, version, start, end - start);
+    bumpAttributeRange(this.network, scope, name, start, end);
   }
 
   markPositionsDirty() {
@@ -804,7 +828,7 @@ export class VisualAttributes {
       if (stateView) bumpNode.push(NODE_STATE_ATTRIBUTE);
       if (outlineWidthView) bumpNode.push(NODE_OUTLINE_WIDTH_ATTRIBUTE);
       if (outlineColorView) bumpNode.push(NODE_OUTLINE_COLOR_ATTRIBUTE);
-      if (bumpNode.length) this.bumpNodeAttributes(...bumpNode);
+      this.bumpMapperOutputs('node', bumpNode, indices);
     });
   }
 
@@ -843,7 +867,7 @@ export class VisualAttributes {
       if (opacityView) bumpEdge.push(EDGE_OPACITY_ATTRIBUTE);
       if (widthView) bumpEdge.push(EDGE_WIDTH_ATTRIBUTE);
       if (stateView) bumpEdge.push(EDGE_STATE_ATTRIBUTE);
-      if (bumpEdge.length) this.bumpEdgeAttributes(...bumpEdge);
+      this.bumpMapperOutputs('edge', bumpEdge, indices);
     });
   }
 
@@ -852,10 +876,10 @@ export class VisualAttributes {
    * always have finite coordinates to start with.
    * @param {{width?: number, height?: number, depth?: number, mode?: string, center?: number[]}} [bounds]
    */
-  seedMissingPositions(bounds = {}) {
+  seedMissingPositions(bounds = {}, addedIds = null) {
     const preparedNodePositions = this.prepareNodeAttributeLookups([NODE_POSITION_ATTRIBUTE], { allowMissing: true });
     this.withBufferAccess(() => {
-      const nodeIndices = this.network?.nodeIndices;
+      const nodeIndices = addedIds ?? this.network?.nodeIndices;
       const width = Math.max(1, bounds.width ?? 1);
       const height = Math.max(1, bounds.height ?? 1);
       const depth = Math.max(0, bounds.depth ?? 0);
@@ -895,13 +919,13 @@ export class VisualAttributes {
         mode,
         center: [cx, cy, cz],
       };
-      const seededNodeIds = [];
+      const seededNodeIds = addedIds ? null : [];
       const assignSeededPosition = (nodeId, offset) => {
         const [x, y, z] = computeSeedPosition(nodeId, seedCount, seedBounds);
         pos[offset] = x;
         pos[offset + 1] = y;
         pos[offset + 2] = z;
-        seededNodeIds.push(nodeId);
+        seededNodeIds?.push(nodeId);
         touched = true;
       };
 
@@ -925,13 +949,13 @@ export class VisualAttributes {
         const nodeId = nodeIndices[i];
         const offset = nodeId * 3;
         const zeroVector = pos[offset] === 0 && pos[offset + 1] === 0 && pos[offset + 2] === 0;
-        const isNewNode = nodeId > zeroSeedBaseline;
+        const isNewNode = addedIds != null || nodeId > zeroSeedBaseline;
         if (zeroVector && (!hasAnyNonZero || isNewNode)) {
           assignSeededPosition(nodeId, offset);
         }
       }
 
-      if (seededNodeIds.length > 1) {
+      if (seededNodeIds?.length > 1) {
         let sumX = 0;
         let sumY = 0;
         let sumZ = 0;
@@ -953,7 +977,7 @@ export class VisualAttributes {
       }
       this.maxInitializedNodeId = Math.max(maxNodeId, this.maxInitializedNodeId ?? -1);
       if (touched) {
-        this.bumpNodeAttributes(NODE_POSITION_ATTRIBUTE);
+        this.bumpMapperOutputs('node', [NODE_POSITION_ATTRIBUTE], addedIds);
       }
     });
   }
@@ -1101,7 +1125,7 @@ export class VisualAttributes {
       add(config.attributes ?? config.from);
       if (config.rules) {
         for (const rule of config.rules) {
-          add(rule.attributes);
+          add(rule.attributes ?? rule.from);
         }
       }
     }
@@ -1455,16 +1479,16 @@ export class VisualAttributes {
     const nodeNames = Array.from(this._pendingNodeAttributeBumps);
     const edgeNames = Array.from(this._pendingEdgeAttributeBumps);
     for (const name of nodeNames) {
-      const version = this.network.bumpNodeAttributeVersion?.(name);
       const key = `node:${name}`, range = this._pendingAttributeRanges.get(key);
-      if (range) recordAttributeRange(this.network, 'node', name, version, range.start, range.end - range.start);
+      if (range) bumpAttributeRange(this.network, 'node', name, range.start, range.end);
+      else this.network.bumpNodeAttributeVersion?.(name);
       this._pendingAttributeRanges.delete(key);
       this._pendingNodeAttributeBumps.delete(name);
     }
     for (const name of edgeNames) {
-      const version = this.network.bumpEdgeAttributeVersion?.(name);
       const key = `edge:${name}`, range = this._pendingAttributeRanges.get(key);
-      if (range) recordAttributeRange(this.network, 'edge', name, version, range.start, range.end - range.start);
+      if (range) bumpAttributeRange(this.network, 'edge', name, range.start, range.end);
+      else this.network.bumpEdgeAttributeVersion?.(name);
       this._pendingAttributeRanges.delete(key);
       this._pendingEdgeAttributeBumps.delete(name);
     }

@@ -310,6 +310,8 @@ complete freshness contract and is not automatically selected by the renderer.
 
 ## GPU Layout Processing: WebGPU
 
+The GPU-force layout preserves simulated positions and velocities on insertion. When capacity grows, the backend copies its dynamic buffers on the GPU. It initializes the new ID ranges in both simulation buffers and the display buffer, and clears their velocity rows. This uses the existing bindings.
+
 These tables describe the storage-buffer inputs used by the GPU-force layout compute backend itself, not by graph rendering.
 
 ### Main Compute Pass
@@ -542,6 +544,8 @@ Total textures: min `2`, max `3`.
 | WebGL Density | 2 | 3 |
 
 ## GPU Layout Processing: WebGL
+
+On insertion, the WebGL2 force layout seeds the added rows with a point draw into its position, velocity and display textures. Two reusable vertex buffers carry the simulation and display seed coordinates for the current range. Texture growth copies existing rows on the GPU.
 
 These tables describe the texture inputs used by the GPU-force layout texture-compute backend itself, not by graph rendering.
 

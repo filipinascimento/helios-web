@@ -296,3 +296,22 @@ test('directed selection preferences survive restoration and undirected network 
   assert.equal(layer.selectedEdgeDirection, 'both');
   assert.throws(() => behavior.update({ selectedEdgeDirection: 'sideways' }), RangeError);
 });
+
+test('a readback from a superseded gesture or replaced network cannot select recycled node IDs', async () => {
+  const { helios, behavior } = attachSelection();
+  const finish = [];
+  helios.getNodeIndicesInArea = () => new Promise(resolve => finish.push(resolve));
+  const area = { rectangle: [0, 0, 100, 100] };
+  const first = behavior.selectArea(area);
+  const second = behavior.selectArea(area);
+  finish[1]([3]);
+  assert.deepEqual(await second, { added: 1, removed: 0, total: 1 });
+  finish[0]([1]);
+  await assert.rejects(first, { name: 'AbortError' });
+  assert.deepEqual(Array.from(behavior.state.selectedNodes), [3]);
+  const pending = behavior.selectArea(area);
+  helios.emit('network:replaced', {});
+  finish[2]([1]);
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(behavior.state.selectedNodes.size, 0);
+});

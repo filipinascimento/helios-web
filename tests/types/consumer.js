@@ -1,6 +1,6 @@
 // @ts-check
 import Helios, {
-  EdgeArrowHead, EdgeDecoration, NodeShape, LabelMode, LabelMapperChannel, LabelFontStyle, LabelOutlineColor, EdgeGeometry,
+  AreaSelectionTool, EdgeArrowHead, EdgeDecoration, NodeShape, LabelMode, LabelMapperChannel, LabelFontStyle, LabelOutlineColor, EdgeGeometry,
   RendererBackend, HeliosMode, EDGE_ARROW_HEADS, EDGE_DECORATION_FLAGS, EVENTS,
 } from 'helios-web';
 
@@ -38,7 +38,7 @@ import {
   BrowserStorageManager, RemoteStorageManager, InterfaceBehavior,
 } from 'helios-web';
 /** @type {import('helios-web').HeliosQuickControlsOptions} */
-const quickControls = { zoom: true };
+const quickControls = { zoom: true, areaSelection: true };
 /** @type {import('helios-web').BehaviorConfigObject} */
 const behaviors = { labels: { mode: 'auto' } };
 /** @type {import('helios-web').HeliosOptions} */
@@ -60,3 +60,11 @@ const resume = (ui) => ui.resumeSession();
 const restore = (storage) => storage.restoreActiveSession();
 
 view.density({ enabled: true, property: 'Uniform', bandwidth: 10, weight: 25, qualityScale: 0.45 }).densityWeight();
+
+const node = view.editing(true).addNode({ position: [0, 0, 0] });
+const edge = view.addEdge(node, node);
+const inspected = view.inspectElement('edge', edge);
+if (inspected?.scope === 'edge') console.log(inspected.source, inspected.target);
+const { nodes: removedNodes, edges: removedEdges } = view.deleteSelection();
+view.behavior.selection.areaTool(AreaSelectionTool.Lasso);
+view.behavior.selection.selectArea({ rectangle: [0, 0, 50, 50] }, { mode: 'add' });

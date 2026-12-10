@@ -1036,6 +1036,7 @@ export class MapperCollection {
     this.mode = mode;
     this.network = network;
     this.mappers = new Map();
+    this.revision = 0;
     this.onChange = onChange;
     this.debug = debug;
     this.defaultMapper = this.createMapper('default');
@@ -1156,6 +1157,7 @@ export class MapperCollection {
   }
 
   touch(change = undefined) {
+    this.revision += 1;
     this.onChange?.(change);
   }
 }

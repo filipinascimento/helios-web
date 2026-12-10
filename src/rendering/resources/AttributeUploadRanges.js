@@ -78,3 +78,22 @@ export function attributeUploadRanges(change, previousVersion, version, componen
   }
   return spans.length < ranges.length ? spans : ranges;
 }
+
+// Version notifications are synchronous. Keep the logical rows available to
+// attached mappers during dispatch, then journal the same range for upload.
+const currentWrites = new WeakMap();
+export function bumpAttributeRange(network, scope, name, start, end) {
+  const previous = currentWrites.get(network);
+  currentWrites.set(network, { scope, name, start, end });
+  try {
+    const version = scope === 'node' ? network.bumpNodeAttributeVersion?.(name) : network.bumpEdgeAttributeVersion?.(name);
+    recordAttributeRange(network, scope, name, version, start, end - start);
+  } finally {
+    if (previous) currentWrites.set(network, previous);
+    else currentWrites.delete(network);
+  }
+}
+export function currentAttributeRange(network, scope, name) {
+  const range = currentWrites.get(network);
+  return range?.scope === scope && range.name === name ? range : null;
+}
