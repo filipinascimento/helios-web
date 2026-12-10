@@ -14,6 +14,15 @@ export function dragAxes(camera, rect, position) {
   return [[sx * v[0], sx * v[4], sx * v[8]], [sy * v[1], sy * v[5], sy * v[9]]];
 }
 
+// The browser moves the badge with the pointer, even between layout frames.
+// Keep the hotspot on the arrow tip and the pin clear of the grabbed node.
+const pinIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+  '<path d="M2 2v17l4.4-4.5 3.2 6.8 3.3-1.6-3.2-6.6 6.6-.5Z" fill="#20252a" stroke="white" stroke-linejoin="round"/>' +
+  '<g transform="translate(23 22) rotate(35)" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M0 2v7" stroke="white" stroke-width="3"/><path d="M0 2v7" stroke="#20252a" stroke-width="1.4"/>' +
+  '<path d="M-4-7h8v2L2.5-4v4L5 2v1H-5V2l2.5-2v-4L-4-5Z" fill="#20252a" stroke="white" stroke-width="1.4"/></g></svg>';
+const pinCursor = 'url("data:image/svg+xml,' + encodeURIComponent(pinIcon) + '") 2 2, grabbing';
+
 /** Mount an exclusive single-pointer gesture while the Move nodes tool is armed. */
 export function mountNodeMoveGesture(helios) {
   const { viewport, htmlOverlay } = helios.layers;
@@ -80,6 +89,7 @@ export function mountNodeMoveGesture(helios) {
     }
     if (!handle) { clear(); return; }
     drag.handle = handle;
+    if (drag.lock && !drag.released) surface.style.cursor = pinCursor;
     drag.axes = dragAxes(helios.renderer.camera, drag.rect, handle.positions);
     apply(drag);
   }
@@ -90,13 +100,21 @@ export function mountNodeMoveGesture(helios) {
     helios.emit('editing:error', { error });
     console.error('Helios could not move the nodes.', error);
   }
+  function setPinModifier(drag, pressed) {
+    if (drag.lock === pressed) return;
+    drag.lock = pressed;
+    if (drag.handle && !drag.released) surface.style.cursor = pressed ? pinCursor : 'grabbing';
+  }
+  function onModifier(event) {
+    if (event.key === 'Alt' && active && !active.released) setPinModifier(active, event.altKey);
+  }
   function update(event, released = false) {
     const drag = active;
     if (!drag || drag.id !== event.pointerId || drag.released) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
     drag.released = released;
-    drag.lock = event.altKey === true;
+    setPinModifier(drag, event.altKey === true);
     if (!drag.started) {
       if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 4) {
         if (released) clear();
@@ -141,11 +159,15 @@ export function mountNodeMoveGesture(helios) {
     // read may still be in flight and must apply that last, completed drag.
     if (active?.id === event.pointerId && !active.released) cancel();
   });
+  win.addEventListener('keydown', onModifier);
+  win.addEventListener('keyup', onModifier);
   win.addEventListener('blur', cancel);
   return {
     cancel,
     destroy() {
       cancel();
+      win.removeEventListener('keydown', onModifier);
+      win.removeEventListener('keyup', onModifier);
       win.removeEventListener('blur', cancel);
       surface.remove();
     },

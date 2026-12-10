@@ -86,6 +86,28 @@ for (const mode of ['2d', '3d']) {
   });
 }
 
+test('Move nodes shows a pin beside the pointer only while a drag will pin', async ({ page }) => {
+  await openGraph(page, '2d');
+  const surface = page.locator('[data-helios-move-tool]');
+  const [node] = await snapshot(page);
+  await page.mouse.move(node.x, node.y);
+  await page.keyboard.down('Alt');
+  await expect(surface).toHaveCSS('cursor', 'grab');
+  await page.mouse.down();
+  await page.mouse.move(node.x + 20, node.y + 15);
+  await expect(surface).toHaveCSS('cursor', /data:image\/svg\+xml/);
+
+  // Toggling the modifier with a stationary pointer changes what dropping will do.
+  await page.keyboard.up('Alt');
+  await expect(surface).toHaveCSS('cursor', 'grabbing');
+  await page.keyboard.down('Alt');
+  await expect(surface).toHaveCSS('cursor', /data:image\/svg\+xml/);
+  await page.mouse.up();
+  await expect(surface).toHaveCSS('cursor', 'grab');
+  await expect.poll(async () => (await snapshot(page))[0].pinned).toBe(true);
+  await page.keyboard.up('Alt');
+});
+
 test('a click keeps selection and pin state, and Escape cancels a pending drag', async ({ page }) => {
   await openGraph(page, '2d');
   const before = await snapshot(page);
