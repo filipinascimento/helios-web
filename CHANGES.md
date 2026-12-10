@@ -6,7 +6,7 @@
 
 - Inspect node and edge attributes. Enable editing to add nodes and edges or delete a mixed selection.
 - Keep Add node or Add edge active for repeated edits in the new L-shaped toolbar. Hold Shift to remove an individual node or edge. Delete selection appears when editing a nonempty selection.
-- Select visible nodes using rectangle and lasso tools in the top row. The active tool has a solid highlight. Click or tap to clear selected nodes, or Shift-click to keep them.
+- Select visible nodes using rectangle and lasso tools in the top row. The active tool has a muted blue fill and a thin outline. Click or tap to clear selected nodes, or Shift-click to keep them.
 
 ## 0.12.1
 

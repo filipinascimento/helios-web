@@ -2,10 +2,6 @@ import { ToolbarEditor } from './toolbarEditor.js';
 
 const icons = {
   'delete-selection': '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
-  node: '<circle cx="9" cy="14" r="6"/>',
-  edge: '<circle cx="5" cy="18" r="2.5"/><circle cx="14" cy="7" r="2.5"/><path d="m7 16 5-7"/>',
-  plus: '<path d="M16 15h6m-3-3v6"/>',
-  minus: '<path d="M16 15h6"/>',
   lasso: '<path d="M8 16c-3-1-5-3-5-6 0-4 4-6 9-6s9 3 9 7-4 7-10 7c-3 0-5-1-5-3 0-1 1-2 2-2 3 0 3 4 2 6l-2 3"/>',
   rectangle: '<rect x="3.5" y="5" width="17" height="14" rx="1" stroke-dasharray="3 3"/>',
   pointer: '<path d="m5 3 14 10-7 1-3 7Z"/>',
@@ -13,6 +9,16 @@ const icons = {
 
 function svg(paths) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths + '</svg>';
+}
+
+function editIcon(kind, deleting = false, sourceChosen = false) {
+  const element = kind === 'node'
+    ? '<circle cx="9" cy="9.5" r="5.75"/>'
+    : '<path d="M7 13.5l5.5-6.2"/><circle cx="14" cy="5.5" r="2.5"/>' +
+      '<circle cx="5.5" cy="15.3" r="2.5" fill="' + (sourceChosen ? 'currentColor' : 'none') + '"/>';
+  // Both tools share a lower-right badge anchor, including during Shift-delete.
+  const badge = deleting ? '<path d="M14.5 18h7"/>' : '<path d="M14.5 18h7M18 14.5v7"/>';
+  return element + badge;
 }
 
 function confirmRemoval(helios, win) {
@@ -41,7 +47,7 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
   listen(remove, 'click', () => confirmRemoval(helios, doc.defaultView));
   for (const kind of ['node', 'edge']) {
     const name = 'add-' + kind;
-    const button = add(name, 'Add ' + kind, icons[kind] + icons.plus);
+    const button = add(name, 'Add ' + kind, editIcon(kind));
     listen(button, 'click', (event) => {
       if (!helios.editing()) return;
       if (area !== 'off') helios.behavior.selection.areaTool('off');
@@ -86,8 +92,7 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
       button.hidden = !editing;
       if (button.getAttribute('aria-label') !== label) {
         button.setAttribute('aria-label', label);
-        const sourceMark = sourceChosen ? '<circle cx="5" cy="18" r="2.5" fill="currentColor"/>' : '';
-        button.innerHTML = svg(icons[kind] + sourceMark + (deleting ? icons.minus : icons.plus));
+        button.innerHTML = svg(editIcon(kind, deleting, sourceChosen));
       }
       button.title = placingEdge
         ? (sourceChosen ? label : 'Add edge (choose source node)')

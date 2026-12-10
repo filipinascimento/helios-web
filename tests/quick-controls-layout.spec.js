@@ -74,3 +74,33 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
   await expect(tools).toHaveCount(3);
   expect((await rowWidths()).length).toBeLessThan(expandedRows.length);
 });
+
+test('edit tools align their plus and minus badges in the lower right', async ({ page }) => {
+  await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&inspector=edit');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.evaluate(() => window.__helios.editing(true));
+  const anchors = [];
+  for (const name of ['add-node', 'add-edge']) {
+    const tool = page.locator('[data-helios-quick-control="' + name + '"]');
+    const geometry = () => tool.evaluate(button => {
+      const svg = button.querySelector('svg');
+      const circles = [...svg.querySelectorAll('circle')].map(circle => circle.getBBox());
+      const badge = svg.lastElementChild.getBBox();
+      return {
+        x: badge.x + badge.width / 2, y: badge.y + badge.height / 2,
+        right: Math.max(...circles.map(c => c.x + c.width)),
+        bottom: Math.max(...circles.map(c => c.y + c.height)),
+      };
+    });
+    const before = await geometry();
+    expect(before.x).toBeGreaterThan(before.right);
+    expect(before.y).toBeGreaterThan(before.bottom);
+    anchors.push([before.x, before.y]);
+    await tool.click();
+    await page.keyboard.down('Shift');
+    await expect(tool).toHaveAttribute('aria-label', /^Remove /);
+    expect(await geometry()).toEqual(before);
+    await page.keyboard.up('Shift');
+  }
+  expect(anchors[0]).toEqual(anchors[1]);
+});
