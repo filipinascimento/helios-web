@@ -8,10 +8,13 @@ async function openGraph(page, mode) {
   await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&layout=none&mode=${mode}&dataset=directed&inspector=edit`);
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
   const move = tool(page, 'move-nodes');
-  await expect(move).toBeHidden();
+  expect(await page.evaluate(() => window.__helios.editing())).toBe(false);
+  await expect(move).toBeVisible();
+  await expect(tool(page, 'add-node')).toBeHidden();
+  await expect(tool(page, 'add-edge')).toBeHidden();
+  expect(await move.evaluate(el => el.nextElementSibling?.dataset.heliosQuickControl)).toBe('pointer');
   await page.evaluate(() => {
     const h = window.__helios;
-    h.editing(true);
     h.stopLayout();
     h.disableNodePicking();
     h.disableEdgePicking();
@@ -51,6 +54,9 @@ for (const mode of ['2d', '3d']) {
     await page.mouse.move(anchor.x + 3, anchor.y + 2);
     await page.mouse.down();
     await page.mouse.move(anchor.x + 35, anchor.y - 23, { steps: 3 });
+    // Toggling topology editing during a drag keeps the gesture and tool active.
+    await page.evaluate(() => { window.__helios.editing(true).editing(false); });
+    await expect(tool(page, 'move-nodes')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.down('Alt');
     await page.mouse.up();
     await page.keyboard.up('Alt');
@@ -171,6 +177,7 @@ test('removing and reusing the hit ID invalidates an in-flight GPU pick', async 
   await page.waitForFunction(() => typeof window.releaseMovePick === 'function');
   await page.evaluate(() => {
     const h = window.__helios;
+    h.editing(true);
     h.network.removeNodes([0]);
     h.addNode({ position: [30, 10, 0] });
     window.releaseMovePick();

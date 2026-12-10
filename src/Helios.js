@@ -13104,7 +13104,7 @@ export class Helios extends EventTarget {
   }
 
   /**
-   * Read or change permission for interactive editing and the individual editing commands.
+   * Read or change permission to add or remove graph elements and edit attributes. Moving and pinning nodes are available in either mode.
    * @public
    * @apiSection Network And Persistence
    * @param {boolean} [enabled] - Enable the editor.
@@ -13114,7 +13114,6 @@ export class Helios extends EventTarget {
     if (!arguments.length) return this.options.editing === true;
     if (typeof enabled !== 'boolean') throw new TypeError('editing expects a boolean');
     if (this.editing() !== enabled) {
-      if (!enabled) this._nodeMoves?.cancel();
       this.options.editing = enabled;
       this.emit(EVENTS.EDITING_CHANGED, { enabled });
     }
@@ -13122,7 +13121,6 @@ export class Helios extends EventTarget {
   }
 
   async _beginNodeMove(ids) {
-    if (!this.editing()) return null;
     this._nodeMoves ??= new NodeMoveController(this);
     return this._nodeMoves.begin(ids);
   }

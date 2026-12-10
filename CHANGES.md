@@ -6,7 +6,7 @@
 
 - Draw an edge by dragging from its source node to its target. A solid ring marks the source, and the preview line snaps to the dashed ring around the current drop target.
 
-- Drag individual nodes or move a selection as a group in 2D and 3D. Hold Alt (Option on Mac) to see a pushpin beside the pointer, then release to pin the nodes in the running layout.
+- Use **Move nodes** beside **Pointer** to drag a node or a selection in 2D and 3D, including with editing off. Hold Alt (Option on Mac) to see a pushpin beside the pointer, then release to pin the nodes in the running layout.
 
 - Inspect shared and mixed attribute values across selected nodes and apply a field or vector component to the selection.
 

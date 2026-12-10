@@ -4,9 +4,17 @@ const icons = {
   'delete-selection': '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   lasso: '<path d="M8 16c-3-1-5-3-5-6 0-4 4-6 9-6s9 3 9 7-4 7-10 7c-3 0-5-1-5-3 0-1 1-2 2-2 3 0 3 4 2 6l-2 3"/>',
   rectangle: '<rect x="3.5" y="5" width="17" height="14" rx="1" stroke-dasharray="3 3"/>',
-  'move-nodes': '<path d="M2.5 6.5H7M4.5 10H7" stroke-width="1.5"/>' +
-    '<circle cx="14" cy="7" r="4" fill="currentColor" stroke="none"/>' +
-    '<path d="m12 12 9 4-4.5 1-1.5 4.5Z" stroke-width="1.7"/>',
+  'move-nodes': `<circle cx="6.75" cy="10" r="2.75" stroke="currentColor" stroke-width="1.6"/>
+  <path stroke="none" fill="currentColor" d="
+    M9.24 6.85 A1.25 1.25 0 0 1 8.26 4.55
+    C10.56 3.57 15.3 2.4 16.8 4.4 L19.2 7.6
+    C20.8 9.7 21.7 11.9 21.8 14.1 Q21.8 14.7 21.4 15.1
+    L17.9 18.6 Q17.4 19.1 16.7 19
+    C15.6 18.9 14.5 18.7 13.2 18.2 C11 17.3 8 16.9 5.17 15.99
+    A1.35 1.35 0 0 1 5.81 13.37 C8.5 14 12 14.6 13.9 14.78
+    Q15.3 14.9 15.45 13.85 C14.7 12.6 15 10.6 16.75 9.85
+    L15.3 7.9 C14.3 6.5 12.9 5.5 11.4 6 Z"/>
+  <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M22.6 16.3 18.9 20"/>`,
   pointer: '<path d="m5 3 14 10-7 1-3 7Z"/>',
 };
 
@@ -49,16 +57,12 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
   const remove = add('delete-selection', 'Delete selection', icons['delete-selection']);
   listen(remove, 'click', () => confirmRemoval(helios, doc.defaultView));
   function arm(name, event) {
-    if (!helios.editing()) return;
     if (area !== 'off') helios.behavior.selection.areaTool('off');
     editor ??= new ToolbarEditor(helios, sync);
     helios._toolbarEditor = editor;
     editor.setTool(name);
     editor.setShift(event?.shiftKey === true);
   }
-  const move = add('move-nodes', 'Move nodes', icons['move-nodes']);
-  move.title = 'Move nodes (hold Alt or Option when releasing to pin)';
-  listen(move, 'click', event => arm('move-nodes', event));
   for (const kind of ['node', 'edge']) {
     const name = 'add-' + kind;
     const button = add(name, 'Add ' + kind, editIcon(kind));
@@ -73,6 +77,9 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
       });
     }
   }
+  const move = add('move-nodes', 'Move nodes', icons['move-nodes']);
+  move.title = 'Move nodes (hold Alt or Option when releasing to pin)';
+  listen(move, 'click', event => arm('move-nodes', event));
   const pointer = add('pointer', 'Pointer', icons.pointer);
   listen(pointer, 'click', () => {
     editor?.setTool('pointer');
@@ -85,9 +92,6 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
     const state = helios.behaviors?.get('selection')?.state;
     const active = area === 'off' ? (editor?.tool ?? 'pointer') : area;
     remove.hidden = !(editing && (state?.selectedNodes.size || state?.selectedEdges.size));
-    move.hidden = !editing;
-    pointer.hidden = !(areaSelection || editing);
-    row.hidden = pointer.hidden;
     for (const kind of ['node', 'edge']) {
       const name = 'add-' + kind;
       const button = buttons[name];
@@ -109,7 +113,7 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
       button.setAttribute('aria-pressed', String(name === active));
       button.classList.toggle('is-active', name === active);
     }
-    const visibleCount = row.hidden ? 0 : Array.from(row.children).filter(button => !button.hidden).length;
+    const visibleCount = Array.from(row.children).filter(button => !button.hidden).length;
     if (visibleCount !== previousVisibleCount) {
       previousVisibleCount = visibleCount;
       helios._updateQuickControlsPlacement();

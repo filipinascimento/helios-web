@@ -21,7 +21,7 @@ You can scroll or use a trackpad pinch while dragging with the mouse. On a touch
 
 ### Move and pin nodes
 
-Choose **Move nodes** (the node with four arrows), then drag a node to its new position. To move a group, select nodes with the lasso or rectangle first, switch to **Move nodes**, and grab any node in the selection. The group keeps its shape. Grabbing a node outside the selection moves just that node.
+Choose **Move nodes**, the hand beside **Pointer**, then drag a node to its new position. You can move and pin nodes with **Edit network** off. To move a group, select nodes with the lasso or rectangle first, switch to **Move nodes**, and grab any node in the selection. The group keeps its shape. Grabbing a node outside the selection moves just that node.
 
 While the layout runs, dragged nodes stay under your control and the rest of the graph can move. Release to let the layout take over again. Hold **Alt** (**Option** on Mac) during a drag to see a pushpin beside the pointer. Release the nodes while the pin is visible to lock them in place. An ordinary drag and release frees the same nodes. Escape cancels an unfinished drag and restores its starting positions and pins.
 

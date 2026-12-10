@@ -24,7 +24,11 @@ export function positionOnFocusPlane(camera, rect, x, y) {
 const minusIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke-linejoin="round"><path d="M2 2v16l4-4 3 6 3-1.5-3-6 6-.5Z" fill="#222" stroke="white"/><circle cx="17" cy="17" r="6" fill="#222" stroke="white"/><path d="M14 17h6" stroke="white" stroke-width="2"/></g></svg>';
 const deleteCursor = 'url("data:image/svg+xml,' + encodeURIComponent(minusIcon) + '") 2 2, crosshair';
 
-/** Owns canvas clicks while a graph editing tool is armed. */
+function requiresEditing(tool) {
+  return tool === 'add-node' || tool === 'add-edge';
+}
+
+/** Owns canvas clicks while a graph editing or movement tool is armed. */
 export class ToolbarEditor {
   constructor(helios, onChange) {
     this.helios = helios;
@@ -40,7 +44,9 @@ export class ToolbarEditor {
     };
     this.onBlur = () => { this.invalidatePicks(); this.setShift(false); };
     this.onPointer = event => this.setShift(event.shiftKey === true);
-    this.onEditing = () => { if (!helios.editing()) this.setTool('pointer'); };
+    this.onEditing = () => {
+      if (!helios.editing() && requiresEditing(this.tool)) this.setTool('pointer');
+    };
     this.onReplacement = () => this.bindGraph();
     helios.addEventListener('editing:changed', this.onEditing);
     helios.addEventListener('network:replaced', this.onReplacement);
@@ -48,7 +54,7 @@ export class ToolbarEditor {
 
   setTool(tool) {
     if (!['pointer', 'add-node', 'add-edge', 'move-nodes'].includes(tool)) throw new RangeError('Unknown network editing tool');
-    if (tool !== 'pointer' && !this.helios.editing()) throw new Error('Network editing is disabled');
+    if (requiresEditing(tool) && !this.helios.editing()) throw new Error('Network editing is disabled');
     if (tool === this.tool) return;
     const previous = this.tool;
     this.invalidatePicks();

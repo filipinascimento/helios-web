@@ -65,12 +65,13 @@ test('GPU drags read once per gesture and mirror the final positions into the gr
     async readNodePositions(ids) { reads++; assert.deepEqual([...ids], [2]); return Float32Array.of(10, 11, 12); },
     setNodeConstraints(pins) { updates.push(new Map(pins)); },
   };
-  const drag = await moves.begin([2]);
+  helios.editing = () => false;
+  helios._nodeMoves = moves;
+  const drag = await Helios.prototype._beginNodeMove.call(helios, [2]);
   drag.move([1, 3, 5]);
   assert.deepEqual(updates.at(-1).get(2), [11, 14, 17]);
   assert.deepEqual(row(2), [10, 11, 12]);
   drag.finish(true);
   assert.deepEqual(row(2), [11, 14, 17]);
   assert.equal(reads, 1);
-  assert.equal(await Helios.prototype._beginNodeMove.call({ editing: () => false }, [0]), null);
 });

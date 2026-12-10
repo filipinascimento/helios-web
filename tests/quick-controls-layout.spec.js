@@ -13,13 +13,13 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
   const controls = page.locator('.helios-quick-controls');
   const tools = controls.locator('.helios-quick-controls__tools button:visible');
   const rowWidths = () => page.evaluate(() => window.__helios._quickControls.legendExclusion.rowWidths);
-  await expect(tools).toHaveCount(3);
+  await expect(tools).toHaveCount(4);
   const [initialWidth] = await rowWidths();
   await page.evaluate(() => { window.__helios.editing(true); });
   await expect(tools).toHaveCount(6);
   await page.evaluate(() => { window.__helios.behavior.selection.setNodeSelected(0, true); });
   await expect(tools).toHaveCount(7);
-  expect((await rowWidths())[0]).toBeCloseTo(initialWidth * 7 / 3);
+  expect((await rowWidths())[0]).toBeCloseTo(initialWidth * 7 / 4);
 
   for (const width of [640, 320, 164]) {
     await page.locator('#app').evaluate((node, w) => { node.style.width = w + 'px'; }, width);
@@ -71,7 +71,7 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
   await logo.click();
   const expandedRows = await rowWidths();
   await page.evaluate(() => { window.__helios.editing(false); });
-  await expect(tools).toHaveCount(3);
+  await expect(tools).toHaveCount(4);
   expect((await rowWidths()).length).toBeLessThan(expandedRows.length);
 });
 

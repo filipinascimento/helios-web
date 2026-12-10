@@ -14,7 +14,7 @@ export class NodeMoveController {
   async begin(nodeIds) {
     const h = this.helios;
     this.cancel();
-    if (!h.editing() || h._pendingLayoutHandoff) return null;
+    if (h._pendingLayoutHandoff) return null;
     const ids = Uint32Array.from(nodeIds);
     if (!ids.length || ids.some(id => !this.network.hasNodeIndex(id))) return null;
     const layout = h._layout;
