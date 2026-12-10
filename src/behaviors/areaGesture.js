@@ -12,7 +12,7 @@ export function mountAreaGesture(selection, tool) {
   surface.setAttribute('aria-label', tool === 'lasso' ? 'Lasso selection' : 'Rectangle selection');
   Object.assign(surface.style, {
     position: 'absolute', inset: '0', width: '100%', height: '100%', touchAction: 'none',
-    cursor: 'crosshair', userSelect: 'none', pointerEvents: 'all',
+    userSelect: 'none', pointerEvents: 'all',
   });
   const shape = doc.createElementNS(svgNS, 'path');
   shape.setAttribute('fill', 'rgba(0, 140, 240, 0.2)');
@@ -97,9 +97,11 @@ export function mountAreaGesture(selection, tool) {
       console.error('Helios could not select the drawn area.', error);
     });
   }
+  helios._interactionCursors?.set('area', tool);
   const input = mountToolInput(helios, surface, { down, move, up, cancel: reset });
   return () => {
     input.destroy();
+    helios._interactionCursors?.set('area', null);
     doc.removeEventListener('keydown', keyDown);
   };
 }

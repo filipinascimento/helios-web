@@ -21,9 +21,6 @@ export function positionOnFocusPlane(camera, rect, x, y) {
   return [0, 1, 2].map(i => camera.target[i] + camera.pan3D[i] + right * camera.right[i] + up * camera.up[i]);
 }
 
-const minusIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke-linejoin="round"><path d="M2 2v16l4-4 3 6 3-1.5-3-6 6-.5Z" fill="#222" stroke="white"/><circle cx="17" cy="17" r="6" fill="#222" stroke="white"/><path d="M14 17h6" stroke="white" stroke-width="2"/></g></svg>';
-const deleteCursor = 'url("data:image/svg+xml,' + encodeURIComponent(minusIcon) + '") 2 2, crosshair';
-
 function requiresEditing(tool) {
   return tool === 'add-node' || tool === 'add-edge';
 }
@@ -66,7 +63,6 @@ export class ToolbarEditor {
     if (previous === 'pointer') {
       this.canvas = this.helios._getInteractionCanvas();
       this.window = this.canvas.ownerDocument.defaultView;
-      this.previousCursor = this.canvas.style.cursor;
       this.window.addEventListener('keydown', this.onKey);
       this.window.addEventListener('keyup', this.onKey);
       this.window.addEventListener('blur', this.onBlur);
@@ -83,7 +79,6 @@ export class ToolbarEditor {
       this.window.removeEventListener('blur', this.onBlur);
       this.canvas.removeEventListener('pointermove', this.onPointer);
       this.canvas.removeEventListener('pointerenter', this.onPointer);
-      this.canvas.style.cursor = this.previousCursor;
       this.canvas = null;
       this.window = null;
       this.shift = false;
@@ -136,8 +131,11 @@ export class ToolbarEditor {
   }
 
   changed() {
-    if (this.canvas) this.canvas.style.cursor = this.tool === 'move-nodes' ? 'grab' : (this.shift ? deleteCursor : 'crosshair');
-    if (this.edgeGesture) this.edgeGesture.surface.style.cursor = this.canvas.style.cursor;
+    let action = null;
+    if (this.tool === 'move-nodes') action = 'moveNodes';
+    if (this.tool === 'add-node') action = this.shift ? 'removeNode' : 'addNode';
+    if (this.tool === 'add-edge') action = this.shift ? 'removeEdge' : 'addEdge';
+    this.helios._interactionCursors?.set('editor', action);
     this.onChange?.(this.tool, this.shift);
   }
 

@@ -434,6 +434,10 @@ export class Camera {
     this._boundMove = (event) => this.handlePointerMove(event);
     this._boundUp = (event) => this.handlePointerUp(event);
     this._boundCancel = (event) => this.handlePointerUp(event);
+    this._onInputBlur = () => {
+      this._clearTrackpadGesture();
+      for (const pointer of this._activePointers.values()) this.handlePointerUp(pointer);
+    };
     this._boundZoom = event => this._handleZoomInput(event);
     this._trackpadScale = null;
     this._clearTrackpadGesture = () => { this._trackpadScale = null; };
@@ -501,8 +505,9 @@ export class Camera {
     if (!this.canvas || typeof this.canvas.addEventListener !== 'function') return;
     this._inputAttached = true;
     this.canvas.addEventListener('pointerdown', this._boundPointerDown);
+    this.canvas.addEventListener('lostpointercapture', this._boundCancel);
     this._removeCanvasZoom = listenForCameraZoom(this.canvas, this._boundZoom);
-    this._getInputEventTarget()?.addEventListener?.('blur', this._clearTrackpadGesture);
+    this._getInputEventTarget()?.addEventListener?.('blur', this._onInputBlur);
   }
 
   _handleZoomInput(event) {
@@ -522,8 +527,11 @@ export class Camera {
     this._inputAttached = false;
     const target = this._getInputEventTarget();
     this._removeCanvasZoom?.();
-    target?.removeEventListener?.('blur', this._clearTrackpadGesture);
+    target?.removeEventListener?.('blur', this._onInputBlur);
+    this._interactionCursors?.set('navigation', null);
+    this._interactionCursors = null;
     this._clearTrackpadGesture();
+    this.canvas?.removeEventListener?.('lostpointercapture', this._boundCancel);
     this.canvas?.removeEventListener?.('pointerdown', this._boundPointerDown);
     target?.removeEventListener?.('pointermove', this._boundMove);
     target?.removeEventListener?.('pointerup', this._boundUp);
@@ -634,6 +642,7 @@ export class Camera {
   }
 
   _applyZoomInput(event, scale, type) {
+    this._interactionCursors?.zoom(scale);
     if (this.mode === '2d') {
       this.zoom2DAtClientPoint(event.clientX, event.clientY, scale);
     } else {
@@ -760,6 +769,7 @@ export class Camera {
       }
     }
     if (!action) return;
+    this._interactionCursors?.set('navigation', action === 'rotate' ? 'rotate' : 'pan');
     this._pendingChangeDetail = {
       origin: 'interaction',
       type: nextGesture.count >= 2 ? 'touch' : 'pointer',
@@ -782,6 +792,7 @@ export class Camera {
 
   _endPointer(event) {
     if (!this._activePointers.delete(event.pointerId)) return false;
+    this._interactionCursors?.set('navigation', null);
     this._syncGestureSnapshot();
     this._resetGestureStart();
     this._updateArcballAnchor();
@@ -790,7 +801,7 @@ export class Camera {
 
   handlePointerUp(event) {
     if (!this._endPointer(event)) return;
-    this.canvas?.releasePointerCapture?.(event.pointerId);
+    if (this.canvas?.hasPointerCapture?.(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId);
     if (this._activePointers.size > 0) return;
     const target = this._getInputEventTarget();
     target?.removeEventListener?.('pointermove', this._boundMove);

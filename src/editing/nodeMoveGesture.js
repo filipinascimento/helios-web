@@ -23,15 +23,6 @@ function projectGrabPoint(camera, rect, position) {
   return [rect.left + (1 + clip(0) / w) * rect.width / 2, rect.top + (1 - clip(1) / w) * rect.height / 2];
 }
 
-// The browser moves the badge with the pointer, even between layout frames.
-// Keep the hotspot on the arrow tip and the pin clear of the grabbed node.
-const pinIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
-  '<path d="M2 2v17l4.4-4.5 3.2 6.8 3.3-1.6-3.2-6.6 6.6-.5Z" fill="#20252a" stroke="white" stroke-linejoin="round"/>' +
-  '<g transform="translate(23 22) rotate(35)" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M0 2v7" stroke="white" stroke-width="3"/><path d="M0 2v7" stroke="#20252a" stroke-width="1.4"/>' +
-  '<path d="M-4-7h8v2L2.5-4v4L5 2v1H-5V2l2.5-2v-4L-4-5Z" fill="#20252a" stroke="white" stroke-width="1.4"/></g></svg>';
-const pinCursor = 'url("data:image/svg+xml,' + encodeURIComponent(pinIcon) + '") 2 2, grabbing';
-
 /** Mount an exclusive single-pointer gesture while the Move nodes tool is armed. */
 export function mountNodeMoveGesture(helios) {
   const { viewport, htmlOverlay } = helios.layers;
@@ -41,7 +32,7 @@ export function mountNodeMoveGesture(helios) {
   surface.dataset.heliosMoveTool = '';
   Object.assign(surface.style, {
     position: 'absolute', inset: '0', pointerEvents: 'auto', touchAction: 'none',
-    userSelect: 'none', cursor: 'grab',
+    userSelect: 'none',
   });
   viewport.insertBefore(surface, htmlOverlay);
 
@@ -51,7 +42,7 @@ export function mountNodeMoveGesture(helios) {
     active = null;
     if (!drag) return;
     if (drag.frame != null) win.cancelAnimationFrame(drag.frame);
-    surface.style.cursor = 'grab';
+    helios._interactionCursors?.set('gesture', null);
   }
   function cancel() {
     const drag = active;
@@ -97,7 +88,7 @@ export function mountNodeMoveGesture(helios) {
     }
     if (!handle) { clear(); return; }
     drag.handle = handle;
-    if (drag.lock && !drag.released) surface.style.cursor = pinCursor;
+    if (!drag.released) helios._interactionCursors?.set('gesture', drag.lock ? 'pinNodes' : 'dragNodes');
     const camera = helios.renderer.camera;
     drag.axes = dragAxes(camera, drag.rect, handle.positions);
     const [x, y] = projectGrabPoint(camera, drag.rect, handle.positions);
@@ -114,7 +105,7 @@ export function mountNodeMoveGesture(helios) {
   function setPinModifier(drag, pressed) {
     if (drag.lock === pressed) return;
     drag.lock = pressed;
-    if (drag.handle && !drag.released) surface.style.cursor = pressed ? pinCursor : 'grabbing';
+    if (drag.handle && !drag.released) helios._interactionCursors?.set('gesture', pressed ? 'pinNodes' : 'dragNodes');
   }
   function onModifier(event) {
     if (event.key === 'Alt' && active && !active.released) setPinModifier(active, event.altKey);
@@ -132,7 +123,6 @@ export function mountNodeMoveGesture(helios) {
         return;
       }
       drag.started = true;
-      surface.style.cursor = 'grabbing';
       start(drag).catch(error => failed(drag, error));
     } else if (drag.handle) {
       if (released) {

@@ -132,6 +132,10 @@ for (const renderer of ['webgl', 'webgpu']) {
     await page.mouse.move(box.x + node.x, box.y + node.y);
     const hovered = () => page.evaluate(() => window.__helios._picking.hover.index);
     await expect.poll(hovered).toBe(node.index);
+    const canvas = page.locator('canvas');
+    await expect(canvas).toHaveCSS('cursor', 'pointer');
+    await page.evaluate(() => { window.__helios.interactionCursors({ hoverNode: 'help' }); });
+    await expect(canvas).toHaveCSS('cursor', 'help');
 
     // Move the other node into the first one's place, keeping the camera and mouse still.
     await page.evaluate(() => {
@@ -147,5 +151,7 @@ for (const renderer of ['webgl', 'webgpu']) {
       h.scheduler.requestRender();
     });
     await expect.poll(hovered).toBe(1 - node.index);
+    await page.evaluate(() => { window.__helios.disableNodePicking(); });
+    await expect(canvas).not.toHaveCSS('cursor', 'help');
   });
 }

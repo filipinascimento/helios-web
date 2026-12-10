@@ -109,3 +109,30 @@ test('a background drag released before the pick completes still moves the camer
     expect(await page.evaluate(() => window.__helios.renderer.camera._activePointers.size)).toBe(0);
   }
 });
+
+for (const mode of ['2d', '3d']) {
+  test('graph cursor follows the gesture and respects host overrides in ' + mode, async ({ page }) => {
+    const { x, y } = await open(page, mode);
+    const canvas = page.locator('.helios-layer-canvas3d');
+    await canvas.evaluate(el => el.style.setProperty('cursor', 'help', 'important'));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y + 12);
+    await expect(canvas).toHaveCSS('cursor', mode === '2d' ? 'grabbing' : 'all-scroll');
+    await page.evaluate(() => { window.__helios.interactionCursors(false); });
+    await expect(canvas).toHaveCSS('cursor', 'help');
+    expect(await canvas.evaluate(el => el.style.getPropertyPriority('cursor'))).toBe('important');
+    await page.evaluate(() => { window.__helios.interactionCursors({ pan: 'move', rotate: 'move', lasso: 'cell' }); });
+    await expect(canvas).toHaveCSS('cursor', 'move');
+    await page.mouse.up();
+    await expect(canvas).toHaveCSS('cursor', 'help');
+    await button(page, 'lasso').click();
+    const overlay = page.locator('[data-helios-area-tool="lasso"]');
+    await expect(overlay).toHaveCSS('cursor', 'cell');
+    await page.evaluate(() => { window.__helios.interactionCursors({ lasso: false }); });
+    expect(await overlay.evaluate(el => el.style.cursor)).toBe('');
+    await page.keyboard.press('Escape');
+    await expect(overlay).toHaveCount(0);
+    await expect(canvas).toHaveCSS('cursor', 'help');
+  });
+}

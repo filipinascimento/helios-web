@@ -930,6 +930,8 @@ export interface AttributeTracker {
 }
 
 export class Helios extends EventTarget {
+  interactionCursors(): HeliosInteractionCursors;
+  interactionCursors(options: HeliosInteractionCursors): this;
   editing(): boolean;
   editing(enabled: boolean): this;
   deleteSelection(): { nodes: number; edges: number };
@@ -1039,6 +1041,13 @@ export interface DensityOptions extends Partial<DensitySettings>, Record<string,
   weight?: number;
 }
 
+export type HeliosCursorAction =
+  | 'idle' | 'hoverNode' | 'hoverEdge' | 'pick'
+  | 'pan' | 'rotate' | 'zoomIn' | 'zoomOut' | 'rectangle' | 'lasso'
+  | 'moveNodes' | 'dragNodes' | 'pinNodes' | 'addNode' | 'addEdge' | 'drawEdge'
+  | 'removeNode' | 'removeEdge';
+export type HeliosInteractionCursors = boolean | Partial<Record<HeliosCursorAction, string | false>>;
+
 export interface HeliosOptions extends Record<string, unknown> {
   /** Draw and pick self-loops around their node. Defaults to false. */
   edgeSelfLoops?: boolean;
@@ -1070,6 +1079,7 @@ export interface HeliosOptions extends Record<string, unknown> {
   density?: boolean | DensityOptions;
   densityInteractionFilter?: DensityInteractionFilter;
   editing?: boolean;
+  interactionCursors?: HeliosInteractionCursors;
   quickControls?: boolean | HeliosQuickControlsOptions;
   ui?: boolean | HeliosUIAutoOptions;
   /**

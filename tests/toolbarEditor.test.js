@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import HeliosNetwork from 'helios-network';
 import { Helios } from '../src/Helios.js';
+import { InteractionCursors } from '../src/behaviors/InteractionCursors.js';
 import { Camera } from '../src/rendering/Camera.js';
 import { ToolbarEditor } from '../src/editing/toolbarEditor.js';
 
@@ -29,6 +30,8 @@ async function fixture(t) {
     addNode() { return this.network.addNodes(1)[0]; },
     addEdge(source, target) { return this.network.addEdges([[source, target]])[0]; },
   });
+  h._interactionCursors = new InteractionCursors();
+  h._interactionCursors.bind(canvas);
   const editor = new ToolbarEditor(h, (tool, shift) => changed.push([tool, shift]));
   h._toolbarEditor = editor;
   const click = (id, shift = false, dbl = false) => Helios.prototype._handlePointerClick.call(h, {

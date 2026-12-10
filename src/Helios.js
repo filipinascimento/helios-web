@@ -8,6 +8,7 @@ import { validateNodeShape } from './rendering/engine/shaders/nodeContour.js';
 import { normalizeEdgeGeometries } from './rendering/resources/ShaderPrewarm.js';
 /** @typedef {import('helios-network').default} HeliosNetwork */
 import { AttributeType } from 'helios-network';
+import { InteractionCursors } from './behaviors/InteractionCursors.js';
 import { LayerManager } from './layers/LayerManager.js';
 import { Scheduler } from './scheduler/Scheduler.js';
 import { StaticLayout, WorkerLayout } from './layouts/Layout.js';
@@ -2327,6 +2328,7 @@ export const EVENTS = Object.freeze({
  * to move the startup fit farther from the graph before settling.
  * @param {number} [options.camera.largeNetworkStartupDurationMs=2200] -
  * Duration of the automatic startup settle animation.
+ * @param {boolean|object} [options.interactionCursors=true] - Graph cursor feedback. Supply CSS cursors by action, or false to use host styling.
  * @param {boolean|object} [options.quickControls=true] - Compact top-right
  * auto-fit, layout pause/run, and zoom controls. Pass `false` to disable all
  * controls, or disable individual groups with `autoFit`, `layout`, or `zoom`.
@@ -3006,6 +3008,7 @@ export class Helios extends EventTarget {
         edge: serializeMapperCollectionState(this.edgeMapper),
       });
     };
+    this._interactionCursors = new InteractionCursors(options.interactionCursors);
     this.layers = new LayerManager(container, {
       suppressBrowserGestures: options.suppressBrowserGestures !== false,
       supersampling: options.supersampling,
@@ -3013,6 +3016,7 @@ export class Helios extends EventTarget {
       supersamplingAutoFactor: options.supersamplingAutoFactor,
       supersamplingAutoThreshold: options.supersamplingAutoThreshold,
     });
+    this._interactionCursors.bind(this.layers.canvas);
     this._networkFileDropOptions = normalizeNetworkFileDropOptions(
       options.fileDrop ?? options.networkFileDrop ?? options.dragAndDropNetwork,
     );
@@ -4200,6 +4204,7 @@ export class Helios extends EventTarget {
   }
 
   _reapplyBehaviorRendererBindings() {
+    if (this.renderer?.camera) this.renderer.camera._interactionCursors = this._interactionCursors;
     const behaviors = this.behaviors?.values?.() ?? [];
     for (const behavior of behaviors) {
       behavior.ensureStateStyleDefaults?.();
@@ -13104,6 +13109,23 @@ export class Helios extends EventTarget {
   }
 
   /**
+   * Read or replace graph cursor options. Set an action to a CSS cursor or false
+   * to use the host cursor during that action. Pass true to restore all defaults.
+   * @public
+   * @apiSection Interaction
+   * @param {boolean|object} [options] - Cursor overrides or a global on/off switch.
+   * @returns {boolean|object|Helios} Current options, or this view when setting options.
+   */
+  interactionCursors(options) {
+    if (!arguments.length) {
+      const config = this._interactionCursors.config;
+      return typeof config === 'object' ? { ...config } : config;
+    }
+    this._interactionCursors.configure(options);
+    return this;
+  }
+
+  /**
    * Read or change permission to add or remove graph elements and edit attributes. Moving and pinning nodes are available in either mode.
    * @public
    * @apiSection Network And Persistence
@@ -16036,6 +16058,7 @@ export class Helios extends EventTarget {
         this._emitHoverTransition('edge', 'in', { index: next.index, depth: next.depth, x, y, clientX, clientY });
       }
       this._picking.hover = { ...next };
+      this._interactionCursors?.set('hover', next.kind === 'node' ? 'hoverNode' : next.kind === 'edge' ? 'hoverEdge' : null);
       this.scheduler?.requestRender?.();
     } finally {
       this._picking._inFlight = false;
@@ -16082,6 +16105,7 @@ export class Helios extends EventTarget {
         clientY,
       });
     }
+    this._interactionCursors?.set('hover', null);
     this._picking.hover = { kind: null, index: -1, depth: null };
     if ((prev.kind === 'node' || prev.kind === 'edge') && prev.index >= 0) {
     }
@@ -16230,6 +16254,7 @@ export class Helios extends EventTarget {
       }
     }
     this.network = null;
+    this._interactionCursors?.destroy();
     this.layers.destroy();
   }
 }

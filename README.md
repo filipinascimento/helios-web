@@ -93,7 +93,7 @@ The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:
 
 - Getting started: <https://heliosweb.io/docs/getting-started/>
 - Examples: <https://heliosweb.io/docs/examples/>
-- [Edit and inspect networks, and select nodes by area](docs/network-editing.md)
+- [Network editing, area selection, and graph cursors](docs/network-editing.md)
 - [Edge routing and self-loops](./docs/README.md#parallel-edges)
 - API reference: <https://heliosweb.io/docs/api/>
 - Persistence: <https://heliosweb.io/docs/guides/persistence/>

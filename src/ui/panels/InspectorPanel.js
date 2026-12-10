@@ -255,6 +255,7 @@ export function createInspectorPanel(ui, options) {
   function pickOnGraphMode(active) {
     if (pickingOnGraph === active) return;
     pickingOnGraph = active;
+    helios._interactionCursors?.set('inspector', active ? 'pick' : null);
     cancel.hidden = !active;
     if (active) {
       helios._toolbarEditor?.setTool('pointer');
@@ -304,6 +305,7 @@ export function createInspectorPanel(ui, options) {
   }
   const escape = event => { if (pickingOnGraph && event.key === 'Escape') pickOnGraphMode(false); };
   function teardown() {
+    if (pickingOnGraph) helios._interactionCursors?.set('inspector', null);
     intersection.disconnect();
     visibility.disconnect();
     releasePicking?.();

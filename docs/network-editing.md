@@ -19,6 +19,28 @@ Scroll or pinch over the graph to zoom with any tool selected. With **Move nodes
 
 You can scroll or use a trackpad pinch while dragging with the mouse. On a touchscreen, placing a second finger takes over from an unfinished edit or selection. A node being dragged returns to its starting position, and an unfinished edge or selection outline is discarded. The same tool stays selected after navigation.
 
+### Graph cursors
+
+Hover over a pickable node or edge to see a pointing hand. Drag the background to see a closed hand while panning, or a four-way cursor while rotating in 3D. The rectangle and lasso use a crosshair. With **Move nodes** active, the open hand closes when you grab a node. Hold Option or Alt to see the pin.
+
+Pass `interactionCursors` when creating the view, or change it while the view is open. Each call replaces the previous options. Omitted actions use the defaults.
+
+```js
+helios.interactionCursors({ pan: 'move', hoverEdge: false });
+```
+
+Here a pan uses the CSS `move` cursor, and hovering an edge uses your page’s cursor. Set `helios.interactionCursors(false)` to use the page’s cursors throughout the graph. Call `helios.interactionCursors(true)` to restore the defaults. Both settings keep the gestures enabled.
+
+| When | Configurable actions |
+| --- | --- |
+| Resting or picking | `idle`, `hoverNode`, `hoverEdge`, `pick` (inspector) |
+| Navigating | `pan`, `rotate`, `zoomIn`, `zoomOut` |
+| Selecting an area | `rectangle`, `lasso` |
+| Moving or pinning nodes | `moveNodes`, `dragNodes`, `pinNodes` |
+| Editing topology | `addNode`, `addEdge`, `drawEdge`, `removeNode`, `removeEdge` |
+
+Hover feedback uses the view’s existing node and edge picking settings. Each Helios instance controls its own graph surfaces.
+
 ### Move and pin nodes
 
 Choose **Move nodes**, the hand beside **Pointer**, then drag a node to its new position. You can move and pin nodes with **Edit network** off. To move a group, select nodes with the lasso or rectangle first, switch to **Move nodes**, and grab any node in the selection. The group keeps its shape. Grabbing a node outside the selection moves just that node.

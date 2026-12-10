@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Graph cursors now follow picking, navigation, selection, and editing gestures. Set `interactionCursors` to customize the feedback or turn it off.
+
 - Hovering or selecting nodes keeps the running GPU force layout on the same trajectory. Draw-order changes no longer rebuild its topology.
 
 - Zoom with any editing or selection tool active. Drag empty space with an editing tool to pan in 2D or rotate in 3D.

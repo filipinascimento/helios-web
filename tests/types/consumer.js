@@ -61,6 +61,10 @@ const restore = (storage) => storage.restoreActiveSession();
 
 view.density({ enabled: true, property: 'Uniform', bandwidth: 10, weight: 25, qualityScale: 0.45 }).densityWeight();
 
+view.interactionCursors({ pan: 'move', hoverEdge: false }).interactionCursors(true);
+// @ts-expect-error Unknown action
+view.interactionCursors({ panning: 'move' });
+
 const node = view.editing(true).addNode({ position: [0, 0, 0] });
 const edge = view.addEdge(node, node);
 const inspected = view.inspectElement('edge', edge);

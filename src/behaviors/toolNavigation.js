@@ -3,6 +3,7 @@ import { listenForCameraZoom } from '../rendering/Camera.js';
 // Tool surfaces sit above the canvas. Keep pointer capture on that surface
 // while handing navigation to the same camera used by the ordinary pointer.
 export function mountToolInput(helios, surface, tool) {
+  const unbindCursor = helios._interactionCursors?.bind(surface);
   const contacts = new Map();
   let revision = 0;
   const win = helios.layers.viewport.ownerDocument.defaultView;
@@ -76,6 +77,7 @@ export function mountToolInput(helios, surface, tool) {
       cancel();
       win.removeEventListener('blur', cancel);
       offZoom();
+      unbindCursor?.();
       surface.remove();
     },
   };

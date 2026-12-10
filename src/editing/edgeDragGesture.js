@@ -70,6 +70,7 @@ export function mountEdgeDragGesture(editor) {
     const drag = active;
     active = null;
     if (!drag) return;
+    h._interactionCursors?.set('gesture', null);
     win.cancelAnimationFrame(drag.frame);
     line.removeAttribute('d');
     halo.removeAttribute('d');
@@ -82,6 +83,7 @@ export function mountEdgeDragGesture(editor) {
   }
   function draw(drag) {
     if (!drag.moved || drag.source == null || drag.released || !drag.anchor) return;
+    h._interactionCursors?.set('gesture', editor.shift ? null : 'drawEdge');
     const path = 'M' + drag.anchor.join(' ') + 'L' + (drag.snap ?? drag.tip).join(' ');
     line.setAttribute('d', path);
     halo.setAttribute('d', path);
