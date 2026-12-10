@@ -3,18 +3,13 @@ import { expect, test } from '@playwright/test';
 async function openInspector(page, editable = true) {
   await page.setViewportSize({ width: 1400, height: 850 });
   const renderer = test.info().project.name === 'chromium-webgpu-headed' ? 'webgpu' : 'webgl';
-  await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&layout=none&mode=2d&dataset=directed`);
+  await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&layout=none&mode=2d&dataset=directed&inspector=${editable ? 'edit' : 'read'}`);
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  await page.evaluate(async editable => {
+  await page.evaluate(() => {
     const h = window.__helios;
-    document.getElementById('app').style.width = '1300px';
-    const { HeliosUI } = await import('/src/ui/HeliosUI.js');
-    const ui = h.ui ?? new HeliosUI({ helios: h });
-    ui.createInspectorPanel({ editable });
-    ui.interfaceBehavior.controlsOpen(true);
     h.disableNodePicking();
     h.disableEdgePicking();
-  }, editable);
+  });
   return page.locator('[data-panel-id="helios-ui-inspector"]').first();
 }
 
@@ -37,7 +32,16 @@ test('inspector edits typed fields and observes direct edits and deletion', asyn
   await expect(field).toHaveCount(0);
 });
 
-test('create nodes and edge from an empty graph, inspect the edge, then delete mixed selection', async ({ page }) => {
+const toolbar = (page, name) => page.locator(`[data-helios-quick-control="${name}"]`);
+
+async function graphCenter(page) {
+  return page.evaluate(() => {
+    const rect = window.__helios.layers.canvas.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+}
+
+test('repeat placement, inspect an edge, delete targeted elements, and preserve unrelated selection', async ({ page }) => {
   test.slow();
   const panel = await openInspector(page);
   await page.evaluate(() => {
@@ -46,59 +50,110 @@ test('create nodes and edge from an empty graph, inspect the edge, then delete m
     h.network.defineEdgeAttribute('relationship', 0, 1);
     h.edgeWidthBase(12);
     h.nodeSizeBase(14);
-  });
-  // Only the inspector may pick here. The framework selection scopes are off.
-  await page.evaluate(() => {
     window.graphClicks = [];
-    window.__helios.on('graph:click', e => window.graphClicks.push(e.detail.kind));
+    h.on('graph:click', e => window.graphClicks.push(e.detail.kind));
   });
-  await panel.getByRole('switch', { name: 'Edit network' }).click();
-  const canvas = await page.evaluate(() => {
-    const rect = window.__helios.layers.canvas.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  const counts = () => page.evaluate(() => [window.__helios.network.nodeCount, window.__helios.network.edgeCount]);
+  const selection = () => page.evaluate(() => {
+    const { selectedNodes, selectedEdges } = window.__helios.behavior.selection.state;
+    return [[...selectedNodes], [...selectedEdges]];
   });
-  const left = { x: canvas.x - 40, y: canvas.y };
-  const right = { x: canvas.x + 40, y: canvas.y };
-  for (const point of [left, right]) {
-    await panel.getByRole('button', { name: 'Add node', exact: true }).click();
-    await page.mouse.click(point.x, point.y);
-    await expect(panel.getByRole('status')).toHaveText(/Added node/);
+  const edit = panel.getByRole('switch', { name: 'Edit network' });
+  const nodes = toolbar(page, 'add-node');
+  const edges = toolbar(page, 'add-edge');
+  const remove = toolbar(page, 'delete-selection');
+  await expect(nodes).toBeHidden();
+  await expect(edges).toBeHidden();
+  await expect(remove).toBeHidden();
+  await edit.click();
+  await expect(remove).toBeHidden();
+  const { x, y } = await graphCenter(page);
+  await nodes.click();
+  for (const [ordinal, dx] of [-80, 0, 80].entries()) {
+    await page.mouse.click(x + dx, y);
+    await expect.poll(counts).toEqual([ordinal + 1, 0]);
+    await expect(nodes).toHaveAttribute('aria-pressed', 'true');
   }
-  await panel.getByRole('button', { name: 'Add edge' }).click();
-  await page.mouse.click(left.x, left.y);
-  await expect(panel.getByRole('status')).toHaveText(/Choose the target for node/);
-  await page.mouse.click(right.x, right.y);
-  await expect(panel.getByRole('status')).toHaveText(/Added edge/);
-  await page.mouse.click(canvas.x, canvas.y + 40);
-  await page.mouse.click(canvas.x, canvas.y);
+  await edges.click();
+  for (const [ordinal, dx] of [-80, 0].entries()) {
+    await page.mouse.click(x + dx, y);
+    await page.mouse.click(x + dx + 80, y);
+    await expect.poll(counts).toEqual([3, ordinal + 1]);
+    await expect(edges).toHaveAttribute('aria-pressed', 'true');
+  }
+  await toolbar(page, 'pointer').click();
+  // The default picking scopes are off. The inspector can still pick this edge.
+  await page.mouse.click(x - 40, y);
   const relationship = panel.getByRole('textbox', { name: 'relationship' });
   await expect(relationship).toBeVisible();
   expect(await page.evaluate(() => window.graphClicks)).toEqual([]);
   await page.evaluate(() => { window.__helios.enableNodePicking({ resolutionScale: 0.5 }); });
-  await page.mouse.click(canvas.x, canvas.y);
+  await page.mouse.click(x - 40, y);
   await expect.poll(() => page.evaluate(() => window.graphClicks)).toEqual([null]);
-  await expect(relationship).toBeVisible();
   await relationship.fill('cites');
   await panel.getByRole('button', { name: 'Apply relationship' }).click();
-  await page.evaluate(() => {
+  await panel.getByRole('button', { name: 'Select', exact: true }).click();
+  await expect(remove).toBeEnabled();
+  const keep = await page.evaluate(() => {
     const h = window.__helios;
-    const nodes = h.network.withBufferAccess(() => Array.from(h.network.nodeIndices), { nodeIndices: true });
-    const edge = h.network.withBufferAccess(() => h.network.edgeIndices[0], { edgeIndices: true });
-    h.behavior.selection.applyNodeSelectionSet([nodes[0]], 'replace');
-    h.behavior.selection.applyEdgeSelectionSet([edge], 'replace');
-    h.addEdge(nodes[1], nodes[0]);
+    const edge = [...h.behavior.selection.state.selectedEdges][0];
+    const { source } = h.inspectElement('edge', edge);
+    h.behavior.selection.selectNodes([source]);
+    return [[source], [edge]];
   });
-  const remove = panel.getByRole('button', { name: 'Delete selection' });
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toMatch(/1 node and 1 edge.*connected edges/);
-    await dialog.dismiss();
-  });
+  await edges.click();
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x + 40, y);
+  await page.keyboard.up('Shift');
+  await expect.poll(counts).toEqual([3, 1]);
+  expect(await selection()).toEqual(keep);
+  await nodes.click();
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x + 80, y);
+  await page.keyboard.up('Shift');
+  await expect.poll(counts).toEqual([2, 1]);
+  expect(await selection()).toEqual(keep);
+  await toolbar(page, 'pointer').click();
+  page.once('dialog', dialog => dialog.dismiss());
   await remove.click();
-  expect(await page.evaluate(() => window.__helios.network.edgeCount)).toBe(2);
+  expect(await counts()).toEqual([2, 1]);
   page.once('dialog', dialog => dialog.accept());
   await remove.click();
-  await expect(panel.getByRole('status')).toContainText('2 edges');
-  expect(await page.evaluate(() => [window.__helios.network.nodeCount, window.__helios.network.edgeCount])).toEqual([1, 0]);
+  await expect.poll(counts).toEqual([1, 0]);
+  await expect(remove).toBeHidden();
+});
+
+test('pointer, area selection, and edit modes are exclusive and editing off restores the pointer', async ({ page }) => {
+  const panel = await openInspector(page);
+  const edit = panel.getByRole('switch', { name: 'Edit network' });
+  const pointer = toolbar(page, 'pointer');
+  const rectangle = toolbar(page, 'rectangle');
+  const lasso = toolbar(page, 'lasso');
+  const nodes = toolbar(page, 'add-node');
+  const edges = toolbar(page, 'add-edge');
+  await expect(pointer).toHaveAttribute('aria-pressed', 'true');
+  await rectangle.click();
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'true');
+  await edit.click();
+  await nodes.click();
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'false');
+  await expect(nodes).toHaveAttribute('aria-pressed', 'true');
+  await lasso.click();
+  await expect(nodes).toHaveAttribute('aria-pressed', 'false');
+  await expect(lasso).toHaveAttribute('aria-pressed', 'true');
+  await edges.click();
+  await expect(lasso).toHaveAttribute('aria-pressed', 'false');
+  await pointer.click();
+  await expect(edges).toHaveAttribute('aria-pressed', 'false');
+  await nodes.click();
+  await edit.click();
+  await expect(nodes).toBeHidden();
+  await expect(edges).toBeHidden();
+  await expect(pointer).toHaveAttribute('aria-pressed', 'true');
+  const before = await page.evaluate(() => window.__helios.network.nodeCount);
+  const { x, y } = await graphCenter(page);
+  await page.mouse.click(x, y + 80);
+  expect(await page.evaluate(() => window.__helios.network.nodeCount)).toBe(before);
 });
 
 test('a read-only inspector can be removed without enabling hover tracking or leaving tools behind', async ({ page }) => {
@@ -125,20 +180,44 @@ test('a read-only inspector can be removed without enabling hover tracking or le
   })).toEqual([0, false, false]);
 });
 
-test('fullscreen inspector returns to the graph to place a node and restores the controls afterward', async ({ page }) => {
-  const panel = await openInspector(page);
-  await page.evaluate(() => { document.getElementById('app').style.width = '500px'; });
+test('fullscreen read-only inspector returns from the graph to the picked edge', async ({ page }) => {
+  const panel = await openInspector(page, false);
+  await page.evaluate(() => {
+    document.getElementById('app').style.width = '500px';
+    window.__helios.edgeWidthBase(12);
+  });
   await page.waitForFunction(() => window.__helios.ui.interfaceBehavior.isFullscreen());
   await page.evaluate(() => { window.__helios.ui.interfaceBehavior.activateControl('helios-ui-inspector'); });
-  await panel.getByRole('switch', { name: 'Edit network' }).click();
-  await panel.getByRole('button', { name: 'Add node', exact: true }).click();
+  await panel.getByRole('button', { name: 'Pick on graph' }).click();
   await expect(page.locator('.helios-ui-inspector-prompt')).toBeVisible();
-  const count = await page.evaluate(() => window.__helios.network.nodeCount);
-  const point = await page.evaluate(() => {
-    const rect = window.__helios.layers.canvas.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 + 32 };
+  const { x, y } = await graphCenter(page);
+  await page.mouse.click(x, y);
+  await expect(panel.locator('strong')).toHaveText(/^Edge /);
+  await expect(page.locator('.helios-ui-inspector-prompt')).toBeHidden();
+});
+
+test.describe('touch editing', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 750 } });
+
+  test('successive taps add one node each and each pair adds one edge', async ({ page }) => {
+    const renderer = test.info().project.name === 'chromium-webgpu-headed' ? 'webgpu' : 'webgl';
+    await page.goto('/?editing=1&session=0&mode=2d&layout=none&nodes=20&renderer=' + renderer);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    const original = await page.evaluate(() => {
+      const h = window.__helios;
+      h.cameraControls({ autoFit: false });
+      return [h.network.nodeCount, h.network.edgeCount];
+    });
+    const { x, y } = await graphCenter(page);
+    await toolbar(page, 'add-node').tap();
+    await page.touchscreen.tap(x - 45, y + 100);
+    await page.touchscreen.tap(x + 45, y + 100);
+    const counts = () => page.evaluate(() => [window.__helios.network.nodeCount, window.__helios.network.edgeCount]);
+    await expect.poll(counts).toEqual([original[0] + 2, original[1]]);
+    await toolbar(page, 'add-edge').tap();
+    await page.touchscreen.tap(x - 45, y + 100);
+    await page.touchscreen.tap(x + 45, y + 100);
+    await expect.poll(counts).toEqual([original[0] + 2, original[1] + 1]);
+    await expect(toolbar(page, 'add-edge')).toHaveAttribute('aria-pressed', 'true');
   });
-  await page.mouse.click(point.x, point.y);
-  await expect(panel.getByRole('status')).toHaveText(/Added node/);
-  expect(await page.evaluate(() => window.__helios.network.nodeCount)).toBe(count + 1);
 });

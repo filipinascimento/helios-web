@@ -617,13 +617,21 @@ function safeRectFromSize(size, insets, config, toolbar) {
   const height = Math.max(1, Math.floor(size?.height ?? 1));
   const useInsets = config?.respectDockInsets !== false;
   const appliedInsets = useInsets ? normalizeInsets(insets) : { top: 0, right: 0, bottom: 0, left: 0 };
+  const column = useInsets && toolbar ? {
+    left: width - toolbar.right - toolbar.width - toolbar.gap - toolbar.extraOffset,
+    right: width - toolbar.right + toolbar.gap,
+    top: toolbar.top - toolbar.gap,
+    bottom: toolbar.top + toolbar.height + toolbar.gap,
+  } : null;
+  const toolRows = column ? (toolbar.rowWidths ?? []).map((rowWidth, index) => ({
+    left: column.left - rowWidth,
+    right: column.right,
+    top: column.top + index * (toolbar.width + toolbar.gap),
+    bottom: toolbar.top + (index + 1) * (toolbar.width + toolbar.gap),
+  })) : [];
   return {
-    toolbar: useInsets && toolbar ? {
-      left: width - toolbar.right - toolbar.width - toolbar.gap - toolbar.extraOffset,
-      right: width - toolbar.right + toolbar.gap,
-      top: toolbar.top - toolbar.gap,
-      bottom: toolbar.top + toolbar.height + toolbar.gap,
-    } : null,
+    toolbar: column,
+    toolRows,
     x: appliedInsets.left,
     y: appliedInsets.top,
     width: Math.max(1, width - appliedInsets.left - appliedInsets.right),
@@ -639,14 +647,38 @@ function layoutAnchoredLegends(items, safeRect, config) {
   const positioned = [];
 
   function place(item, preferredX, preferredY) {
-    let x = clamp(preferredX, safeRect.x, safeRect.x + safeRect.width - item.box.width);
-    const y = clamp(preferredY, safeRect.y, safeRect.y + safeRect.height - item.box.height);
-    const toolbar = safeRect.toolbar;
-    if (toolbar && y < toolbar.bottom && y + item.box.height > toolbar.top
-      && x < toolbar.right && x + item.box.width > toolbar.left) {
-      x = Math.max(safeRect.x, toolbar.left - item.box.width);
+    const { width, height, tickOverflow = 0 } = item.box;
+    const originX = clamp(preferredX, safeRect.x, safeRect.x + safeRect.width - width);
+    const originY = clamp(preferredY, safeRect.y, safeRect.y + safeRect.height - height);
+    let x = originX;
+    let y = originY;
+    if (safeRect.toolbar) {
+      const rows = safeRect.toolRows ?? [];
+      const obstacles = [safeRect.toolbar, ...rows];
+      let bestDistance = Infinity;
+      // Each bottom edge opens another possible position. A wide legend can
+      // also fit below the entire column when it cannot fit beside it.
+      for (const candidateY of [originY, ...obstacles.map(box => box.bottom + tickOverflow)]) {
+        if (candidateY < originY || candidateY + height > safeRect.y + safeRect.height) continue;
+        let candidateX = originX;
+        for (const box of obstacles) {
+          if (candidateY - tickOverflow < box.bottom && candidateY + height + tickOverflow > box.top
+            && originX < box.right && originX + width > box.left) {
+            candidateX = Math.min(candidateX, box.left - width);
+          }
+        }
+        if (candidateX < safeRect.x) continue;
+        const distance = (candidateX - originX) ** 2 + (candidateY - originY) ** 2;
+        if (distance < bestDistance) {
+          x = candidateX;
+          y = candidateY;
+          bestDistance = distance;
+        }
+        if (distance === 0) break;
+      }
     }
     positioned.push({ ...item, x, y });
+    return y;
   }
 
   for (const item of items) {
@@ -672,8 +704,7 @@ function layoutAnchoredLegends(items, safeRect, config) {
       const itemX = slot.endsWith('right')
         ? safeRect.x + safeRect.width - margin - item.box.width
         : safeRect.x + margin;
-      place(item, itemX, cursorY);
-      cursorY += item.box.height + gap;
+      cursorY = place(item, itemX, cursorY) + item.box.height + gap;
     }
   }
 
@@ -877,6 +908,9 @@ export function layoutLegendItems(items, safeRect, config) {
       box: {
         width,
         height: Math.max(108, height),
+        // The end ticks are centered on the ramp endpoints. Their painted
+        // glyphs can extend beyond the layout box, particularly in WebKit.
+        tickOverflow: Math.max(0, Math.ceil(lineHeight * 0.75 + strokeOverflow - metrics.paddingY)),
       },
     };
   });

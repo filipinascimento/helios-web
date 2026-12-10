@@ -1,3 +1,4 @@
+import { setupToolbarTools } from './editing/toolbarControls.js';
 import { hasElement, inspectNetworkElement, writeElementAttribute } from './editing/networkElements.js';
 import { observeNetwork } from './editing/observeNetwork.js';
 import { areaPolygon, readAreaNodeIds } from './rendering/areaPicking.js';
@@ -2228,6 +2229,7 @@ export const EVENTS = Object.freeze({
   EDGE_HOVER_IN: 'edge:hover:in',
   EDGE_HOVER_OUT: 'edge:hover:out',
 
+  SELECTION_CHANGED: 'selection:changed',
   SELECTION_AREA_TOOL: 'selection:area-tool',
   SELECTION_AREA_ERROR: 'selection:area-error',
   GRAPH_CLICK: 'graph:click',
@@ -12439,9 +12441,25 @@ export class Helios extends EventTarget {
   position: absolute;
   z-index: 40;
   display: grid;
+  width: var(--helios-quick-size, 44px);
   gap: var(--helios-quick-gap, 8px);
   pointer-events: none;
   font: 700 15px/1 var(--helios-ui-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+}
+.helios-quick-controls__tools {
+  position: absolute;
+  top: 0;
+  right: calc(100% + var(--helios-quick-gap, 8px));
+  display: flex;
+  width: max-content;
+  max-width: var(--helios-quick-tools-width, none);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--helios-quick-gap, 8px);
+  pointer-events: none;
+}
+.helios-quick-controls__tools > button {
+  flex: none;
 }
 .helios-quick-controls[data-theme="light"] {
   --helios-quick-bg: rgba(247, 247, 249, 0.78);
@@ -12519,7 +12537,10 @@ export class Helios extends EventTarget {
   position: absolute;
   top: 0;
   right: calc(var(--helios-quick-size, 44px) + var(--helios-quick-gap, 8px) + 4px);
-  min-width: 172px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(186px, var(--helios-quick-menu-width, 186px));
+  max-width: var(--helios-quick-menu-width, none);
   display: grid;
   gap: 4px;
   padding: 6px;
@@ -12531,6 +12552,11 @@ export class Helios extends EventTarget {
   -webkit-backdrop-filter: blur(var(--helios-quick-blur));
   pointer-events: auto;
 }
+.helios-quick-controls:has(.helios-quick-controls__tools:not([hidden]):not(:empty)) .helios-quick-controls__menu {
+  top: var(--helios-quick-tools-bottom);
+}
+.helios-quick-controls__tools[hidden],
+.helios-quick-controls__button[hidden],
 .helios-quick-controls__menu[hidden] {
   display: none;
 }
@@ -12624,6 +12650,9 @@ export class Helios extends EventTarget {
     root.appendChild(style);
 
     const buttons = {};
+    const toolRow = doc.createElement('div');
+    toolRow.className = 'helios-quick-controls__tools';
+    root.appendChild(toolRow);
     let heliosMenu = null;
     buttons.helios = this._quickControlButton(doc, {
       name: 'helios',
@@ -12689,19 +12718,6 @@ export class Helios extends EventTarget {
       root.appendChild(buttons.zoomOut);
     }
 
-    if (config.areaSelection) {
-      buttons.rectangle = this._quickControlButton(doc, {
-        name: 'rectangle', label: 'Rectangle selection',
-        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1" stroke-dasharray="3 3"/></svg>',
-      });
-      buttons.lasso = this._quickControlButton(doc, {
-        name: 'lasso', label: 'Lasso selection',
-        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16c-3-1-5-3-5-6 0-4 4-6 9-6s9 3 9 7-4 7-10 7c-3 0-5-1-5-3 0-1 1-2 2-2 3 0 3 4 2 6l-2 3"/></svg>',
-      });
-      root.appendChild(buttons.rectangle);
-      root.appendChild(buttons.lasso);
-    }
-
     const addCleanup = (cleanup) => {
       if (typeof cleanup === 'function') this._quickControlCleanups.push(cleanup);
     };
@@ -12749,22 +12765,7 @@ export class Helios extends EventTarget {
     listenButton(buttons.zoomIn, 'click', () => this._applyQuickZoom(1));
     listenButton(buttons.zoomOut, 'click', () => this._applyQuickZoom(-1));
 
-    if (config.areaSelection) {
-      const syncTool = (tool) => {
-        for (const name of ['rectangle', 'lasso']) {
-          buttons[name].setAttribute('aria-pressed', String(tool === name));
-          buttons[name].classList.toggle('is-active', tool === name);
-        }
-      };
-      for (const name of ['rectangle', 'lasso']) {
-        listenButton(buttons[name], 'click', () => {
-          const selection = this.behavior.selection;
-          selection.areaTool(selection.areaTool() === name ? 'off' : name);
-        });
-      }
-      syncTool(this.behaviors?.get('selection')?.areaTool());
-      addCleanup(this.on(EVENTS.SELECTION_AREA_TOOL, (event) => syncTool(event.detail.tool)));
-    }
+    setupToolbarTools(this, toolRow, buttons, config.areaSelection, listenButton, addCleanup);
 
     addCleanup(this.on?.(EVENTS.CAMERA_CONTROL_CHANGE, () => this._syncQuickControls()));
     addCleanup(this.on?.(EVENTS.LAYOUT_START, () => this._syncQuickControls()));
@@ -12893,14 +12894,39 @@ export class Helios extends EventTarget {
     };
     root.style.top = `${placement.top + config.margin}px`;
     root.style.right = `${placement.right + config.margin}px`;
-    // SVG coordinates start at the inset viewport, while the toolbar is mounted on the root.
-    const count = Object.keys(this._quickControls.buttons).length;
+    // The root is the vertical column. The horizontal group extends to its left
+    // and wraps only when the available canvas width cannot fit a single row.
+    const group = root.querySelector('.helios-quick-controls__tools');
+    const tools = group && !group.hidden
+      ? Array.from(group.children).filter(button => !button.hidden).length : 0;
+    const columnButtons = Object.values(this._quickControls.buttons)
+      .filter(button => button.parentNode === root && !button.hidden).length;
+    const width = this.layers?.size?.width || Infinity;
+    const available = width - (placement.left - viewport.left) - (placement.right - viewport.right) - 2 * config.margin;
+    const gap = config.gap;
+    const size = Math.min(config.buttonSize, Math.max(28, Math.floor((available - tools * gap) / (tools + 1))));
+    const perRow = Math.max(1, Math.floor((available - size) / (size + gap)));
+    const toolWidth = Math.min(tools, perRow) * (size + gap) - gap;
+    root.style.setProperty('--helios-quick-size', `${size}px`);
+    root.style.setProperty('--helios-quick-tools-width', `${Math.max(0, toolWidth)}px`);
+    if (Number.isFinite(available)) {
+      root.style.setProperty('--helios-quick-menu-width', `${Math.max(0, available - size - gap - 4)}px`);
+    }
+
+    const rowWidths = [];
+    for (let remaining = tools; remaining > 0; remaining -= perRow) {
+      rowWidths.push(Math.min(remaining, perRow) * (size + gap));
+    }
+    root.style.setProperty('--helios-quick-tools-bottom', `${rowWidths.length * (size + gap)}px`);
+    // Exclusions use viewport SVG coordinates. Keep the empty space under the
+    // tools available to labels and legends even when the horizontal arm is wide.
     this._quickControls.legendExclusion = config.reserveLegendSpace ? {
       top: placement.top - viewport.top + config.margin,
       right: placement.right - viewport.right + config.margin,
-      width: config.buttonSize,
-      height: count * config.buttonSize + (count - 1) * config.gap,
-      gap: config.gap,
+      width: size,
+      height: columnButtons * size + (columnButtons - 1) * gap,
+      rowWidths,
+      gap,
       extraOffset: config.legendOffset,
     } : null;
   }
@@ -15664,6 +15690,15 @@ export class Helios extends EventTarget {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
+    const editor = this._toolbarEditor;
+    const editRevision = editor?.revision;
+    if (editor && editor.tool !== 'pointer') {
+      g.firstNodeClick = null;
+      if ((!isDouble || synthetic) && (event.button ?? 0) === 0) {
+        await editor.click(x, y, rect, event.shiftKey === true);
+      }
+      return;
+    }
     // Native click counts and the touch recognizer identify the same gesture
     // even if a running layout has moved its first node away from the pointer.
     const network = this.network;
@@ -15684,7 +15719,8 @@ export class Helios extends EventTarget {
       }
       hit = await sample;
     }
-    if (network !== this.network) return;
+    const sameInteraction = () => network === this.network && editor === this._toolbarEditor && editor?.revision === editRevision;
+    if (!sameInteraction()) return;
     const resolved = hit ?? { kind: null, index: -1, depth: null };
     const baseDetail = {
       kind: resolved.kind,
@@ -15714,13 +15750,13 @@ export class Helios extends EventTarget {
       }
     }
 
-    if (!isDouble && this._inspectorPickingUsers && network === this.network) {
+    if (!isDouble && this._inspectorPickingUsers && sameInteraction()) {
       // Selection and ordinary click events keep their configured picking scope
       // and resolution. Only a visible inspector may request the missing scope.
       const canReuseHit = graphTracker?.nodeAttribute && (graphTracker.edgeAttribute ||
         (hit?.kind === 'node' && !this._picking.options.trackDepth));
       const inspectorHit = canReuseHit ? hit : await this._pickInspectorTarget(x, y);
-      if (network === this.network && this._inspectorPickingUsers) {
+      if (sameInteraction() && this._inspectorPickingUsers) {
         this.emit('inspector:pick', { x, y, kind: inspectorHit?.kind ?? null, index: inspectorHit?.index ?? -1 });
       }
     }

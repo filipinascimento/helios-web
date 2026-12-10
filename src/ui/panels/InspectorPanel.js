@@ -1,29 +1,5 @@
 import { createToggleControl } from '../controls/createToggleControl.js';
 
-// Unproject at the camera's focus depth. This also handles a rotated 3D camera,
-// orthographic projection and viewports inset by a docked panel.
-export function positionOnFocusPlane(camera, rect, x, y) {
-  if (!camera || !rect.width || !rect.height) throw new Error('The graph camera is not ready.');
-  camera.updateMatrices();
-  const clipX = 2 * x / rect.width - 1;
-  const clipY = 1 - 2 * y / rect.height;
-  if (camera.mode === '2d') {
-    return [
-      (clipX * camera.viewport.width / 2 - camera.pan2D[0]) / camera.zoom,
-      (clipY * camera.viewport.height / 2 - camera.pan2D[1]) / camera.zoom,
-      0,
-    ];
-  }
-  const w = camera.projection === 'perspective' ? camera.distance : 1;
-  const right = clipX * w / camera.projectionMatrix[0];
-  const up = clipY * w / camera.projectionMatrix[5];
-  return [0, 1, 2].map(i => camera.target[i] + camera.pan3D[i] + right * camera.right[i] + up * camera.up[i]);
-}
-
-function countLabel(count, noun) {
-  return count ? count + ' ' + noun + (count === 1 ? '' : 's') : '';
-}
-
 function printable(value) {
   if (value == null) return '';
   if (Array.isArray(value)) return value.map(printable).join(', ');
@@ -110,17 +86,10 @@ export function createInspectorPanel(ui, options) {
   const doc = ui.container.ownerDocument;
   const root = doc.createElement('div');
   root.className = 'helios-ui-inspector';
-  const tools = doc.createElement('div');
-  tools.className = 'helios-ui-inspector__tools';
   const switchLabel = doc.createElement('label');
   const editing = createToggleControl({ checked: helios.editing(), ariaLabel: 'Edit network' });
   switchLabel.append('Edit network', editing);
   switchLabel.hidden = options.editable !== true;
-  const addNode = makeButton(doc, 'Add node');
-  const addEdge = makeButton(doc, 'Add edge');
-  const remove = makeButton(doc, 'Delete selection');
-  remove.classList.add('helios-ui-button--danger');
-  tools.append(addNode, addEdge, remove);
   const find = doc.createElement('form');
   find.className = 'helios-ui-inspector__lookup';
   const scope = doc.createElement('select');
@@ -141,26 +110,20 @@ export function createInspectorPanel(ui, options) {
   pickOnGraph.classList.add('helios-ui-inspector__pick');
   const status = doc.createElement('div');
   status.setAttribute('role', 'status');
-  const prompt = doc.createElement('div');
-  prompt.className = 'helios-ui-inspector-prompt';
-  prompt.hidden = true;
-  const instruction = doc.createElement('span');
-  instruction.setAttribute('role', 'status');
   const cancel = makeButton(doc, 'Cancel');
-  prompt.append(instruction, cancel);
+  cancel.classList.add('helios-ui-inspector-prompt');
+  cancel.hidden = true;
   const heading = doc.createElement('strong');
   const summary = doc.createElement('div');
   summary.className = 'helios-ui-inspector__summary';
   const select = makeButton(doc, 'Select');
   summary.append(heading, select);
   const fields = doc.createElement('div');
-  root.append(switchLabel, tools, find, pickOnGraph, status, summary, fields);
+  root.append(switchLabel, find, pickOnGraph, status, summary, fields);
 
   let target = null;
-  let tool = null;
-  let source = null;
   let frame = null;
-  let returnToInspector = false;
+  let pickingOnGraph = false;
   let networkOff = [];
   let subscriptions = [];
   let rows = new Map();
@@ -168,7 +131,7 @@ export function createInspectorPanel(ui, options) {
   let releasePicking = null;
   function syncPicking() {
     const active = ui.container.dataset.interfaceVisible !== 'false' &&
-      (tool || (intersects && !panel.collapsed() && !panel.element.hidden &&
+      (pickingOnGraph || (intersects && !panel.collapsed() && !panel.element.hidden &&
         panel.element.dataset.interfaceState !== 'background' && panel.element.dataset.interfaceVisible !== 'false'));
     if (active && !releasePicking) releasePicking = helios._retainInspectorPicking();
     if (!active && releasePicking) {
@@ -181,9 +144,6 @@ export function createInspectorPanel(ui, options) {
   const selection = options.editable === true ? helios.getBehavior('selection') : null;
   function syncSelection() {
     const state = selection?.state;
-    const nodeCount = state?.selectedNodes.size ?? 0;
-    const edgeCount = state?.selectedEdges.size ?? 0;
-    remove.disabled = nodeCount + edgeCount === 0;
     select.hidden = !target || !selection || !editable();
     const selected = target?.scope === 'node'
       ? state?.selectedNodes.has(target.id) : state?.selectedEdges.has(target?.id);
@@ -219,7 +179,7 @@ export function createInspectorPanel(ui, options) {
     const write = editable() ? (name, value) => {
       try {
         helios.setElementAttribute(item.scope, item.id, name, value);
-        status.textContent = 'Updated ' + name + '.';
+        status.textContent = '';
         return true;
       } catch (error) {
         status.textContent = error.message;
@@ -244,65 +204,29 @@ export function createInspectorPanel(ui, options) {
     if (!target || frame !== null) return;
     frame = ui._scheduleFrame(() => { frame = null; render(); });
   }
-  function selectTool(next) {
-    tool = next;
-    source = null;
-    addNode.setAttribute('aria-pressed', String(tool === 'node'));
-    addEdge.setAttribute('aria-pressed', String(tool === 'edge'));
-    status.textContent = tool === 'node' ? 'Click the graph to place a node.'
-      : tool === 'edge' ? 'Choose the source node, then the target node.'
-        : !tool && target ? '' : 'Click a node or edge to inspect it.';
-    if (tool) {
-      selection?.areaTool('off');
-      if (ui.interfaceBehavior?.isFullscreen()) {
-        returnToInspector = true;
-        ui.interfaceBehavior.closeControlsSurface();
-        instruction.textContent = status.textContent;
-        prompt.hidden = false;
-      }
-    } else if (returnToInspector) {
-      returnToInspector = false;
-      prompt.hidden = true;
+  function pickOnGraphMode(active) {
+    if (pickingOnGraph === active) return;
+    pickingOnGraph = active;
+    cancel.hidden = !active;
+    if (active) {
+      helios._toolbarEditor?.setTool('pointer');
+      helios.behaviors?.get('selection')?.areaTool('off');
+      ui.interfaceBehavior.closeControlsSurface();
+    } else {
       ui.interfaceBehavior.activateControl(panel.id);
     }
     syncPicking();
   }
   function syncEditing() {
     editing.checked = helios.editing();
-    tools.hidden = !editable();
-    selectTool(null);
     resetRows();
     render();
   }
   function onGraphClick({ detail }) {
     if (!releasePicking) return;
-    try {
-      if (tool === 'node' && editable()) {
-        const rect = helios.layers.canvas.getBoundingClientRect();
-        const position = positionOnFocusPlane(helios.renderer.camera, rect, detail.x, detail.y);
-        const index = helios.addNode({ position });
-        selectTool(null);
-        inspectElement('node', index);
-        status.textContent = 'Added node ' + index + '.';
-      } else if (tool === 'edge' && editable()) {
-        if (detail.kind !== 'node') return;
-        if (source == null) {
-          source = detail.index;
-          status.textContent = 'Choose the target for node ' + source + '.';
-          instruction.textContent = status.textContent;
-          return;
-        }
-        const index = helios.addEdge(source, detail.index);
-        selectTool(null);
-        inspectElement('edge', index);
-        status.textContent = 'Added edge ' + index + '.';
-      } else {
-        if (tool === 'inspect') selectTool(null);
-        status.textContent = '';
-        inspectElement(detail.kind, detail.index);
-        if (!target) status.textContent = 'Click a node or edge to inspect it.';
-      }
-    } catch (error) { status.textContent = error.message; }
+    pickOnGraphMode(false);
+    status.textContent = '';
+    inspectElement(detail.kind, detail.index);
   }
   function bindNetwork() {
     networkOff.forEach(off => off());
@@ -312,7 +236,6 @@ export function createInspectorPanel(ui, options) {
           (detail.index == null || detail.index === target.id)) refresh();
     };
     const removed = () => {
-      if (source != null && !net.hasNodeIndex(source)) selectTool(null);
       if (target && !(target.scope === 'node' ? net.hasNodeIndex(target.id) : net.hasEdgeIndex(target.id))) {
         inspectElement(null);
         status.textContent = 'The inspected element was removed.';
@@ -323,9 +246,9 @@ export function createInspectorPanel(ui, options) {
       net.on('nodes:removed', removed), net.on('edges:removed', removed),
     ];
     inspectElement(null);
-    selectTool(null);
+    status.textContent = '';
   }
-  const escape = event => { if (tool && event.key === 'Escape') selectTool(null); };
+  const escape = event => { if (pickingOnGraph && event.key === 'Escape') pickOnGraphMode(false); };
   function teardown() {
     intersection.disconnect();
     visibility.disconnect();
@@ -335,7 +258,7 @@ export function createInspectorPanel(ui, options) {
     networkOff = [];
     if (frame !== null) ui._cancelScheduledFrame(frame);
     doc.removeEventListener('keydown', escape);
-    prompt.remove();
+    cancel.remove();
   }
   const panel = ui.createPanel({
     ...options, id: options.id ?? 'helios-ui-inspector', title: options.title ?? 'Inspector',
@@ -349,41 +272,24 @@ export function createInspectorPanel(ui, options) {
   const visibility = new MutationObserver(syncPicking);
   visibility.observe(panel.element, { attributes: true, attributeFilter: ['data-collapsed', 'hidden', 'data-interface-visible', 'data-interface-state'] });
   visibility.observe(ui.container, { attributes: true, attributeFilter: ['data-interface-visible'] });
-  ui.container.append(prompt);
-  pickOnGraph.addEventListener('click', () => selectTool('inspect'));
-  cancel.addEventListener('click', () => selectTool(null));
+  ui.container.append(cancel);
+  pickOnGraph.addEventListener('click', () => pickOnGraphMode(true));
+  cancel.addEventListener('click', () => pickOnGraphMode(false));
   select.addEventListener('click', () => {
     if (!target || !selection) return;
     if (target.scope === 'node') selection.setNodeSelected(target.id, !selection.state.selectedNodes.has(target.id));
     else selection.setEdgeSelected(target.id, !selection.state.selectedEdges.has(target.id));
   });
-  remove.addEventListener('click', () => {
-    if (!editable() || remove.disabled) return;
-    const nodes = selection.state.selectedNodes.size;
-    const edges = selection.state.selectedEdges.size;
-    const counts = [countLabel(nodes, 'node'), countLabel(edges, 'edge')].filter(Boolean).join(' and ');
-    const incident = nodes ? ' Deleting a node also removes all of its connected edges.' : '';
-    if (!doc.defaultView.confirm('Delete the selected ' + counts + '?' + incident)) return;
-    try {
-      const result = helios.deleteSelection();
-      const removed = [countLabel(result.nodes, 'node'), countLabel(result.edges, 'edge')].filter(Boolean);
-      status.textContent = removed.length ? 'Deleted ' + removed.join(' and ') + '.' : 'Selection is empty.';
-      syncSelection();
-    } catch (error) { status.textContent = error.message; }
-  });
   editing.addEventListener('change', () => helios.editing(editing.checked));
-  addNode.addEventListener('click', () => selectTool(tool === 'node' ? null : 'node'));
-  addEdge.addEventListener('click', () => selectTool(tool === 'edge' ? null : 'edge'));
   find.addEventListener('submit', event => {
     event.preventDefault();
-    selectTool(null);
+    status.textContent = '';
     inspectElement(scope.value, id.valueAsNumber);
   });
   doc.addEventListener('keydown', escape);
   subscriptions = [
     helios.on('inspector:pick', onGraphClick), helios.on('network:replaced', bindNetwork),
     helios.on('editing:changed', syncEditing),
-    helios.on('selection:area-tool', ({ detail }) => { if (tool && detail.tool !== 'off') selectTool(null); }),
   ];
   if (selection) subscriptions.push(selection.on('change', syncSelection));
   bindNetwork();

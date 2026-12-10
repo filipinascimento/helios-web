@@ -410,6 +410,14 @@ export async function bootstrapDemoFixture() {
       heliosOptions.startup = { initialCameraFit: false };
       heliosOptions.cameraControls = { autoFit: false };
     }
+    if (params.has('inspector')) {
+      container.style.width = '1300px';
+      heliosOptions.quickControls = { areaSelection: true };
+      heliosOptions.ui = {
+        panels: ['inspector'],
+        panelOptions: { inspector: { editable: params.get('inspector') === 'edit' } },
+      };
+    }
     if (labelExperimentHarness) {
       heliosOptions.behaviors = {
         labels: { __instrumentation: labelExperimentHarness },

@@ -9615,7 +9615,7 @@ export class HeliosUI {
    * @public
    * @apiSection User Interface
    * @param {object} [options] - Standard panel placement and lifecycle options.
-   * @param {boolean} [options.editable=false] - Offer an Edit network switch and editing tools.
+   * @param {boolean} [options.editable=false] - Offer an Edit network switch and typed attribute editors.
    * @returns {Panel} Inspector panel. Removing it releases its click-picking resources.
    */
   createInspectorPanel(options = {}) {

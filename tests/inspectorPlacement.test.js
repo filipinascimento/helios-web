@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Camera } from '../src/rendering/Camera.js';
-import { positionOnFocusPlane } from '../src/ui/panels/InspectorPanel.js';
+import { positionOnFocusPlane } from '../src/editing/toolbarEditor.js';
 
 for (const [mode, projection] of [['2d', 'orthographic'], ['3d', 'orthographic'], ['3d', 'perspective']]) {
-  test('inspector places nodes under the pointer: ' + mode + ' ' + projection, () => {
+  test('edit tool places nodes under the pointer: ' + mode + ' ' + projection, () => {
     const camera = new Camera(null, {
       mode, projection, disableControls: true, viewport: { width: 600, height: 400 },
       zoom: 0.0005, distance: 40000,

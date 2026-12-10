@@ -4,16 +4,18 @@ Open **Inspector** in the Helios app, then click a node or edge. The panel shows
 
 ## Change the graph
 
-Turn on **Edit network** in the inspector. Changes apply to the network on screen.
+Turn on **Edit network** in the inspector. The editing tools appear in the top row beside the selection tools. Fit, layout and zoom are in the column below the Helios icon.
 
-- **Add node** lets you place a node by clicking the graph. In 3D, the new node starts on the camera’s focus plane. A running layout can move it afterward.
-- **Add edge** asks you to click the source and then the target. The network determines whether the edge is directed.
+- Choose **Add node** and click once for each new node. In 3D, nodes start on the camera’s focus plane. A running layout can move them afterward.
+- Choose **Add edge**, click the source, then click the target. Click another pair to add another edge. In a directed network the order sets the direction.
+- Hold **Shift** with either tool active to switch its plus to a minus. Click a node with the node tool or an edge with the edge tool to remove it immediately. Release Shift to keep adding. Removing a node also removes its incident edges.
+- Choose **Pointer** or press **Escape** to stop adding and return to navigation. This also cancels an unfinished edge.
 - To change an attribute, inspect the element, edit the field, and apply the value. Categories offer the choices defined in the network. Numeric vectors expose one input per component.
-- To delete individual nodes or edges, inspect each one and use **Select**. **Delete selection** removes the selected nodes and edges after confirmation. Removing a node also removes every edge connected to it, including unselected edges. An edge-only deletion leaves both endpoints in the graph.
+- Select one or more nodes or edges to reveal **Delete selection** at the left end of the toolbar. Confirm to remove the selection together. This also works on touchscreens.
 
 ## Select nodes by area
 
-Click **Rectangle selection** or **Lasso selection** beside zoom, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. A click or tap without dragging clears the selected nodes and keeps any selected edges. Shift-click keeps the nodes selected. Click the active tool again or press Escape to resume normal navigation.
+Click **Rectangle selection** or **Lasso selection** in the top row, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. A click or tap without dragging clears the selected nodes and keeps any selected edges. Shift-click keeps the nodes selected. Click the active tool again or press Escape to resume normal navigation.
 
 A node is selected when the gesture contains one of its visible pixels in the picking buffer. The current filters, camera, and picking resolution matter. In 3D, a node completely hidden behind another node cannot be selected by drawing around it.
 
@@ -62,6 +64,8 @@ console.log(removed); // { nodes: 0, edges: 1 }
 ```
 
 `deleteSelection()` acts on the current node **and** edge selections and returns the actual removal counts, including incident edges. A programmatic caller decides whether to ask for confirmation. Use `helios.editing(false)` to turn off these editing commands. Reading attributes and changing the selection work with editing off.
+
+To follow selection changes across the view, listen for `selection:changed`. The event’s `detail.state.selectedNodes` and `detail.state.selectedEdges` are sets of network IDs. Read them in the handler to get the current selection.
 
 You can also query nodes in a rectangle without changing the selection, or apply a polygon to it. Coordinates are CSS pixels measured from the top-left corner of the graph viewport.
 

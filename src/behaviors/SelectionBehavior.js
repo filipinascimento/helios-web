@@ -166,6 +166,7 @@ export class SelectionBehavior extends Behavior {
     this.context?.helios?.requestRender?.();
     this._networkAttributeUnsub?.();
     this._networkAttributeUnsub = null;
+    this.context?.helios?.emit?.('selection:changed', { reason: 'detach', state: this.getPublicState() });
     return super.detach();
   }
 
@@ -394,7 +395,9 @@ export class SelectionBehavior extends Behavior {
   }
 
   emitChange(reason, detail = {}) {
-    this.emit('change', { reason, state: this.getPublicState(), ...detail });
+    const change = { reason, state: this.getPublicState(), ...detail };
+    this.emit('change', change);
+    this.context?.helios?.emit?.('selection:changed', change);
   }
 
   getPublicState() {

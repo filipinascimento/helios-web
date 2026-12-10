@@ -620,19 +620,16 @@ export const defaultStylesText = `
   line-height: 1;
 }
 
-.helios-ui-inspector-prompt:not([hidden]) {
-  display: flex; gap: 8px; align-items: center; position: absolute; bottom: 12px;
-  left: 50%; transform: translateX(-50%); padding: 6px 8px; max-width: 90%;
-  background: var(--helios-ui-bg-solid); border: 1px solid var(--helios-ui-border);
-  border-radius: 6px; pointer-events: auto;
+.helios-ui-inspector-prompt {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  background: var(--helios-ui-bg-solid); pointer-events: auto;
 }
 .helios-ui-inspector { display: grid; gap: 8px; }
-.helios-ui-inspector [hidden] { display: none; }
+.helios-ui-inspector-prompt[hidden], .helios-ui-inspector [hidden] { display: none; }
 .helios-ui-inspector__pick { display: none; }
 .helios-ui[data-interface-mode="fullscreen"] .helios-ui-inspector__pick { display: block; }
-.helios-ui-inspector > label, .helios-ui-inspector__tools, .helios-ui-inspector__lookup,
+.helios-ui-inspector > label, .helios-ui-inspector__lookup,
 .helios-ui-inspector__summary, .helios-ui-inspector__values { display: flex; align-items: center; gap: 5px; }
-.helios-ui-inspector__tools { flex-wrap: wrap; }
 .helios-ui-inspector__summary, .helios-ui-inspector > label { justify-content: space-between; }
 .helios-ui-inspector__lookup input, .helios-ui-inspector__values { flex: 1; min-width: 0; }
 .helios-ui-inspector input, .helios-ui-inspector select {

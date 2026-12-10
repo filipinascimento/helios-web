@@ -150,6 +150,7 @@ function createHarness() {
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 });
   let layoutState = 'running';
   const helios = Object.create(Helios.prototype);
+  helios.options = { editing: false };
   helios._baseOverlayInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   helios._quickControlsOverlayInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   helios._overlayInsets = { top: 0, right: 0, bottom: 0, left: 0 };

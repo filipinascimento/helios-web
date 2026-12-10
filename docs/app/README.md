@@ -23,7 +23,7 @@ app-specific setup.
 
 ### Editing and selection
 
-Open **Inspector** to inspect a node or edge. Turn on **Edit network** to change attributes, add elements, or delete the selection. Rectangle and lasso are available beside the zoom controls. For a read-only presentation without the panel or selection tools, use `?inspector=0&areaSelection=0`. See the [editing guide](../network-editing.md).
+Open **Inspector** to inspect a node or edge. Turn on **Edit network** to change attributes, add elements, or delete the selection. The top row contains the pointer, area selection tools, and editing tools. Fit, layout, and zoom sit below the Helios icon. For a read-only presentation without the panel or selection tools, use `?inspector=0&areaSelection=0`. See the [editing guide](../network-editing.md).
 
 ### Synthetic Network
 
