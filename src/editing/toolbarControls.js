@@ -4,8 +4,9 @@ const icons = {
   'delete-selection': '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   lasso: '<path d="M8 16c-3-1-5-3-5-6 0-4 4-6 9-6s9 3 9 7-4 7-10 7c-3 0-5-1-5-3 0-1 1-2 2-2 3 0 3 4 2 6l-2 3"/>',
   rectangle: '<rect x="3.5" y="5" width="17" height="14" rx="1" stroke-dasharray="3 3"/>',
-  'move-nodes': '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>' +
-    '<path d="M12 6.5V2m-2.5 2.5L12 2l2.5 2.5M12 17.5V22m-2.5-2.5L12 22l2.5-2.5M6.5 12H2m2.5-2.5L2 12l2.5 2.5M17.5 12H22m-2.5-2.5L22 12l-2.5 2.5"/>',
+  'move-nodes': '<path d="M2.5 6.5H7M4.5 10H7" stroke-width="1.5"/>' +
+    '<circle cx="14" cy="7" r="4" fill="currentColor" stroke="none"/>' +
+    '<path d="m12 12 9 4-4.5 1-1.5 4.5Z" stroke-width="1.7"/>',
   pointer: '<path d="m5 3 14 10-7 1-3 7Z"/>',
 };
 
