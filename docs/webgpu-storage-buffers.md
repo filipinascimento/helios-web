@@ -702,3 +702,9 @@ change does not introduce a global LRU or claim a universal cache-size cap.
 Explicit preparation can add only the opposite geometries that the previous
 renderer compiled eagerly. Pending work is bounded and does not accumulate a
 queue across arbitrary configuration requests.
+
+### GPU-force drag and pin constraints
+
+A constrained node contributes one 16-byte record containing its unsigned logical ID and three floating-point display coordinates. A separate WebGPU compute pass reads those records and writes both position buffers, both velocity buffers and the published display buffer. This uses six storage bindings in that pass. A 32-byte uniform supplies the layout center, inverse output scale and affected row interval. The force and graph-rendering pipelines keep their original bindings.
+
+WebGL2 reads the same records as point vertices and writes the existing position, velocity and display textures through multiple render targets. Both backends apply pins immediately on an edit and after layout integration and recentering. Each running step adds one WebGPU dispatch or two WebGL2 point draws over the held set. Stationary pins reuse the GPU records and bindings. Moving one pin in a stable held set uploads and draws one 16-byte row. WebGL2 retains its two framebuffer attachments across steps. Clearing the last pin frees the pin data, WebGPU uniform and bind-group references or WebGL2 vertex array and framebuffers. The shader is cached for the next drag. An unconstrained layout allocates none of these resources and executes no scatter pass.

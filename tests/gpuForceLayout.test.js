@@ -3775,6 +3775,18 @@ test('GpuForcePositionDelegate WebGPU narrow position readback copies only reque
   );
 });
 
+test('one-shot node dragging rejects missing GPU readback resources without populating display caches', async () => {
+  const network = createTopologyNetwork([1, 2, 3]);
+  const { device } = createFakeWebGPUDevice();
+  const delegate = new GpuForcePositionDelegate({ mode: '2d' });
+  const context = { network, backend: 'webgpu', device };
+  delegate.onAttach(context);
+  await assert.rejects(delegate.readNodePositions(context, [0]), /mappable staging buffer/);
+  assert.equal(delegate._sparseReadbackCache.size, 0);
+  delegate._webgpu.outputPositionBuffer = null;
+  await assert.rejects(delegate.readNodePositions(context, [0]), /position storage is unavailable/);
+});
+
 test('GpuForcePositionDelegate returns cached sparse readbacks during deferred interaction policy', async () => {
   const network = createTopologyNetwork([
     0, 0, 0,

@@ -1,4 +1,4 @@
-import { Layout, withLogScaleBinding } from './Layout.js';
+import { WorkerPositionLayout, withLogScaleBinding } from './Layout.js';
 
 const DEFAULT_SETTINGS = {
   use2D: false,
@@ -96,7 +96,7 @@ function hash32(value) {
  * @remarks Use this when CPU worker force layout behavior is preferred over
  * GPU force layout, especially for compatibility testing.
  */
-export class D3Force3DLayout extends Layout {
+export class D3Force3DLayout extends WorkerPositionLayout {
   constructor(network, visuals, options = {}) {
     super(network, visuals);
     const normalizedMode = options.mode === '3d' ? '3d' : '2d';
@@ -154,6 +154,7 @@ export class D3Force3DLayout extends Layout {
 
     for (let i = 0; i < nodeIndices.length; i += 1) {
       const nodeId = nodeIndices[i] >>> 0;
+      if (this._pins?.has(nodeId)) continue;
       const offset = nodeId * 3;
       const jitter = ((((hash32((nodeId + 1) >>> 0) + 0.5) / 4294967296) - 0.5) * jitterAmplitude) - jitterMean;
       positions[offset + 2] = centerZ + jitter;
@@ -163,10 +164,9 @@ export class D3Force3DLayout extends Layout {
   }
 
   async initialize() {
-    this.worker = new Worker(new URL('../workers/d3force3dWorker.js', import.meta.url), {
+    this._initializeWorker(new Worker(new URL('../workers/d3force3dWorker.js', import.meta.url), {
       type: 'module',
-    });
-    this.worker.onmessage = (event) => this.handleMessage(event.data);
+    }));
     this.worker.postMessage({
       type: 'init',
       options: {
@@ -188,7 +188,7 @@ export class D3Force3DLayout extends Layout {
       this.seededPositions = true;
     }
     const now = performance.now();
-    this.pending = true;
+    const topology = this._startWorkerTick();
     let positionsCopy = null;
     const snapshot = () => {
       positionsCopy = new Float32Array(this.visuals.nodePositions);
@@ -202,6 +202,7 @@ export class D3Force3DLayout extends Layout {
     const { nodeIndices, edges } = this.buildGraphPayload();
     const message = {
       type: 'tick',
+      ...topology,
       timestamp: now,
       positions: positionsCopy,
       nodeIndices,
@@ -224,20 +225,14 @@ export class D3Force3DLayout extends Layout {
 
   handleMessage(message) {
     if (message?.type === 'positions' && message.positions instanceof Float32Array) {
-      let view = null;
-      const apply = () => {
-        view = this.visuals.nodePositions;
-        const count = Math.min(view.length, message.positions.length);
-        for (let i = 0; i < count; i += 1) {
-          view[i] = message.positions[i];
+      const view = this._acceptWorkerPositions(message.positions);
+      if (!view) {
+        if (this._awaitingAdoptOnlyResponse) {
+          this._adoptOnlyNextTick = true;
+          this._awaitingAdoptOnlyResponse = false;
         }
-      };
-      if (typeof this.visuals?.withBufferAccess === 'function') {
-        this.visuals.withBufferAccess(apply);
-      } else {
-        apply();
+        return false;
       }
-
       if (Number.isFinite(message.alpha)) {
         this.settings.alpha = message.alpha;
       }
@@ -261,18 +256,10 @@ export class D3Force3DLayout extends Layout {
       return true;
     }
     if (message?.type === 'ready') {
-      this.pending = false;
       this._updateRequested = true;
       return true;
     }
     return false;
-  }
-
-  dispose() {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
   }
 
   _applyReheatAlpha() {

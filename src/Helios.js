@@ -1,3 +1,4 @@
+import { NodeMoveController } from './editing/NodeMoveController.js';
 import { setupToolbarTools } from './editing/toolbarControls.js';
 import { hasElement, inspectNetworkElement, writeElementAttribute } from './editing/networkElements.js';
 import { observeNetwork } from './editing/observeNetwork.js';
@@ -5707,7 +5708,7 @@ export class Helios extends EventTarget {
     const config = this._cameraControlConfig ?? CAMERA_CONTROL_DEFAULTS;
     const runtime = this._cameraControlRuntime ?? null;
     if (!camera || !runtime) return false;
-    if (runtime.suspended === true) return false;
+    if (runtime.suspended === true || this._nodeMoves?.drag) return false;
     let wantsRender = false;
 
     if (config.followTarget === true) {
@@ -7038,6 +7039,8 @@ export class Helios extends EventTarget {
       options: { ...(this._picking?.options ?? {}) },
     };
 
+    this._nodeMoves?.cancel();
+    this._nodeMoves = null;
     this._detachPositionDelegate(activePositionDelegate);
 
     if (recreateRenderer && this.renderer) {
@@ -9515,6 +9518,13 @@ export class Helios extends EventTarget {
     }
     const delegateSourceActive = this._positionsConfig?.source === 'delegate'
       && Boolean(this._positionsConfig?.delegate);
+    if (this._nodeMoves?.drag?.held) {
+      // The editor already placed these rows at the pointer. Draw the current
+      // layout directly until release, including when worker ticks arrive.
+      this.scheduler.requestGeometry();
+      this.scheduler.requestRender();
+      return;
+    }
     const targetPositions = delegateSourceActive ? null : this._snapshotNodePositions();
     const handoffAdopted = payload?.handoffAdopted === true;
     if (targetPositions && handoffAdopted) {
@@ -9888,6 +9898,7 @@ export class Helios extends EventTarget {
         nextLayout.adoptHandoffState?.({ center: snapshotCenter });
       }
       nextLayout.completePositionHandoff?.(snapshot, { emitUpdate: false });
+      this._nodeMoves?.restorePins();
       this._enforcePositionSourcePolicy(this._layout, { resetInterpolation: false });
       const runtime = this._resetInterpolationRuntime({ keepLastRendered: false, keepIntervalHistory: true });
       if (snapshot instanceof Float32Array && snapshot.length > 0) {
@@ -13103,10 +13114,17 @@ export class Helios extends EventTarget {
     if (!arguments.length) return this.options.editing === true;
     if (typeof enabled !== 'boolean') throw new TypeError('editing expects a boolean');
     if (this.editing() !== enabled) {
+      if (!enabled) this._nodeMoves?.cancel();
       this.options.editing = enabled;
       this.emit(EVENTS.EDITING_CHANGED, { enabled });
     }
     return this;
+  }
+
+  async _beginNodeMove(ids) {
+    if (!this.editing()) return null;
+    this._nodeMoves ??= new NodeMoveController(this);
+    return this._nodeMoves.begin(ids);
   }
 
   /**
@@ -14044,6 +14062,10 @@ export class Helios extends EventTarget {
     if (!isLayoutInstance(layout)) {
       throw new Error('Layout must extend the Layout base class');
     }
+    if (this._nodeMoves?.pins.size && !(layout instanceof StaticLayout) && !layout.setNodeConstraints) {
+      throw new Error('This layout must implement setNodeConstraints() to retain pinned nodes.');
+    }
+    this._nodeMoves?.cancel();
     const handoff = this._resolveLayoutHandoffContext();
     const nextPolicy = this._resolveLayoutPositionPolicy(layout);
     const shouldHandoffDelegatePositions = handoff.outgoingDelegate
@@ -14077,6 +14099,7 @@ export class Helios extends EventTarget {
         nextLayout: this._layout,
       });
     }
+    if (!shouldHandoffDelegatePositions) this._nodeMoves?.restorePins();
     this.debug.log('layout', 'Layout initialized and resized', this.layers.size);
     this.scheduler.setLayout(this._layout);
     this._emitLayoutChanged(this._layout);
@@ -14214,6 +14237,7 @@ export class Helios extends EventTarget {
       visuals?.bumpNodeAttributes?.(NODE_POSITION_ATTRIBUTE);
       this._markAutoFitDirty(false);
       this._layout?.seedFromNetworkPositions?.();
+      this._nodeMoves?.restorePins();
       this.scheduler?.requestGeometry?.();
       this.scheduler?.requestRender?.();
       return true;
@@ -14270,6 +14294,7 @@ export class Helios extends EventTarget {
     visuals?.bumpNodeAttributes?.(NODE_POSITION_ATTRIBUTE);
     this._markAutoFitDirty(false);
     this._layout?.seedFromNetworkPositions?.();
+    this._nodeMoves?.restorePins();
     this.scheduler?.requestGeometry?.();
     this.scheduler?.requestRender?.();
     return true;
@@ -16128,6 +16153,8 @@ export class Helios extends EventTarget {
    */
   destroy() {
     if (this._destroyed) return;
+    this._nodeMoves?.cancel();
+    this._nodeMoves = null;
     this._destroyed = true;
     this._stopObservingNetwork?.();
     this._stopObservingNetwork = null;

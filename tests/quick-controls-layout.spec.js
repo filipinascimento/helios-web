@@ -16,10 +16,10 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
   await expect(tools).toHaveCount(3);
   const [initialWidth] = await rowWidths();
   await page.evaluate(() => { window.__helios.editing(true); });
-  await expect(tools).toHaveCount(5);
-  await page.evaluate(() => { window.__helios.behavior.selection.setNodeSelected(0, true); });
   await expect(tools).toHaveCount(6);
-  expect((await rowWidths())[0]).toBe(initialWidth * 2);
+  await page.evaluate(() => { window.__helios.behavior.selection.setNodeSelected(0, true); });
+  await expect(tools).toHaveCount(7);
+  expect((await rowWidths())[0]).toBeCloseTo(initialWidth * 7 / 3);
 
   for (const width of [640, 320, 164]) {
     await page.locator('#app').evaluate((node, w) => { node.style.width = w + 'px'; }, width);

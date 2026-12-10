@@ -36,6 +36,7 @@ const state = {
   forces: null,
   edges: new Uint32Array(0),
   nodeIndices: null,
+  pins: null,
 };
 
 self.onmessage = (event) => {
@@ -49,6 +50,20 @@ self.onmessage = (event) => {
     state.velocities = new Float32Array(state.nodeCount * 3);
     state.forces = new Float32Array(state.nodeCount * 3);
     self.postMessage({ type: 'ready' });
+    return;
+  }
+  if (data.type === 'constraints') {
+    state.pins ??= new Map();
+    for (const [id, xyz] of data.changes) {
+      if (xyz) state.pins.set(id, xyz);
+      else state.pins.delete(id);
+      state.velocities?.fill(0, id * 3, id * 3 + 3);
+    }
+    if (!state.pins.size) state.pins = null;
+    return;
+  }
+  if (data.type === 'removed') {
+    for (const id of data.ids) state.velocities?.fill(0, id * 3, id * 3 + 3);
     return;
   }
   if (data.type === 'resize') {
@@ -77,6 +92,8 @@ function stepLayout(message) {
     state.nodeIndices = message.nodeIndices;
   }
 
+  if (message.newNetwork) state.velocities?.fill(0);
+  if (state.pins) applyPins(message.positions);
   const layoutMode = (state.options.layout || 'force3d').toLowerCase();
   if (layoutMode === 'jitter') {
     runJitterLayout(message.positions, message.timestamp ?? performance.now());
@@ -85,16 +102,30 @@ function stepLayout(message) {
   runForceDirectedLayout(message.positions, message.timestamp ?? performance.now());
 }
 
+function applyPins(buffer) {
+  for (const [id, xyz] of state.pins) {
+    const start = id * POSITION_STRIDE;
+    if (start + POSITION_STRIDE > buffer.length) continue;
+    buffer.set(xyz, start);
+    state.velocities?.fill(0, start, start + POSITION_STRIDE);
+  }
+}
+
+function publishPositions(buffer) {
+  if (state.pins) applyPins(buffer);
+  self.postMessage({ type: 'positions', positions: buffer, timestamp: state.lastTimestamp }, [buffer.buffer]);
+}
+
 function runJitterLayout(buffer, timestamp) {
   const { radius, jitter, center = [0, 0], depth = 0, mode = '2d' } = state.options;
   const stride = POSITION_STRIDE;
-  const count = buffer.length / stride;
+  const activeNodes = collectActiveNodes(state.nodeIndices, buffer.length / stride);
   const cx = center[0] ?? 0;
   const cy = center[1] ?? 0;
   const useDepth = mode === '3d' ? depth : 0;
 
   if (!state.seeded) {
-    for (let index = 0; index < count; index += 1) {
+    for (const index of activeNodes) {
       const pos = index * stride;
       buffer[pos] = cx + (Math.random() - 0.5) * radius;
       buffer[pos + 1] = cy + (Math.random() - 0.5) * radius;
@@ -103,7 +134,7 @@ function runJitterLayout(buffer, timestamp) {
     }
     state.seeded = true;
     state.lastTimestamp = timestamp ?? performance.now();
-    self.postMessage({ type: 'positions', positions: buffer, timestamp: state.lastTimestamp }, [buffer.buffer]);
+    publishPositions(buffer);
     return;
   }
 
@@ -116,14 +147,14 @@ function runJitterLayout(buffer, timestamp) {
   const jitterScale = jitter * timeScale;
   const spring = 0.0 * timeScale;
 
-  for (let index = 0; index < count; index += 1) {
+  for (const index of activeNodes) {
     const pos = index * stride;
     buffer[pos] += (Math.random() - 0.5) * jitterScale + (cx - buffer[pos]) * spring;
     buffer[pos + 1] += (Math.random() - 0.5) * jitterScale + (cy - buffer[pos + 1]) * spring;
     buffer[pos + 2] += (Math.random() - 0.5) * jitterScale * (useDepth ? 1 : 0) - buffer[pos + 2] * spring;
     // keep positions bounded without a w component
   }
-  self.postMessage({ type: 'positions', positions: buffer, timestamp: state.lastTimestamp }, [buffer.buffer]);
+  publishPositions(buffer);
 }
 
 function runForceDirectedLayout(buffer, timestamp) {
@@ -142,7 +173,7 @@ function runForceDirectedLayout(buffer, timestamp) {
     seedPositions(buffer, activeNodes, useDepth);
     state.seeded = true;
     state.lastTimestamp = timestamp ?? performance.now();
-    self.postMessage({ type: 'positions', positions: buffer, timestamp: state.lastTimestamp }, [buffer.buffer]);
+    publishPositions(buffer);
     return;
   }
 
@@ -160,7 +191,7 @@ function runForceDirectedLayout(buffer, timestamp) {
     recenter(buffer, activeNodes, useDepth);
   }
   state.lastTimestamp = timestamp;
-  self.postMessage({ type: 'positions', positions: buffer, timestamp: state.lastTimestamp }, [buffer.buffer]);
+  publishPositions(buffer);
 }
 
 function collectActiveNodes(activity, count) {

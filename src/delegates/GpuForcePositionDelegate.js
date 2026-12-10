@@ -1,3 +1,4 @@
+import { ForceConstraintRows, WebGLForceConstraints, WebGPUForceConstraints } from './gpuForceConstraints.js';
 import { NODE_POSITION_ATTRIBUTE } from '../pipeline/constants.js';
 import { PositionDelegate } from './PositionDelegate.js';
 
@@ -4245,6 +4246,14 @@ void main() {
     }
   }
 
+  setConstraints(rows, update, options) {
+    if (!this.pins && !rows.count) return;
+    this.pins ??= new WebGLForceConstraints(this.gl, createWebGLProgram);
+    this.pins.upload(rows, update);
+    this.pins.draw(this, normalizeCenter(options.center), Math.max(0.0001, toFinite(options.outputScale, 1)), update);
+    this.textureVersion++;
+  }
+
   _runReduction(positionTexture, is3D, center) {
     const gl = this.gl;
     let sourceTexture = positionTexture;
@@ -4531,6 +4540,7 @@ void main() {
       if (stepOptions.recenter === true) {
         this.readIndex = readIndex;
       }
+      if (this.pins?.count) this.pins.draw(this, center, outputScale, null, true);
       this.sampleFrame = (this.sampleFrame + 1) >>> 0;
       this.textureVersion += 1;
       return true;
@@ -4589,7 +4599,7 @@ void main() {
 
   readNodePositionsById(nodeIds, options = {}) {
     if (!this.outputPositionTexture || this.nodeCapacity <= 0) return null;
-    const ids = normalizeReadbackNodeIds(nodeIds);
+    const ids = nodeIds instanceof Uint32Array ? nodeIds : normalizeReadbackNodeIds(nodeIds);
     const count = ids.length;
     const output = resolveReadbackOut(options.out, count * 3);
     output.fill(0, 0, count * 3);
@@ -4604,7 +4614,10 @@ void main() {
     let maxSpan = 0;
     for (let i = 0; i < count; i += 1) {
       const id = ids[i];
-      if (id === 0xffffffff || id >= this.nodeCapacity) continue;
+      if (id >= this.nodeCapacity) {
+        if (options.strict) throw new RangeError('Requested node exceeds GPU layout capacity');
+        continue;
+      }
       const x = id % width;
       const y = Math.floor(id / width);
       let row = rows.get(y);
@@ -4626,6 +4639,9 @@ void main() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.readbackFramebuffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.outputPositionTexture, 0);
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      if (options.strict && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        throw new Error('WebGL2 position readback framebuffer is incomplete');
+      }
       const orderedRows = [...rows.values()].sort((left, right) => left.y - right.y);
       for (const row of orderedRows) {
         const span = row.maxX - row.minX + 1;
@@ -4712,6 +4728,7 @@ void main() {
   dispose() {
     const gl = this.gl;
     if (!gl) return;
+    this.pins?.dispose();
     for (const texture of this.positionTextures) {
       if (texture) gl.deleteTexture(texture);
     }
@@ -4845,6 +4862,11 @@ class WebGLForceComputeBackend {
       return false;
     }
     return this._gpu.syncTopology(payload, options);
+  }
+
+  setConstraints(rows, update, options) {
+    if (!this._gpu) throw new Error('WebGL2 node constraints require float texture compute support');
+    this._gpu.setConstraints(rows, update, options);
   }
 
   step(stepOptions = {}) {
@@ -5686,6 +5708,13 @@ class WebGPUForceComputeBackend {
     return true;
   }
 
+  setConstraints(rows, update, options) {
+    if (!this.pins && !rows.count) return;
+    this.pins ??= new WebGPUForceConstraints(this.device);
+    this.pins.upload(rows, update);
+    this.pins.draw(this, normalizeCenter(options.center), Math.max(0.0001, toFinite(options.outputScale, 1)), null, update);
+  }
+
   step(stepOptions = {}) {
     if (!this.device) return false;
     if (this.nodeCapacity <= 0 || this.activeCount <= 0) return false;
@@ -5826,6 +5855,7 @@ class WebGPUForceComputeBackend {
       return false;
     }
 
+    if (this.pins?.count) this.pins.draw(this, center, outputScale, encoder);
     this.device.queue.submit([encoder.finish()]);
     if (completesSweep) {
       // Publication stays in the same buffer while the next sweep reads this result.
@@ -5874,9 +5904,9 @@ class WebGPUForceComputeBackend {
   }
 
   async _readNodePositionsById(nodeIds, options = {}) {
-    const sourceBuffer = this.getPositionBuffer();
+    const sourceBuffer = options.strict ? this.outputPositionBuffer : this.getPositionBuffer();
     if (!this.device || !sourceBuffer || this.nodeCapacity <= 0) return null;
-    const ids = normalizeReadbackNodeIds(nodeIds);
+    const ids = nodeIds instanceof Uint32Array ? nodeIds : normalizeReadbackNodeIds(nodeIds);
     const count = ids.length;
     const output = resolveReadbackOut(options.out, count * 3);
     output.fill(0, 0, count * 3);
@@ -5889,28 +5919,43 @@ class WebGPUForceComputeBackend {
       getGpuUsage('MAP_READ', MAP_READ_FLAG) | getGpuUsage('COPY_DST', COPY_DST_FLAG),
       'layout:gpu-force:positions-readback',
     );
+    const canRead = typeof staging.mapAsync === 'function' && typeof staging.getMappedRange === 'function';
+    if (!canRead && options.strict) throw new Error('WebGPU position readback requires a mappable staging buffer');
     const encoder = this.device.createCommandEncoder({ label: 'layout:gpu-force:partial-readback' });
-    for (let i = 0; i < count; i += 1) {
+    let allReadable = true;
+    for (let i = 0; i < count;) {
       const id = ids[i];
-      if (id === 0xffffffff || id >= this.nodeCapacity) continue;
-      encoder.copyBufferToBuffer(sourceBuffer, id * 12, staging, i * 12, 12);
+      if (id >= this.nodeCapacity) {
+        if (options.strict) throw new RangeError('Requested node exceeds GPU layout capacity');
+        allReadable = false;
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (end < count && ids[end] === id + end - i && ids[end] < this.nodeCapacity) end++;
+      encoder.copyBufferToBuffer(sourceBuffer, id * 12, staging, i * 12, (end - i) * 12);
+      i = end;
     }
     this.device.queue.submit([encoder.finish()]);
-    if (typeof staging.mapAsync !== 'function' || typeof staging.getMappedRange !== 'function') {
-      return output;
-    }
+    if (!canRead) return output;
     await staging.mapAsync(getGpuMapMode('READ', MAP_READ_FLAG), 0, byteLength);
     const mapped = staging.getMappedRange(0, byteLength);
     const mappedFloats = new Float32Array(mapped, 0, count * 3);
-    for (let i = 0; i < count; i += 1) {
-      const id = ids[i];
-      if (id === 0xffffffff || id >= this.nodeCapacity) continue;
-      const offset = i * 3;
-      output[offset] = mappedFloats[offset] ?? 0;
-      output[offset + 1] = mappedFloats[offset + 1] ?? 0;
-      output[offset + 2] = mappedFloats[offset + 2] ?? 0;
+    try {
+      if (allReadable) {
+        output.set(mappedFloats);
+      } else {
+        for (let i = 0; i < count; i++) {
+          if (ids[i] >= this.nodeCapacity) continue;
+          const offset = i * 3;
+          output[offset] = mappedFloats[offset];
+          output[offset + 1] = mappedFloats[offset + 1];
+          output[offset + 2] = mappedFloats[offset + 2];
+        }
+      }
+    } finally {
+      staging.unmap?.();
     }
-    staging.unmap?.();
     return output;
   }
 
@@ -6072,6 +6117,7 @@ class WebGPUForceComputeBackend {
   }
 
   dispose() {
+    this.pins?.dispose();
     this.positionBuffer?.destroy?.();
     this.outputPositionBuffer?.destroy?.();
     this.velocityBuffer?.destroy?.();
@@ -6412,6 +6458,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
   }
 
   dispose() {
+    this._constraintRows = null;
     this._cancelComponentMetadataDebounce();
     this._addedNodeRanges = null;
     this._webgpu?.dispose?.();
@@ -6769,9 +6816,26 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       materializeAndUpload();
     }
 
+    if (this._constraintRows?.count) {
+      (this._webgpu ?? this._webgl).setConstraints(this._constraintRows, null, this.options);
+    }
     if (!renderOrderOnly && this.options.resetAlphaOnTopologyChange !== false) {
       this.alpha = clamp(this.options.alpha, 0, 1, DEFAULT_OPTIONS.alpha);
     }
+  }
+
+  setNodeConstraints(context, pins, changedIds) {
+    if (!pins.size && !this._constraintRows) return;
+    this._markDirtyForBackend(context);
+    this.ensureSynchronized(context);
+    const backend = this._webgpu ?? this._webgl;
+    if (!backend) throw new Error('GPU force node constraints require an initialized GPU layout');
+    const rows = this._constraintRows ??= new ForceConstraintRows();
+    const update = rows.update(pins, changedIds);
+    backend.setConstraints(rows, update, this.options);
+    if (!pins.size) this._constraintRows = null;
+    this.bumpVersion();
+    context.scheduler?.requestRender?.();
   }
 
   step(context = {}) {
@@ -7141,6 +7205,18 @@ export class GpuForcePositionDelegate extends PositionDelegate {
       .finally(() => {
         this._sparseReadbackPending.delete(pendingKey);
       });
+  }
+
+  // Interaction readback is one-shot. Renderer cache keys stringify the entire
+  // ID list and cache a second copy, neither of which is needed for a drag.
+  async readNodePositions(context, nodeIds) {
+    this._markDirtyForBackend(context);
+    this.ensureSynchronized(context);
+    const backend = this._webgpu ?? this._webgl;
+    if (!backend) throw new Error('Cannot read positions before the GPU force layout has initialized');
+    const positions = await backend.readNodePositionsById(nodeIds, { strict: true });
+    if (!positions) throw new Error('GPU force layout position storage is unavailable');
+    return positions;
   }
 
   async snapshotNodePositionsById(context = {}, nodeIds = [], options = {}) {

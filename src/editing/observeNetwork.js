@@ -136,7 +136,10 @@ export function observeNetwork(helios, network, seedBounds) {
   const off = [
     network.on('nodes:added', event => added('node', event.detail.indices)),
     network.on('edges:added', event => added('edge', event.detail.indices)),
-    network.on('nodes:removed', event => reconcileRemoved(helios, network, 'node', event.detail)),
+    network.on('nodes:removed', event => {
+      helios._nodeMoves?.removed(event.detail.indices);
+      reconcileRemoved(helios, network, 'node', event.detail);
+    }),
     network.on('edges:removed', event => reconcileRemoved(helios, network, 'edge', event.detail)),
     network.on('topology:changed', () => {
       helios._layout?.getPositionDelegate?.()?.queueTopologyEdit?.();

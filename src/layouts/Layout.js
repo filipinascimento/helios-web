@@ -207,9 +207,138 @@ export class StaticLayout extends Layout {
   }
 }
 
-/**
- * Proxies layout execution to a WebWorker.
- */
+/** Shared handoff between the WASM position column and a worker tick. @internal */
+export class WorkerPositionLayout extends Layout {
+  _trackWorkerNetwork() {
+    const base = this.network?.__heliosBaseNetwork ?? this.network;
+    if (this._observedNetwork === base) return;
+    this._unsubscribeRemoved?.();
+    this._observedNetwork = base;
+    this._unsubscribeRemoved = base?.on?.('nodes:removed', ({ detail }) => {
+      // A removed slot could be added back before the next tick, even if the
+      // active count is unchanged. Add-only edits need no separate transfer.
+      if (this.worker && this._lastTickBase === base && detail.indices?.length) {
+        const ids = Uint32Array.from(detail.indices);
+        this.worker.postMessage({ type: 'removed', ids }, [ids.buffer]);
+      }
+      if (!this._pins?.size) return;
+      const removed = Array.from(this._pins.keys()).filter(id => !base.hasNodeIndex(id));
+      if (removed.length) this.setNodeConstraints(new Map(), removed);
+    });
+  }
+
+  /** Replace fixed world positions. An optional list limits reconciliation to the edited IDs.
+   * @param {Map<number, ArrayLike<number>>} pins
+   * @param {Iterable<number>} [changedIds]
+   */
+  setNodeConstraints(pins, changedIds) {
+    if (!pins.size && !this._pins?.size) return;
+    this._trackWorkerNetwork();
+    this._pins ??= new Map();
+    const ids = changedIds ?? new Set([...this._pins.keys(), ...pins.keys()]);
+    const changes = [];
+    for (const id of ids) {
+      const old = this._pins.get(id);
+      const next = pins.get(id);
+      if (!next && !old) continue;
+      if (old && next && old.every((value, axis) => value === next[axis])) continue;
+      const position = next ? [next[0], next[1], next[2]] : null;
+      if (position) this._pins.set(id, position);
+      else this._pins.delete(id);
+      changes.push([id, position]);
+      if (this.pending) (this._editedDuringTick ??= new Set()).add(id);
+    }
+    if (!changes.length) return;
+    if (!this._pins.size) this._pins = null;
+    this.worker?.postMessage({ type: 'constraints', changes });
+    // Direct layout callers can pin while the Scheduler is paused. The editor
+    // normally writes the coordinate before calling us, avoiding a second upload.
+    let wrote = false;
+    const apply = () => {
+      const view = this.visuals?.nodePositions;
+      for (const [id, xyz] of changes) {
+        const start = id * 3;
+        if (!xyz || !view || start + 2 >= view.length) continue;
+        if (xyz.every((v, i) => view[start + i] === Math.fround(v))) continue;
+        view.set(xyz, start);
+        wrote = true;
+      }
+    };
+    if (this.visuals?.withBufferAccess) this.visuals.withBufferAccess(apply);
+    else apply();
+    if (wrote) {
+      this.visuals?.markPositionsDirty?.();
+      this.helios?.scheduler?.requestRender?.();
+    }
+  }
+
+  _startWorkerTick() {
+    this._trackWorkerNetwork();
+    const versions = this.network.getTopologyVersions?.();
+    const changedView = this._lastTickNetwork !== this.network;
+    let topology;
+    if (changedView || this._lastNodeRevision !== versions?.node || this._lastEdgeRevision !== versions?.edge) {
+      topology = {
+        nodesChanged: changedView || this._lastNodeRevision !== versions?.node,
+        edgesChanged: changedView || this._lastEdgeRevision !== versions?.edge,
+        newNetwork: this._lastTickBase !== this._observedNetwork,
+      };
+    }
+    this._lastTickBase = this._observedNetwork;
+    this._lastTickNetwork = this.network;
+    this._lastNodeRevision = versions?.node;
+    this._lastEdgeRevision = versions?.edge;
+    this.pending = true;
+    return topology;
+  }
+
+  _acceptWorkerPositions(positions) {
+    this.pending = false;
+    const edits = this._editedDuringTick;
+    this._editedDuringTick = null;
+    // Removing and re-adding a node can reuse its slot before a reply arrives.
+    if (this._lastTickNetwork && (this._lastTickNetwork !== this.network
+      || this._lastNodeRevision !== this.network.getTopologyVersions?.()?.node)) return null;
+    let view;
+    const apply = () => {
+      view = this.visuals.nodePositions;
+      if (edits) {
+        for (const id of edits) {
+          const start = id * 3;
+          if (start + 3 <= Math.min(view.length, positions.length)) {
+            positions.set(view.subarray(start, start + 3), start);
+          }
+        }
+      }
+      view.set(positions.length <= view.length ? positions : positions.subarray(0, view.length));
+    };
+    if (this.visuals?.withBufferAccess) this.visuals.withBufferAccess(apply);
+    else apply();
+    return view;
+  }
+
+  _initializeWorker(worker) {
+    this.worker = worker;
+    this._trackWorkerNetwork();
+    worker.onmessage = ({ data }) => {
+      if (worker === this.worker) this.handleMessage(data);
+    };
+    if (this._pins?.size) worker.postMessage({ type: 'constraints', changes: Array.from(this._pins) });
+  }
+
+  dispose() {
+    this._unsubscribeRemoved?.();
+    this._observedNetwork = null;
+    this._lastTickNetwork = null;
+    this._lastTickBase = null;
+    this._editedDuringTick = null;
+    this._pins = null;
+    this.pending = false;
+    this.worker?.terminate();
+    this.worker = null;
+  }
+}
+
 /**
  * Worker-backed force or jitter layout.
  *
@@ -220,7 +349,7 @@ export class StaticLayout extends Layout {
  * @param {object} [options] - Worker layout options such as layout kind, mode,
  * force constants, and sampling settings.
  */
-export class WorkerLayout extends Layout {
+export class WorkerLayout extends WorkerPositionLayout {
   constructor(network, visuals, options = {}) {
     super(network, visuals);
     this.worker = null;
@@ -230,10 +359,9 @@ export class WorkerLayout extends Layout {
   }
 
   async initialize() {
-    this.worker = new Worker(new URL('../workers/layoutWorker.js', import.meta.url), {
+    this._initializeWorker(new Worker(new URL('../workers/layoutWorker.js', import.meta.url), {
       type: 'module',
-    });
-    this.worker.onmessage = (event) => this.handleMessage(event.data);
+    }));
     this.worker.postMessage({
       type: 'init',
       nodeCount: this.network.nodeCapacity,
@@ -250,7 +378,7 @@ export class WorkerLayout extends Layout {
       return false;
     }
     const now = performance.now();
-    this.pending = true;
+    const topology = this._startWorkerTick();
     let positionsCopy = null;
     const snapshot = () => {
       positionsCopy = new Float32Array(this.visuals.nodePositions);
@@ -264,6 +392,7 @@ export class WorkerLayout extends Layout {
     this.worker.postMessage(
       {
         type: 'tick',
+        ...topology,
         timestamp: now,
         positions: positionsCopy,
         nodeIndices,
@@ -277,19 +406,8 @@ export class WorkerLayout extends Layout {
 
   handleMessage(message) {
     if (message?.type === 'positions' && message.positions instanceof Float32Array) {
-      let view = null;
-      const apply = () => {
-        view = this.visuals.nodePositions;
-        const count = Math.min(view.length, message.positions.length);
-        for (let i = 0; i < count; i += 1) {
-          view[i] = message.positions[i];
-        }
-      };
-      if (typeof this.visuals?.withBufferAccess === 'function') {
-        this.visuals.withBufferAccess(apply);
-      } else {
-        apply();
-      }
+      const view = this._acceptWorkerPositions(message.positions);
+      if (!view) return false;
       this.pending = false;
       this._updateRequested = false;
       // Inform downstream consumers that position-dependent buffers changed.
@@ -301,17 +419,9 @@ export class WorkerLayout extends Layout {
       return true;
     }
     if (message?.type === 'ready') {
-      this.pending = false;
       this._updateRequested = true;
     }
     return false;
-  }
-
-  dispose() {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
   }
 
   setSettings(next = {}, { reheat = false, reason = 'layout-settings' } = {}) {

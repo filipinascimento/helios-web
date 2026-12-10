@@ -1,3 +1,5 @@
+import { mountNodeMoveGesture } from './nodeMoveGesture.js';
+
 // Put the new node on the plane through the camera's focus, including in a
 // rotated 3D view and when a docked panel has inset the viewport.
 export function positionOnFocusPlane(camera, rect, x, y) {
@@ -45,12 +47,14 @@ export class ToolbarEditor {
   }
 
   setTool(tool) {
-    if (!['pointer', 'add-node', 'add-edge'].includes(tool)) throw new RangeError('Unknown network editing tool');
+    if (!['pointer', 'add-node', 'add-edge', 'move-nodes'].includes(tool)) throw new RangeError('Unknown network editing tool');
     if (tool !== 'pointer' && !this.helios.editing()) throw new Error('Network editing is disabled');
     if (tool === this.tool) return;
     const previous = this.tool;
     this.invalidatePicks();
     this.source = null;
+    this.moveGesture?.destroy();
+    this.moveGesture = null;
     this.tool = tool;
     if (previous === 'pointer') {
       this.canvas = this.helios._getInteractionCanvas();
@@ -77,10 +81,12 @@ export class ToolbarEditor {
       this.window = null;
       this.shift = false;
     }
+    if (tool === 'move-nodes') this.moveGesture = mountNodeMoveGesture(this.helios);
     this.changed();
   }
 
   invalidatePicks() {
+    this.moveGesture?.cancel();
     this.revision++;
     this.queue = { tail: Promise.resolve(), count: 0, nodesRemoved: false, edgesRemoved: false };
     if (this.helios._picking?.gesture) this.helios._picking.gesture.firstNodeClick = null;
@@ -123,13 +129,13 @@ export class ToolbarEditor {
   }
 
   setShift(shift) {
-    if (this.tool === 'pointer' || this.shift === shift) return;
+    if (this.tool === 'move-nodes' || this.tool === 'pointer' || this.shift === shift) return;
     this.shift = shift;
     this.changed();
   }
 
   changed() {
-    if (this.canvas) this.canvas.style.cursor = this.shift ? deleteCursor : 'crosshair';
+    if (this.canvas) this.canvas.style.cursor = this.tool === 'move-nodes' ? 'grab' : (this.shift ? deleteCursor : 'crosshair');
     this.onChange?.(this.tool, this.shift);
   }
 
@@ -149,7 +155,7 @@ export class ToolbarEditor {
   }
 
   click(x, y, rect, shift) {
-    if (this.tool === 'pointer' || !this.helios.editing()) return;
+    if (this.tool === 'pointer' || this.tool === 'move-nodes' || !this.helios.editing()) return;
     this.bindGraph();
     this.setShift(shift);
     const graph = this.graph;

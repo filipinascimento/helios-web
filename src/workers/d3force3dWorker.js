@@ -31,6 +31,8 @@ const defaultSettings = {
 const state = {
   settings: { ...defaultSettings },
   nodes: [],
+  sparseNodesById: null,
+  pins: null,
   links: [],
   weighted: false,
   simulation: null,
@@ -56,10 +58,15 @@ function copyNodePositionsToBuffer(buffer) {
   const use2D = state.settings.use2D;
   for (let i = 0; i < state.nodes.length; i += 1) {
     const node = state.nodes[i];
-    const base = i * 3;
+    const base = node.ID * 3;
     buffer[base] = node.x / POSITION_SCALE;
     buffer[base + 1] = node.y / POSITION_SCALE;
     buffer[base + 2] = use2D ? 0 : node.z / POSITION_SCALE;
+  }
+  if (use2D && state.pins) {
+    for (const [id, xyz] of state.pins) {
+      if (nodeForId(id)) buffer[id * 3 + 2] = xyz[2];
+    }
   }
 }
 
@@ -172,34 +179,55 @@ function applySettings() {
   updateStrengths();
 }
 
-function rebuildNodes(positions) {
-  const count = Math.floor(positions.length / 3);
-  state.nodes = new Array(count);
-  for (let i = 0; i < count; i += 1) {
-    const base = i * 3;
-    const node = {
+function applyConstraint(node, xyz) {
+  if (!node) return;
+  if (xyz) {
+    node.x = node.fx = xyz[0] * POSITION_SCALE;
+    node.y = node.fy = xyz[1] * POSITION_SCALE;
+    node.z = node.fz = xyz[2] * POSITION_SCALE;
+  } else {
+    node.fx = node.fy = node.fz = null;
+  }
+  node.vx = node.vy = node.vz = 0;
+}
+
+function nodeForId(id) {
+  return state.sparseNodesById ? state.sparseNodesById.get(id) : state.nodes[id];
+}
+
+function rebuildNodes(positions, ids, newNetwork) {
+  // Dense IDs can index the D3 simulation list directly even if the WASM
+  // column has extra capacity or the render order has changed.
+  const denseIds = ids.length === positions.length / 3 || !ids.some(id => id >= ids.length);
+  const nodes = new Array(ids.length);
+  const sparseNodesById = denseIds ? null : new Map();
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    const base = id * 3;
+    const existing = newNetwork ? null : nodeForId(id);
+    const node = existing && !existing.replaced ? existing : {
       x: positions[base] * POSITION_SCALE,
       y: positions[base + 1] * POSITION_SCALE,
       z: positions[base + 2] * POSITION_SCALE,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      ID: i,
-      strength: 1,
-      degree: 0,
+      vx: 0, vy: 0, vz: 0, ID: id, strength: 1, degree: 0,
     };
-    state.nodes[i] = node;
+    nodes[denseIds ? id : i] = node;
+    sparseNodesById?.set(id, node);
   }
-  if (state.simulation) {
-    state.simulation.nodes(state.nodes);
+  state.nodes = nodes;
+  state.sparseNodesById = sparseNodesById;
+  if (state.pins) {
+    for (const [id, xyz] of state.pins) applyConstraint(nodeForId(id), xyz);
   }
+  state.attractiveForce?.links([]);
+  state.simulation?.nodes(state.nodes);
 }
 
 function syncNodePositionsFromBuffer(positions, { resetVelocity = false } = {}) {
   const count = Math.min(state.nodes.length, Math.floor(positions.length / 3));
   for (let i = 0; i < count; i += 1) {
-    const base = i * 3;
     const node = state.nodes[i];
+    const base = node.ID * 3;
     node.x = positions[base] * POSITION_SCALE;
     node.y = positions[base + 1] * POSITION_SCALE;
     node.z = positions[base + 2] * POSITION_SCALE;
@@ -215,8 +243,8 @@ function rebuildLinks(edges, weights) {
   const linkCount = Math.floor(edges.length / 2);
   state.links = new Array(linkCount);
   for (let i = 0; i < linkCount; i += 1) {
-    const source = state.nodes[edges[i * 2]];
-    const target = state.nodes[edges[i * 2 + 1]];
+    const source = nodeForId(edges[i * 2]);
+    const target = nodeForId(edges[i * 2 + 1]);
     const link = { source, target };
     if (weights && weights.length === linkCount) {
       link.weight = weights[i];
@@ -315,6 +343,24 @@ self.onmessage = (event) => {
     self.postMessage({ type: 'ready' });
     return;
   }
+  if (data.type === 'constraints') {
+    state.pins ??= new Map();
+    for (const [id, xyz] of data.changes) {
+      if (xyz) state.pins.set(id, xyz);
+      else state.pins.delete(id);
+      applyConstraint(nodeForId(id), xyz);
+    }
+    if (!state.pins.size) state.pins = null;
+    return;
+  }
+  if (data.type === 'removed') {
+    // The store can recycle a deleted ID between two force steps.
+    for (const id of data.ids) {
+      const old = nodeForId(id);
+      if (old) old.replaced = true;
+    }
+    return;
+  }
   if (data.type === 'options') {
     if (data.settings) {
       state.settings = { ...state.settings, ...data.settings };
@@ -330,9 +376,9 @@ self.onmessage = (event) => {
       settingsChanged = true;
     }
 
-    const nodeCount = Math.floor(data.positions.length / 3);
-    if (!state.nodes.length || state.nodes.length !== nodeCount) {
-      rebuildNodes(data.positions);
+    const nodesChanged = data.nodesChanged || state.nodes.length !== data.nodeIndices.length;
+    if (nodesChanged) {
+      rebuildNodes(data.positions, data.nodeIndices, data.newNetwork);
       ensureSimulation();
       applySettings();
       settingsChanged = false;
@@ -340,7 +386,7 @@ self.onmessage = (event) => {
 
     if (data.edges instanceof Uint32Array) {
       const edgesChanged = data.edges.length !== state.lastEdgeCount;
-      if (!state.links.length || edgesChanged) {
+      if (nodesChanged || data.edgesChanged || edgesChanged) {
         rebuildLinks(data.edges, data.weights);
       }
     }

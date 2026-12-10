@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Drag individual nodes or move a selection as a group in 2D and 3D. Hold Alt (Option on Mac) at release to pin the nodes in the running layout.
+
 - Inspect shared and mixed attribute values across selected nodes and apply a field or vector component to the selection.
 
 - Inspect node and edge attributes. Enable editing to add nodes and edges or delete a mixed selection.

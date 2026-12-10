@@ -330,6 +330,25 @@ export class GpuForceLayout extends Layout {
     return this.positionDelegate;
   }
 
+  /**
+   * Hold nodes at display-space world coordinates in the active simulation.
+   * Supply all held nodes. With stable Map membership, pass just the changed IDs
+   * to update their targets. Removing a node releases it with zero velocity.
+   * @param {Map<number, ArrayLike<number>>} pins
+   * @param {Iterable<number>} [changedIds]
+   */
+  setNodeConstraints(pins, changedIds) {
+    this.positionDelegate.setNodeConstraints(this._buildDelegateContext(), pins, changedIds);
+  }
+
+  /** Read the active layout's display-space xyz triples, in the requested ID order.
+   * @param {Iterable<number>} ids
+   * @returns {Promise<Float32Array>}
+   */
+  async readNodePositions(ids) {
+    return this.positionDelegate.readNodePositions(this._buildDelegateContext(), ids);
+  }
+
   async initialize() {
     this._updateRequested = true;
   }

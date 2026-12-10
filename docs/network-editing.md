@@ -13,6 +13,14 @@ Turn on **Edit network** in the inspector. The editing tools appear in the top r
 - To change an attribute, inspect the element, edit the field, and apply the value. Categories offer the choices defined in the network. Numeric vectors expose one input per component.
 - Select one or more nodes or edges to reveal **Delete selection** at the left end of the toolbar. Confirm to remove the selection together. This also works on touchscreens.
 
+### Move and pin nodes
+
+Choose **Move nodes** (the node with four arrows), then drag a node to its new position. To move a group, select nodes with the lasso or rectangle first, switch to **Move nodes**, and grab any node in the selection. The group keeps its shape. Grabbing a node outside the selection moves just that node.
+
+While the layout runs, dragged nodes stay under your control and the rest of the graph can move. Release to let the layout take over again. To pin the nodes, hold **Alt** (**Option** on Mac) when you release. An ordinary drag and release frees the same nodes. Escape cancels an unfinished drag and restores its starting positions and pins.
+
+In 3D, the drag follows a plane parallel to the screen at the depth of the grabbed node. Rotate the camera and drag again to move along another plane. Pins belong to the current view and survive switching between the built-in layouts. Reopening the graph starts a new set of pins.
+
 ### Edit several nodes together
 
 Select two or more nodes with the lasso or rectangle, then open **Inspector**. The heading shows how many nodes you’re inspecting. A field shows its value when the selected nodes agree and **Multiple values** when they differ.

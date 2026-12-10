@@ -1101,12 +1101,21 @@ export class HeliosFilter {
 
 export class Layout {
   constructor(...args: any[]);
+  /** Hold nodes at world-space xyz coordinates. Omitted nodes resume layout motion. */
+  setNodeConstraints?(pins: ReadonlyMap<number, ArrayLike<number>>, changedIds?: Iterable<number>): void;
 }
 
 export class StaticLayout extends Layout {}
-export class WorkerLayout extends Layout {}
-export class D3Force3DLayout extends Layout {}
-export class GpuForceLayout extends Layout {}
+export class WorkerLayout extends Layout {
+  setNodeConstraints: NonNullable<Layout['setNodeConstraints']>;
+}
+export class D3Force3DLayout extends Layout {
+  setNodeConstraints: NonNullable<Layout['setNodeConstraints']>;
+}
+export class GpuForceLayout extends Layout {
+  setNodeConstraints: NonNullable<Layout['setNodeConstraints']>;
+  readNodePositions(ids: Iterable<number>): Promise<Float32Array>;
+}
 export interface LayoutTuningFeatures {
   nodeCount: number;
   edgeCount: number;
