@@ -628,16 +628,15 @@ export const defaultStylesText = `
 .helios-ui-inspector-prompt[hidden], .helios-ui-inspector [hidden] { display: none; }
 .helios-ui-inspector__pick { display: none; }
 .helios-ui[data-interface-mode="fullscreen"] .helios-ui-inspector__pick { display: block; }
-.helios-ui-inspector > label, .helios-ui-inspector__lookup,
+.helios-ui-inspector > label,
 .helios-ui-inspector__summary, .helios-ui-inspector__values { display: flex; align-items: center; gap: 5px; }
 .helios-ui-inspector__summary, .helios-ui-inspector > label { justify-content: space-between; }
-.helios-ui-inspector__lookup input, .helios-ui-inspector__values { flex: 1; min-width: 0; }
+.helios-ui-inspector__values { flex: 1; min-width: 0; }
 .helios-ui-inspector input, .helios-ui-inspector select {
   max-width: 100%; min-width: 0; width: 100%; box-sizing: border-box; padding: 3px 5px;
   font: inherit; color: inherit; background: var(--helios-ui-control-bg);
   border: 1px solid var(--helios-ui-control-border); border-radius: 4px;
 }
-.helios-ui-inspector__lookup select { width: auto; }
 .helios-ui-inspector__field {
   display: grid; grid-template-columns: minmax(4em, 2fr) minmax(4em, 3fr) auto;
   gap: 5px; padding: 4px 0; align-items: center; border-top: 1px solid var(--helios-ui-border);

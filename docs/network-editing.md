@@ -1,6 +1,6 @@
 # Edit and inspect a network
 
-Open **Inspector** in the Helios app, then click a node or edge. The panel shows the element’s ID and attributes. For an edge, it also shows the source and target. You can inspect a specific element by choosing **Node** or **Edge**, entering its ID, and clicking **Inspect**. On a narrow screen, choose **Pick on graph**, then tap an element to return to its details.
+Open **Inspector** in the Helios app, then click a node or edge. The panel shows the element’s ID and attributes. For an edge, it also shows the source and target. On a narrow screen, choose **Pick on graph**, then tap an element to return to its details.
 
 ## Change the graph
 

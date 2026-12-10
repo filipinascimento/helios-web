@@ -114,22 +114,6 @@ export function createInspectorPanel(ui, options) {
   const editing = createToggleControl({ checked: helios.editing(), ariaLabel: 'Edit network' });
   switchLabel.append('Edit network', editing);
   switchLabel.hidden = options.editable !== true;
-  const find = doc.createElement('form');
-  find.className = 'helios-ui-inspector__lookup';
-  const scope = doc.createElement('select');
-  scope.setAttribute('aria-label', 'Element type');
-  scope.add(new Option('Node', 'node'));
-  scope.add(new Option('Edge', 'edge'));
-  const id = doc.createElement('input');
-  id.type = 'number';
-  id.min = '0';
-  id.step = '1';
-  id.required = true;
-  id.placeholder = 'ID';
-  id.setAttribute('aria-label', 'Element ID');
-  const inspect = makeButton(doc, 'Inspect');
-  inspect.type = 'submit';
-  find.append(scope, id, inspect);
   const pickOnGraph = makeButton(doc, 'Pick on graph');
   pickOnGraph.classList.add('helios-ui-inspector__pick');
   const status = doc.createElement('div');
@@ -143,7 +127,7 @@ export function createInspectorPanel(ui, options) {
   const select = makeButton(doc, 'Select');
   summary.append(heading, select);
   const fields = doc.createElement('div');
-  root.append(switchLabel, find, pickOnGraph, status, summary, fields);
+  root.append(switchLabel, pickOnGraph, status, summary, fields);
 
   let target = null;
   let group = false;
@@ -193,8 +177,6 @@ export function createInspectorPanel(ui, options) {
     group = false;
     groupIds = null;
     target = kind ? { scope: kind, id: index } : null;
-    scope.value = kind ?? 'node';
-    id.value = kind ? String(index) : '';
     render();
   }
   function showSelectedNodes() {
@@ -202,8 +184,6 @@ export function createInspectorPanel(ui, options) {
     group = true;
     groupIds = null;
     target = null;
-    scope.value = 'node';
-    id.value = '';
     status.textContent = '';
     refresh();
   }
@@ -342,7 +322,7 @@ export function createInspectorPanel(ui, options) {
     intersects = entries[entries.length - 1].isIntersecting;
     syncPicking();
   });
-  intersection.observe(root);
+  intersection.observe(panel.element);
   const visibility = new MutationObserver(syncPicking);
   visibility.observe(panel.element, { attributes: true, attributeFilter: ['data-collapsed', 'hidden', 'data-interface-visible', 'data-interface-state'] });
   visibility.observe(ui.container, { attributes: true, attributeFilter: ['data-interface-visible'] });
@@ -355,11 +335,6 @@ export function createInspectorPanel(ui, options) {
     else selection.setEdgeSelected(target.id, !selection.state.selectedEdges.has(target.id));
   });
   editing.addEventListener('change', () => helios.editing(editing.checked));
-  find.addEventListener('submit', event => {
-    event.preventDefault();
-    status.textContent = '';
-    inspectElement(scope.value, id.valueAsNumber);
-  });
   doc.addEventListener('keydown', escape);
   subscriptions = [
     helios.on('inspector:pick', onGraphClick), helios.on('network:replaced', bindNetwork),

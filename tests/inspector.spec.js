@@ -16,8 +16,22 @@ async function openInspector(page, editable = true) {
 
 test('inspector edits typed fields and observes direct edits and deletion', async ({ page }) => {
   const panel = await openInspector(page);
-  await panel.getByRole('spinbutton', { name: 'Element ID' }).fill('0');
-  await panel.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Inspect', exact: true })).toHaveCount(0);
+  await expect(panel.getByLabel('Element ID')).toHaveCount(0);
+  await expect(panel.getByLabel('Element type')).toHaveCount(0);
+  await panel.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => window.__helios._inspectorPickingUsers > 0);
+  const point = await page.evaluate(() => {
+    const h = window.__helios;
+    const camera = h.renderer.camera;
+    const rect = h.layers.canvas.getBoundingClientRect();
+    // Node 0 is at (-80, 0) in the directed fixture.
+    return {
+      x: rect.left + rect.width * (0.5 + (camera.pan2D[0] - 80 * camera.zoom) / camera.viewport.width),
+      y: rect.top + rect.height * (0.5 - camera.pan2D[1] / camera.viewport.height),
+    };
+  });
+  await page.mouse.click(point.x, point.y);
   await expect(panel.getByText('Node 0', { exact: true })).toBeVisible();
   await expect(panel.getByText('A', { exact: true })).toBeVisible();
   const edit = panel.getByRole('switch', { name: 'Edit network' });
@@ -161,14 +175,14 @@ test('a read-only inspector can be removed without enabling hover tracking or le
   const panel = await openInspector(page, false);
   await expect(panel.getByRole('switch', { name: 'Edit network' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Add node' })).toHaveCount(0);
-  await panel.getByRole('spinbutton', { name: 'Element ID' }).scrollIntoViewIfNeeded();
+  await panel.scrollIntoViewIfNeeded();
   const pickingUsers = () => page.evaluate(() => window.__helios._inspectorPickingUsers ?? 0);
   await expect.poll(pickingUsers).toBe(1);
   await page.evaluate(() => { window.__helios.ui.panelManager.getPanel('helios-ui-inspector').setCollapsed(true); });
   await expect.poll(pickingUsers).toBe(0);
   await page.evaluate(() => { window.__helios.ui.panelManager.getPanel('helios-ui-inspector').setCollapsed(false); });
   // Collapsing the last panel can clamp the dock's scroll position.
-  await panel.getByRole('spinbutton', { name: 'Element ID' }).scrollIntoViewIfNeeded();
+  await panel.scrollIntoViewIfNeeded();
   await expect.poll(pickingUsers).toBe(1);
   await page.evaluate(() => { window.__helios.ui.interfaceBehavior.interfaceVisible(false); });
   await expect.poll(pickingUsers).toBe(0);
