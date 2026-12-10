@@ -320,6 +320,20 @@ test('quick control buttons toggle fit, layout, and zoom', () => {
   assert.ok(helios.scheduler.renderRequests > 0);
 });
 
+test('zoom buttons preserve the panned center even when the scale is clamped', () => {
+  const { helios } = createHarness();
+  const camera = helios.renderer.camera;
+  Object.assign(camera, { pan2D: [80, -40, 0], zoom: 2, minZoom: 1.9, maxZoom: 2.1 });
+  const controls = helios._setupQuickControls();
+  for (const [button, expectedZoom] of [['zoom-in', 2.1], ['zoom-out', 1.9]]) {
+    controls.querySelector('[data-helios-quick-control="' + button + '"]').click();
+    const { pose } = helios.setCameraPoseCalls.at(-1);
+    assert.equal(pose.zoom, expectedZoom);
+    assert.deepEqual(Array.from(pose.pan2D), [40 * expectedZoom, -20 * expectedZoom, 0]);
+    camera.pan2D = pose.pan2D;
+  }
+});
+
 test('optional area buttons share one active tool with the selection behavior', () => {
   const { helios } = createHarness();
   helios._quickControlsConfig.areaSelection = true;

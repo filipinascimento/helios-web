@@ -136,3 +136,38 @@ for (const mode of ['2d', '3d']) {
     await expect(canvas).toHaveCSS('cursor', 'help');
   });
 }
+
+for (const mode of ['2d', '3d']) {
+  test('zoom buttons keep the current viewport center after panning in ' + mode, async ({ page }) => {
+    const { x, y } = await open(page, mode);
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 84, y - 47, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    const anchor = await page.evaluate(() => {
+      const c = window.__helios.renderer.camera;
+      return c.mode === '2d'
+        ? [-c.pan2D[0] / c.zoom, -c.pan2D[1] / c.zoom, 0]
+        : Array.from(c.target, (v, i) => v + c.pan3D[i]);
+    });
+    expect(Math.hypot(...anchor)).toBeGreaterThan(1);
+    const start = await pose(page);
+    for (const name of ['zoom-in', 'zoom-out']) {
+      await button(page, name).click();
+      const pixelOffset = await page.evaluate(([x, y, z]) => {
+        const h = window.__helios;
+        const m = h.renderer.camera.getUniforms().viewProjection;
+        const clip = i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i];
+        const rect = h.layers.canvas.getBoundingClientRect();
+        return Math.hypot(clip(0) * rect.width, clip(1) * rect.height) / (2 * clip(3));
+      }, anchor);
+      expect(pixelOffset).toBeLessThan(0.1);
+      const current = await pose(page);
+      const magnification = mode === '2d' ? current.zoom / start.zoom : start.distance / current.distance;
+      if (name === 'zoom-in') expect(magnification).toBeGreaterThan(1);
+      else expect(magnification).toBeCloseTo(1, 5);
+    }
+  });
+}

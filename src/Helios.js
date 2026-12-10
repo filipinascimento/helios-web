@@ -12892,7 +12892,13 @@ export class Helios extends EventTarget {
       const max = Math.max(min, Number(camera.maxZoom ?? Number.POSITIVE_INFINITY));
       const nextZoom = clamp(current * scale, min, max);
       if (Math.abs(nextZoom - current) <= 1e-9) return false;
-      this.setCameraPose?.({ zoom: nextZoom }, { source: 'ui' });
+      // 2D pan is measured in screen units. Scale it with the zoom to keep
+      // the world point under the viewport center in the same place.
+      const [centerX, centerY] = resolve2DCenterFromPose(pose);
+      this.setCameraPose?.({
+        zoom: nextZoom,
+        pan2D: [-centerX * nextZoom, -centerY * nextZoom, pose.pan2D[2]],
+      }, { source: 'ui' });
     }
     this._syncQuickControls();
     return true;

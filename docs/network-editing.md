@@ -15,7 +15,7 @@ Turn on **Edit network** in the inspector. The editing tools appear in the top r
 
 ### Navigate while editing
 
-Scroll or pinch over the graph to zoom with any tool selected. With **Move nodes**, **Add node**, or **Add edge** active, drag empty space to pan in 2D or rotate in 3D. **Rectangle selection** and **Lasso selection** use a one-pointer background drag to draw the selection.
+Click **+** or **−** to zoom around the center of the visible graph, including after panning. You can also scroll or pinch over the graph with any tool selected. With **Move nodes**, **Add node**, or **Add edge** active, drag empty space to pan in 2D or rotate in 3D. **Rectangle selection** and **Lasso selection** use a one-pointer background drag to draw the selection.
 
 You can scroll or use a trackpad pinch while dragging with the mouse. On a touchscreen, placing a second finger takes over from an unfinished edit or selection. A node being dragged returns to its starting position, and an unfinished edge or selection outline is discarded. The same tool stays selected after navigation.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The + and − buttons keep the current graph center fixed when zooming a panned 2D view.
+
 - Graph cursors now follow picking, navigation, selection, and editing gestures. Set `interactionCursors` to customize the feedback or turn it off.
 
 - Hovering or selecting nodes keeps the running GPU force layout on the same trajectory. Draw-order changes no longer rebuild its topology.
