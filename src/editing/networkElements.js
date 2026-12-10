@@ -121,3 +121,83 @@ export function writeElementAttribute(network, scope, id, name, value) {
   });
   bumpAttributeRange(network, scope, name, id, id + 1);
 }
+
+// Compare only selected rows. Once every component differs, later rows cannot
+// change what the inspector displays. Keep WASM views inside their access scope.
+export function inspectSelectedNodes(network, ids) {
+  const first = ids[0];
+  const item = inspectNetworkElement(network, 'node', first);
+  if (!item) return null;
+  for (const field of item.attributes) {
+    const { name, type, dimension } = field;
+    const mixed = field.mixed = Array(dimension).fill(false);
+    if (type === 'string') {
+      mixed[0] = ids.some(id => id !== first && network.getNodeStringAttribute(name, id) !== field.value);
+    } else if (type === 'multiCategory') {
+      network.withBufferAccess(() => {
+        const { offsets, ids: categories, weights } = network.getNodeMultiCategoryBuffers(name);
+        const start = offsets[first];
+        const length = offsets[first + 1] - start;
+        mixed[0] = ids.some(id => {
+          const from = offsets[id];
+          if (offsets[id + 1] - from !== length) return true;
+          for (let i = 0; i < length; i++) {
+            if (categories[start + i] !== categories[from + i] ||
+                (weights && !Object.is(weights[start + i], weights[from + i]))) return true;
+          }
+          return false;
+        });
+      });
+    } else if (type === 'javascript' || type === 'data') {
+      network.withBufferAccess(() => {
+        const buffer = network.getNodeAttributeBuffer(name);
+        const initial = buffer.get(first);
+        mixed[0] = ids.some(id => id !== first && !Object.is(buffer.get(id), initial));
+      });
+    } else if (field.editable) {
+      network.withBufferAccess(() => {
+        const { view } = network.getNodeAttributeBuffer(name);
+        let common = dimension;
+        for (let row = 1; row < ids.length && common; row++) {
+          for (let c = 0; c < dimension; c++) {
+            if (!mixed[c] && !Object.is(view[first * dimension + c], view[ids[row] * dimension + c])) {
+              mixed[c] = true;
+              common--;
+            }
+          }
+        }
+      });
+    }
+  }
+  return item;
+}
+
+// Only components the user touched are written. All IDs and new values are
+// validated before changing the graph, and a numeric edit sends one notification.
+export function writeSelectedNodeAttribute(network, ids, name, values, components) {
+  const field = fieldInfo(network, 'Node', name);
+  if (!field?.editable) throw new TypeError('Unknown or read-only node attribute "' + name + '"');
+  const changes = Array.from(components, c => {
+    if (!Number.isInteger(c) || c < 0 || c >= field.dimension) throw new RangeError('Unknown attribute component');
+    return [c, normalizeScalar(field, values[c])];
+  });
+  if (!changes.length || !ids.length) return;
+  let start = Infinity;
+  let end = 0;
+  for (const id of ids) {
+    if (!hasElement(network, 'node', id)) throw new RangeError('Unknown node ID ' + id);
+    start = Math.min(start, id);
+    end = Math.max(end, id + 1);
+  }
+  if (field.type === 'string') {
+    for (const id of ids) network.setNodeStringAttribute(name, id, changes[0][1]);
+    return;
+  }
+  network.withBufferAccess(() => {
+    const { view } = network.getNodeAttributeBuffer(name);
+    for (const id of ids) {
+      for (const [c, value] of changes) view[id * field.dimension + c] = value;
+    }
+  });
+  bumpAttributeRange(network, 'node', name, start, end, ids);
+}

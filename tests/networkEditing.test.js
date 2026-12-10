@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import HeliosNetwork, { AttributeType } from 'helios-network';
+import { inspectSelectedNodes, writeSelectedNodeAttribute } from '../src/editing/networkElements.js';
 import { Helios } from '../src/Helios.js';
 import { VisualAttributes } from '../src/pipeline/VisualAttributes.js';
 import { MapperCollection, createDefaultMappers } from '../src/pipeline/Mapper.js';
@@ -141,10 +142,19 @@ test('a large network remaps one edited row and seeds only new rows', async t =>
   await Promise.resolve();
   assert.deepEqual(applied, [1]);
   assert.equal(network.withBufferAccess(() => network.getNodeAttributeBuffer(NODE_SIZE_ATTRIBUTE).view[id]), 6);
+  const ids = [0, id];
+  const score = () => inspectSelectedNodes(network, ids).attributes.find(field => field.name === 'score');
+  assert.deepEqual(score().mixed, [true]);
+  assert.throws(() => writeSelectedNodeAttribute(network, ids, 'score', [Infinity], [0]), /Invalid/);
+  writeSelectedNodeAttribute(network, ids, 'score', [3], [0]);
+  await Promise.resolve();
+  assert.deepEqual(score().mixed, [false]);
+  assert.equal(score().value, 3);
+  assert.deepEqual(applied, [1, 2]);
   network.removeNodes([id]);
   network.addNodes(1);
   await Promise.resolve();
-  assert.deepEqual(applied, [1, 1]);
+  assert.deepEqual(applied, [1, 2, 1]);
 });
 
 test('state aliases and dictionary remaps update mapped node and edge values', async t => {
@@ -235,4 +245,15 @@ test('editing a direct node-sourced edge channel keeps the original node storage
   assert.equal(network.__heliosVisualConfig.edge.width.source, 'node');
   assert.equal(network.__heliosVisualConfig.edge.width.nodeAttribute, 'capacity');
   assert.equal(network.hasEdgeAttribute('_helios_visuals_edge_width'), false);
+});
+
+test('selected node inspection compares multi-category entries and their weights', async t => {
+  const { network } = await makeView(t);
+  network.defineNodeMultiCategoryAttribute('tags', true);
+  network.setNodeMultiCategoryEntry('tags', 0, ['A', 'B'], [1, 0.5]);
+  network.setNodeMultiCategoryEntry('tags', 3, ['A', 'B'], [1, 0.5]);
+  const mixed = () => inspectSelectedNodes(network, [0, 3]).attributes.find(field => field.name === 'tags').mixed;
+  assert.deepEqual(mixed(), [false]);
+  network.setNodeMultiCategoryEntry('tags', 3, ['A', 'B'], [1, 0.25]);
+  assert.deepEqual(mixed(), [true]);
 });

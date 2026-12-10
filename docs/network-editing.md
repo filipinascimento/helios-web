@@ -13,6 +13,12 @@ Turn on **Edit network** in the inspector. The editing tools appear in the top r
 - To change an attribute, inspect the element, edit the field, and apply the value. Categories offer the choices defined in the network. Numeric vectors expose one input per component.
 - Select one or more nodes or edges to reveal **Delete selection** at the left end of the toolbar. Confirm to remove the selection together. This also works on touchscreens.
 
+### Edit several nodes together
+
+Select two or more nodes with the lasso or rectangle, then open **Inspector**. The heading shows how many nodes you’re inspecting. A field shows its value when the selected nodes agree and **Multiple values** when they differ.
+
+Turn on **Edit network**, enter a value or choose a category, and click **Apply** beside that field. The edit applies to the selected nodes. For a vector, you can change one component and keep each node’s other components. Changing the selection discards unapplied edits.
+
 ## Select nodes by area
 
 Click **Rectangle selection** or **Lasso selection** in the top row, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. A click or tap without dragging clears the selected nodes and keeps any selected edges. Shift-click keeps the nodes selected. Click the active tool again or press Escape to resume normal navigation.

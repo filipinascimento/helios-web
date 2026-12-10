@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inspect shared and mixed attribute values across selected nodes and apply a field or vector component to the selection.
+
 - Inspect node and edge attributes. Enable editing to add nodes and edges or delete a mixed selection.
 - Keep Add node or Add edge active for repeated edits in the new L-shaped toolbar. Hold Shift to remove an individual node or edge. Delete selection appears when editing a nonempty selection.
 - Select visible nodes using rectangle and lasso tools in the top row. The active tool has a solid highlight. Click or tap to clear selected nodes, or Shift-click to keep them.

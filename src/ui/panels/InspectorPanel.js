@@ -1,3 +1,4 @@
+import { inspectSelectedNodes, writeSelectedNodeAttribute } from '../../editing/networkElements.js';
 import { createToggleControl } from '../controls/createToggleControl.js';
 
 function printable(value) {
@@ -25,6 +26,7 @@ function fieldEditor(doc, attribute, write) {
   const inputs = doc.createElement('div');
   inputs.className = 'helios-ui-inspector__values';
   const components = [];
+  const touched = new Set();
   const makeInput = (v, i) => {
     const type = attribute.type;
     const choice = type === 'category' || type === 'boolean';
@@ -42,7 +44,20 @@ function fieldEditor(doc, attribute, write) {
     } else {
       el.type = 'text';
     }
-    el.value = printable(v);
+    if (attribute.mixed?.[i]) {
+      if (attribute.dimension > 1) inputs.classList.add('helios-ui-inspector__values--mixed');
+      if (choice) {
+        const placeholder = new Option('Multiple values', '');
+        placeholder.disabled = true;
+        el.add(placeholder, 0);
+      } else {
+        el.placeholder = 'Multiple values';
+        el.required = false;
+      }
+      el.value = '';
+    } else {
+      el.value = printable(v);
+    }
     el.setAttribute('aria-label', attribute.dimension > 1 ? attribute.name + ' ' + (i + 1) : attribute.name);
     inputs.append(el);
     components.push(el);
@@ -55,7 +70,14 @@ function fieldEditor(doc, attribute, write) {
     save.type = 'submit';
     save.hidden = true;
     form.append(inputs, save);
-    const markDirty = () => { save.hidden = false; form.dataset.dirty = 'true'; };
+    const markDirty = event => {
+      const index = components.indexOf(event.target);
+      if (index < 0) return;
+      touched.add(index);
+      if (event.target.type === 'number') event.target.required = true;
+      save.hidden = false;
+      form.dataset.dirty = 'true';
+    };
     form.addEventListener('input', markDirty);
     form.addEventListener('change', markDirty);
     form.addEventListener('submit', event => {
@@ -65,7 +87,8 @@ function fieldEditor(doc, attribute, write) {
         if (el.type === 'number' || attribute.type === 'category') return Number(el.value);
         return el.value;
       });
-      if (write(attribute.name, attribute.dimension > 1 ? values : values[0])) {
+      if (touched.size && write(attribute, values, touched)) {
+        touched.clear();
         delete form.dataset.dirty;
         save.hidden = true;
       }
@@ -76,6 +99,7 @@ function fieldEditor(doc, attribute, write) {
     value.textContent = attribute.type === 'category'
       ? attribute.choices?.find(item => item.id === attribute.value)?.label ?? printable(attribute.value)
       : printable(attribute.value);
+    if (attribute.mixed?.some(Boolean)) value.textContent = 'Multiple values';
     form.append(value);
   }
   return form;
@@ -122,6 +146,8 @@ export function createInspectorPanel(ui, options) {
   root.append(switchLabel, find, pickOnGraph, status, summary, fields);
 
   let target = null;
+  let group = false;
+  let groupIds = null;
   let frame = null;
   let pickingOnGraph = false;
   let networkOff = [];
@@ -133,7 +159,10 @@ export function createInspectorPanel(ui, options) {
     const active = ui.container.dataset.interfaceVisible !== 'false' &&
       (pickingOnGraph || (intersects && !panel.collapsed() && !panel.element.hidden &&
         panel.element.dataset.interfaceState !== 'background' && panel.element.dataset.interfaceVisible !== 'false'));
-    if (active && !releasePicking) releasePicking = helios._retainInspectorPicking();
+    if (active && !releasePicking) {
+      releasePicking = helios._retainInspectorPicking();
+      if (group) refresh();
+    }
     if (!active && releasePicking) {
       releasePicking();
       releasePicking = null;
@@ -144,7 +173,7 @@ export function createInspectorPanel(ui, options) {
   const selection = options.editable === true ? helios.getBehavior('selection') : null;
   function syncSelection() {
     const state = selection?.state;
-    select.hidden = !target || !selection || !editable();
+    select.hidden = group || !target || !selection || !editable();
     const selected = target?.scope === 'node'
       ? state?.selectedNodes.has(target.id) : state?.selectedEdges.has(target?.id);
     select.textContent = selected ? 'Deselect' : 'Select';
@@ -155,14 +184,49 @@ export function createInspectorPanel(ui, options) {
     fields.replaceChildren();
   }
   function inspectElement(kind, index) {
-    if (target?.scope !== kind || target?.id !== index) resetRows();
+    const selected = helios.behaviors?.get('selection')?.state.selectedNodes;
+    if (kind === 'node' && selected?.size > 1 && selected.has(index)) {
+      showSelectedNodes();
+      return;
+    }
+    if (group || target?.scope !== kind || target?.id !== index) resetRows();
+    group = false;
+    groupIds = null;
     target = kind ? { scope: kind, id: index } : null;
     scope.value = kind ?? 'node';
     id.value = kind ? String(index) : '';
     render();
   }
+  function showSelectedNodes() {
+    resetRows();
+    group = true;
+    groupIds = null;
+    target = null;
+    scope.value = 'node';
+    id.value = '';
+    status.textContent = '';
+    refresh();
+  }
+  function selectionChanged({ detail }) {
+    const selected = detail.state.selectedNodes;
+    if (detail.storageKeys?.includes('selection.selectedNodes') ||
+        ['restore', 'restore-attribute', 'detach', 'network-replaced'].includes(detail.reason)) {
+      if (selected.size > 1) showSelectedNodes();
+      else if (group) inspectElement(selected.size ? 'node' : null, selected.values().next().value);
+    }
+    syncSelection();
+  }
   function render() {
-    const item = target && helios.inspectElement(target.scope, target.id);
+    if (group && !releasePicking) return;
+    if (group && !groupIds) {
+      const selected = helios.behaviors?.get('selection')?.state.selectedNodes ?? [];
+      groupIds = [];
+      for (const index of selected) {
+        if (helios.network.hasNodeIndex(index)) groupIds.push(index);
+      }
+    }
+    const item = group ? inspectSelectedNodes(helios.network, groupIds)
+      : target && helios.inspectElement(target.scope, target.id);
     summary.hidden = !item;
     if (!item) {
       if (target) status.textContent = 'This ' + target.scope + ' no longer exists.';
@@ -172,13 +236,17 @@ export function createInspectorPanel(ui, options) {
       resetRows();
       return;
     }
-    heading.textContent = item.scope === 'node' ? 'Node ' + item.id : 'Edge ' + item.id +
+    heading.textContent = group ? groupIds.length + ' selected nodes' : item.scope === 'node' ? 'Node ' + item.id : 'Edge ' + item.id +
       ' (' + item.source + (helios.network.directed ? ' → ' : ' — ') + item.target + ')';
     syncSelection();
     const retained = new Map();
-    const write = editable() ? (name, value) => {
+    const ids = groupIds;
+    const write = editable() ? (field, values, touched) => {
       try {
-        helios.setElementAttribute(item.scope, item.id, name, value);
+        if (!editable() || (ids && ids !== groupIds)) return false;
+        if (ids) writeSelectedNodeAttribute(helios.network, ids, field.name, values, touched);
+        else helios.setElementAttribute(item.scope, item.id, field.name, field.dimension > 1 ? values : values[0]);
+        refresh();
         status.textContent = '';
         return true;
       } catch (error) {
@@ -188,7 +256,7 @@ export function createInspectorPanel(ui, options) {
     } : null;
     for (const attr of item.attributes) {
       const prior = rows.get(attr.name);
-      const signature = [attr.type, attr.dimension, Boolean(write && attr.editable), printable(attr.value),
+      const signature = [attr.type, attr.dimension, Boolean(write && attr.editable), attr.mixed, printable(attr.value),
         ...(attr.choices ?? []).map(choice => [choice.id, choice.label])];
       const key = JSON.stringify(signature);
       const keep = prior && (prior.key === key || (prior.el.dataset.dirty && write && attr.editable && prior.type === attr.type && prior.dimension === attr.dimension));
@@ -201,7 +269,7 @@ export function createInspectorPanel(ui, options) {
     rows = retained;
   }
   function refresh() {
-    if (!target || frame !== null) return;
+    if ((!group && !target) || (group && !releasePicking) || frame !== null) return;
     frame = ui._scheduleFrame(() => { frame = null; render(); });
   }
   function pickOnGraphMode(active) {
@@ -226,12 +294,16 @@ export function createInspectorPanel(ui, options) {
     if (!releasePicking) return;
     pickOnGraphMode(false);
     status.textContent = '';
-    inspectElement(detail.kind, detail.index);
+    const selected = helios.behaviors?.get('selection')?.state.selectedNodes;
+    if (detail.kind !== 'edge' && selected?.size > 1) showSelectedNodes();
+    else inspectElement(detail.kind, detail.index);
   }
   function bindNetwork() {
     networkOff.forEach(off => off());
     const net = helios.network;
     const changed = ({ detail }) => {
+      if (group && detail.scope === 'node' && !detail.name?.startsWith('_helios') &&
+          (detail.index == null || helios.behaviors.get('selection')?.state.selectedNodes.has(detail.index))) refresh();
       if (target?.scope === detail.scope && !detail.name?.startsWith('_helios') &&
           (detail.index == null || detail.index === target.id)) refresh();
     };
@@ -246,6 +318,8 @@ export function createInspectorPanel(ui, options) {
       net.on('nodes:removed', removed), net.on('edges:removed', removed),
     ];
     inspectElement(null);
+    const selected = helios.behaviors?.get('selection')?.state.selectedNodes;
+    if (selected?.size > 1) showSelectedNodes();
     status.textContent = '';
   }
   const escape = event => { if (pickingOnGraph && event.key === 'Escape') pickOnGraphMode(false); };
@@ -289,9 +363,8 @@ export function createInspectorPanel(ui, options) {
   doc.addEventListener('keydown', escape);
   subscriptions = [
     helios.on('inspector:pick', onGraphClick), helios.on('network:replaced', bindNetwork),
-    helios.on('editing:changed', syncEditing),
+    helios.on('editing:changed', syncEditing), helios.on('selection:changed', selectionChanged),
   ];
-  if (selection) subscriptions.push(selection.on('change', syncSelection));
   bindNetwork();
   syncEditing();
   return panel;

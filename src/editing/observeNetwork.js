@@ -76,6 +76,7 @@ export function observeNetwork(helios, network, seedBounds) {
     if (mapped(detail.scope, detail.name)) {
       const range = currentAttributeRange(network, detail.scope, detail.name);
       if (detail.index != null) markRows(changes, detail.scope, [detail.index]);
+      else if (range?.indices) markRows(changes, detail.scope, range.indices);
       else if (range && range.end - range.start <= 2048) {
         const rows = changes[detail.scope];
         if (rows) {

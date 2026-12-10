@@ -1,3 +1,4 @@
+import { AttributeType } from 'helios-network';
 import { expect, test } from '@playwright/test';
 
 async function openInspector(page, editable = true) {
@@ -220,4 +221,68 @@ test.describe('touch editing', () => {
     await expect.poll(counts).toEqual([original[0] + 2, original[1] + 1]);
     await expect(toolbar(page, 'add-edge')).toHaveAttribute('aria-pressed', 'true');
   });
+});
+
+test('multi-node inspector shows shared and mixed values and edits only the selected rows', async ({ page }) => {
+  const panel = await openInspector(page);
+  await page.evaluate(types => {
+    const h = window.__helios;
+    h.network.addNodes(1);
+    h.network.defineNodeAttribute('vector', types.Integer, 2);
+    h.network.defineNodeAttribute('active', types.Boolean);
+    h.network.defineNodeAttribute('group', types.Category);
+    h.network.setNodeAttributeCategoryDictionary('group', [{ id: 1, label: 'First' }, { id: 2, label: 'Second' }]);
+    h.network.withBufferAccess(() => {
+      h.network.getNodeAttributeBuffer('vector').view.set([1, 10, 2, 20, 3, 30]);
+      h.network.getNodeAttributeBuffer('active').view.set([0, 1, 1]);
+      h.network.getNodeAttributeBuffer('group').view.set([1, 2, 1]);
+    });
+    h.network.nodeAttribute('visits', (_v, id) => id + 2, { type: 'integer' });
+    h.behavior.selection.selectNodes([0, 1], { mode: 'replace' });
+  }, AttributeType);
+  await expect(panel.getByText('2 selected nodes', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Multiple values', { exact: true }).first()).toBeVisible();
+  await panel.getByRole('switch', { name: 'Edit network' }).click();
+  const label = panel.getByRole('textbox', { name: 'label', exact: true });
+  const visits = panel.getByRole('spinbutton', { name: 'visits', exact: true });
+  await expect(label).toHaveAttribute('placeholder', 'Multiple values');
+  await expect(visits).toHaveAttribute('placeholder', 'Multiple values');
+  const labels = () => page.evaluate(() => [0, 1, 2].map(id => window.__helios.network.getNodeStringAttribute('label', id)));
+  const original = await labels();
+  await label.fill('Shared');
+  await panel.getByRole('button', { name: 'Apply label' }).click();
+  await expect.poll(labels).toEqual(['Shared', 'Shared', original[2]]);
+  await expect(label).toHaveValue('Shared');
+  await page.evaluate(() => window.__helios.network.setNodeStringAttribute('label', 1, 'Different'));
+  await expect(label).toHaveAttribute('placeholder', 'Multiple values');
+  await visits.fill('42');
+  await panel.getByRole('button', { name: 'Apply visits' }).click();
+  await expect(visits).toHaveValue('42');
+  expect(await page.evaluate(() => {
+    const h = window.__helios;
+    return h.network.withBufferAccess(() => [...h.network.getNodeAttributeBuffer('visits').view.slice(0, 3)]);
+  })).toEqual([42, 42, 4]);
+  const firstComponent = panel.getByRole('spinbutton', { name: 'vector 1' });
+  await firstComponent.fill('7');
+  await panel.getByRole('button', { name: 'Apply vector' }).click();
+  await expect(firstComponent).toHaveValue('7');
+  await expect(panel.getByRole('spinbutton', { name: 'vector 2' })).toHaveAttribute('placeholder', 'Multiple values');
+  expect(await page.evaluate(() => {
+    const n = window.__helios.network;
+    return n.withBufferAccess(() => [...n.getNodeAttributeBuffer('vector').view.slice(0, 6)]);
+  })).toEqual([7, 10, 7, 20, 3, 30]);
+  for (const [name, choice] of [['group', 'First'], ['active', 'False']]) {
+    const control = panel.getByRole('combobox', { name, exact: true });
+    await expect(control.locator('option:checked')).toHaveText('Multiple values');
+    await control.selectOption({ label: choice });
+    await panel.getByRole('button', { name: 'Apply ' + name }).click();
+    await expect(control.locator('option:checked')).toHaveText(choice);
+  }
+  await label.fill('Unapplied draft');
+  await page.evaluate(() => window.__helios.behavior.selection.selectNodes([1, 2], { mode: 'replace' }));
+  await expect(label).toHaveValue('');
+  await expect(panel.getByRole('button', { name: 'Apply label' })).toBeHidden();
+  await page.evaluate(() => window.__helios.behavior.selection.selectNodes([1], { mode: 'replace' }));
+  await expect(panel.getByText('Node 1', { exact: true })).toBeVisible();
+  await expect(label).toHaveValue('Different');
 });

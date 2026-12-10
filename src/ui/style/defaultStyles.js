@@ -642,6 +642,10 @@ export const defaultStylesText = `
   display: grid; grid-template-columns: minmax(4em, 2fr) minmax(4em, 3fr) auto;
   gap: 5px; padding: 4px 0; align-items: center; border-top: 1px solid var(--helios-ui-border);
 }
+.helios-ui-inspector__values--mixed {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15ch), 1fr));
+}
 .helios-ui-inspector__field > span { overflow-wrap: anywhere; }
 .helios-ui-inspector [aria-pressed="true"] {
   background: var(--helios-inspector-pressed-bg);
