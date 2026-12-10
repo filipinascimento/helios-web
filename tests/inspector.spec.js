@@ -91,8 +91,15 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
   }
   await edges.click();
   for (const [ordinal, dx] of [-80, 0].entries()) {
-    await page.mouse.click(x + dx, y);
-    await page.mouse.click(x + dx + 80, y);
+    await page.mouse.move(x + dx, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx + 40, y - 20);
+    const preview = page.locator('[data-helios-edge-tool] path').last();
+    await expect(preview).toHaveAttribute('d', /L/);
+    expect(await counts()).toEqual([3, ordinal]);
+    await page.mouse.move(x + dx + 80, y);
+    await page.mouse.up();
+    await expect(preview).not.toHaveAttribute('d', /./);
     await expect.poll(counts).toEqual([3, ordinal + 1]);
     await expect(edges).toHaveAttribute('aria-pressed', 'true');
   }
@@ -214,7 +221,8 @@ test('fullscreen read-only inspector returns from the graph to the picked edge',
 test.describe('touch editing', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 750 } });
 
-  test('successive taps add one node each and each pair adds one edge', async ({ page }) => {
+  test('touch adds nodes by tapping and connects them by dragging', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Touch dragging uses the Chrome DevTools protocol.');
     const renderer = test.info().project.name === 'chromium-webgpu-headed' ? 'webgpu' : 'webgl';
     await page.goto('/?editing=1&session=0&mode=2d&layout=none&nodes=20&renderer=' + renderer);
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
@@ -230,8 +238,13 @@ test.describe('touch editing', () => {
     const counts = () => page.evaluate(() => [window.__helios.network.nodeCount, window.__helios.network.edgeCount]);
     await expect.poll(counts).toEqual([original[0] + 2, original[1]]);
     await toolbar(page, 'add-edge').tap();
-    await page.touchscreen.tap(x - 45, y + 100);
-    await page.touchscreen.tap(x + 45, y + 100);
+    const client = await page.context().newCDPSession(page);
+    for (const [type, dx] of [['touchStart', -45], ['touchMove', 0], ['touchMove', 45], ['touchEnd', null]]) {
+      await client.send('Input.dispatchTouchEvent', {
+        type, touchPoints: dx == null ? [] : [{ x: x + dx, y: y + 100 }],
+      });
+    }
+    await client.detach();
     await expect.poll(counts).toEqual([original[0] + 2, original[1] + 1]);
     await expect(toolbar(page, 'add-edge')).toHaveAttribute('aria-pressed', 'true');
   });
@@ -299,4 +312,87 @@ test('multi-node inspector shows shared and mixed values and edits only the sele
   await page.evaluate(() => window.__helios.behavior.selection.selectNodes([1], { mode: 'replace' }));
   await expect(panel.getByText('Node 1', { exact: true })).toBeVisible();
   await expect(label).toHaveValue('Different');
+});
+
+test('edge preview tracks its source and empty drops, clicks, and Escape cancel cleanly', async ({ page }) => {
+  await openInspector(page);
+  await page.evaluate(() => {
+    window.__helios.editing(true);
+    window.__helios.cameraControls({ autoFit: false });
+  });
+  await toolbar(page, 'add-edge').click();
+  const surface = page.locator('[data-helios-edge-tool]');
+  const path = surface.locator('path').last();
+  const { x, y } = await graphCenter(page);
+  const startX = await page.evaluate(() => {
+    const h = window.__helios, c = h.renderer.camera, box = h.layers.canvas.getBoundingClientRect();
+    return box.left + box.width * (0.5 + (c.pan2D[0] - 80 * c.zoom) / c.viewport.width);
+  });
+  const counts = () => page.evaluate(() => window.__helios.network.edgeCount);
+  const before = await counts();
+  await page.mouse.click(startX, y);
+  await expect(path).not.toHaveAttribute('d', /./);
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 60);
+  await expect(path).toHaveAttribute('d', /L/);
+  const original = await path.getAttribute('d');
+  await page.evaluate(async () => {
+    const drag = await window.__helios._beginNodeMove([0]);
+    drag.move([15, 0, 0]); drag.finish(false);
+  });
+  await expect.poll(() => path.getAttribute('d')).not.toEqual(original);
+  const updated = await path.getAttribute('d');
+  expect(updated.split('L')[1]).toBe(original.split('L')[1]);
+  await page.mouse.up();
+  await expect(path).not.toHaveAttribute('d', /./);
+  expect(await counts()).toBe(before);
+
+  const anchor = updated.slice(1).split('L')[0].split(' ').map(Number);
+  const box = await surface.boundingBox();
+  await page.mouse.move(box.x + anchor[0], box.y + anchor[1]);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 60);
+  await expect(path).toHaveAttribute('d', /L/);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(surface).toHaveCount(0);
+  expect(await counts()).toBe(before);
+});
+
+test('a delayed drop cannot connect a deleted and recycled target', async ({ page }) => {
+  await openInspector(page);
+  await page.evaluate(() => {
+    const h = window.__helios;
+    h.editing(true);
+    const pick = h._pickInspectorTarget.bind(h);
+    let requests = 0;
+    h._pickInspectorTarget = async (...args) => {
+      const result = await pick(...args);
+      if (++requests === 2) await new Promise(done => { window.finishDrop = done; });
+      return result;
+    };
+  });
+  await toolbar(page, 'add-edge').click();
+  const { x, y } = await graphCenter(page);
+  const distance = await page.evaluate(() => {
+    const h = window.__helios;
+    return 80 * h.renderer.camera.zoom * h.layers.canvas.getBoundingClientRect().width / h.renderer.camera.viewport.width;
+  });
+  await page.mouse.move(x - distance, y);
+  await page.mouse.down();
+  await page.mouse.move(x + distance, y);
+  await page.mouse.up();
+  await page.waitForFunction(() => typeof window.finishDrop === 'function');
+  const expected = await page.evaluate(() => {
+    const h = window.__helios;
+    h.network.removeNodes([1]);
+    if (h.addNode({ position: [80, 0, 0] }) !== 1) throw Error('Expected a recycled node');
+    window.finishDrop();
+    return h.network.edgeCount;
+  });
+  expect(await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    return window.__helios.network.edgeCount;
+  })).toBe(expected);
 });

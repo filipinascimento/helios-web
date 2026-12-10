@@ -12,9 +12,13 @@ async function fixture(t) {
     style: { cursor: 'grab' }, ownerDocument: { defaultView: new EventTarget() },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
   });
+  const doc = canvas.ownerDocument;
+  doc.createElementNS = () => Object.assign(new EventTarget(), {
+    setAttribute() {}, append() {}, remove() {}, style: {}, cloneNode() { return doc.createElementNS(); },
+  });
   const changed = [];
   const h = Object.assign(new EventTarget(), {
-    network, permission: true,
+    network, permission: true, layers: { viewport: { ownerDocument: doc, insertBefore() {} } },
     renderer: { camera: new Camera(null, { mode: '2d', disableControls: true, viewport: { width: 400, height: 300 } }) },
     editing() { return this.permission; },
     _getInteractionCanvas: () => canvas,
@@ -34,7 +38,7 @@ async function fixture(t) {
   return { h, network, canvas, editor, click, changed };
 }
 
-test('persistent canvas tools consume graph clicks and keep edge inputs in click order', async t => {
+test('persistent canvas tools consume graph clicks and only a drag can create an edge', async t => {
   const { editor, network, h, click, canvas } = await fixture(t);
   editor.setTool('add-node');
   await click(20);
@@ -44,8 +48,8 @@ test('persistent canvas tools consume graph clicks and keep edge inputs in click
   assert.equal(editor.tool, 'add-node');
   editor.setTool('add-edge');
   await Promise.all([click(0), click(1), click(1), click(2)]);
-  assert.equal(network.edgeCount, 2);
-  assert.deepEqual(network.withBufferAccess(() => Array.from(network.edgesView.slice(0, 4))), [0, 1, 1, 2]);
+  assert.equal(network.edgeCount, 0);
+  network.addEdges([[0, 1], [1, 2]]);
 
   // Shift on the edge tool ignores a node. A matching edge is the only deletion.
   await click(0, true);
@@ -73,14 +77,12 @@ test('escape, blur and revoking editing reset modifier, endpoint and cursor stat
   const key = (type, key, shiftKey) => win.dispatchEvent(Object.assign(new Event(type), { key, shiftKey }));
   editor.setTool('add-edge');
   await click(1);
-  assert.equal(editor.source, 1);
   key('keydown', 'Shift', true);
   assert.equal(editor.shift, true);
   win.dispatchEvent(new Event('blur'));
   assert.equal(editor.shift, false);
   key('keydown', 'Escape', false);
   assert.equal(editor.tool, 'pointer');
-  assert.equal(editor.source, null);
   editor.setTool('add-node');
   h.permission = false;
   h.dispatchEvent(new Event('editing:changed'));
@@ -89,41 +91,31 @@ test('escape, blur and revoking editing reset modifier, endpoint and cursor stat
   assert.throws(() => editor.setTool('add-edge'), /disabled/);
 });
 
-test('pending clicks cannot attach a reused ID or cross a tool or graph switch', async t => {
+test('pending edge removals cannot cross a tool or graph switch', async t => {
   const { network, editor, click, h } = await fixture(t);
+  network.addEdges([[1, 2]]);
   editor.setTool('add-edge');
-  await click(1);
   let resolve;
   h._pickInspectorTarget = () => new Promise(done => { resolve = done; });
-  const pending = click(2);
-  await Promise.resolve();
-  network.removeNodes([1]);
-  assert.equal(network.addNodes(1)[0], 1);
-  assert.equal(editor.source, null);
-  resolve({ kind: 'node', index: 2 });
-  await pending;
-  assert.equal(network.edgeCount, 0);
-  assert.equal(editor.source, null);
-
-  const switched = click(2);
+  const switched = click(0, true);
   await Promise.resolve();
   editor.setTool('add-node');
-  resolve({ kind: 'node', index: 2 });
+  resolve({ kind: 'edge', index: 0 });
   await switched;
-  assert.equal(editor.source, null);
+  assert.equal(network.edgeCount, 1);
 
   editor.setTool('add-edge');
-  const replaced = click(1);
+  const replaced = click(0, true);
   await Promise.resolve();
   const next = await HeliosNetwork.create({ directed: true });
   t.after(() => next.dispose());
   next.addNodes(4);
+  next.addEdges([[2, 3]]);
   h.network = next;
   h.dispatchEvent(new Event('network:replaced'));
-  resolve({ kind: 'node', index: 1 });
+  resolve({ kind: 'edge', index: 0 });
   await replaced;
-  assert.equal(editor.source, null);
-  assert.equal(next.edgeCount, 0);
+  assert.equal(next.edgeCount, 1);
 });
 
 test('rapid Shift-clicks remove distinct nodes or edges in order', async t => {

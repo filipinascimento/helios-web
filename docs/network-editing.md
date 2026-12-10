@@ -7,7 +7,7 @@ Open **Inspector** in the Helios app, then click a node or edge. The panel shows
 Turn on **Edit network** in the inspector. The editing tools appear in the top row beside the selection tools. Fit, layout and zoom are in the column below the Helios icon.
 
 - Choose **Add node** and click once for each new node. In 3D, nodes start on the camera’s focus plane. A running layout can move them afterward.
-- Choose **Add edge**, click the source, then click the target. Click another pair to add another edge. In a directed network the order sets the direction.
+- Choose **Add edge**, press on the source node, drag the preview line to the target node, and release. Drop on empty space to cancel. The tool stays active so you can draw another edge. In a directed network the order sets the direction.
 - Hold **Shift** with either tool active to switch its plus to a minus. Click a node with the node tool or an edge with the edge tool to remove it immediately. Release Shift to keep adding. Removing a node also removes its incident edges.
 - Choose **Pointer** or press **Escape** to stop adding and return to navigation. This also cancels an unfinished edge.
 - To change an attribute, inspect the element, edit the field, and apply the value. Categories offer the choices defined in the network. Numeric vectors expose one input per component.

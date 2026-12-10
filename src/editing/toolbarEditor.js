@@ -1,3 +1,4 @@
+import { mountEdgeDragGesture } from './edgeDragGesture.js';
 import { mountNodeMoveGesture } from './nodeMoveGesture.js';
 
 // Put the new node on the plane through the camera's focus, including in a
@@ -30,7 +31,6 @@ export class ToolbarEditor {
     this.onChange = onChange;
     this.tool = 'pointer';
     this.shift = false;
-    this.source = null;
     this.revision = 0;
     this.queue = null;
     this.graphOff = [];
@@ -38,7 +38,7 @@ export class ToolbarEditor {
       if (event.key === 'Escape') this.setTool('pointer');
       else this.setShift(event.shiftKey === true);
     };
-    this.onBlur = () => this.setShift(false);
+    this.onBlur = () => { this.invalidatePicks(); this.setShift(false); };
     this.onPointer = event => this.setShift(event.shiftKey === true);
     this.onEditing = () => { if (!helios.editing()) this.setTool('pointer'); };
     this.onReplacement = () => this.bindGraph();
@@ -52,7 +52,8 @@ export class ToolbarEditor {
     if (tool === this.tool) return;
     const previous = this.tool;
     this.invalidatePicks();
-    this.source = null;
+    this.edgeGesture?.destroy();
+    this.edgeGesture = null;
     this.moveGesture?.destroy();
     this.moveGesture = null;
     this.tool = tool;
@@ -81,11 +82,13 @@ export class ToolbarEditor {
       this.window = null;
       this.shift = false;
     }
+    if (tool === 'add-edge') this.edgeGesture = mountEdgeDragGesture(this);
     if (tool === 'move-nodes') this.moveGesture = mountNodeMoveGesture(this.helios);
     this.changed();
   }
 
   invalidatePicks() {
+    this.edgeGesture?.cancel();
     this.moveGesture?.cancel();
     this.revision++;
     this.queue = { tail: Promise.resolve(), count: 0, nodesRemoved: false, edgesRemoved: false };
@@ -107,10 +110,6 @@ export class ToolbarEditor {
       const own = this.removing;
       if (!own || own.queue !== this.queue || type !== own.type
         || detail.indices.length !== 1 || detail.indices[0] !== own.id) this.invalidatePicks();
-      if (this.source != null && type === 'nodes:removed' && detail.indices.includes(this.source)) {
-        this.source = null;
-        this.changed();
-      }
     };
     const added = ({ type }) => {
       // A user callback may insert a replacement even inside the remove event.
@@ -122,10 +121,6 @@ export class ToolbarEditor {
       graph.on('nodes:removed', removed), graph.on('edges:removed', removed),
       graph.on('nodes:added', added), graph.on('edges:added', added),
     ];
-    if (this.source != null) {
-      this.source = null;
-      this.changed();
-    }
   }
 
   setShift(shift) {
@@ -136,6 +131,7 @@ export class ToolbarEditor {
 
   changed() {
     if (this.canvas) this.canvas.style.cursor = this.tool === 'move-nodes' ? 'grab' : (this.shift ? deleteCursor : 'crosshair');
+    if (this.edgeGesture) this.edgeGesture.surface.style.cursor = this.canvas.style.cursor;
     this.onChange?.(this.tool, this.shift);
   }
 
@@ -167,8 +163,8 @@ export class ToolbarEditor {
     }
 
     const current = () => this.revision === revision && this.helios.network === graph && this.helios.editing();
-    // Two fast clicks still establish source then target. Capture the clicked
-    // kind under the same full-resolution policy as an inspector click.
+    if (!shift) return;
+    // Serialize Shift-click deletions so later picks see the updated graph.
     const queue = this.queue;
     queue.count++;
     const action = queue.tail.then(async () => {
@@ -181,22 +177,10 @@ export class ToolbarEditor {
         return;
       }
       if (!current() || !hit) return;
-      const scope = tool === 'add-edge' && shift ? 'edge' : 'node';
+      const scope = tool === 'add-edge' ? 'edge' : 'node';
       if (hit.kind !== scope) return;
-      if (scope === 'edge') {
-        if (graph.hasEdgeIndex(hit.index)) this.removeHit(graph, scope, hit.index, queue);
-        return;
-      }
-      if (!graph.hasNodeIndex(hit.index)) return;
-      if (shift) this.removeHit(graph, scope, hit.index, queue);
-      else if (this.source == null) {
-        this.source = hit.index;
-        this.changed();
-      } else {
-        this.helios.addEdge(this.source, hit.index);
-        this.source = null;
-        this.changed();
-      }
+      const exists = scope === 'edge' ? graph.hasEdgeIndex(hit.index) : graph.hasNodeIndex(hit.index);
+      if (exists) this.removeHit(graph, scope, hit.index, queue);
     });
     // Surface errors to this caller while allowing subsequent gestures.
     const finish = () => {

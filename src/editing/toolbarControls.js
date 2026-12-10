@@ -13,11 +13,11 @@ function svg(paths) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths + '</svg>';
 }
 
-function editIcon(kind, deleting = false, sourceChosen = false) {
+function editIcon(kind, deleting = false) {
   const element = kind === 'node'
     ? '<circle cx="9" cy="9.5" r="5.75"/>'
     : '<path d="M7 13.5l5.5-6.2"/><circle cx="14" cy="5.5" r="2.5"/>' +
-      '<circle cx="5.5" cy="15.3" r="2.5" fill="' + (sourceChosen ? 'currentColor' : 'none') + '"/>';
+      '<circle cx="5.5" cy="15.3" r="2.5" fill="none"/>';
   // Both tools share a lower-right badge anchor, including during Shift-delete.
   const badge = deleting ? '<path d="M14.5 18h7"/>' : '<path d="M14.5 18h7M18 14.5v7"/>';
   return element + badge;
@@ -92,17 +92,14 @@ export function setupToolbarTools(helios, row, buttons, areaSelection, listen, c
       const button = buttons[name];
       const deleting = active === name && editor?.shift === true;
       const placingEdge = active === 'add-edge' && kind === 'edge' && !deleting;
-      const sourceChosen = placingEdge && editor.source != null;
-      const label = sourceChosen
-        ? 'Add edge from node ' + editor.source + ' (choose target)'
-        : (deleting ? 'Remove ' : 'Add ') + kind;
+      const label = (deleting ? 'Remove ' : 'Add ') + kind;
       button.hidden = !editing;
       if (button.getAttribute('aria-label') !== label) {
         button.setAttribute('aria-label', label);
-        button.innerHTML = svg(editIcon(kind, deleting, sourceChosen));
+        button.innerHTML = svg(editIcon(kind, deleting));
       }
       button.title = placingEdge
-        ? (sourceChosen ? label : 'Add edge (choose source node)')
+        ? 'Drag from the source node to the target (hold Shift and click to remove an edge)'
         : (deleting ? label : label + ' (hold Shift to remove)');
     }
     for (const name of ['pointer', 'lasso', 'rectangle', 'add-node', 'add-edge', 'move-nodes']) {
