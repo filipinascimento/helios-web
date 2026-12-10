@@ -6634,17 +6634,18 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     this.ensureSynchronized({ ...context, network });
   }
 
-  ensureSynchronized(context = {}, synchronizationOptions) {
+  ensureSynchronized(context = {}) {
     const network = context.network ?? this._context?.network;
     // Rendering may read the uploaded buffers while it holds WASM attribute views.
     // The frame's preparation step handles any allocation before those views exist.
     if (network?.__heliosSupportsForceTopology === true && network._bufferSessionDepth > 0) return false;
-    return super.ensureSynchronized(context, synchronizationOptions);
+    return super.ensureSynchronized(context);
   }
 
-  _shouldSynchronizeTopology(context, synchronizationOptions) {
-    // Render-order promotion leaves published positions intact until an actual force step.
-    return synchronizationOptions?.synchronizeRenderOrder === true || !isRenderOrderOnlyChange(context);
+  _shouldSynchronizeTopology(context) {
+    // Sampling and chunk scheduling use the uploaded order. Hover and selection
+    // can reorder the draw list without changing the physics of the next tick.
+    return !isRenderOrderOnlyChange(context);
   }
 
   synchronizeTopology(context = {}) {
@@ -6653,7 +6654,6 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     const versionSnapshot = context.versionSnapshot ?? null;
     const previousVersionSnapshot = context.previousVersionSnapshot ?? null;
     const synchronizeReason = context.reason ?? null;
-    const renderOrderOnly = isRenderOrderOnlyChange(context);
     const topologyInputs = snapshotTopologyInputs(network);
     if (Number.isFinite(versionSnapshot?.nodeIndicesCount)) {
       topologyInputs.nodeCapacity = Math.max(topologyInputs.nodeCapacity, Math.floor(versionSnapshot.nodeIndicesCount));
@@ -6819,7 +6819,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
     if (this._constraintRows?.count) {
       (this._webgpu ?? this._webgl).setConstraints(this._constraintRows, null, this.options);
     }
-    if (!renderOrderOnly && this.options.resetAlphaOnTopologyChange !== false) {
+    if (this.options.resetAlphaOnTopologyChange !== false) {
       this.alpha = clamp(this.options.alpha, 0, 1, DEFAULT_OPTIONS.alpha);
     }
   }
@@ -6840,7 +6840,7 @@ export class GpuForcePositionDelegate extends PositionDelegate {
 
   step(context = {}) {
     this._markDirtyForBackend(context);
-    this.ensureSynchronized(context, { synchronizeRenderOrder: true });
+    this.ensureSynchronized(context);
     if ((this._webgpu || this._webgl) && this._nodeCapacity > 0 && this._activeCount <= 0) {
       // Recover if a transient snapshot produced an empty active set.
       this.markTopologyDirty('active-set-empty');

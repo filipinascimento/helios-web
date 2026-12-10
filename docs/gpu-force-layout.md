@@ -53,6 +53,8 @@ This stage is CPU-heavy by design because topology extraction and adjacency cons
 
 ### 2.2 Simulation step (GPU compute, per tick)
 
+Hovering and selecting can draw a node and its edges in front of their neighbors. The simulation keeps its existing sampling order and temperature when only the draw order changes.
+
 Each step executes GPU force integration and produces render-space positions:
 
 - WebGPU: compute pass(es) over storage buffers.

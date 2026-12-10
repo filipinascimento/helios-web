@@ -1655,7 +1655,7 @@ test('GpuForcePositionDelegate normalizes simulation seed positions while preser
 });
 
 for (const useNative of [true, false]) test(
-  `render-order promotion preserves paused positions until a force step (native=${useNative})`, () => {
+  `draw-order changes preserve force sampling across paused and running steps (native=${useNative})`, () => {
   const network = createTopologyNetwork([0, 0, 0, 20, 0, 0, 40, 0, 0, 60, 0, 0]);
   network.edgesView.set([3, 3], 4);
   network.nodeIndices.version = '1:0';
@@ -1698,9 +1698,10 @@ for (const useNative of [true, false]) test(
   assert.equal(preparations, preparationsBeforePromotion);
 
   assert.equal(delegate.step(context), true);
-  assert.equal(preparations, preparationsBeforePromotion + (useNative ? 1 : 0));
+  assert.equal(preparations, preparationsBeforePromotion);
+  assert.ok(!writes.slice(uploadCount).some(({ label }) => label === 'layout:gpu-force:active-ids'));
   const active = writes.findLast(({ label }) => label === 'layout:gpu-force:active-ids');
-  assert.deepEqual([...new Uint32Array(active.data.buffer)], [1, 2, 0, 3]);
+  assert.deepEqual([...new Uint32Array(active.data.buffer)], [0, 1, 2, 3]);
   assert.equal(delegate.alpha, 0.3);
   assert.ok(delegate.getWebGPUPositionBuffer(context).version > initial.version);
 
@@ -1714,7 +1715,7 @@ for (const useNative of [true, false]) test(
   const scalars = writes.findLast(({ label }) => label === 'layout:gpu-force:scalar-weights');
   assert.equal(scalars.offset, network.nodeCapacity * 4);
   assert.deepEqual([...writeDataAsFloat32(scalars)], [3, 2, 0.5]);
-  assert.equal(preparations, preparationsBeforePromotion + (useNative ? 2 : 0));
+  assert.equal(preparations, preparationsBeforePromotion + (useNative ? 1 : 0));
   assert.equal(writes.filter(({ label }) => label === 'layout:gpu-force:positions-output').length, positionWritesBeforeEdit);
 });
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hovering or selecting nodes keeps the running GPU force layout on the same trajectory. Draw-order changes no longer rebuild its topology.
+
 - Zoom with any editing or selection tool active. Drag empty space with an editing tool to pan in 2D or rotate in 3D.
 
 - Draw an edge by dragging from its source node to its target. A solid ring marks the source, and the preview line snaps to the dashed ring around the current drop target.

@@ -293,3 +293,46 @@ test('force topology WebGPU uploads preserve edge order and packed UMAP scalars 
     expectPackedUploads(compatibility, 'webgpu');
   }
 });
+
+for (const renderer of ['webgl', 'webgpu']) {
+  test(`draw-order promotion leaves a running ${renderer} simulation on its original trajectory${renderer === 'webgpu' ? ' @webgpu' : ''}`, async ({ page }) => {
+    await page.goto(`/tests/fixtures/demo.html?renderer=${renderer}&mode=2d&layout=none&nodes=128`);
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    const result = await page.evaluate(async () => {
+      const h = window.__helios;
+      h.stopLayout();
+      h.scheduler.stop();
+      h.interactionRenderOrder(true);
+      const { GpuForcePositionDelegate } = await import('/src/delegates/GpuForcePositionDelegate.js');
+      const context = { network: h.network, renderer: h.renderer, deltaMs: 16 };
+      const ids = h.network.withBufferAccess(() => h.network.nodeIndices.slice());
+      async function run(hover) {
+        const delegate = new GpuForcePositionDelegate({
+          mode: '2d', componentForces: 'off', sampleCount2D: 4, exactRepulsionThreshold2D: 1,
+        });
+        try {
+          delegate.getGpuPositionResource(context);
+          const backend = delegate._webgpu ?? delegate._webgl;
+          backend.seed = 17;
+          const initial = await delegate.readNodePositions(context, ids);
+          for (let tick = 0; tick < 8; tick++) {
+            if (hover) h.hoverNodeState(ids[tick], 'HOVER');
+            delegate.step(context);
+          }
+          const positions = await delegate.readNodePositions(context, ids);
+          return { positions, moved: positions.some((v, i) => Math.abs(v - initial[i]) > 1e-5) };
+        } finally {
+          delegate.dispose();
+        }
+      }
+      const control = await run(false);
+      const hovered = await run(true);
+      const promoted = h.network.withBufferAccess(() => h.network.nodeIndices.at(-1) === ids[7]);
+      return { promoted, moved: control.moved,
+        maxDifference: Math.max(...hovered.positions.map((v, i) => Math.abs(v - control.positions[i]))) };
+    });
+    expect(result.moved).toBe(true);
+    expect(result.promoted).toBe(true);
+    expect(result.maxDifference).toBeLessThan(1e-5);
+  });
+}

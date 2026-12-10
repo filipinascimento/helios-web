@@ -138,7 +138,7 @@ export class PositionDelegate {
     return false;
   }
 
-  ensureSynchronized(context = {}, synchronizationOptions) {
+  ensureSynchronized(context = {}) {
     const previousNetwork = this._context?.network;
     const merged = this._mergeContext(context);
     this._context = merged;
@@ -174,7 +174,12 @@ export class PositionDelegate {
       versionSnapshot: snapshot,
       reason: this._topologyDirty ? this._topologyDirtyReason : 'version-change',
     };
-    if (this._shouldSynchronizeTopology?.(synchronization, synchronizationOptions) === false) return false;
+    if (this._shouldSynchronizeTopology?.(synchronization) === false) {
+      // The published resources already satisfy this revision.
+      this._versionSnapshot = snapshot;
+      this._versionKey = versionKey;
+      return false;
+    }
     this.synchronizeTopology(synchronization);
     this._versionSnapshot = snapshot;
     this._versionKey = versionKey;
