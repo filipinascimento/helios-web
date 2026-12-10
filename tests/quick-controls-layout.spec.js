@@ -76,9 +76,9 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
 });
 
 test('edit tools align their plus and minus badges in the lower right', async ({ page }) => {
-  await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&inspector=edit');
+  await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&dataset=directed&inspector=edit');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  await page.evaluate(() => window.__helios.editing(true));
+  await page.evaluate(() => { window.__helios.editing(true); });
   const anchors = [];
   for (const name of ['add-node', 'add-edge']) {
     const tool = page.locator('[data-helios-quick-control="' + name + '"]');
