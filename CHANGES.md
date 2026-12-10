@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Inspect node and edge attributes, opt into editing, and add nodes and edges, and delete a mixed selection from the active network.
-- Select visible nodes using rectangle and lasso tools beside the app’s zoom buttons.
+- Inspect node and edge attributes. Enable editing to add nodes and edges or delete a mixed selection.
+- Select visible nodes using rectangle and lasso tools beside the app’s zoom buttons. The active tool has a solid highlight. Click or tap to clear selected nodes, or Shift-click to keep them.
 
 ## 0.12.1
 

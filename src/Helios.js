@@ -12432,6 +12432,8 @@ export class Helios extends EventTarget {
   --helios-quick-fg: rgba(244, 246, 250, 0.92);
   --helios-quick-border: color-mix(in srgb, var(--helios-quick-fg) 12%, transparent);
   --helios-quick-accent: #38bdf8;
+  --helios-quick-pressed-bg: #38bdf8;
+  --helios-quick-pressed-fg: #082b40;
   --helios-quick-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
   --helios-quick-blur: 14px;
   position: absolute;
@@ -12447,6 +12449,8 @@ export class Helios extends EventTarget {
   --helios-quick-fg: #1f2328;
   --helios-quick-border: #e6e6ea;
   --helios-quick-accent: #5e7cb9;
+  --helios-quick-pressed-bg: #385991;
+  --helios-quick-pressed-fg: #ffffff;
   --helios-quick-shadow: 0 12px 30px rgba(31, 35, 40, 0.12);
 }
 .helios-quick-controls__button {
@@ -12470,8 +12474,7 @@ export class Helios extends EventTarget {
   -webkit-user-select: none;
 }
 .helios-quick-controls__button:hover,
-.helios-quick-controls__button:focus-visible,
-.helios-quick-controls__button.is-active {
+.helios-quick-controls__button:focus-visible {
   border-color: color-mix(in srgb, var(--helios-quick-accent) 55%, var(--helios-quick-border));
   background: color-mix(in srgb, var(--helios-quick-accent) 22%, var(--helios-quick-bg-solid));
   color: var(--helios-quick-fg);
@@ -12481,7 +12484,13 @@ export class Helios extends EventTarget {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--helios-quick-accent) 22%, transparent), var(--helios-quick-shadow);
 }
 .helios-quick-controls__button.is-active {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--helios-quick-accent) 28%, transparent), var(--helios-quick-shadow);
+  background: var(--helios-quick-pressed-bg);
+  color: var(--helios-quick-pressed-fg);
+  border: 2px solid currentColor;
+}
+.helios-quick-controls__button.is-active:focus-visible {
+  outline: 2px solid var(--helios-quick-fg);
+  outline-offset: 2px;
 }
 .helios-quick-controls__button svg {
   width: 18px;

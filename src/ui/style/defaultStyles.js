@@ -59,6 +59,8 @@ export const defaultStylesText = `
   --helios-ui-fg: rgba(244, 246, 250, 0.92);
   --helios-ui-muted: rgba(244, 246, 250, 0.62);
   --helios-ui-accent: #38bdf8;
+  --helios-inspector-pressed-bg: #38bdf8;
+  --helios-inspector-pressed-fg: #082b40;
   --helios-ui-accent-contrast: #ffffff;
   --helios-ui-text-outline: rgba(5, 7, 10, 0.8);
 }
@@ -71,6 +73,8 @@ export const defaultStylesText = `
   --helios-ui-fg: #1f2328;
   --helios-ui-muted: #6b7280;
   --helios-ui-accent: #5e7cb9;
+  --helios-inspector-pressed-bg: #385991;
+  --helios-inspector-pressed-fg: #ffffff;
   --helios-ui-accent-hover: #4c6aa8;
   --helios-ui-accent-active: #3c5a93;
   --helios-ui-accent-contrast: #ffffff;
@@ -642,7 +646,12 @@ export const defaultStylesText = `
   gap: 5px; padding: 4px 0; align-items: center; border-top: 1px solid var(--helios-ui-border);
 }
 .helios-ui-inspector__field > span { overflow-wrap: anywhere; }
-.helios-ui-inspector__tools [aria-pressed="true"] { border-color: var(--helios-ui-accent); }
+.helios-ui-inspector [aria-pressed="true"] {
+  background: var(--helios-inspector-pressed-bg);
+  color: var(--helios-inspector-pressed-fg);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .helios-ui-inspector [role="status"] { color: var(--helios-ui-muted); }
 .helios-ui-inspector [role="status"]:empty { display: none; }
 

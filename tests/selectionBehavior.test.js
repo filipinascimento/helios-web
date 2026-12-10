@@ -309,9 +309,15 @@ test('a readback from a superseded gesture or replaced network cannot select rec
   finish[0]([1]);
   await assert.rejects(first, { name: 'AbortError' });
   assert.deepEqual(Array.from(behavior.state.selectedNodes), [3]);
+  const beforeClick = behavior.selectArea(area);
+  behavior.selectNodes([], { mode: 'replace' });
+  finish[2]([1]);
+  await assert.rejects(beforeClick, { name: 'AbortError' });
+  assert.equal(behavior.state.selectedNodes.size, 0);
+
   const pending = behavior.selectArea(area);
   helios.emit('network:replaced', {});
-  finish[2]([1]);
+  finish[3]([1]);
   await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(behavior.state.selectedNodes.size, 0);
 });

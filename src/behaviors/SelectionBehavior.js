@@ -598,7 +598,8 @@ export class SelectionBehavior extends Behavior {
   /**
    * Arm a persistent rectangle or lasso tool, or return the current tool.
    * Drag to replace the node selection, Shift-drag to add, Alt-drag to subtract.
-   * Escape exits the tool. Coordinates always refer to the graph viewport.
+   * Click or tap to clear selected nodes. Shift-click keeps them. Escape exits the tool.
+   * Coordinates always refer to the graph viewport.
    * @param {'off'|'rectangle'|'lasso'} [tool] - Gesture to enable.
    * @returns {SelectionBehavior|string} The behavior when setting, otherwise the current tool.
    */
@@ -639,6 +640,8 @@ export class SelectionBehavior extends Behavior {
   }
 
   selectNodes(indices, options = {}) {
+    // A direct selection (including a clear click) supersedes any GPU readback in flight.
+    this._areaRequest++;
     return this.applyNodeSelectionSet(indices, options.mode ?? 'add', options);
   }
 

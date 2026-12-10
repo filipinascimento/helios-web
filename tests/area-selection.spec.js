@@ -61,3 +61,35 @@ for (const backend of ['webgl', 'webgpu']) {
     await expect.poll(() => page.evaluate(() => window.areaClicks)).toBe(1);
   });
 }
+
+test.describe('area tool clicks', () => {
+  test.use({ hasTouch: true });
+
+  test('rectangle and lasso clear only nodes on click or tap and keep them on Shift-click', async ({ page }) => {
+    await page.goto('/tests/fixtures/standalone-pick.html?renderer=webgl');
+    await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+    const selected = () => page.evaluate(() => {
+      const { selectedNodes, selectedEdges } = window.__helios.behavior.selection.state;
+      return { nodes: [...selectedNodes], edges: [...selectedEdges] };
+    });
+    for (const tool of ['rectangle', 'lasso']) {
+      await page.evaluate(tool => {
+        const selection = window.__helios.behavior.selection;
+        selection.areaTool(tool);
+        selection.selectNodes([0, 1]);
+        selection.selectEdges([0]);
+      }, tool);
+      const surface = page.locator(`[data-helios-area-tool="${tool}"]`);
+      const box = await surface.boundingBox();
+      const point = { x: box.width / 2, y: box.height / 2 };
+      await surface.click({ position: point, modifiers: ['Shift'] });
+      expect(await selected()).toEqual({ nodes: [0, 1], edges: [0] });
+      await surface.click({ position: point });
+      expect(await selected()).toEqual({ nodes: [], edges: [0] });
+      await page.evaluate(() => { window.__helios.behavior.selection.selectNodes([1]); });
+      await surface.tap({ position: point });
+      expect(await selected()).toEqual({ nodes: [], edges: [0] });
+      await expect(surface).toBeVisible();
+    }
+  });
+});

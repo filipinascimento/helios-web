@@ -21,6 +21,10 @@ export function mountAreaGesture(selection, tool) {
   surface.appendChild(shape);
   viewport.insertBefore(surface, htmlOverlay);
   let pointerId = null;
+  let dragged = false;
+  // Allow a few CSS pixels of finger or mouse jitter to count as a tap.
+  const tapSlop = 4;
+  const movedFromStart = point => Math.hypot(point[0] - points[0][0], point[1] - points[0][1]) >= tapSlop;
   let points = [];
   let frame = null;
   const win = doc.defaultView;
@@ -58,11 +62,13 @@ export function mountAreaGesture(selection, tool) {
     event.preventDefault();
     pointerId = event.pointerId;
     points = [position(event)];
+    dragged = false;
     surface.setPointerCapture(pointerId);
   });
   surface.addEventListener('pointermove', event => {
     if (event.pointerId !== pointerId) return;
     const point = position(event);
+    dragged ||= movedFromStart(point);
     if (tool === 'rectangle') points[1] = point;
     else {
       const last = points[points.length - 1];
@@ -75,6 +81,11 @@ export function mountAreaGesture(selection, tool) {
     if (event.pointerId !== pointerId) return;
     const start = points[0];
     const end = position(event);
+    if (!dragged && !movedFromStart(end)) {
+      reset();
+      if (!event.shiftKey) selection.selectNodes([], { mode: 'replace' });
+      return;
+    }
     const rectangle = tool === 'rectangle';
     const area = rectangle ? { rectangle: [...start, ...end] } : { polygon: [...points, end] };
     const valid = rectangle ? Math.abs(start[0] - end[0]) >= 2 && Math.abs(start[1] - end[1]) >= 2

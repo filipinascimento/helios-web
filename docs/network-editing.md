@@ -13,7 +13,7 @@ Turn on **Edit network** in the inspector. Changes apply to the network on scree
 
 ## Select nodes by area
 
-Click **Rectangle selection** or **Lasso selection** beside zoom, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. Click the active tool again or press Escape to resume normal navigation.
+Click **Rectangle selection** or **Lasso selection** beside zoom, then drag around the nodes. The gesture replaces the current node selection. Hold Shift to add nodes or Alt/Option to remove them. A click or tap without dragging clears the selected nodes and keeps any selected edges. Shift-click keeps the nodes selected. Click the active tool again or press Escape to resume normal navigation.
 
 A node is selected when the gesture contains one of its visible pixels in the picking buffer. The current filters, camera, and picking resolution matter. In 3D, a node completely hidden behind another node cannot be selected by drawing around it.
 
