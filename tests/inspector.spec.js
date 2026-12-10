@@ -369,7 +369,7 @@ test('a delayed drop cannot connect a deleted and recycled target', async ({ pag
     let requests = 0;
     h._pickInspectorTarget = async (...args) => {
       const result = await pick(...args);
-      if (++requests === 2) await new Promise(done => { window.finishDrop = done; });
+      if (!args[2] && ++requests === 2) await new Promise(done => { window.finishDrop = done; });
       return result;
     };
   });
@@ -395,4 +395,58 @@ test('a delayed drop cannot connect a deleted and recycled target', async ({ pag
     await new Promise(requestAnimationFrame);
     return window.__helios.network.edgeCount;
   })).toBe(expected);
+});
+
+test('drawing an edge marks the picked endpoints without changing selection', async ({ page }) => {
+  await openInspector(page);
+  const points = await page.evaluate(() => {
+    const h = window.__helios;
+    h.editing(true);
+    h.cameraControls({ autoFit: false });
+    h.behavior.selection.selectNodes([0]);
+    const camera = h.renderer.camera;
+    const box = h.layers.canvas.getBoundingClientRect();
+    return [-80, 80].map(x => ({
+      x: box.left + box.width * (0.5 + (camera.pan2D[0] + x * camera.zoom) / camera.viewport.width),
+      y: box.top + box.height * (0.5 - camera.pan2D[1] / camera.viewport.height),
+    }));
+  });
+  await toolbar(page, 'add-edge').click();
+  const [a, b] = points;
+  const source = page.locator('[data-edge-endpoint="source"]');
+  const target = page.locator('[data-edge-endpoint="target"]');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute('data-node-id', '0');
+  await expect(target).toBeHidden();
+  await page.mouse.move(b.x + 1, b.y + 1);
+  await expect(target).toBeVisible();
+  await expect(target).toHaveAttribute('data-node-id', '1');
+  const previous = await page.evaluate(() => {
+    const h = window.__helios;
+    return { renders: h._inspectorTracker.counters.renders, selection: [...h.behavior.selection.state.selectedNodes] };
+  });
+  // A stationary pointer on a static network can reuse the last ID buffer.
+  await page.evaluate(async () => { for (let i = 0; i < 9; i++) await new Promise(requestAnimationFrame); });
+  expect(await page.evaluate(() => window.__helios._inspectorTracker.counters.renders)).toBe(previous.renders);
+  expect(previous.selection).toEqual([0]);
+  await page.mouse.move(b.x, b.y + 48);
+  await expect(target).toBeHidden();
+  await expect(source).toBeVisible();
+  await page.mouse.move(b.x, b.y);
+  await expect(target).toBeVisible();
+  // The target moves away while the pointer stays still.
+  await page.evaluate(async () => {
+    const drag = await window.__helios._beginNodeMove([1]);
+    drag.move([0, 40, 0]);
+    drag.finish(false);
+  });
+  await expect(target).toBeHidden();
+  await page.mouse.up();
+  await expect(source).toBeHidden();
+  expect(await page.evaluate(() => {
+    const h = window.__helios;
+    return [h.network.edgeCount, [...h.behavior.selection.state.selectedNodes]];
+  })).toEqual([5, [0]]);
 });

@@ -1,7 +1,41 @@
+import { HeliosLabelHost } from '../labels/HeliosLabelHost.js';
 import { mountToolInput } from '../behaviors/toolNavigation.js';
 import { NODE_POSITION_ATTRIBUTE } from '../pipeline/constants.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
+
+// A dark rim keeps both markers legible on light canvases. The broken ring
+// distinguishes a valid drop target even when the two colors look similar.
+function endpointRing(doc, role) {
+  const group = doc.createElementNS(svgNS, 'g');
+  group.setAttribute('data-edge-endpoint', role);
+  group.setAttribute('pointer-events', 'none');
+  group.setAttribute('fill', 'none');
+  group.setAttribute('display', 'none');
+  if (role === 'target') group.setAttribute('stroke-dasharray', '5 3');
+  const rim = doc.createElementNS(svgNS, 'circle');
+  rim.setAttribute('stroke', '#182734');
+  rim.setAttribute('stroke-width', '4');
+  const ink = rim.cloneNode();
+  ink.setAttribute('stroke', role === 'source' ? '#86daff' : '#ffcc70');
+  ink.setAttribute('stroke-width', '2');
+  group.append(rim, ink);
+  return {
+    element: group,
+    show(id, projected, gap) {
+      if (!projected || projected.hardInvalid) {
+        group.setAttribute('display', 'none');
+        return;
+      }
+      group.setAttribute('data-node-id', id);
+      group.setAttribute('transform', 'translate(' + projected.anchorX + ' ' + projected.anchorY + ')');
+      const radius = Math.max(5, projected.screenRadiusPx) + gap;
+      rim.setAttribute('r', radius);
+      ink.setAttribute('r', radius);
+      group.removeAttribute('display');
+    },
+  };
+}
 
 /** Own the pointer while Add edge is armed so drawing a connection never pans the graph. */
 export function mountEdgeDragGesture(editor) {
@@ -26,7 +60,10 @@ export function mountEdgeDragGesture(editor) {
   halo.setAttribute('stroke-width', '4');
   line.setAttribute('stroke', '#86daff');
   line.setAttribute('stroke-width', '2');
-  surface.append(halo, line);
+  const sourceRing = endpointRing(doc, 'source');
+  const targetRing = endpointRing(doc, 'target');
+  surface.append(halo, line, sourceRing.element, targetRing.element);
+  let projector;
 
   let active = null;
   function clear() {
@@ -36,6 +73,8 @@ export function mountEdgeDragGesture(editor) {
     win.cancelAnimationFrame(drag.frame);
     line.removeAttribute('d');
     halo.removeAttribute('d');
+    sourceRing.show(null);
+    targetRing.show(null);
   }
   function point(event, box) {
     return [(event.clientX - box.left) * h.size.width / box.width,
@@ -43,7 +82,7 @@ export function mountEdgeDragGesture(editor) {
   }
   function draw(drag) {
     if (!drag.moved || drag.source == null || drag.released || !drag.anchor) return;
-    const path = 'M' + drag.anchor.join(' ') + 'L' + drag.tip.join(' ');
+    const path = 'M' + drag.anchor.join(' ') + 'L' + (drag.snap ?? drag.tip).join(' ');
     line.setAttribute('d', path);
     halo.setAttribute('d', path);
   }
@@ -52,53 +91,68 @@ export function mountEdgeDragGesture(editor) {
     h.emit('editing:error', { error });
     console.error('Helios could not draw the new edge.', error);
   }
-  // Sample only the source, with at most one read in flight. A moving layout
-  // can advance under a stationary pointer; the free endpoint stays at the pointer.
-  async function trackSource(drag) {
-    const layout = h.layout();
-    const interpolation = h._interpolationRuntime;
-    const rendered = interpolation?.active && interpolation.lastRenderedPositions;
-    const offset = drag.source * 3;
-    const version = layout?.positionDelegate?.version ?? h.network.getNodeAttributeVersion(NODE_POSITION_ATTRIBUTE);
-    if (rendered) {
-      drag.xyz = rendered.subarray(offset, offset + 3);
-      drag.version = null;
-    } else if (!drag.xyz || drag.version !== version || drag.layout !== layout) {
-      drag.xyz = layout?.readNodePositions ? await layout.readNodePositions([drag.source])
-        : (await h.snapshotNodePosition(drag.source)).position;
-      drag.version = version;
-      drag.layout = layout;
-    }
-    if (active !== drag || drag.released) return;
-    const xyz = drag.xyz;
-    const m = h.renderer.camera.getUniforms().viewProjection;
-    const clip = i => m[i] * xyz[0] + m[i + 4] * xyz[1] + m[i + 8] * xyz[2] + m[i + 12];
-    const w = clip(3);
-    if (w > 0) {
-      drag.anchor = h.renderer.unprojectFromClip([clip(0) / w, clip(1) / w]);
-      draw(drag);
-    } else {
-      drag.anchor = null;
-      line.removeAttribute('d');
-      halo.removeAttribute('d');
-    }
-    drag.frame = win.requestAnimationFrame(() => track(drag));
-  }
-  function track(drag) {
-    trackSource(drag).catch(error => {
+  // Sample at most the two endpoints. Both their projection and the drop
+  // target can change under a stationary pointer while a layout runs.
+  function schedule(drag) {
+    drag.frame = win.requestAnimationFrame(time => track(drag, time).catch(error => {
       if (active === drag) { clear(); fail(error, drag.revision); }
-    });
+    }));
   }
-  function startPreview(drag) {
-    if (!drag.moved || drag.source == null || drag.tracking) return;
-    drag.tracking = true;
-    track(drag);
+  async function track(drag, now) {
+    if (now >= drag.nextSample) {
+      drag.nextSample = now + 1000 / 30;
+      const tip = drag.tip;
+      let target = null;
+      if (drag.moved && !editor.shift && drag.overGraph) {
+        const hit = await h._pickInspectorTarget(...tip, drag.previewPick);
+        if (active !== drag) return;
+        if (tip === drag.tip && hit?.kind === 'node') target = hit.index;
+      }
+      const ids = target == null || target === drag.source ? [drag.source] : [drag.source, target];
+      const layout = h.layout();
+      const runtime = h._interpolationRuntime;
+      const rendered = runtime?.active && runtime.lastRenderedPositions;
+      const version = layout?.positionDelegate?.version ?? h.network.getNodeAttributeVersion(NODE_POSITION_ATTRIBUTE);
+      if (rendered) {
+        drag.xyz = new Float32Array(ids.length * 3);
+        ids.forEach((id, i) => drag.xyz.set(rendered.subarray(3 * id, 3 * id + 3), 3 * i));
+        drag.version = null;
+      } else if (!drag.xyz || drag.version !== version || drag.layout !== layout || drag.sampledTarget !== target) {
+        drag.xyz = layout?.readNodePositions ? await layout.readNodePositions(ids)
+          : (await h.snapshotNodePositions(ids)).positions;
+        if (active !== drag) return;
+        drag.version = version;
+        drag.layout = layout;
+      }
+      drag.sampledTarget = target;
+      const camera = h.renderer.camera;
+      const frame = camera.getUniforms();
+      projector ??= new HeliosLabelHost(h);
+      const projected = projector.projectPositions(ids, drag.xyz, {
+        viewProjection: frame.viewProjection, right: frame.right, viewport: h.size,
+        mode: camera.mode, zoom: camera.zoom, style: h.renderer.graphLayer,
+      });
+      const source = projected.get(drag.source);
+      sourceRing.show(drag.source, source, 3);
+      drag.anchor = source && !source.hardInvalid ? [source.anchorX, source.anchorY] : null;
+      const end = tip === drag.tip && !editor.shift ? projected.get(target) : null;
+      targetRing.show(target, end, target === drag.source ? 8 : 3);
+      drag.snap = end && !end.hardInvalid ? [end.anchorX, end.anchorY] : null;
+      drag.targetRadius = end?.screenRadiusPx ?? 0;
+      if (drag.anchor) draw(drag);
+      else { line.removeAttribute('d'); halo.removeAttribute('d'); }
+    }
+    schedule(drag);
   }
   function update(drag, event, box) {
     drag.tip = point(event, box);
     drag.moved ||= Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 4;
+    drag.overGraph = surface.getRootNode().elementFromPoint(event.clientX, event.clientY) === surface;
+    if (!drag.overGraph || editor.shift || (drag.snap && Math.hypot(drag.tip[0] - drag.snap[0], drag.tip[1] - drag.snap[1]) > drag.targetRadius)) {
+      drag.snap = null;
+      targetRing.show(null);
+    }
     draw(drag);
-    startPreview(drag);
   }
   function down(event, navigate) {
     clear();
@@ -107,7 +161,7 @@ export function mountEdgeDragGesture(editor) {
     const anchor = point(event, box);
     surface.setAttribute('viewBox', '0 0 ' + h.size.width + ' ' + h.size.height);
     const drag = active = {
-      pointer: event.pointerId, revision: editor.revision, graph: h.network,
+      pointer: event.pointerId, revision: editor.revision, graph: h.network, previewPick: {}, nextSample: 0,
       startX: event.clientX, startY: event.clientY, tip: anchor, anchor, deleting: event.shiftKey, navigate,
     };
     if (drag.deleting) return;
@@ -116,7 +170,7 @@ export function mountEdgeDragGesture(editor) {
       if (active === drag && !drag.released) {
         drag.source = hit.index;
         draw(drag);
-        startPreview(drag);
+        schedule(drag);
       }
       return hit.index;
     });

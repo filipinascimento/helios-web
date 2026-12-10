@@ -15683,7 +15683,7 @@ export class Helios extends EventTarget {
     return this._resolvePrimaryHit(await tracker.pick(x, y));
   }
 
-  async _pickInspectorTarget(x, y) {
+  async _pickInspectorTarget(x, y, preview = null) {
     if (!this._getRenderNetwork()?.nodeCount) return null;
     const tracker = this._inspectorTracker ??= new AttributeTracker(this.renderer);
     const trackDepth = this._picking.options.trackDepth === true;
@@ -15691,10 +15691,16 @@ export class Helios extends EventTarget {
       tracker.enable('$index', '$index', { resolutionScale: 1, trackDepth, autoRender: false });
     }
     if (tracker.size !== this.size) tracker.resize(this.size);
-    await this._ensureIndexPickingTargets({ tracker });
+    await this._ensureIndexPickingTargets({ tracker, reuseUnchanged: Boolean(preview) });
     if (tracker !== this._inspectorTracker) return null;
-    const hit = await tracker.pick(x, y);
-    return tracker === this._inspectorTracker ? this._resolvePrimaryHit(hit, true) : null;
+    const version = tracker.counters.renders;
+    if (preview?.tracker === tracker && preview.version === version && preview.x === x && preview.y === y) {
+      return preview.hit;
+    }
+    const hit = this._resolvePrimaryHit(await tracker.pick(x, y), true);
+    if (tracker !== this._inspectorTracker) return null;
+    if (preview) Object.assign(preview, { tracker, version, x, y, hit });
+    return hit;
   }
 
   async _handlePointerClick(event, isDouble, options = {}) {
@@ -15894,7 +15900,8 @@ export class Helios extends EventTarget {
     // Clicks and explicit callers retain the forced freshness guarantee. Hover
     // uses signature-aware rendering so Scheduler auto-updates and repicks do
     // not duplicate the same picking pass during passive camera motion.
-    await tracker.render(frame, options.force !== false);
+    if (options.reuseUnchanged) await tracker._renderForPick(frame);
+    else await tracker.render(frame, options.force !== false);
   }
 
   /**

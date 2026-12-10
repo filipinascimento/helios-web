@@ -3997,12 +3997,17 @@ export class AttributeTracker {
   }
 
   async render(frame, force = false, onRendered) {
+    if (!this.options.autoRender && !force) return this.lastTargets;
+    return this._renderForPick(frame, force, onRendered);
+  }
+
+  // Manual preview picks can reuse the ID buffers until the scene changes.
+  async _renderForPick(frame, force = false, onRendered) {
     if (!this.renderer?.device || !this.graphLayer || (!this.nodeAttribute && !this.edgeAttribute)) return null;
     const signature = this._computeSignature(frame, this.size ?? this.renderer.size, this.options);
     if (!force && signature && this.lastTargets && signature === this._lastSignature) {
       return this.lastTargets;
     }
-    if (!this.options.autoRender && !force) return this.lastTargets;
     const device = this.renderer.device;
     const hadNode = Boolean(this.nodeAttribute);
     const hadEdge = Boolean(this.edgeAttribute);
