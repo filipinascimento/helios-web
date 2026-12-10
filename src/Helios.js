@@ -12434,7 +12434,7 @@ export class Helios extends EventTarget {
   --helios-quick-fg: rgba(244, 246, 250, 0.92);
   --helios-quick-border: color-mix(in srgb, var(--helios-quick-fg) 12%, transparent);
   --helios-quick-accent: #38bdf8;
-  --helios-quick-pressed-bg: #304c5e;
+  --helios-quick-pressed-bg: #395668;
   --helios-quick-pressed-border: #7596a8;
   --helios-quick-pressed-fg: #e5f0f5;
   --helios-quick-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
@@ -12468,7 +12468,7 @@ export class Helios extends EventTarget {
   --helios-quick-fg: #1f2328;
   --helios-quick-border: #e6e6ea;
   --helios-quick-accent: #5e7cb9;
-  --helios-quick-pressed-bg: #c7d8eb;
+  --helios-quick-pressed-bg: #bbcee5;
   --helios-quick-pressed-border: #6c86a4;
   --helios-quick-pressed-fg: #203b54;
   --helios-quick-shadow: 0 12px 30px rgba(31, 35, 40, 0.12);
