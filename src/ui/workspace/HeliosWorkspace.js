@@ -8,10 +8,11 @@ import { HeliosElement, createElement } from '../core/HeliosElement.js';
 import { DEFAULT_ZOOM_FACTOR } from '../components/bars/builtinTools.js';
 import { HeliosCanvasToolbar } from '../components/bars/HeliosCanvasToolbar.js';
 import { HeliosNavigationRail } from '../components/bars/HeliosNavigationRail.js';
+import { HeliosButton } from '../components/controls/HeliosButton.js';
 import { HeliosToolbar } from '../components/bars/HeliosToolbar.js';
 import { arrangePanel } from '../components/docks/arrangePanel.js';
 import { arrangeWorkspace } from '../components/docks/arrangeWorkspace.js';
-import { ArrangementModel } from '../components/docks/ArrangementModel.js';
+import { ArrangementModel, PANEL_TAB_ALIASES } from '../components/docks/ArrangementModel.js';
 import { resolveArrangement } from '../components/docks/arrangements.js';
 import { storeArrangement } from '../components/docks/arrangementStorage.js';
 import { HeliosDock } from '../components/docks/HeliosDock.js';
@@ -35,8 +36,14 @@ import { Shortcuts } from '../core/shortcuts.js';
 import { SurfaceManager } from '../theme/surface.js';
 import { workspaceCommands } from './commands.js';
 import { workspaceStyles } from './HeliosWorkspace.styles.js';
+import { HeliosDocumentSwitch } from './documents/HeliosDocumentSwitch.js';
 
 const SURFACE_KEY = 'ui.surface';
+// The colour of the canvas: what the cover of an empty workspace follows.
+const BACKGROUND_KEY = 'behaviors.appearance.background';
+// The panel that stays usable without a network, and its tab: the overview of the workspace.
+const HOME_PANEL = 'workspace';
+const HOME_TAB = 'contents';
 
 /**
  * The root of an interface: it fills the element it is mounted in, lies over
@@ -59,6 +66,7 @@ const SURFACE_KEY = 'ui.surface';
  * @public
  * @fires helios-layout-change - `{ layout, previous }` when the layout mode or the size of the workspace changed
  * @fires helios-ui-ready - Once, when the workspace has built its parts and shown its arrangement. It has the attribute `data-ready` from then on.
+ * @fires helios-empty-change - `{ empty }` when the document that is shown gains its first network, or a document without one is shown. The workspace has the attribute `data-empty` while it is.
  * @example
  * <div style="position: relative; height: 480px">
  *   <helios-workspace theme="light"></helios-workspace>
@@ -212,7 +220,14 @@ export class HeliosWorkspace extends HeliosElement {
   #mountedTools = new Set();    // the toolbars `mountTools` placed in the host's own layout
   #hostScopes = new Map();      // an element of the host's → the scope `scope()` wrapped its content in
   #rail = null;                 // the navigation rail
+  #documentSwitch = null;       // the workspace switch at the top of the rail, while there are documents
   #readyTold = false;           // whether `helios-ui-ready` was dispatched
+  #empty = false;               // whether the document that is shown has no network
+  #emptyOf = null;              // the documents whose changes say so
+  #stopEmpty = null;
+  #cover = null;                // what hides the graph of the document before, while empty
+  #welcome = null;              // "Add a network", in the canvas area
+  #coverColor = null;           // ends following the background of the instance
   #railPlace = null;            // the part of the frame the rail stands in
 
   render() {
@@ -365,6 +380,11 @@ export class HeliosWorkspace extends HeliosElement {
     this.#stopErrors?.();
     this.#stopErrors = null;
     this.#releaseCommands();
+    this.#stopEmpty?.();
+    this.#stopEmpty = null;
+    this.#emptyOf = null;
+    this.#coverColor?.();
+    this.#coverColor = null;
     // The capabilities stay, with what the host set; they follow no instance while the workspace is away.
     if (this.#capabilities) this.#capabilities.helios = null;
     this.#contexts.release();
@@ -374,11 +394,14 @@ export class HeliosWorkspace extends HeliosElement {
     this.#sync();
     this.#syncToolbar();
     this.#syncRail();
+    this.#syncEmpty();
     if (this.#defaultOwed) {
       this.#defaultOwed = false;
       this.#applyDefault(true);
     }
     if (changed.has('layoutMode')) this.#layout?.setForced(this.#forced());
+    // Panels that waited because they might not open here.
+    if (changed.has('allowedPanels') && changed.get('allowedPanels') !== undefined) this.arrangement.adoptPending();
     const frozen = !this.arrangeable;
     if (this.#presenter) this.#presenter.arrangeable = !frozen;
     const frame = this.#frame;
@@ -450,7 +473,11 @@ export class HeliosWorkspace extends HeliosElement {
    * @returns {ArrangementModel}
    */
   get arrangement() {
-    this.#model ??= new ArrangementModel({ framed: this.preset !== 'none' });
+    if (!this.#model) {
+      this.#model = new ArrangementModel({ framed: this.preset !== 'none' });
+      // A panel that may not open here waits in the arrangement, as one that is not registered does.
+      this.#model.allows = (id) => this.allows(id);
+    }
     return this.#model;
   }
 
@@ -606,6 +633,11 @@ export class HeliosWorkspace extends HeliosElement {
    * @returns {import('../components/surfaces/HeliosPanel.js').HeliosPanel | undefined} The panel element, while the workspace is in the page.
    */
   open(id, { tab, pin, place, x, y, params } = {}) {
+    // A document without a network has nothing for a panel that needs one: the overview opens in its place.
+    if (this.#empty && this.#needsNetwork(id) && id !== HOME_PANEL && this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) {
+      return this.open(HOME_PANEL, { tab: HOME_TAB });
+    }
+    if (tab === undefined && Object.hasOwn(PANEL_TAB_ALIASES, id) && this.arrangement.resolveKey(id) !== id) tab = PANEL_TAB_ALIASES[id];
     if (!this.allows(id)) {
       warnOnce(`workspace-panel:${id}`, `Helios UI: the panel "${id}" is not among the panels of this interface (the option "panels"), and was not opened.`);
       return undefined;
@@ -999,6 +1031,124 @@ export class HeliosWorkspace extends HeliosElement {
       this.prepend(this.#railPlace);
     }
     if (created) this.#railPlace.append(this.#rail);
+    this.#syncDocumentSwitch();
+  }
+
+  /**
+   * Whether the document that is shown has no network yet: a new workspace
+   * before anything is opened, imported or generated. The workspace has the
+   * attribute `data-empty` then, shows "Add a network" where the graph is,
+   * and the capability `network` is `false`. Always `false` without documents.
+   * @returns {boolean}
+   */
+  get empty() {
+    return this.#empty;
+  }
+
+  /**
+   * Opens the list of workspaces: the drawer of the switch at the top of the
+   * rail.
+   * @returns {boolean} Whether there is a list to open: `false` without documents, and without a rail.
+   */
+  openDocumentList() {
+    const drawer = this.#documentSwitch?.isConnected ? this.#documentSwitch.drawerElement : null;
+    if (!drawer) return false;
+    drawer.open();
+    return true;
+  }
+
+  #needsNetwork(id) {
+    const spec = resolvePanel(this.#registry()?.panels ?? null, this.arrangement.resolveKey(id))?.spec ?? null;
+    return (spec?.requires ?? []).includes('network');
+  }
+
+  // The documents say when the one that is shown has no network (13, section 4, "The empty workspace").
+  #syncEmpty() {
+    const documents = this.isConnected ? this.documents ?? null : null;
+    if (documents !== this.#emptyOf) {
+      this.#stopEmpty?.();
+      this.#stopEmpty = null;
+      this.#emptyOf = documents;
+      if (typeof documents?.addEventListener === 'function') {
+        const read = () => this.#readEmpty();
+        documents.addEventListener('helios-document-change', read);
+        this.#stopEmpty = () => documents.removeEventListener('helios-document-change', read);
+      }
+    }
+    this.#readEmpty();
+  }
+
+  #readEmpty() {
+    const empty = typeof this.#emptyOf?.empty === 'function' && this.#emptyOf.empty() === true;
+    if (empty === this.#empty) return;
+    this.#empty = empty;
+    this.toggleAttribute('data-empty', empty);
+    this.capabilities.empty = empty;
+    this.#showWelcome(empty);
+    const helios = this.helios ?? null;
+    if (empty) {
+      // Nothing keeps working on the network of the document before.
+      this.#registry()?.analysis?.cancel?.(helios?.network ?? null);
+      helios?.stopLayout?.('empty');
+    } else {
+      // The network that arrived is shown whole, at once.
+      if (helios?.network) helios.frameNetwork?.({ animate: false });
+      if (this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) this.open(HOME_PANEL, { tab: HOME_TAB });
+    }
+    this.#refreshCommandsSoon();
+    this.emit('helios-empty-change', { empty });
+  }
+
+  // The cover lies under every part of the frame and over the graph; the welcome stands where the graph is seen.
+  #showWelcome(empty) {
+    const area = this.#frame?.area ?? null;
+    if (empty && !this.#cover) {
+      this.#cover = this.el('div', { class: 'helios-workspace__cover', hidden: true });
+      this.prepend(this.#cover);
+      if (area) {
+        const heading = this.el('h2', { class: 'helios-workspace__welcome-heading', id: this.uid('welcome'), text: this.t('workspace.welcome.heading') });
+        this.#welcome = this.el('section', { class: 'helios-workspace__welcome', hidden: true, attrs: { 'aria-labelledby': heading.id } },
+          heading,
+          this.el(HeliosButton, { label: this.t('workspace.welcome.open'), variant: 'primary', command: 'network.open' }),
+          this.el(HeliosButton, { label: this.t('workspace.welcome.import'), command: 'network.import-tables' }),
+          this.el(HeliosButton, { label: this.t('workspace.welcome.generate'), command: 'network.generate' }));
+        area.append(this.#welcome);
+      }
+    }
+    if (this.#cover) this.#cover.hidden = !empty;
+    if (this.#welcome) this.#welcome.hidden = !empty;
+    this.#coverColor?.();
+    this.#coverColor = null;
+    if (!empty) return;
+    // The cover has the colour of the canvas it hides, without its transparency.
+    const helios = this.helios ?? null;
+    const paint = () => {
+      const color = typeof helios?.background === 'function' ? helios.background() : null;
+      if (Array.isArray(color) && color.length >= 3) {
+        this.#cover.style.setProperty('--helios-workspace-empty-background', `rgb(${color.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, Number(part) || 0)) * 255)).join(' ')})`);
+      } else {
+        this.#cover.style.removeProperty('--helios-workspace-empty-background');
+      }
+    };
+    paint();
+    const store = this.store;
+    if (typeof store?.subscribe === 'function' && store.has?.(BACKGROUND_KEY)) this.#coverColor = store.subscribe(BACKGROUND_KEY, paint);
+  }
+
+  // The workspace switch stands in the rail's slot `switch` while the workspace has documents (13, section 7).
+  #syncDocumentSwitch() {
+    const rail = this.#rail;
+    const control = this.#documentSwitch;
+    if (!rail || !this.documents) {
+      if (control?.parentNode) {
+        const holder = control.closest('.helios-navigation-rail');
+        control.remove();
+        if (holder?.rendered) holder.refreshItems();
+      }
+      return;
+    }
+    this.#documentSwitch ??= this.el(HeliosDocumentSwitch, { slot: 'switch' });
+    if (!rail.contains(this.#documentSwitch)) rail.append(this.#documentSwitch);
   }
 
   // One toolbar over a canvas: an instance that made a canvas toolbar of its own (the `quickControls` option of

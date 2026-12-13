@@ -1,0 +1,326 @@
+# The workspace
+
+`HeliosUI` is the object a host holds. It owns a registry, a settings store and a `<helios-workspace>` element: the root that every panel, window, menu and notice of the interface is shown in. Which parts the workspace has (the navigation rail, the docks, the canvas toolbar) is what its preset says.
+
+```js
+import { HeliosUI } from 'helios-web/ui';
+
+const ui = new HeliosUI({ helios, preset: 'studio' });
+await ui.ready;
+ui.open('scene', { tab: 'camera' });
+```
+
+`new HeliosUI()` defines the library's elements and registers the built-in panels in the default registry, so a page that uses it needs no other set-up call.
+
+## Where the workspace stands
+
+- With a Helios instance and no `container`, the workspace is a layer of the instance, named `layerName` (`'ui'`), over its canvas.
+- With `container`, it fills that element. The element must be positioned (`position: relative`) and have a size; the library warns once when it is not positioned.
+- With neither, nothing is mounted: place `ui.element` yourself.
+
+An instance has one interface. A second `HeliosUI` on the same instance with the same layer name throws; destroy the first, or give the second a `container`.
+
+## Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `helios` | none | The Helios instance. Without it the interface keeps its settings in a `MemorySettings` store and shows panels in `container`. |
+| `container` | a layer of `helios` | The element the workspace is mounted in. |
+| `layerName` | `'ui'` | The engine layer the workspace is mounted in when there is no `container`. |
+| `document` | the container's document | The document elements are created in. |
+| `preset` | see [Presets](#presets) | `'studio'`, `'panels'`, `'viewer'`, `'none'`, a preset you registered, or a preset object. |
+| `theme` | `'auto'` | A theme name, or `'auto'` (follows the system). See [Themes](themes.md). |
+| `layout` | `'auto'` | `'desktop'` or `'phone'` forces a layout mode; `'auto'` follows the size of the workspace. |
+| `arrangeable` | `true` | `false`: the user cannot move or resize panels. |
+| `arrangement` | what the preset says | The arrangement of a workspace that has none yet, and what "Reset arrangement" returns to: an id (`'explore'`, `'inspect-data'`, `'design-figure'`, or one you registered), or `{ panels: [{ key, dock }] }`. |
+| `panels` | every panel (none for `viewer`) | The panel ids the rail lists and that may open, or `false` for none. A panel made with `createPanel` may always open. |
+| `rail` | what the preset says | `true`, `false`, or `{ brand, panelFilter, actions, showStatus, label }`. See [The navigation rail](#the-navigation-rail). |
+| `toolbar` | what the engine's `quickControls` option says | `false`, or `{ corner, chip, zoomFactor, reserveLegendSpace, rowTools, columnTools, label }`. See [The canvas toolbar](#the-canvas-toolbar). |
+| `tools` | all groups | `{ edit, select, view, links }`: `false` leaves a group of the canvas toolbar out. |
+| `shortcuts` | `'host'` for a layer, `'element'` in a container | Where command shortcuts are heard: `'host'`, `'element'`, `'document'`, `'workspace'`, or `false`. |
+| `capabilities` | read from the instance | Capabilities to set over what the instance says: `{ files: false }`. |
+| `registry` | a child of the default registry | A registry to use instead. |
+| `strings` | none | Replacements for built-in strings: `{ 'panel.close': 'Dismiss {name}' }`. |
+| `files` | the browser's file chooser and downloads | `{ open({ accept, purpose }), save(blob, name, { purpose }) }`. See [Documents](documents.md#files-and-host-hooks). |
+| `documents` | none | `true`, a catalogue, or `{ catalog, drafts, confirmLeave, draftDelay }`. See [Documents](documents.md). |
+| `examples` | none | Sample networks the document list offers. Read only with `documents`. |
+| `storageKey` | `'helios-ui'` | The prefix of what the interface keeps in the browser outside the documents. |
+
+An option this version does not apply is named in one console warning, so that a host does not believe it took effect.
+
+## Members
+
+| Member | What it is |
+| --- | --- |
+| `element` | The `<helios-workspace>` element. |
+| `ready` | A promise that settles when the workspace has built its parts, shown its arrangement and, with documents, opened the document to show. |
+| `preset` | The preset in force, with every part filled in (a copy). |
+| `helios`, `container`, `layerName` | The instance, the element the workspace is mounted in, the layer name. |
+| `registry`, `panels`, `tools`, `commands`, `controls`, `components`, `analysis`, `generators`, `arrangements`, `themes`, `strings`, `icons` | The registry and its collections. See [Extending](extending.md#the-registry). |
+| `shortcuts` | The shortcut bindings: `list()` gives every one, for a help view. |
+| `capabilities` | What the instance and the host make possible. See [Capabilities](#capabilities). |
+| `settings` | The settings store: over `helios.states`, or a `MemorySettings` without an instance. |
+| `arrangement` | The `ArrangementModel`: which panels are open and where. |
+| `documents` | The `DocumentController`, or `null` without the `documents` option and until `ready` settles. |
+| `files` | The file service: `open({ accept, purpose })`, `save(blob, name, { purpose })`. |
+| `surface` | The `SurfaceManager`: glass or solid surfaces. See [Themes](themes.md#surfaces). |
+| `theme` | The theme in effect, never `'auto'`. |
+| `canvasToolbar`, `navigationRail` | The `<helios-canvas-toolbar>` and `<helios-navigation-rail>` elements, or `null`. |
+| `insets` | The room the interface covers at each edge of the canvas, in pixels. |
+| `arrangeable` | Whether the user can move and resize panels. |
+| `dialogs`, `menus` | `dialogs.confirm`, `dialogs.prompt`, `dialogs.open`, and `menus.open`. See [Notices, dialogs and menus](#notices-dialogs-and-menus). |
+
+| Method | What it does |
+| --- | --- |
+| `open(id, { tab, pin, place, x, y, params })` | Opens a panel, or shows another tab of an open one. |
+| `close(id)`, `toggle(id, options)`, `isOpen(id)` | Closes, toggles, asks. |
+| `panel(id)` | The `helios-panel` element of an open panel. |
+| `inspectField(scope, name)` | Opens Network data at its Attributes tab with one attribute chosen. |
+| `mount(id, container, options)`, `unmount(id)` | Places a panel in an element of your page. See [Panels and views](panels-and-views.md#panels-outside-the-canvas). |
+| `scope(target)` | Binds markup you wrote to this interface. |
+| `mountTools(container, options)` | Places a toolbar of the registered tools in your page. |
+| `arrange(idOrSpec)`, `resetArrangement()`, `openArrangeDialog(panelId?)` | Arrangements. See [Docks and arrangements](#docks-and-arrangements). |
+| `setTheme(name, { source })`, `toggleTheme()` | Chooses a theme; switches between light and dark. |
+| `notify(message, options)` | Shows a notice. |
+| `setExtraInsets(insets)` | Adds room your own elements cover over the canvas. |
+| `createPanel(options)` | Shows content of yours in a panel (kept from 0.12; see [Migrating](migrating.md#createpanel)). |
+| `destroy()` | Removes the interface, its panels and its engine layer. |
+
+## Presets
+
+A preset says which parts the workspace has. Every option of the same name given to `HeliosUI` wins over the preset: `{ preset: 'studio', rail: false }` is the studio without a rail.
+
+| Preset | Rail | Docks | Canvas toolbar | Panels | Arrangement | Shortcuts heard | Use |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `studio` | yes, with the status and the save state | yes | yes | all | `explore` (opens the Workspace panel) | anywhere in the page | The whole application. |
+| `panels` | no | yes | yes | all, opened by code | none | inside the workspace and its canvas | Panels over the canvas, as a 0.12 embed. |
+| `viewer` | no | (empty) | yes | none | none | inside the workspace | A figure with its toolbar. Give `panels: [...]` to allow some. |
+| `none` | no | no | no | all, placed by you | none | none | Your layout, with `ui.mount`. An opened panel floats in a window. |
+
+When you name no preset, the interface is `studio`, unless `createPanel` is called in the same task that constructs it, as a page written for 0.12 does: then it is `panels`. A `createPanel` call later, on such a `studio` workspace, opens the panel in that workspace and warns once. Name the preset to avoid the guess.
+
+A preset is an object `{ id, frame, rail, docks, toolbar, status, documents, arrangement, panels, shortcuts }`; `frame: false` means no docks, rows or sheet. Pass one directly, or register it (see [Extending](extending.md#a-new-preset)):
+
+```js
+const ui = new HeliosUI({ helios, preset: { id: 'kiosk', rail: true, toolbar: false, panels: ['scene', 'layout'] } });
+```
+
+The `documents` part of a preset is not read in this version: give the `documents` option to have documents.
+
+## The navigation rail
+
+The rail is a column at the start edge with one button per panel, grouped (`Project`, `Data`, `View`, `Output`, or a group of yours), then action buttons, then "Arrange workspace" and the status bar at its foot. On a phone it is a strip along the bottom.
+
+```js
+const ui = new HeliosUI({
+  helios,
+  rail: {
+    brand: { icon: 'workspace', label: 'Lab' },
+    panelFilter: (spec) => spec.id !== 'analyze',
+    showStatus: true,
+  },
+});
+```
+
+- A panel whose `requires` names a missing capability other than `network` has no button. Panels that need a network are disabled while there is none.
+- `actions` is a list of `{ id, command, icon, iconPath, label, shortLabel, requires }`. `RAIL_ACTIONS` is the default list (open and save network); pass `[...RAIL_ACTIONS, mine]` to add one.
+- Pressing a button dispatches `helios-rail-select` (`{ kind, id, tab, spec }`, cancelable) and then runs `panel.open`, the action's command, or `arrange.open`. Cancel the event to show panels somewhere else.
+- The fold button writes the settings key `ui.rail.expanded`; the command `rail.toggle` does the same. `helios-rail-toggle` reports `{ expanded }`.
+- The workspace switch (see [Documents](documents.md#the-workspace-switch-list-and-manage-dialog)) stands in the rail while the workspace has documents.
+
+## Docks and arrangements
+
+Panels stand in six places, called docks: `left` and `right` (columns beside the graph), `top` and `bottom` (rows above and below it), `float` (windows), and `external` (an element of your page, through `ui.mount`). On a phone every panel is shown in a bottom sheet, one at a time.
+
+```js
+ui.open('mapping', { place: 'left', pin: true });
+ui.open('data', { tab: 'nodes', place: 'bottom' });
+ui.open('layout', { place: 'float', x: 40, y: 40 });
+```
+
+- A panel opens where the user last left it, else in `place`, else in the right dock.
+- Opening a panel closes the open panels that are not pinned. `pin: true` keeps it open when others open.
+- The user drags a panel by its header to another dock, resizes docks with the dividers, and uses the arrange button of a panel (or "Arrange workspace") for the same with the keyboard.
+- `arrangeable: false` takes the dividers, the drag handles and the arrange buttons away.
+
+`ui.arrangement` is the model the page is drawn from. `open`, `close`, `move`, `reorder`, `resizeSide`, `resizeRow`, `resizeWindow`, `setPinned`, `setCollapsed`, `setTab`, `apply`, `undo`, `snapshot` and `restore` are its operations; `subscribe(listener)` follows it. With a settings store the arrangement is kept in the key `ui.arrangement`, so a session carries it.
+
+### Named arrangements
+
+An arrangement is a set of panels in places, applied in one step.
+
+| Id | Name | Panels |
+| --- | --- | --- |
+| `explore` | Explore | `workspace` (Overview tab) on the right |
+| `inspect-data` | Inspect data | `data` (Nodes tab) in the bottom row, `inspect` on the right |
+| `design-figure` | Design a figure | `mapping` (Nodes tab) on the left, `export` (Figure tab) on the right |
+
+```js
+ui.arrange('inspect-data');
+ui.arrangements.register({
+  id: 'lab.compare',
+  name: 'Compare',
+  caption: 'Table below the graph',
+  panels: [{ key: 'data', dock: 'bottom', tab: 'nodes' }, { key: 'analyze', dock: 'right' }],
+});
+ui.arrange('lab.compare');
+ui.arrangement.undo();          // back to what was there before
+ui.resetArrangement();          // the default arrangement, with default widths and heights
+```
+
+A panel of an arrangement is `{ key, dock, tab?, width?, pinned? }`, where `dock` is one of `left`, `right`, `top`, `bottom`, `float`. An arrangement that names a place that does not exist is refused when it is registered. Registered arrangements are listed in the "Arrange workspace" dialog, yours first. Replace a built-in one with `ui.arrangements.set({ id: 'explore', ... })`.
+
+## The canvas toolbar
+
+The canvas toolbar stands over the graph: a row with the edit and select tools at the top left, a column with the view tools at the right, a corner button with a menu of links, and a chip "Inspect N" under the row while something is selected.
+
+| Group | Tools (ids) |
+| --- | --- |
+| `edit` | `edit.delete`, `edit.add-node`, `edit.add-edge` |
+| `select` | `select.lasso`, `select.rectangle`, `select.move`, `select.pointer` |
+| `view` | `view.dimension`, `view.fit`, `view.layout`, `view.zoom-in`, `view.zoom-out` |
+
+```js
+const ui = new HeliosUI({
+  helios,
+  toolbar: { zoomFactor: 1.5, chip: false, corner: false },
+  tools: { edit: false },
+});
+```
+
+- `toolbar` options: `corner` (`false`, or `{ label, icon, menuLabel, items }` for your own menu), `chip`, `zoomFactor`, `reserveLegendSpace`, `rowTools` and `columnTools` (lists of groups), `label`.
+- `tools: { edit, select, view, links }` says the same in groups; `toolbar` comes first where both speak.
+- Without a `toolbar` option the interface follows the engine's `quickControls` option: `quickControls: false` means no toolbar, and its `autoFit`, `layout` and `zoom` parts remove those tools.
+- While the workspace shows its toolbar, the engine shows none of its own. With `toolbar: false` the engine keeps its own toolbar.
+- Pressing the chip dispatches `helios-inspect` (`{ nodes, edges }`, cancelable) and then opens the Inspector.
+- `ui.mountTools(element, { groups, ids, orientation, label, overflow, size, material, options })` places a `<helios-toolbar>` of the same tools in your page.
+
+Add a tool with `ui.tools.register(spec)` (see [Extending](extending.md#a-new-tool)). Replace the toolbar class with `ui.components.set('canvas-toolbar', MyToolbar)`.
+
+## Commands and shortcuts
+
+A command is a named action. A tool, a button, a menu item and a shortcut run commands, so one action has one implementation and one rule for when it is enabled. Each workspace has its own commands, bound to its instance, its arrangement and its panels.
+
+```js
+ui.commands.register({
+  id: 'lab.snapshot',
+  label: 'Save a snapshot',
+  shortcut: 'Mod+Shift+S',
+  enabled: () => helios.network != null,
+  run: () => console.log('snapshot'),
+});
+await ui.commands.run('lab.snapshot');
+ui.commands.enabled('selection.delete');   // false when nothing is selected
+ui.commands.refresh();                     // ask buttons to read `enabled` again
+```
+
+`Mod` is Ctrl, or Cmd on a Mac. A command that throws is reported as an error notice, and `run` rejects. `ui.commands.onError(listener)` hears failures.
+
+| Command | Shortcut | What it does |
+| --- | --- | --- |
+| `panel.open` | | Opens a panel: the argument is an id, or `{ id, tab }`. |
+| `panel.next`, `panel.previous` | F6, Shift+F6 | Moves the focus to the next or previous open panel. |
+| `arrange.open`, `arrange.reset`, `arrange.undo` | | The "Arrange workspace" dialog; reset; undo the last arrangement. |
+| `rail.toggle` | | Expands or collapses the rail. |
+| `view.fit`, `view.zoom-in`, `view.zoom-out` | | Frames the graph; zooms. |
+| `view.layout-toggle` | | Starts or stops the layout. |
+| `view.dimension` | | Switches between 2D and 3D. |
+| `selection.clear` | Escape (over the canvas) | Clears the selection. |
+| `selection.delete` | Delete, Backspace (over the canvas) | Removes the selected nodes and edges; asks first above 50 elements. |
+| `network.open` | Mod+O | Opens a network file. |
+| `network.save` | | Opens the Export panel at its Network tab. |
+| `network.generate`, `network.import-tables` | | The "Generate network" and "Import tables" dialogs. |
+| `workspace.save` | Mod+S | Saves the current document. |
+| `workspace.open`, `workspace.new` | | Opens a workspace file as a new document; creates an empty document. |
+
+Where shortcuts are heard is the option `shortcuts`. A shortcut is not heard while the focus is in a text field, a select, a slider or a list, unless it has the main modifier (`Mod+S`) or is a function key (`F6`). `ui.shortcuts.list()` gives every binding.
+
+## Capabilities
+
+Capabilities say what the instance and the host make possible. A panel, a tab, a tool, a rail action or a command whose `requires` names a missing capability is not shown or not enabled.
+
+| Capability | True when |
+| --- | --- |
+| `helios` | The workspace has a Helios instance. |
+| `network` | The instance shows a network (false while the workspace is [empty](documents.md#the-empty-workspace)). |
+| `storage`, `sessions` | The instance has a storage that keeps sessions. |
+| `editing` | The network can be edited (`helios.editing()`). |
+| `selection` | The instance has the selection behavior. |
+| `files` | The interface may open and save files. True unless the host turns it off. |
+| `documents` | The workspace has a document model. |
+| `sync` | The host provides it. False by default. |
+| `export` | The instance has the exporter behavior. |
+| `3d` | The instance is in 3D mode. |
+
+```js
+ui.capabilities.has('editing');
+ui.capabilities.set('files', false);    // hides what opens and saves files
+const stop = ui.capabilities.subscribe(({ changed }) => console.log(changed));
+```
+
+The built-in capabilities follow the instance's events. `ui.capabilities.refresh()` reads again what has no event.
+
+## Notices, dialogs and menus
+
+```js
+ui.notify('Removed 12 nodes', { kind: 'success', duration: 4000, action: { label: 'Undo', run: () => restore() } });
+
+if (await ui.dialogs.confirm({ heading: 'Remove 12 nodes?', message: 'This cannot be undone.', danger: true })) {
+  removeSelection();
+}
+const name = await ui.dialogs.prompt({ heading: 'Rename', label: 'Name', value: 'Untitled' });
+const dialog = ui.dialogs.open({
+  heading: 'About',
+  body: 'Helios Web',
+  actions: [{ id: 'ok', label: 'OK', variant: 'primary' }],
+});
+const value = await dialog.closed;
+
+ui.menus.open(button, [
+  { id: 'fit', label: 'Fit', command: 'view.fit' },
+  { type: 'separator' },
+  { id: 'help', label: 'Help', href: 'https://heliosweb.io' },
+]);
+```
+
+One notice is shown at a time; a notice with the `id` of the one shown changes it in place. `kind` is `'info'`, `'success'`, `'warning'` or `'error'`. One modal dialog is shown at a time. Dialogs, menus and notices use the classes registered as `dialog`, `menu` and `notice`; replace one with `ui.components.set(role, Class)`.
+
+## Layout modes
+
+The workspace measures its own size, not the size of the page, so an embed gets the layout that fits it.
+
+| Mode | When | What changes |
+| --- | --- | --- |
+| `desktop` | At least 801 by 501 pixels, or at least 1001 wide | Docks on four sides, windows. |
+| `desktop`, narrow | Desktop and at most 1180 wide | A side dock takes at most 29% of the workspace. |
+| `phone` | Otherwise | One panel at a time in a bottom sheet that the user drags between peek, half and tall; the rail is a strip along the bottom. |
+| `phone`, landscape | Phone, wider than tall and at least 560 wide | The sheet is a column at the side. |
+
+The workspace writes `data-layout` (`desktop` or `phone`), `data-narrow`, `data-landscape` and `data-touch` (a coarse pointer, or the phone mode) on itself, and dispatches `helios-layout-change` (`{ layout, previous }`). The option `layout` forces a mode. Moving between modes changes how panels are presented, not which are open.
+
+## Insets
+
+The interface tells the engine how much of each edge of the canvas its docks, rail and toolbar cover, so that legends and the fitted graph stay clear of them. `ui.insets` gives the last value; the workspace dispatches `helios-insets-change` (`{ insets }`). When elements of your page lie over the canvas, add their room with `ui.setExtraInsets({ left: 200 })`.
+
+## Readiness and events
+
+```js
+const ui = new HeliosUI({ helios });
+ui.addEventListener('helios-ui-ready', () => console.log('ready'));
+await ui.ready;
+```
+
+| Event | On | Detail |
+| --- | --- | --- |
+| `helios-ui-ready` | `ui` and the workspace element | Once, when the workspace has built its parts and shown its arrangement. The element has `data-ready` from then on. |
+| `helios-layout-change` | the workspace element | `{ layout, previous }` |
+| `helios-insets-change` | the workspace element | `{ insets }` |
+| `helios-empty-change` | the workspace element | `{ empty }`: see [Documents](documents.md#the-empty-workspace) |
+| `helios-theme-change` | the workspace element | The theme in effect changed. |
+| `helios-document-change`, `helios-save-state`, `helios-document-error` | `ui` and, bubbling, the workspace element | See [Documents](documents.md#events). |
+
+With documents, `ui.ready` settles when the document to show is open. A start that fails shows the reason as a notice, sets `data-error` on the workspace and rejects `ui.ready`; the canvas keeps working.
+
+## Destroying
+
+`ui.destroy()` removes the panels (calling `onDestroy` of each panel made with `createPanel`), the documents controller, the workspace element and its engine layer, and puts back the content of elements bound with `ui.scope`. The engine is told that the interface covers nothing of the canvas.

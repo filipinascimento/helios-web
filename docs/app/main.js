@@ -937,10 +937,11 @@ async function bootstrap() {
     debug: DEBUG_CONFIG,
     // `?interface=studio`: the workspace interface (a rail, docks, a canvas toolbar and the registered views)
     // in place of the panels this page builds below. The engine loads its code only when asked.
-    // `&documents=1` adds its document model over the sessions of this browser: a save state in the rail,
-    // "Save workspace" and the Workspace tab of the Export panel. Without sessions (`session=0`) it stays off.
+    // The studio keeps the sessions of this browser as its documents: the list of workspaces at the top of the
+    // rail, a save state, "Save workspace" and the offer to resume an earlier visit. `&documents=0` turns that
+    // off, and so does `session=0`, since there is no session then.
     ui: interfacePreset
-      ? { preset: interfacePreset, ...(appParams.get('documents') === '1' ? { documents: true } : {}) }
+      ? { preset: interfacePreset, ...(appParams.get('documents') === '0' ? { documents: false } : {}) }
       : false,
     fileDrop: true,
     networkSource: {

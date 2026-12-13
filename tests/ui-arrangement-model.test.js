@@ -729,3 +729,38 @@ test('a model without docks: every panel that would stand in a dock floats', () 
   // The default place of a model without docks is a window; a side dock cannot be asked for by default either.
   assert.equal(new ArrangementModel({ framed: false, defaultDock: 'right' }).open('anything'), true);
 });
+
+test('allows: a panel that may not be placed waits like one that is not registered, and opens once it may', () => {
+  const panels = builtinPanels();
+  const studio = new ArrangementModel({ panels });
+  studio.apply({ panels: [{ key: 'workspace', dock: 'left' }, { key: 'layout', dock: 'right' }] });
+  const saved = studio.snapshot();
+
+  // A viewer: no panel may open. What was saved waits, and is written back as it was.
+  let allowed = [];
+  const viewer = new ArrangementModel({ panels });
+  assert.equal(viewer.allows, null);
+  viewer.allows = (id) => allowed.includes(id);
+  viewer.restore(saved);
+  assert.deepEqual(viewer.openKeys(), []);
+  assert.deepEqual(viewer.state.pending.map((item) => [item.key, item.dock]), [['workspace', 'left'], ['layout', 'right']]);
+  assert.throws(() => viewer.open('layout'), /no panel "layout" is registered/);
+  // A named arrangement places only the panels that may open.
+  viewer.apply({ panels: [{ key: 'mapping', dock: 'left' }] });
+  assert.deepEqual(viewer.openKeys(), []);
+
+  const back = new ArrangementModel({ panels });
+  back.restore(viewer.snapshot());
+  assert.deepEqual(back.openKeys().sort(), ['layout', 'workspace']);
+
+  // The list of the host grows: the panel that waited opens where it was.
+  viewer.restore(saved);
+  allowed = ['layout'];
+  assert.deepEqual(viewer.adoptPending(), ['layout']);
+  assert.equal(viewer.dockOf('layout'), 'right');
+  assert.deepEqual(viewer.state.pending.map((item) => item.key), ['workspace']);
+
+  assert.throws(() => { viewer.allows = 'layout'; }, TypeError);
+  viewer.allows = null;
+  assert.deepEqual(viewer.adoptPending(), ['workspace']);
+});

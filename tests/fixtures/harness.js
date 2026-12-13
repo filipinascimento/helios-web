@@ -288,6 +288,14 @@ export async function bootstrapDemoFixture() {
     const labelExperimentHarness = resolveLabelExperimentHarness(params);
 
     const container = document.getElementById('app');
+    // `size=1300x800`: the box of the canvas, for a test that needs room for a dock beside it.
+    const size = /^(\d+)x(\d+)$/.exec(params.get('size') ?? '');
+    if (size) {
+      container.style.width = `${size[1]}px`;
+      container.style.height = `${size[2]}px`;
+    }
+    // `interface=studio` (or another preset): the workspace interface in place of the 0.12 panels.
+    const interfacePreset = params.get('interface')?.trim().toLowerCase() || null;
     const network = await HeliosNetwork.create({ directed, initialNodes: 0 });
 
     // Define key visuals attributes upfront so tests relying on them behave consistently.
@@ -418,6 +426,9 @@ export async function bootstrapDemoFixture() {
         panelOptions: { inspector: { editable: params.get('inspector') === 'edit' } },
       };
     }
+    if (interfacePreset) {
+      heliosOptions.ui = { ...(heliosOptions.ui ?? {}), preset: interfacePreset };
+    }
     if (labelExperimentHarness) {
       heliosOptions.behaviors = {
         labels: { __instrumentation: labelExperimentHarness },
@@ -442,7 +453,10 @@ export async function bootstrapDemoFixture() {
       helios.nodeOutlineWidthBase(2);
     }
 
-    if (mappersUi) {
+    if (interfacePreset) {
+      await helios.ui?.ready;
+      window.__heliosUI = helios.ui;
+    } else if (mappersUi) {
       const heliosUI = helios.ui ?? new HeliosUI({ helios, theme: 'dark', allowDrag: false, layerName: 'mappers-ui' });
       if (!document.querySelector('.helios-ui-panel[data-panel-id="helios-ui-mappers"]')) {
         heliosUI.createMappersPanel({ dock: 'top-left', position: { x: 8, y: 8 } });

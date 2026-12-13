@@ -148,6 +148,10 @@ export const darkTheme = Object.freeze({
     'globe-light': '#f5dfb0',
     'globe-solid-dark': '#6e6c59',
     'globe-solid-light': '#fae4bd',
+    'document-topics': '#72b6d9',
+    'document-club': '#b69ade',
+    'document-cast': '#deab74',
+    'document-network': '#77bba7',
   }),
   surface: Object.freeze({ material: 'auto', blur: 14, opacity: 0.72, minOpacity: 0.9 }),
 });

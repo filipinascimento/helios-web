@@ -229,6 +229,14 @@ export class DocumentController extends EventTarget {
   get storageKey() { return this.#storageKey; }
 
   /**
+   * The settings key of "Keep a local recovery draft" (`DOCUMENT_DRAFTS_KEY`,
+   * `'workspace.drafts'`), for a view that shows the switch without
+   * importing the document model.
+   * @returns {string}
+   */
+  get draftsKey() { return DOCUMENT_DRAFTS_KEY; }
+
+  /**
    * The save state: `'saved'`, `'dirty'`, `'draft'`, `'saving'` or `'error'`.
    * @returns {'saved' | 'dirty' | 'draft' | 'saving' | 'error'}
    */

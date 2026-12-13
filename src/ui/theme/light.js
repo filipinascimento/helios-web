@@ -82,6 +82,10 @@ export const lightTheme = Object.freeze({
     'globe-light': '#8a6a1f',
     'globe-solid-dark': '#8a8468',
     'globe-solid-light': '#fff3d6',
+    'document-topics': '#2f7aa3',
+    'document-club': '#7656ad',
+    'document-cast': '#9a5f22',
+    'document-network': '#2c7a64',
   }),
   surface: Object.freeze({ material: 'auto', blur: 14, opacity: 0.94, minOpacity: 0.94 }),
 });

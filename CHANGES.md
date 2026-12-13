@@ -83,6 +83,22 @@
 
 - Dialogs "Generate network", "Import tables" and "New workspace" (`network.generate`, `network.import-tables`, `workspace.new`; `openGenerateDialog`, `openImportTablesDialog`, `openNewWorkspaceDialog`). The table parser (`parseTable`, `readTable`) and `tableNetwork` are exported.
 
+- Sessions keep an explicit save apart from the autosaved draft. `helios.storage.saveSession({ explicit: true })` writes the explicit save and discards the draft; from then on the autosave (and any save without `explicit`) writes the draft, which stores no second copy of network bytes or positions that did not change, and whose failure never touches the explicit save. `restoreSession(id, { slot: 'saved' | 'draft' })` and `getSession(id, { slot })` choose; without `slot` the newest state is restored as before. `discardSessionDraft(id)` drops a draft. Session summaries add `savedAt`, `draftAt`, `draftNetworkSource`, `empty`, `draftEmpty` and `draftBytes`. `saveSession({ empty: true })` records a session with no network, which later autosaves keep empty. A scheduled autosave belongs to the session that was current when the change happened and is dropped when another session becomes current. `deleteSession` emits `change` (`session-delete`). Sessions stored by 0.12 read as an explicit save with no draft, and nothing changes without the new options. `SessionCatalog` now keeps drafts (`capabilities.drafts: true`) and stores empty documents.
+
+- The `studio` interface of an instance that keeps a session (the option `session`) has the document model without being asked: the list of workspaces at the top of the rail, the save state and "Save workspace". `documents: false` turns it off. When the visit began a session of its own and earlier work was left unfinished, a notice that stays offers "Resume" (or "Choose…" with several); the first edit dismisses it.
+
+- `ArrangementModel.allows`: a panel the workspace does not allow (`panels: false`, or a list) waits in a saved arrangement instead of being shown. The `viewer` preset no longer shows the panels of an arrangement saved by a studio.
+
+- The guide of the interface library: `docs/ui/README.md` and its pages (workspace, panels and views, settings and state, components, themes, extending, documents, migrating from 0.12). `NOT_SHOWN_KEYS` lists the state keys no built-in view shows, with the reason.
+
+- The Workspace panel (`workspace`, "Overview" in the rail): the names of the workspace and of the network, its measures, the Import tab (open a network or a workspace file, import tables, generate, new workspace; a file can be dropped on it) and the History tab (the saved revisions and the diagnostics of the storage). `ui.open('debug')` opens its History tab.
+
+- A workspace without a network shows "Add a network" with "Open network…", "Import tables…" and "Generate…". The workspace element has `data-empty` and the property `empty`, and dispatches `helios-empty-change`; the capability `network` is false, so the panels that need a network are disabled.
+
+- `<helios-document-list>`, `<helios-document-switch>` (at the top of the rail while there are documents) and `openManageDialog()`: the list of workspaces, with rename, duplicate, download and delete. `new HeliosUI({ examples })` lists sample networks until each is opened.
+
+- A view is told when its document changes: `refresh('document', { reason, id })`.
+
 - `<helios-number-field>` has `optional` and `placeholder`: an optional field may be empty and then holds `null`. A field bound to a key of type `number` whose default is `null` (the width and height of a custom figure) is optional by itself.
 
 - The state keys `density.weightScale` and `density.logRatioRange` have the step 0.1, and `density.qualityScale` lists its resolutions as options. A call of `helios.density(...)` from code no longer logs "[HeliosState] Ignoring broad explicit binding notification".

@@ -137,12 +137,14 @@ function factorOf(argument) {
 export function workspaceCommands(workspace, strings = contextOf(workspace, 'strings')) {
   const helios = () => workspace.helios ?? null;
   const has = () => Boolean(helios());
+  // With a network to act on: a document without one keeps the instance and offers nothing of what it holds.
+  const shown = () => has() && workspace.empty !== true;
   const model = () => workspace.arrangement;
   // One switch of the dimension at a time for the commands of this workspace.
   const dimension = {};
   const actions = {
     'arrange.open': {
-      enabled: () => workspace.arrangeable === true,
+      enabled: () => workspace.arrangeable === true && workspace.empty !== true,
       run: (argument) => { workspace.openArrangeDialog(typeof argument?.panel === 'string' ? argument.panel : undefined); },
     },
     'arrange.reset': { run: () => { workspace.resetArrangement(); } },
@@ -168,10 +170,10 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
     },
     'panel.next': { enabled: () => model().openKeys().length > 0, run: () => { workspace.focusNextPanel(1); } },
     'panel.previous': { enabled: () => model().openKeys().length > 0, run: () => { workspace.focusNextPanel(-1); } },
-    'view.fit': { enabled: has, run: () => { toggleFit(helios()); } },
-    'view.zoom-in': { enabled: has, run: (argument) => { zoomView(helios(), factorOf(argument)); } },
-    'view.zoom-out': { enabled: has, run: (argument) => { zoomView(helios(), 1 / factorOf(argument)); } },
-    'view.layout-toggle': { enabled: has, run: () => { toggleLayout(helios()); } },
+    'view.fit': { enabled: shown, run: () => { toggleFit(helios()); } },
+    'view.zoom-in': { enabled: shown, run: (argument) => { zoomView(helios(), factorOf(argument)); } },
+    'view.zoom-out': { enabled: shown, run: (argument) => { zoomView(helios(), 1 / factorOf(argument)); } },
+    'view.layout-toggle': { enabled: shown, run: () => { toggleLayout(helios()); } },
     'view.dimension': {
       enabled: has,
       run: (argument) => {
@@ -215,12 +217,12 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
     },
     // Saving a network is a tab of the Export panel.
     'network.save': {
-      enabled: () => has() && allows(workspace, 'files') && hasPanel(workspace, EXPORT_PANEL),
+      enabled: () => shown() && allows(workspace, 'files') && hasPanel(workspace, EXPORT_PANEL),
       run: () => { workspace.open(EXPORT_PANEL, { tab: EXPORT_NETWORK_TAB }); },
     },
-    'selection.clear': { enabled: () => has() && selectionCount(helios()).total > 0, run: () => { clearSelection(helios()); } },
+    'selection.clear': { enabled: () => shown() && selectionCount(helios()).total > 0, run: () => { clearSelection(helios()); } },
     'selection.delete': {
-      enabled: () => has() && helios().editing() === true && selectionCount(helios()).total > 0,
+      enabled: () => shown() && helios().editing() === true && selectionCount(helios()).total > 0,
       run: async () => { await deleteSelection(helios(), workspace); },
     },
   };

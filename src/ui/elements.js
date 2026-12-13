@@ -58,6 +58,9 @@ import { HeliosDataView } from './views/HeliosDataView.js';
 import { HeliosInspectView } from './views/HeliosInspectView.js';
 import { HeliosAnalyzeView } from './views/HeliosAnalyzeView.js';
 import { HeliosExportView } from './views/HeliosExportView.js';
+import { HeliosWorkspaceView } from './views/HeliosWorkspaceView.js';
+import { HeliosDocumentList } from './workspace/documents/HeliosDocumentList.js';
+import { HeliosDocumentSwitch } from './workspace/documents/HeliosDocumentSwitch.js';
 import { HeliosTrace } from './components/charts/HeliosTrace.js';
 import { HeliosHistogram } from './components/charts/HeliosHistogram.js';
 import { HeliosProfileChart } from './components/charts/HeliosProfileChart.js';
@@ -151,4 +154,7 @@ export const HELIOS_UI_ELEMENTS = Object.freeze([
   HeliosInspectView,
   HeliosAnalyzeView,
   HeliosExportView,
+  HeliosWorkspaceView,
+  HeliosDocumentList,
+  HeliosDocumentSwitch,
 ]);

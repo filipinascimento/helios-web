@@ -9,6 +9,7 @@ import { contextOf } from '../core/context.js';
 import { warnOnce } from '../core/dev.js';
 import { clampPanelWidth, PANEL_DEFAULT_WIDTH, PANEL_WIDTH_RANGE, resolvePanel } from '../core/panelSpec.js';
 import { UIRegistry, defaultRegistry } from '../core/registry.js';
+import { resolveString } from '../core/strings.js';
 import { MemorySettings } from '../core/settings/MemorySettings.js';
 import { HeliosPanel } from '../components/surfaces/HeliosPanel.js';
 import { HeliosWindow } from '../components/windows/HeliosWindow.js';
@@ -53,6 +54,14 @@ function documentOptions(given, helios) {
   };
 }
 const DOCUMENT_OPTIONS = Object.freeze(['catalog', 'drafts', 'confirmLeave', 'draftDelay']);
+
+// Whether the instance keeps a session: its storage can, and the host turned sessions on (the option `session` of
+// the instance), so it has one for this visit. An instance whose storage only could keep sessions is not given
+// documents it was not asked for.
+function keepsSession(helios) {
+  const storage = helios?.storage ?? null;
+  return storage?.capabilities?.sessions === true && storage.sessionId != null && String(storage.sessionId) !== '';
+}
 
 const QUICK_CONTROL_TOOLS = { autoFit: ['view.fit'], layout: ['view.layout'], zoom: ['view.zoom-in', 'view.zoom-out'] };
 // Options whose given value asks for what happens anyway.
@@ -150,7 +159,7 @@ export class HeliosUI extends EventTarget {
    * @param {{ edit?: boolean, select?: boolean, view?: boolean, links?: boolean }} [options.tools] - Which tool groups the canvas toolbar shows. `false` leaves a group out: `edit` (the tools that change the network), `select` (the pointer and the area tools), `view` (fit, layout, zoom, dimension), `links` (the corner button with its menu of links). Default: all. `rowTools`, `columnTools` and `corner` of `toolbar` say the same in the toolbar's own terms and come first.
    * @param {boolean | object} [options.rail] - The navigation rail: `true`, or `{ brand, panelFilter, actions, showStatus, label }`. `brand` is `{ icon, label }`, or `false` for no mark; `panelFilter` is a function of a panel spec that returns `false` for a panel the rail leaves out. Default: no rail. The rail is a column at the start edge, and a strip along the bottom on a phone.
    * @param {import('../core/files.js').FileHooks} [options.files] - The file hooks of a host that owns files: `{ open({ accept, purpose }), save(blob, name, { purpose }) }`. `open` gives a `File`, a `Blob` with a `name`, or `null`; `purpose` is `'network'`, `'workspace'`, `'table'` or `'figure'`. With `open` the interface never creates a file input; with `save` it never creates a download link. Default: the browser's file chooser and its downloads.
-   * @param {boolean | import('./documents/DocumentCatalog.js').DocumentCatalog | { catalog?: import('./documents/DocumentCatalog.js').DocumentCatalog, drafts?: boolean, confirmLeave?: boolean, draftDelay?: number }} [options.documents] - The document model. `true`: the sessions of the instance's storage are the documents (`SessionCatalog`), when that storage keeps sessions; when it does not, the interface has no documents. A catalogue (`MemoryCatalog`, `SessionCatalog`, or a host's own) stores the documents itself. `{ catalog, drafts, confirmLeave }` adds options: `drafts: false` writes no recovery draft, `confirmLeave: false` asks nothing when the page is left with unsaved changes; without `catalog` it is as `true`. With documents the interface has `ui.documents`, the save state in the rail and the commands that save and open workspaces. `false` or nothing: the interface shows one network and keeps no documents.
+   * @param {boolean | import('./documents/DocumentCatalog.js').DocumentCatalog | { catalog?: import('./documents/DocumentCatalog.js').DocumentCatalog, drafts?: boolean, confirmLeave?: boolean, draftDelay?: number }} [options.documents] - The document model. `true`: the sessions of the instance's storage are the documents (`SessionCatalog`), when that storage keeps sessions; when it does not, the interface has no documents. A catalogue (`MemoryCatalog`, `SessionCatalog`, or a host's own) stores the documents itself. `{ catalog, drafts, confirmLeave }` adds options: `drafts: false` writes no recovery draft, `confirmLeave: false` asks nothing when the page is left with unsaved changes; without `catalog` it is as `true`. With documents the interface has `ui.documents`, the save state in the rail and the commands that save and open workspaces. `false`: the interface shows one network and keeps no documents. Without the option the preset decides: the `studio` has documents, as `true`, when the instance keeps a session of its own (its option `session`), and no other preset has.
    * @param {Array<{ id: string, name: string, icon?: string, nodes?: number, edges?: number, load(): Promise<{ network: object, configure?: (helios: object) => void }> }>} [options.examples] - Sample networks the document list offers until each is opened (`ui.documents.examples`). They are data of the app; the library ships none. Read only with `documents`.
    * @param {string} [options.storageKey='helios-ui'] - The prefix of what the interface keeps in the browser outside the documents.
    * @throws {Error} When `helios` has a layer named `layerName` already: an instance has one interface.
@@ -210,9 +219,16 @@ export class HeliosUI extends EventTarget {
       if (this.#workspace.ready) resolve();
       else this.#workspace.addEventListener('helios-ui-ready', () => resolve(), { once: true });
     });
-    // With documents the interface is ready when the document to show is open.
-    const documents = this.helios ? documentOptions(given.documents, this.helios) : null;
-    this.#ready = documents ? built.then(() => this.#startDocuments(documents, given)) : built;
+    // With documents the interface is ready when the document to show is open. Without the option, the preset
+    // says whether the sessions of the instance are documents; it is known when the workspace is built.
+    const helios = this.helios;
+    // An option that is none of its forms is an error of the constructor.
+    const asked = helios && given.documents !== undefined ? documentOptions(given.documents, helios) : null;
+    this.#ready = !helios ? built : built.then(() => {
+      const documents = given.documents !== undefined ? asked
+        : this.#preset.documents === true && keepsSession(helios) ? documentOptions(true, helios) : null;
+      return documents ? this.#startDocuments(documents, given) : undefined;
+    });
     // A start-up that fails is told by the notice; a host that does not await `ready` is not left with an
     // unhandled rejection.
     this.#ready.catch(() => {});
@@ -853,6 +869,9 @@ export class HeliosUI extends EventTarget {
     const types = ['helios-document-change', 'helios-save-state', 'helios-document-error'];
     for (const type of types) controller.addEventListener(type, forward);
     this.#stopDocuments = () => { for (const type of types) controller.removeEventListener(type, forward); };
+    // The session the instance began for this visit, when the sessions are the documents: `null` when it began none,
+    // and the start then opens the one that was left unfinished.
+    const own = catalog instanceof SessionCatalog ? (this.helios?.storage?.sessionId ?? null) : null;
     try {
       await controller.init();
     } catch (error) {
@@ -863,6 +882,43 @@ export class HeliosUI extends EventTarget {
     }
     if (this.#destroyed) return;
     workspace.documents = controller;
+    // The network of the host is shown, as the session of this visit: the work of an earlier visit is offered, not
+    // opened. It is not part of the start, so a storage that cannot answer leaves the interface ready.
+    if (own !== null && own !== '' && controller.current()?.id === String(own)) {
+      this.#offerResume(controller).catch((error) => contextOf(workspace, 'notices')?.report(error, { id: 'resume' }));
+    }
+  }
+
+  // The work of an earlier visit (13, section 4, "Resuming"): the network the host gave is shown, and a notice that
+  // stays offers the session that was left unfinished. An edit is an answer: the notice leaves with the first one.
+  async #offerResume(controller) {
+    const storage = this.helios?.storage ?? null;
+    if (typeof storage?.getResumePrompt !== 'function') return;
+    const prompt = await storage.getResumePrompt();
+    const workspace = this.#workspace;
+    const notices = contextOf(workspace, 'notices');
+    if (this.#destroyed || !notices || prompt?.visible !== true || typeof prompt.sessionId !== 'string') return;
+    const strings = contextOf(workspace, 'strings');
+    const several = (prompt.sessions?.length ?? 0) > 1;
+    const source = prompt.networkSource?.name ?? prompt.networkSource?.baseName ?? '';
+    const text = several ? resolveString(strings, 'documents.resume.several')
+      : source ? resolveString(strings, 'documents.resume.from', { source })
+        : resolveString(strings, 'documents.resume.one');
+    const notice = notices.show(text, {
+      id: 'resume',
+      duration: 0,
+      action: {
+        label: resolveString(strings, several ? 'documents.resume.choose' : 'documents.resume.action'),
+        run: () => (several ? workspace.openDocumentList() : controller.open(prompt.sessionId)),
+      },
+    });
+    const answered = (event) => {
+      if (event.detail?.state !== 'dirty') return;
+      controller.removeEventListener('helios-save-state', answered);
+      if (notices.current === notice) notice.close('api');
+    };
+    controller.addEventListener('helios-save-state', answered);
+    notice.addEventListener('helios-close', () => controller.removeEventListener('helios-save-state', answered), { once: true });
   }
 
   // The properties of the workspace that a preset decides, with the options of the host over them.

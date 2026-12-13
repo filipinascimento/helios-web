@@ -66,6 +66,8 @@ import popoverEntry from './popover.js';
 import menuEntry from './menu.js';
 import menuItemEntry from './menu-item.js';
 import drawerEntry from './drawer.js';
+import documentListEntry from './document-list.js';
+import documentSwitchEntry from './document-switch.js';
 import tooltipEntry from './tooltip.js';
 import noticeEntry from './notice.js';
 
@@ -128,6 +130,8 @@ export const entries = [
   menuEntry,
   menuItemEntry,
   drawerEntry,
+  documentListEntry,
+  documentSwitchEntry,
   tooltipEntry,
   noticeEntry,
 ];

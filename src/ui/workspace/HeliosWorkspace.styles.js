@@ -63,6 +63,52 @@ export const workspaceStyles = css`
     margin-block-end: var(--helios-workspace-foot, 0px);
     pointer-events: none;
   }
+  /* An empty workspace: a cover over the graph of the document before, under every part of the frame, which
+     takes the presses the canvas would. */
+  .helios-workspace__cover {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--helios-workspace-empty-background, var(--helios-ui-bg-solid));
+    pointer-events: auto;
+  }
+  .helios-workspace__cover:where([hidden]) {
+    display: none;
+  }
+  /* "Add a network" and its three buttons, in the middle of what the docks leave free. */
+  .helios-workspace__welcome {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    inline-size: min(320px, 90%);
+    color: var(--helios-ui-text);
+    font: var(--helios-ui-font);
+    pointer-events: auto;
+  }
+  .helios-workspace__welcome:where([hidden]) {
+    display: none;
+  }
+  .helios-workspace__welcome:where([dir="rtl"] *) {
+    translate: 50% -50%;
+  }
+  .helios-workspace__welcome-heading {
+    inline-size: 100%;
+    margin: 0 0 5px;
+    font-size: 17px;
+    font-weight: 550;
+    text-align: center;
+  }
+  /* The tools of the canvas have nothing to act on. */
+  .helios-workspace__canvas-area:where([data-empty] *) > :where(.helios-canvas-toolbar) {
+    visibility: hidden;
+  }
   /* The dividers of the docks, over the docks and under the windows. */
   .helios-workspace__resizers {
     position: absolute;

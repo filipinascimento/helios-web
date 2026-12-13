@@ -20,7 +20,16 @@ export const ARRANGEMENT_DOCKS = Object.freeze(['left', 'right', 'top', 'bottom'
 export const ROW_HEIGHT_MIN = 96;
 
 /** Ids that panels had in earlier builds, as the ids they have now. */
-export const PANEL_ID_ALIASES = Object.freeze({ explore: 'inspect', style: 'mapping', motion: 'layout', output: 'export' });
+export const PANEL_ID_ALIASES = Object.freeze({
+  explore: 'inspect', style: 'mapping', motion: 'layout', output: 'export', home: 'workspace', documents: 'workspace', debug: 'workspace',
+});
+
+/**
+ * Earlier names that meant one part of what is a panel now: the tab that is asked of that panel when it is
+ * opened by the name, which its view reads in `resolveTab`. (The Debug panel of 0.12 is the History tab of the
+ * Workspace panel, with Diagnostics open.)
+ */
+export const PANEL_TAB_ALIASES = Object.freeze({ debug: 'debug' });
 
 const SIDES = Object.freeze(['left', 'right']);
 const ROWS = Object.freeze(['top', 'bottom']);
@@ -145,6 +154,7 @@ export class ArrangementModel {
   #holds = 0;             // gestures in progress
   #listeners = new Set();
   #panels;
+  #allows = null;
   #aliases;
   #defaultDock;
   #framed;
@@ -199,6 +209,24 @@ export class ArrangementModel {
 
   set panels(value) {
     this.#panels = value ?? null;
+  }
+
+  /**
+   * Which of the registered panels may be placed: a function of the id that
+   * returns `false` for one that may not, or `null` for all. A panel that may
+   * not is treated as one that is not registered: an arrangement that lists it
+   * keeps it waiting, and `adoptPending()` opens it once the function allows
+   * it. A workspace sets it from its `allowedPanels`. It is read when a panel
+   * is placed: a panel that is open stays open.
+   * @type {((id: string) => boolean) | null}
+   */
+  get allows() {
+    return this.#allows;
+  }
+
+  set allows(value) {
+    if (value !== null && value !== undefined && typeof value !== 'function') fail(TypeError, '"allows" is a function of a panel id, or null.');
+    this.#allows = value ?? null;
   }
 
   /** Whether a gesture is in progress: see `hold()`. @returns {boolean} */
@@ -773,6 +801,7 @@ export class ArrangementModel {
   }
 
   #known(id) {
+    if (this.#allows && this.#allows(id) === false) return false;
     return !this.#panels || resolvePanel(this.#panels, id) !== null;
   }
 

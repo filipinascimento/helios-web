@@ -16,6 +16,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  * @property {boolean} [fill] - Filled with the current colour, without a stroke.
  * @property {number} [strokeWidth] - The width of the stroke, when it is not the icon's.
  * @property {string} [dash] - A dash pattern: `'3 3'`.
+ * @property {number} [opacity] - The opacity of the shape, from 0 to 1, when it is not 1.
  */
 
 /** An icon: path data, or a list of shapes. @typedef {string | ReadonlyArray<string | IconShape>} IconData */
@@ -25,6 +26,22 @@ const ADD_BADGE = 'M14.5 18h7M18 14.5v7';
 const REMOVE_BADGE = 'M14.5 18h7';
 const NODE_GLYPH = 'M14.75 9.5a5.75 5.75 0 1 1-11.5 0 5.75 5.75 0 0 1 11.5 0';
 const EDGE_GLYPH = 'M7 13.5l5.5-6.2M16.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M8 15.3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0';
+
+// The glyphs of the documents: a small network drawn in a box of 40 by 32, its lines and its dots, placed in the
+// middle of the 24 by 24 box (scale 0.6). docs/ui/spec/13_shell_and_documents.md, section 7, rule 3.
+const GLYPH_SCALE = 0.6;
+const GLYPH_TOP = 2.4;
+const glyphPoint = ([x, y]) => [Math.round(x * GLYPH_SCALE * 100) / 100, Math.round((y * GLYPH_SCALE + GLYPH_TOP) * 100) / 100];
+function networkGlyph(nodes, edges) {
+  const points = nodes.map(glyphPoint);
+  const radius = Math.round(2.2 * GLYPH_SCALE * 100) / 100;
+  const lines = edges.map(([a, b]) => `M${points[a][0]} ${points[a][1]}L${points[b][0]} ${points[b][1]}`).join('');
+  const dots = points.map(([x, y]) => `M${Math.round((x - radius) * 100) / 100} ${y}a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 ${-radius * 2} 0`).join('');
+  return Object.freeze([
+    Object.freeze({ d: lines, strokeWidth: Math.round(1.2 * GLYPH_SCALE * 100) / 100, opacity: 0.62 }),
+    Object.freeze({ d: dots, fill: true }),
+  ]);
+}
 
 /** The built-in icons, by name: path data, or a list of shapes. */
 export const ICON_PATHS = Object.freeze({
@@ -132,6 +149,24 @@ export const ICON_PATHS = Object.freeze({
   'channel-decoration': 'M3 12h3M9 12h3M15 12h6M17 8l4 4-4 4',
   'channel-weight': 'M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z',
   'channel-style': 'M10 4h8M6 20h8M14 4 10 20',
+  // The glyphs of the documents in the document list and the workspace switch. Their colour is the current
+  // colour, which the list sets from --helios-ui-document-color.
+  'document-topics': networkGlyph(
+    [[5, 13], [13, 5], [16, 16], [10, 27], [23, 24], [28, 7], [35, 17]],
+    [[0, 1], [0, 2], [1, 2], [2, 3], [3, 4], [2, 4], [2, 5], [4, 6], [5, 6]],
+  ),
+  'document-club': networkGlyph(
+    [[4, 12], [11, 7], [11, 22], [18, 16], [24, 9], [31, 16], [26, 24]],
+    [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [3, 4], [3, 5], [4, 5], [5, 6], [4, 6]],
+  ),
+  'document-cast': networkGlyph(
+    [[4, 20], [10, 8], [14, 27], [20, 16], [26, 5], [33, 11], [32, 24]],
+    [[0, 3], [1, 3], [2, 3], [3, 4], [3, 5], [3, 6], [4, 5], [5, 6]],
+  ),
+  'document-network': networkGlyph(
+    [[4, 15], [13, 6], [17, 19], [26, 27], [31, 9]],
+    [[0, 1], [1, 2], [0, 2], [2, 3], [2, 4], [3, 4]],
+  ),
 });
 
 /**
@@ -197,6 +232,8 @@ function draw(svg, shapes) {
     else path.removeAttribute('stroke-width');
     if (shape.dash) path.setAttribute('stroke-dasharray', shape.dash);
     else path.removeAttribute('stroke-dasharray');
+    if (shape.opacity != null) path.setAttribute('opacity', String(shape.opacity));
+    else path.removeAttribute('opacity');
   });
 }
 

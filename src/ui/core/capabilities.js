@@ -46,6 +46,10 @@ function readInstance(helios) {
  * `DocumentController` in the context `documents`): the scope sets the
  * property `documents`, and a host can only turn the capability off.
  *
+ * `empty` is set by a workspace whose document has no network yet: the
+ * instance still holds the network it had, and `network` reads `false`
+ * whatever the instance and the host say.
+ *
  * @public
  * @example
  * const capabilities = new Capabilities({ helios, overrides: { files: false } });
@@ -60,6 +64,7 @@ export class Capabilities {
   #listeners = new Set();
   #stops = [];
   #documents = false;
+  #empty = false;
 
   /**
    * @param {object} [options]
@@ -94,6 +99,20 @@ export class Capabilities {
    * @param {string} name
    * @returns {boolean} `false` for a name nobody set.
    */
+  /**
+   * Whether the document that is shown has no network: `network` is `false`
+   * then, though the instance holds the network of the document before.
+   * @returns {boolean}
+   */
+  get empty() { return this.#empty; }
+
+  set empty(value) {
+    const next = value === true;
+    if (next === this.#empty) return;
+    this.#empty = next;
+    this.refresh();
+  }
+
   /** Whether the scope has a document model: what the capability `documents` reads. @returns {boolean} */
   get documents() { return this.#documents; }
 
@@ -175,6 +194,8 @@ export class Capabilities {
     // Sessions need storage and documents a document model, whatever the host allows.
     const needs = { sessions: 'storage', documents: 'documents' };
     for (const [name, value] of this.#overrides) values[name] = needs[name] ? value && values[needs[name]] : value;
+    // A document without a network: nothing of the network the instance still holds is offered.
+    if (this.#empty) values.network = false;
     return values;
   }
 

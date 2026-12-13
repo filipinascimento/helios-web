@@ -56,9 +56,14 @@ test.describe('presets of the interface', () => {
     // The rail lists the built-in panel.
     await expect(page.locator('.helios-navigation-rail').getByRole('button', { name: 'Scene' })).toBeVisible();
 
-    expect(await made({ preset: 'panels' })).toEqual({ preset: 'panels', rail: false, docks: true, toolbar: true, panels: [], shortcuts: 'host' });
+    // The overview the studio arrangement opened is in the arrangement the instance keeps, so the next interface shows it too.
+    expect(await made({ preset: 'panels' })).toEqual({ preset: 'panels', rail: false, docks: true, toolbar: true, panels: ['workspace'], shortcuts: 'host' });
     expect(await made({ preset: 'viewer' })).toMatchObject({ preset: 'viewer', rail: false, toolbar: true, panels: [], shortcuts: 'host' });
-    expect(await made({ preset: 'none' })).toEqual({ preset: 'none', rail: false, docks: false, toolbar: false, panels: [], shortcuts: 'none' });
+    // Without a frame the overview of the kept arrangement floats in a window (07, section 2: a panel that is restored
+    // in a dock a workspace does not have). The viewer before it showed none and kept the arrangement.
+    expect(await made({ preset: 'none' })).toEqual({ preset: 'none', rail: false, docks: false, toolbar: false, panels: ['workspace'], shortcuts: 'none' });
+    expect(await made({ preset: 'none', panels: false })).toMatchObject({ preset: 'none', panels: [] });
+    expect((await made({})).panels).toEqual(['workspace']);
     watch.assertClean();
   });
 
@@ -353,6 +358,9 @@ test.describe('presets of the interface', () => {
       await Promise.resolve();
       await new Promise((resolve) => requestAnimationFrame(() => resolve()));
       window.__shell = new lib.HeliosUI({ helios, layout: 'desktop', preset: 'panels' });
+      // Not returned in the task that made the interface: its start runs in microtasks, and a promise that settles
+      // among them can be collected before the browser reports it ("Promise was collected", in Chromium).
+      await window.__shell.ready;
       return [element.isConnected, element.querySelector('.helios-navigation-rail') === null, element.rail ?? null];
     })).toEqual([false, true, null]);
     watch.assertClean();

@@ -171,6 +171,11 @@ const component = {
   'globe-light': 'color',
   'globe-solid-dark': 'color',
   'globe-solid-light': 'color',
+  // The glyphs of the document list: docs/ui/spec/13_shell_and_documents.md, section 7, rule 3.
+  'document-topics': 'color',
+  'document-club': 'color',
+  'document-cast': 'color',
+  'document-network': 'color',
 };
 
 /**

@@ -92,6 +92,7 @@ export { HeliosDataView } from './views/HeliosDataView.js';
 export { HeliosInspectView } from './views/HeliosInspectView.js';
 export { HeliosAnalyzeView } from './views/HeliosAnalyzeView.js';
 export { HeliosExportView } from './views/HeliosExportView.js';
+export { HeliosWorkspaceView } from './views/HeliosWorkspaceView.js';
 export { AnalysisCollection, AnalysisBook, normalizeAnalysisMethod } from './core/analysisCollection.js';
 export { BUILTIN_ANALYSIS_METHODS, ANALYSIS_STEP_BUDGET_MS } from './components/data/analysis/builtinMethods.js';
 export {
@@ -99,6 +100,7 @@ export {
 } from './components/data/analysis/registration.js';
 export { runAnalysis, reportState, analysisFingerprint, weightNames, WEIGHT_TYPES, LAST_RUN_KEY } from './components/data/analysis/runner.js';
 export { BUILTIN_VIEWS, registerBuiltinViews } from './views/builtinViews.js';
+export { NOT_SHOWN_KEYS } from './views/not-shown.js';
 export { HeliosTabBar } from './components/bars/HeliosTabBar.js';
 export { HeliosToolbar } from './components/bars/HeliosToolbar.js';
 export { CANVAS_TOOLBAR_LINKS, HeliosCanvasToolbar } from './components/bars/HeliosCanvasToolbar.js';
@@ -164,6 +166,7 @@ export {
   isMappable, isNumericType, listAttributes, markField,
 } from './components/data/attributes.js';
 export { NETWORK_GENERATOR_MODELS, attributeTypeCode, createNetwork, generateNetwork } from './components/data/attributes.js';
+export { NETWORK_NAME_ATTRIBUTES, networkNameAttribute, readNetworkName, writeNetworkName } from './components/data/attributes.js';
 export { CELL_COMPONENT_LIMIT, categoryLabels, cellReader, floatText, objectText } from './components/data/cellText.js';
 export {
   NetworkTableSource, TABLE_ATTRIBUTE_COLUMN_WIDTH, TABLE_DEFAULT_ATTRIBUTES, TABLE_ID_COLUMN_WIDTH, TABLE_SCAN_BUDGET_MS, TABLE_SCAN_CHUNK,
@@ -221,7 +224,7 @@ export { HeliosNotice } from './components/windows/HeliosNotice.js';
 export { NoticeService } from './components/windows/NoticeService.js';
 // Docks and the arrangement
 export {
-  ArrangementModel, ARRANGEMENT_VERSION, ARRANGEMENT_DOCKS, ROW_HEIGHT_MIN, PANEL_ID_ALIASES,
+  ArrangementModel, ARRANGEMENT_VERSION, ARRANGEMENT_DOCKS, ROW_HEIGHT_MIN, PANEL_ID_ALIASES, PANEL_TAB_ALIASES,
 } from './components/docks/ArrangementModel.js';
 export { storeArrangement, ARRANGEMENT_KEY } from './components/docks/arrangementStorage.js';
 export { HeliosDockContainer } from './components/docks/HeliosDockContainer.js';
@@ -264,6 +267,11 @@ export { SessionCatalog, SESSION_LIST_REASONS } from './workspace/documents/Sess
 export { readStudioWorkspace, STUDIO_WORKSPACE_EXTENSION } from './workspace/documents/studioWorkspace.js';
 export { openNewWorkspaceDialog, openGenerateDialog, openImportTablesDialog, TABLE_FILE_ACCEPT } from './workspace/createDialogs.js';
 export { createDialogStyles } from './workspace/createDialogs.styles.js';
+export { HeliosDocumentList } from './workspace/documents/HeliosDocumentList.js';
+export { HeliosDocumentSwitch } from './workspace/documents/HeliosDocumentSwitch.js';
+export { openManageDialog } from './workspace/documents/manageDialog.js';
+export { orderDocuments, availableExamples, newestSnapshotTime, documentCounts } from './workspace/documents/documentOrder.js';
+export { documentIconName } from './workspace/documents/documentGlyph.js';
 export { normalizeGenerator } from './core/generatorSpec.js';
 export {
   BUILTIN_GENERATORS, GENERATOR_NODE_RANGE, POSITION_ATTRIBUTE, SPIRAL_ANGLE, SPIRAL_SPACING, placeOnSpiral, registerBuiltinGenerators,

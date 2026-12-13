@@ -213,3 +213,66 @@ export function generateNetwork(model, options) {
   if (!NETWORK_GENERATOR_MODELS.includes(model)) throw new RangeError(`Helios UI: "${model}" is not a network generator.`);
   return HeliosNetwork[`generate${model}`]({ ...options });
 }
+
+/**
+ * The network attributes a network's name is kept in, in the order they are
+ * looked for. The library writes `title` or `name`; `_studio_network_name` is
+ * read from files the design preview wrote and never created.
+ */
+export const NETWORK_NAME_ATTRIBUTES = Object.freeze(['title', 'name', '_studio_network_name']);
+
+/** The name attributes the library may create, when none of them holds a text. */
+const WRITABLE_NAME_ATTRIBUTES = Object.freeze(['title', 'name']);
+
+// Whether a network attribute exists and holds text.
+function isStringNetworkAttribute(network, name) {
+  if (network.hasNetworkAttribute?.(name) === false) return false;
+  const info = network.getNetworkAttributeInfo?.(name);
+  return Boolean(info) && attributeTypeName(info.type) === 'String';
+}
+
+/**
+ * The network attribute that holds a network's name: the first of `title`,
+ * `name` and `_studio_network_name` that is a String attribute; else the
+ * first of `title` and `name` that does not exist, where a name would be
+ * written.
+ *
+ * @param {object | null} network - The network (`helios.network`).
+ * @returns {{ name: string, exists: boolean } | null} The attribute's name, and whether it exists already; `null` without a network, or when `title` and `name` both exist with another type.
+ */
+export function networkNameAttribute(network) {
+  if (!network) return null;
+  const found = NETWORK_NAME_ATTRIBUTES.find((name) => isStringNetworkAttribute(network, name));
+  if (found) return { name: found, exists: true };
+  const names = network.getNetworkAttributeNames?.() ?? [];
+  const free = WRITABLE_NAME_ATTRIBUTES.find((name) => !names.includes(name) && network.hasNetworkAttribute?.(name) !== true);
+  return free ? { name: free, exists: false } : null;
+}
+
+/**
+ * A network's name, as `networkNameAttribute` finds it.
+ *
+ * @param {object | null} network - The network.
+ * @returns {string} The text of the name attribute; `''` when there is none or it holds nothing.
+ */
+export function readNetworkName(network) {
+  const attribute = networkNameAttribute(network);
+  if (!attribute?.exists) return '';
+  return String(network.getNetworkStringAttribute(attribute.name) ?? '');
+}
+
+/**
+ * Writes a network's name into the attribute `networkNameAttribute` finds,
+ * as a String network attribute (`network.networkAttribute(name, text, { type: 'string' })`).
+ * It allocates: no view of the network's memory may be held across the call.
+ *
+ * @param {object} network - The network.
+ * @param {string} text - The name.
+ * @returns {string | null} The name of the attribute written, or `null` when the network has no attribute a name can be written to.
+ */
+export function writeNetworkName(network, text) {
+  const attribute = networkNameAttribute(network);
+  if (!attribute) return null;
+  network.networkAttribute(attribute.name, String(text ?? ''), { type: 'string' });
+  return attribute.name;
+}

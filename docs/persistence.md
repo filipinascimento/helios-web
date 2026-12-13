@@ -546,6 +546,93 @@ id replaces that session's current manifest/network payload. Saved journal
 entries remain as history; only unsaved pending entries are collapsed to the
 latest value for each key.
 
+### Explicit saves and drafts
+
+A session can keep two state slots: the **explicit save** and the **autosaved
+draft**. Without the options below nothing changes from 0.12: a session has one
+record, which every save and autosave replaces.
+
+```js
+// The user pressed Save: write the explicit slot and discard the draft.
+await helios.storage.saveSession({ id, explicit: true });
+
+// From now on the engine's autosave (and any save without `explicit`) of this
+// session writes its draft; the explicit save stays as it was.
+await helios.storage.saveSession({ id, draft: true }); // a draft on request
+
+// Restore one slot, or the newest state (the draft when there is one) as in 0.12.
+await helios.storage.restoreSession(id, { slot: 'saved' });
+await helios.storage.restoreSession(id, { slot: 'draft' });
+await helios.storage.restoreSession(id);
+
+// Revert: restore the explicit save, then drop the draft.
+await helios.storage.restoreSession(id, { slot: 'saved' });
+await helios.storage.discardSessionDraft(id);
+
+// Read a slot without restoring it.
+const saved = await helios.storage.getSession(id);              // the explicit save
+const draft = await helios.storage.getSession(id, { slot: 'draft' });
+```
+
+Which slot a save writes:
+
+| Save | Slot |
+| --- | --- |
+| `saveSession({ explicit: true })` | the explicit save; the draft is deleted |
+| `saveSession({ draft: true })` | the draft (a session that is not stored yet gets its single record) |
+| any other save, the engine's autosave included | the draft when the session has an explicit save, was restored with a `slot`, or its draft was restored; else the session's single record, as in 0.12 |
+
+Session summaries (`listSessionSummaries`) say when each slot was written:
+`savedAt` (the explicit save; for a session stored by 0.12, or one never saved
+explicitly, the time of its single record) and `draftAt` (`null` without a
+draft), with `draftNetworkSource`, `empty`, `draftEmpty` and `draftBytes`.
+`updatedAt` is the newer of the two and `thumbnail` the draft's when it has
+one. A session stored by 0.12 reads as an explicit save with no draft.
+
+**An empty document.** `saveSession({ empty: true })` records "no network": no
+network bytes, positions, network source or thumbnail are stored, and every
+later save of the session (an autosave of what the engine still holds from the
+network it showed before included) keeps it empty, until a save passes
+`empty: false`.
+
+**Autosave and switches.** A scheduled autosave belongs to the session that was
+current when the change happened. When another session becomes current
+(`startNewSession`, `loadSession`, `restoreSession`), the autosave that was
+scheduled and not started is dropped, with the state changes it would have
+written, and a queued autosave save of the previous session is skipped when its
+turn comes: it would serialize what the engine shows after the switch.
+`startNewSession` flushes the previous session first unless `flushPrevious:
+false`, so nothing is lost by default. Dropped autosaves are listed in
+`debugStats().recentPersistenceChanges` as `session-autosave-dropped`. After a
+restore of a session that keeps drafts, and when a draft is discarded or an
+explicit save starts, the autosave scheduled for the current session is
+cancelled too: what it would write is what was just restored or saved.
+
+**Events.** `deleteSession` emits `change` with `reason: 'session-delete'`;
+`discardSessionDraft` with `reason: 'session-draft-discard'`; saves emit
+`session-save` and `session-state-delta-save` as before, with `slot` (`'main'`,
+`'saved'` or `'draft'`).
+
+**Record layout.** For a session `<id>`:
+
+| Record | Holds |
+| --- | --- |
+| `<id>` | the explicit save (or the single record), with `metadata.slots = { slot: 'main', revision, explicit?, savedAt?, empty? }` |
+| `<id>::network-data`, `<id>::position-data` | its network bytes and positions |
+| `<id>::draft` | the draft: a session envelope whose `payload.session.id` is `<id>`, with `metadata.slots = { slot: 'draft', baseRevision, empty? }` |
+| `<id>::draft::network-data`, `<id>::draft::position-data` | the draft's own network bytes and positions, only when they changed since the explicit save; otherwise the draft's `dataRef` points at the explicit save's records, so unchanged bytes are never stored twice |
+
+`revision` changes on every state write of the main record (not on a rename).
+A draft is valid only while its `baseRevision` equals it, so a draft that could
+not be deleted, or a main record written after it, never comes back. A draft
+write touches only the `::draft` records, so a failed draft write never changes
+the explicit save. An explicit save writes the main records first and deletes
+the draft records after; when the draft holds its own network or positions, the
+explicit save writes them again even if it was told to leave them out. The
+explicit save itself is written as in 0.12 (bytes first, then the manifest), so
+a store failure after the first of those writes is not rolled back. No earlier
+explicit save is kept.
+
 ## Network And Position Persistence
 
 Network persistence and position persistence are separate developer controls:
@@ -871,6 +958,12 @@ A stored session record is a storage envelope:
   }
 }
 ```
+
+A session with an explicit save also has `metadata.slots` on its record, and
+its draft is a second record with the id `<id>::draft` (see "Explicit saves and
+drafts" above). A remote client stores and returns these records like any other;
+`listSessions()` must return the draft records too for summaries to show
+`draftAt`, and `deleteSession('<id>::draft')` is called when a draft goes.
 
 ## Browser Storage And Quota
 

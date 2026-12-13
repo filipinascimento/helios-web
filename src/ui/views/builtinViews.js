@@ -11,6 +11,7 @@ import { HeliosInspectView } from './HeliosInspectView.js';
 import { HeliosLayoutView } from './HeliosLayoutView.js';
 import { HeliosMappingView } from './HeliosMappingView.js';
 import { HeliosSceneView } from './HeliosSceneView.js';
+import { HeliosWorkspaceView } from './HeliosWorkspaceView.js';
 
 /**
  * The view classes the library ships, in the order of the rail. A host
@@ -20,7 +21,7 @@ import { HeliosSceneView } from './HeliosSceneView.js';
  * `ui.panels.extend(id, contribution)`.
  * @public
  */
-export const BUILTIN_VIEWS = Object.freeze([HeliosDataView, HeliosInspectView, HeliosAnalyzeView, HeliosMappingView, HeliosLayoutView, HeliosSceneView, HeliosExportView]);
+export const BUILTIN_VIEWS = Object.freeze([HeliosWorkspaceView, HeliosDataView, HeliosInspectView, HeliosAnalyzeView, HeliosMappingView, HeliosLayoutView, HeliosSceneView, HeliosExportView]);
 
 /**
  * Registers the built-in views as panels in a registry. Panels that are

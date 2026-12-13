@@ -154,3 +154,22 @@ test('core-capabilities: another instance is followed in place of the first, and
   capabilities.refresh();
   assert.deepEqual(heard, []);
 });
+
+test('core-capabilities: an empty document turns network off, whatever the instance and the host say', () => {
+  const capabilities = new Capabilities({ helios: instance({}), overrides: { network: true } });
+  assert.equal(capabilities.has('network'), true);
+  assert.equal(capabilities.empty, false);
+  const heard = [];
+  capabilities.subscribe(({ changed }) => heard.push(changed));
+  capabilities.empty = true;
+  assert.equal(capabilities.empty, true);
+  assert.equal(capabilities.has('network'), false);
+  assert.equal(capabilities.has('helios'), true);
+  assert.deepEqual(heard.splice(0), [['network']]);
+  // The same value again tells nobody.
+  capabilities.empty = true;
+  assert.deepEqual(heard, []);
+  capabilities.empty = false;
+  assert.equal(capabilities.has('network'), true);
+  assert.deepEqual(heard, [['network']]);
+});

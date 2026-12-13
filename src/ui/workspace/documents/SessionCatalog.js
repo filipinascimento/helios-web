@@ -10,38 +10,58 @@ import { resolveString } from '../../core/strings.js';
 import { summaryOf } from './DocumentCatalog.js';
 
 const READABLE = Object.freeze(['saved', 'draft', 'previous']);
+const WRITABLE = Object.freeze(['saved', 'draft']);
 
 /** The reasons of the storage's `change` event after which the list of sessions may differ. */
-export const SESSION_LIST_REASONS = Object.freeze(['session-save', 'session-nickname', 'session-state-delta-save']);
+export const SESSION_LIST_REASONS = Object.freeze([
+  'session-save', 'session-nickname', 'session-state-delta-save', 'session-delete', 'session-draft-discard',
+]);
 
 const count = (value) => (Number.isFinite(Number(value)) && value !== null ? Number(value) : 0);
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const time = (value) => (Number.isFinite(value) ? Number(value) : null);
 
 /**
  * A catalogue whose documents are the sessions of `helios.storage`.
  *
- * - `list()` gives every session of the storage's workspace, finished or not.
- * - `read(id, 'saved')` gives a snapshot whose `apply(helios)` restores the
- *   session with `storage.restoreSession(id)`, the call of the 0.12 session list.
- * - `write(id, 'saved')` saves the engine's current session with
- *   `storage.saveSession(...)` and then `storage.acknowledgeSavedSnapshot()`;
- *   an id the storage does not know starts a new session with that id
- *   (`storage.startNewSession({ id })`). Any other id throws: the engine has
- *   one current session, and a session that is not shown cannot be written.
+ * - `list()` gives every session of the storage's workspace, finished or not,
+ *   with its explicit save and its draft (`listSessionSummaries`, fields
+ *   `savedAt` and `draftAt`).
+ * - `read(id, 'saved')` and `read(id, 'draft')` give a snapshot whose
+ *   `apply(helios)` restores that slot of the session with
+ *   `storage.restoreSession(id, { slot })`.
+ * - `write(id, 'saved')` makes an explicit save of the engine's current
+ *   session (`storage.saveSession({ explicit: true })`, then
+ *   `storage.acknowledgeSavedSnapshot()`), which discards its draft; an id the
+ *   storage does not know starts a new session with that id
+ *   (`storage.startNewSession({ id })`). `write(id, 'draft')` writes the
+ *   current session's draft (`storage.flush({ draft: true })`), with the
+ *   network bytes and positions only when they changed. Any other id throws:
+ *   the engine has one current session, and a session that is not shown
+ *   cannot be written.
+ * - `discardDraft(id)` deletes the draft (`storage.discardSessionDraft(id)`),
+ *   which a revert does after restoring the explicit save.
+ * - The engine's own autosave writes the draft of the current session too, so
+ *   the draft may be newer than the controller's last `write(id, 'draft')`.
+ * - A document without a network is a session that records "no network"
+ *   (`saveSession({ empty: true })`), so that no autosave stores the network
+ *   the engine still holds into it.
  * - The arrangement travels in the session as the settings key
  *   `ui.arrangement`, so snapshots of this catalogue carry none.
  *
- * Capabilities: no drafts and no previous save, since the engine autosaves
- * into the session itself and keeps no earlier save (gaps S1 and S2 of the
- * specification). Thumbnails when the storage can capture one.
+ * Capabilities: drafts; no previous save (gap S2 of the specification: the
+ * engine keeps no earlier explicit save). Thumbnails when the storage can
+ * capture one.
  *
- * Writes are as atomic as the engine's session store: a store that throws
- * before it wrote anything leaves the previous save intact, but the store
- * writes a session's network bytes and its record in separate steps.
+ * Writes: a failed draft write never changes the explicit save. An explicit
+ * save is as atomic as the engine's session store: a store that throws before
+ * it wrote anything leaves the previous save intact, but the store writes a
+ * session's network bytes and its record in separate steps.
  *
- * A new document without a network (`newDocument()`) starts a session that is
- * not stored until its first save: until then it lives in this catalogue only,
- * and is gone after a reload.
+ * A new document starts its session without flushing the previous one
+ * (`flushPrevious: false`): when the catalogue is told about the new document,
+ * the controller has already put its content in the engine, and has already
+ * written a draft of the previous document's changes.
  *
  * @public
  * @example
@@ -54,7 +74,6 @@ export class SessionCatalog {
   #strings;
   #listeners = new Set();
   #stopStorage = null;
-  #pending = null; // the current session while it is not stored: { id, name, icon, modified }
 
   /**
    * @param {object} options
@@ -72,12 +91,12 @@ export class SessionCatalog {
   }
 
   /**
-   * What the catalogue keeps: no drafts, no previous save, and thumbnails
-   * when the storage can capture one.
-   * @returns {{ drafts: false, previous: false, thumbnails: boolean }}
+   * What the catalogue keeps: drafts, no previous save, and thumbnails when
+   * the storage can capture one.
+   * @returns {{ drafts: true, previous: false, thumbnails: boolean }}
    */
   get capabilities() {
-    return { drafts: false, previous: false, thumbnails: this.#canCaptureThumbnails() };
+    return { drafts: true, previous: false, thumbnails: this.#canCaptureThumbnails() };
   }
 
   /**
@@ -86,58 +105,52 @@ export class SessionCatalog {
    */
   async list() {
     const sessions = await this.#storage.listSessionSummaries({ includeFinished: true });
-    const summaries = sessions.filter((session) => session?.id != null).map((session) => this.#summaryOf(session));
-    const pending = this.#currentPending();
-    if (pending && !summaries.some((summary) => summary.id === pending.id)) {
-      summaries.unshift(summaryOf({ ...pending, saved: { modified: pending.modified, nodes: 0, edges: 0 } }, { previous: false }));
-    }
-    return summaries;
+    return sessions.filter((session) => session?.id != null).map((session) => this.#summaryOf(session));
   }
 
   /**
-   * One snapshot of a document. Only `'saved'` exists: its `apply(helios)`
-   * restores the session through the storage.
+   * One snapshot of a document: its explicit save or its draft. Its
+   * `apply(helios)` restores that slot of the session through the storage.
    * @param {string} id
    * @param {'saved' | 'draft' | 'previous'} which
-   * @returns {Promise<import('./DocumentCatalog.js').Snapshot | null>} `null` for a draft, a previous save, or an unknown id.
+   * @returns {Promise<import('./DocumentCatalog.js').Snapshot | null>} `null` for a previous save, a draft the session does not have, or an unknown id.
    */
   async read(id, which) {
     if (!READABLE.includes(which)) throw new TypeError(`SessionCatalog: "${which}" is not a kind of snapshot.`);
-    if (which !== 'saved' || id == null) return null;
+    if (which === 'previous' || id == null) return null;
     const target = String(id);
-    const pending = this.#currentPending();
-    if (pending?.id === target) {
-      return { modified: pending.modified, nodes: 0, edges: 0, empty: true, network: null, view: null, arrangement: {} };
-    }
     const session = await this.#session(target);
     if (!session) return null;
-    const info = this.#summaryOf(session).saved;
+    const summary = this.#summaryOf(session);
+    const info = summary[which];
+    if (!info) return null;
+    const empty = which === 'draft' ? session.draftEmpty === true : session.empty === true;
     return {
       ...info,
-      empty: false,
+      empty,
       network: null,
       view: null,
       arrangement: {},
       apply: async (helios) => {
         const storage = helios?.storage ?? this.#storage;
-        const restored = await storage.restoreSession(target);
+        const restored = await storage.restoreSession(target, { slot: which });
         if (!restored) throw new Error(resolveString(this.#strings, 'documents.notFound'));
       },
     };
   }
 
   /**
-   * Saves the engine's current session, or starts a new session for an id
-   * the storage does not know.
+   * Saves the engine's current session, explicitly or as its draft, or starts
+   * a new session for an id the storage does not know.
    * @param {string} id
-   * @param {'saved' | 'draft'} which - Only `'saved'`: the catalogue keeps no drafts.
+   * @param {'saved' | 'draft'} which - `'saved'`: an explicit save, which discards the draft. `'draft'`: the draft of the current session.
    * @param {import('./DocumentCatalog.js').Snapshot} snapshot - A snapshot made by `capture`; only its `empty` is read, since the engine serializes itself.
    * @param {Partial<import('./DocumentCatalog.js').DocumentSummary>} [summary] - `name` becomes the session's nickname. `icon` is not kept by sessions.
    * @returns {Promise<void>}
-   * @throws {Error} For a draft; for a known document that is not the engine's current session; the store's error when the save fails.
+   * @throws {Error} For a known document that is not the engine's current session; for a draft of a document the storage does not know; the store's error when the save fails.
    */
   async write(id, which, snapshot, summary = {}) {
-    if (which !== 'saved') throw new Error(`SessionCatalog: "${which}" cannot be written; the engine's sessions keep no drafts.`);
+    if (!WRITABLE.includes(which)) throw new TypeError(`SessionCatalog: "${which}" cannot be written.`);
     if (!snapshot || typeof snapshot !== 'object') throw new TypeError('SessionCatalog: write takes a snapshot.');
     if (id == null || String(id) === '') throw new TypeError('SessionCatalog: write takes a document id.');
     const target = String(id);
@@ -145,35 +158,29 @@ export class SessionCatalog {
     const name = text(summary?.name) || null;
     const empty = snapshot.empty === true;
     const current = storage.sessionId == null ? null : String(storage.sessionId);
-    const pending = this.#currentPending();
-    if (current === target) {
-      if (empty) {
-        this.#pending = { id: target, name: name ?? pending?.name ?? '', icon: 'network', modified: Date.now() };
-        this.#notify();
-        return;
-      }
-      await this.#save(target, name ?? (pending?.id === target ? pending.name : null));
-      if (pending?.id === target) this.#pending = null;
+    const known = await this.#session(target);
+    if (current === target && known) {
+      if (which === 'draft') await this.#draft(target, empty);
+      else await this.#save(target, name, empty);
       return;
     }
-    if (await this.#session(target)) {
+    if (known) {
       throw new Error(`SessionCatalog: "${target}" is not the engine's current session; open it before writing it.`);
+    }
+    if (which === 'draft') {
+      throw new Error(`SessionCatalog: "${target}" has no explicit save; a draft cannot be its first write.`);
     }
     // A new document. The controller has already put its content in the engine,
     // so the previous session is not flushed: that would write this content into it.
-    await storage.startNewSession({
-      id: target,
-      nickname: name ?? undefined,
-      flushPrevious: false,
-      saveInitialSession: false,
-    });
-    this.#pending = null;
-    if (empty) {
-      this.#pending = { id: target, name: name ?? '', icon: 'network', modified: Date.now() };
-      this.#notify();
-      return;
+    if (current !== target) {
+      await storage.startNewSession({
+        id: target,
+        nickname: name ?? undefined,
+        flushPrevious: false,
+        saveInitialSession: false,
+      });
     }
-    await this.#save(target, name);
+    await this.#save(target, name, empty);
   }
 
   /**
@@ -204,36 +211,30 @@ export class SessionCatalog {
    * @throws {Error} For an unknown id.
    */
   async rename(id, name) {
-    const target = String(id);
-    const pending = this.#currentPending();
-    if (pending?.id === target) {
-      this.#pending = { ...pending, name: String(name) };
-      this.#notify();
-      return;
-    }
-    const renamed = await this.#storage.setSessionNickname(String(name), target);
+    const renamed = await this.#storage.setSessionNickname(String(name), String(id));
     if (!renamed) throw new Error(resolveString(this.#strings, 'documents.notFound'));
   }
 
   /**
-   * Deletes a document's session.
+   * Deletes a document's session, its explicit save and its draft. The
+   * storage tells the subscribers (its `change` event, reason `session-delete`).
    * @param {string} id
    * @returns {Promise<void>}
    */
   async remove(id) {
-    const target = String(id);
-    if (this.#pending?.id === target) this.#pending = null;
-    await this.#storage.deleteSession(target);
-    this.#notify();
+    await this.#storage.deleteSession(String(id));
   }
 
   /**
-   * Does nothing: the catalogue keeps no drafts.
+   * Deletes the draft of a document, so that its explicit save is its newest
+   * state; for the current session the autosave the engine had scheduled is
+   * cancelled too.
    * @param {string} id
    * @returns {Promise<void>}
    */
   async discardDraft(id) {
-    void id;
+    if (id == null) return;
+    await this.#storage.discardSessionDraft(String(id));
   }
 
   /**
@@ -259,8 +260,9 @@ export class SessionCatalog {
 
   /**
    * Calls `listener` when the list of sessions may have changed in this page:
-   * a save, a rename or a delete. The storage has no signal from other tabs:
-   * a list made again after a page is reopened shows their sessions.
+   * a save or a draft, a rename, a delete, a discarded draft. The storage has
+   * no signal from other tabs: a list made again after a page is reopened
+   * shows their sessions.
    * @param {() => void} listener
    * @returns {() => void} Stops the calls.
    */
@@ -290,44 +292,66 @@ export class SessionCatalog {
     return typeof helios.captureSessionThumbnailBlob === 'function' || typeof helios.exportFigurePreviewBlob === 'function';
   }
 
-  // The empty document that is the engine's current session, while it is not stored.
-  #currentPending() {
-    const pending = this.#pending;
-    const current = this.#storage.sessionId;
-    if (!pending || current == null || String(current) !== pending.id) return null;
-    return pending;
-  }
-
   async #session(id) {
     const sessions = await this.#storage.listSessionSummaries({ includeFinished: true });
     return sessions.find((session) => session?.id != null && String(session.id) === id) ?? null;
   }
 
-  async #save(id, name) {
+  async #save(id, name, empty) {
     const storage = this.#storage;
     await storage.saveSession({
       id,
+      explicit: true,
+      empty,
       ...(name ? { nickname: name } : {}),
       reason: 'document-save',
-      includeNetwork: true,
-      captureThumbnail: this.#canCaptureThumbnails(),
+      includeNetwork: !empty,
+      captureThumbnail: !empty && this.#canCaptureThumbnails(),
       retention: { enabled: false },
     });
     storage.acknowledgeSavedSnapshot('document-save');
+  }
+
+  async #draft(id, empty) {
+    const storage = this.#storage;
+    const status = storage.networkData ?? {};
+    // Only what changed since the slot written over: the draft refers to the stored bytes otherwise.
+    await storage.flush({
+      id,
+      draft: true,
+      empty,
+      reason: 'document-draft',
+      usePendingAutosaveOptions: true,
+      includeNetwork: !empty && status.networkDirty === true,
+      includePositions: !empty && status.positionsDirty === true,
+      captureThumbnail: empty ? false : 'auto',
+    });
+    // The state changes the draft holds are written; the network and position flags stay as the save left them.
+    storage.acknowledgeSavedSnapshot('document-draft', { network: false, positions: false });
   }
 
   #summaryOf(session) {
     const source = session.networkSource ?? {};
     const name = text(session.nickname) || text(source.baseName) || text(source.name)
       || resolveString(this.#strings, 'documents.untitled');
-    const modified = Number.isFinite(session.updatedAt) ? session.updatedAt : count(session.createdAt);
+    const savedAt = time(session.savedAt) ?? time(session.updatedAt) ?? count(session.createdAt);
+    const draftAt = time(session.draftAt);
+    const draftSource = session.draftNetworkSource ?? {};
     const thumbnail = typeof session.thumbnail?.dataUrl === 'string' ? session.thumbnail.dataUrl : undefined;
     return summaryOf({
       id: String(session.id),
       name,
       icon: 'network',
-      saved: { modified, nodes: count(source.nodeCount), edges: count(source.edgeCount) },
-      draft: null,
+      saved: {
+        modified: savedAt,
+        nodes: session.empty ? 0 : count(source.nodeCount),
+        edges: session.empty ? 0 : count(source.edgeCount),
+      },
+      draft: draftAt == null ? null : {
+        modified: draftAt,
+        nodes: session.draftEmpty ? 0 : count(draftSource.nodeCount),
+        edges: session.draftEmpty ? 0 : count(draftSource.edgeCount),
+      },
       ...(thumbnail ? { thumbnail } : {}),
     }, { previous: false });
   }

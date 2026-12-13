@@ -277,6 +277,84 @@ test.describe('the documents of an interface', () => {
     watch.assertClean();
   });
 
+  test('shell-start-03, -04: a new workspace shows "Add a network", offers nothing of the network before, and a generated network fills it', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false } });
+      window.__host = { ui, events: [] };
+      ui.element.addEventListener('helios-empty-change', (event) => window.__host.events.push(event.detail.empty));
+      await ui.ready;
+      helios.startLayout();
+    });
+    const state = () => page.evaluate(() => {
+      const { ui } = window.__host;
+      const workspace = ui.element;
+      const rail = workspace.querySelector('helios-navigation-rail');
+      const welcome = workspace.querySelector('.helios-workspace__welcome');
+      const cover = workspace.querySelector('.helios-workspace__cover');
+      const toolbar = workspace.querySelector('helios-canvas-toolbar');
+      const box = (element) => { const rect = element.getBoundingClientRect(); return [Math.round(rect.width), Math.round(rect.height)]; };
+      return {
+        attribute: workspace.hasAttribute('data-empty'),
+        empty: workspace.empty,
+        network: ui.capabilities.has('network'),
+        welcome: Boolean(welcome) && !welcome.hidden && getComputedStyle(welcome).display !== 'none',
+        buttons: welcome ? [...welcome.querySelectorAll('[role="button"]')].map((button) => [button.textContent.trim(), button.blocked]) : [],
+        cover: cover && !cover.hidden ? box(cover) : null,
+        coverColor: cover && !cover.hidden ? getComputedStyle(cover).backgroundColor : null,
+        workspace: box(workspace),
+        toolbar: toolbar ? getComputedStyle(toolbar).visibility : null,
+        // The panels of the rail: which may be pressed.
+        panels: [...rail.querySelectorAll('button[data-panel]')].map((button) => [button.getAttribute('data-panel'), button.disabled]),
+        commands: ['network.save', 'arrange.open', 'view.fit', 'view.layout-toggle', 'network.open', 'network.generate', 'network.import-tables'].map((id) => ui.commands.enabled(id)),
+        layout: window.__ui.helios.scheduler.getLayoutState(),
+      };
+    });
+    const before = await state();
+    expect([before.attribute, before.empty, before.network, before.welcome, before.cover, before.toolbar]).toEqual([false, false, true, false, null, 'visible']);
+    expect(before.commands).toEqual([true, true, true, true, true, true, true]);
+    expect(before.layout).not.toBe('stopped');
+
+    // A new workspace: nothing of the network the instance still holds is offered.
+    await page.evaluate(() => window.__host.ui.documents.newDocument('Second study'));
+    await expect.poll(() => state().then((now) => now.attribute)).toBe(true);
+    const empty = await state();
+    expect([empty.empty, empty.network, empty.welcome, empty.toolbar]).toEqual([true, false, true, 'hidden']);
+    expect(empty.cover).toEqual(empty.workspace);
+    // The cover is opaque: the graph of the document before is not seen through it.
+    expect(empty.coverColor).toMatch(/^rgb\(/);
+    await expect.poll(() => state().then((now) => now.buttons)).toEqual([['Open network…', false], ['Import tables…', false], ['Generate…', false]]);
+    await expect(page.getByRole('heading', { name: 'Add a network' })).toBeVisible();
+    // Every panel that needs a network is disabled; the commands that act on one are too, and those that bring one are not.
+    expect(empty.panels.length).toBeGreaterThan(4);
+    expect(empty.panels.filter(([id, disabled]) => id !== 'workspace' && !disabled)).toEqual([]);
+    expect(empty.commands).toEqual([false, false, false, false, true, true, true]);
+    // The layout that ran was stopped.
+    expect(empty.layout).toBe('stopped');
+    // The rail counts nothing.
+    await page.getByRole('button', { name: 'Expand navigation' }).click();
+    await expect.poll(() => page.evaluate(() => window.__host.ui.navigationRail.statusElement.itemElement('counts')?.textContent ?? '')).toMatch(/(^|\D)0 nodes · 0 edges/);
+    // A panel that needs a network does not open.
+    expect(await page.evaluate(() => { window.__host.ui.open('mapping'); return window.__host.ui.isOpen('mapping'); })).toBe(false);
+
+    // "Generate…" of the welcome fills the same document, and the graph is back.
+    await page.getByRole('button', { name: 'Generate…' }).click();
+    const generate = page.getByRole('dialog', { name: 'Generate network' });
+    await expect(generate).toBeVisible();
+    await generate.getByRole('button', { name: 'Generate network' }).click();
+    await expect(generate).toHaveCount(0);
+    await expect.poll(() => state().then((now) => now.attribute)).toBe(false);
+    const filled = await state();
+    expect([filled.empty, filled.network, filled.welcome, filled.cover, filled.toolbar]).toEqual([false, true, false, null, 'visible']);
+    expect(filled.commands).toEqual([true, true, true, true, true, true, true]);
+    expect(filled.panels.filter(([, disabled]) => disabled)).toEqual([]);
+    expect(await page.evaluate(() => [window.__host.ui.documents.current().name, window.__host.events])).toEqual(['Second study', [true, false]]);
+    await expect.poll(() => page.evaluate(() => window.__host.ui.navigationRail.statusElement.itemElement('counts')?.textContent ?? '')).toMatch(/\D[1-9]\d* nodes/);
+    watch.assertClean();
+  });
+
   test('without the option the interface keeps no documents; a wrong option says what it takes', async ({ page }) => {
     const watch = watchPage(page);
     await create(page);

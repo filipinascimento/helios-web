@@ -164,6 +164,68 @@ function envelopeUpdatedAt(envelope) {
   return Number.isFinite(value) ? Number(value) : null;
 }
 
+// --- Session state slots -------------------------------------------------------------
+//
+// A session keeps two state slots (see docs/persistence.md, "Explicit saves and drafts"):
+// - the main record `<id>` with its byte records `<id>::network-data` and `<id>::position-data`:
+//   the explicit save (or, for a session that never had one, the single record of 0.12);
+// - the draft record `<id>::draft`, written by the autosave of a session that has an explicit save.
+//   Its network and position data are either its own byte records (`<id>::draft::network-data`,
+//   `<id>::draft::position-data`, written only when they changed) or references to the main
+//   record's byte records, so a draft never stores a second copy of unchanged bytes.
+// The slot bookkeeping lives in the envelope's `metadata.slots`, which the persistence schema keeps:
+// main `{ slot: 'main', revision, explicit?, savedAt?, empty? }`, draft `{ slot: 'draft', baseRevision, empty? }`.
+// A draft is valid only while its `baseRevision` equals the main record's `revision`, which changes on
+// every state write of the main record (not on a rename), so a draft left behind by a failed delete, or
+// a main record written after the draft, never resurfaces. Records of 0.12 have no revision; they read
+// as an explicit save with no draft.
+
+const SESSION_DRAFT_SUFFIX = '::draft';
+const SESSION_SLOTS = Object.freeze(['saved', 'draft']);
+
+function sessionDraftRecordId(id) {
+  return `${String(id)}${SESSION_DRAFT_SUFFIX}`;
+}
+
+function sessionSlotsOf(envelope) {
+  const slots = envelope?.metadata?.slots;
+  return slots && typeof slots === 'object' ? slots : null;
+}
+
+function isSessionDraftRecord(entry) {
+  return sessionSlotsOf(entry)?.slot === 'draft' || String(entry?.id ?? '').endsWith(SESSION_DRAFT_SUFFIX);
+}
+
+function sessionRevisionOf(main) {
+  const revision = sessionSlotsOf(main)?.revision;
+  return revision == null ? null : revision;
+}
+
+function isValidSessionDraft(draft, main) {
+  if (!draft || !main) return false;
+  const slots = sessionSlotsOf(draft);
+  if (slots?.slot !== 'draft') return false;
+  return (slots.baseRevision ?? null) === sessionRevisionOf(main);
+}
+
+function nextSessionRevision(previous, now) {
+  const before = Number(previous);
+  return Math.max(Number(now) || Date.now(), Number.isFinite(before) ? before + 1 : 0);
+}
+
+function withSessionSlots(envelope, slots) {
+  envelope.metadata = {
+    ...(envelope.metadata && typeof envelope.metadata === 'object' ? envelope.metadata : {}),
+    slots: { ...slots },
+  };
+  return envelope;
+}
+
+function draftOwnsRecord(draft, field) {
+  const ref = draft?.payload?.[field]?.dataRef;
+  return typeof ref === 'string' && ref.startsWith(`${sessionDraftRecordId(draft?.payload?.session?.id ?? '')}::`);
+}
+
 function sessionSummaryFromEnvelope(envelope, options = {}) {
   const entry = migratePersistenceEnvelope(envelope, PERSISTENCE_KINDS.session);
   const session = entry?.payload?.session ?? {};
@@ -171,22 +233,42 @@ function sessionSummaryFromEnvelope(envelope, options = {}) {
   const id = session.id ?? entry.id ?? null;
   const nickname = normalizeSessionNickname(session.nickname);
   const byteStats = sessionStoredByteStats(entry);
+  const slots = sessionSlotsOf(entry);
+  const draft = options.draft ? migratePersistenceEnvelope(options.draft, PERSISTENCE_KINDS.session) : null;
+  const draftSlots = sessionSlotsOf(draft);
+  const updatedAt = Number.isFinite(session.updatedAt) ? Number(session.updatedAt) : null;
+  const draftAt = draft && Number.isFinite(draft.payload?.session?.updatedAt) ? Number(draft.payload.session.updatedAt) : null;
+  let draftBytes = 0;
+  if (draft) {
+    const draftStats = sessionStoredByteStats(draft);
+    draftBytes = draftStats.manifestBytes
+      + (draftOwnsRecord(draft, 'networkData') ? draftStats.networkBytes : 0)
+      + (draftOwnsRecord(draft, 'positionData') ? draftStats.positionBytes : 0);
+  }
   return {
     id,
     workspaceId: session.workspaceId ?? null,
     nickname,
     label: nickname ?? networkSource.name ?? networkSource.baseName ?? id ?? 'session',
     createdAt: Number.isFinite(session.createdAt) ? Number(session.createdAt) : null,
-    updatedAt: Number.isFinite(session.updatedAt) ? Number(session.updatedAt) : null,
+    updatedAt: draftAt != null && (updatedAt == null || draftAt > updatedAt) ? draftAt : updatedAt,
+    savedAt: slots?.explicit === true && Number.isFinite(slots.savedAt) ? Number(slots.savedAt) : updatedAt,
+    draftAt,
+    empty: slots?.empty === true,
+    draftEmpty: draft ? draftSlots?.empty === true : false,
+    draftNetworkSource: draft ? cloneSerializable(draft.payload?.networkSource ?? {}) : null,
     unfinished: session.unfinished !== false,
     status: session.status ?? 'active',
-    bytes: byteStats.bytes,
+    bytes: byteStats.bytes + draftBytes,
     manifestBytes: byteStats.manifestBytes,
     networkBytes: byteStats.networkBytes,
     positionBytes: byteStats.positionBytes,
+    draftBytes,
     current: options.currentSessionId != null && id != null && String(options.currentSessionId) === String(id),
     networkSource: cloneSerializable(networkSource),
-    thumbnail: entry?.payload?.thumbnail ? cloneSerializable(entry.payload.thumbnail) : null,
+    thumbnail: draft?.payload?.thumbnail
+      ? cloneSerializable(draft.payload.thumbnail)
+      : (entry?.payload?.thumbnail ? cloneSerializable(entry.payload.thumbnail) : null),
   };
 }
 
@@ -872,6 +954,9 @@ export class HeliosStorageManager extends EventTarget {
     this._lastSessionAutosyncAt = null;
     this._positionDirtyVersion = 0;
     this._recentPersistenceChanges = [];
+    // Sessions whose autosave writes the draft slot even though their main record has no explicit
+    // save yet: a session restored with an explicit `slot`, or whose draft was restored.
+    this._draftSessionIds = new Set();
     this._registerDefaultStateEntries();
     this.configure({
       networkPersistence: options.networkPersistence,
@@ -1194,7 +1279,8 @@ export class HeliosStorageManager extends EventTarget {
     if (!session) return null;
     session.payload.session.nickname = normalized;
     session.payload.session.updatedAt = Date.now();
-    const envelope = createPersistenceEnvelope(PERSISTENCE_KINDS.session, session.payload);
+    // The slot bookkeeping is kept: a rename is not a state write, so a draft stays valid.
+    const envelope = createPersistenceEnvelope(PERSISTENCE_KINDS.session, session.payload, session.metadata);
     envelope.id = session.payload.session.id;
     await this.sessionStore?.put?.(envelope);
     this.sessionSavedAt = envelopeUpdatedAt(envelope) ?? Date.now();
@@ -1346,7 +1432,12 @@ export class HeliosStorageManager extends EventTarget {
     if (options.autosync !== false && this._blockAutosyncForInvalidExplicitSession()) return;
     this._markSessionThumbnailDirty();
     const pending = this._sessionAutosaveOptions ?? {};
-    const nextOptions = mergeSessionAutosaveOptions(pending, options);
+    // A scheduled autosave belongs to the session that is current when the change happens; a switch
+    // to another session drops it (`_activateSession`), so it never lands in another session.
+    const nextOptions = mergeSessionAutosaveOptions(pending, {
+      ...options,
+      autosaveSessionId: pending.autosaveSessionId ?? this.sessionId,
+    });
     this._sessionAutosaveOptions = nextOptions;
     const baseDelay = normalizeNonNegativeMs(options.sessionDebounceMs ?? options.debounceMs, 750);
     const interactionAutosave = isUserInteractionDetail(options) && options.interactionAlreadyIdle !== true;
@@ -1801,8 +1892,10 @@ export class HeliosStorageManager extends EventTarget {
   async _saveIncrementalSessionState(options = {}, deltas = new Map()) {
     if (!this.capabilities.sessions || !this.sessionId || !this.sessionStore || deltas.size <= 0) return null;
     const id = String(options.id ?? this.sessionId);
-    const existingRecord = await this.sessionStore.get?.(id, { hydrateNetworkData: false });
-    if (!existingRecord) {
+    if (this._isDroppedAutosave(options)) return null;
+    const target = await this._resolveSessionSaveTarget(id, options);
+    const existingRecord = target.main;
+    if (!existingRecord || target.slot === 'saved') {
       return this._saveSessionOperation({
         ...options,
         id,
@@ -1811,9 +1904,23 @@ export class HeliosStorageManager extends EventTarget {
         snapshotLayoutRuntime: false,
       });
     }
-    const envelope = this.deserializeSessionSnapshot(existingRecord);
+    const envelope = this.deserializeSessionSnapshot(target.base);
     const payload = cloneSerializable(envelope?.payload ?? {});
     const now = Date.now();
+    if (target.slot === 'draft') {
+      // Who the session is (its name and creation time) is the main record's.
+      const main = this.deserializeSessionSnapshot(existingRecord);
+      payload.session = {
+        ...(payload.session ?? {}),
+        nickname: main?.payload?.session?.nickname ?? null,
+        createdAt: main?.payload?.session?.createdAt ?? payload.session?.createdAt ?? null,
+      };
+    }
+    if (target.empty) {
+      payload.networkData = { format: payload.networkData?.format ?? 'zxnet', data: null, dataRef: null, byteLength: null };
+      payload.positionData = null;
+      payload.networkSource = null;
+    }
     payload.session = {
       ...(payload.session ?? {}),
       id,
@@ -1871,9 +1978,12 @@ export class HeliosStorageManager extends EventTarget {
     });
     next.id = id;
     next.payload.session.bytes = sessionStoredByteStats(next).bytes;
+    this._applySessionSlots(next, target, now);
     await this.sessionStore.put?.(next);
+    if (target.slot === 'draft') this._draftSessionIds.add(id);
     this._recordPersistenceChange('session-incremental-state-save', {
       id,
+      slot: target.slot,
       deltaCount: deltas.size,
       reason: options.reason ?? null,
     });
@@ -1903,8 +2013,148 @@ export class HeliosStorageManager extends EventTarget {
       syncing: false,
     };
     await this.setUnfinishedSessionId(next.payload?.session?.unfinished === false ? null : id);
-    this._emit('change', { reason: 'session-state-delta-save', sessionId: id, status: this.persistenceStatus() });
+    this._emit('change', { reason: 'session-state-delta-save', sessionId: id, slot: target.slot, status: this.persistenceStatus() });
     return next;
+  }
+
+  /**
+   * Reads what a save of session `id` writes to: the slot, the main record, the valid draft and the
+   * record whose data the save reuses. Records are read without their bytes.
+   *
+   * @private
+   * @param {string} id
+   * @param {{ explicit?: boolean, draft?: boolean, empty?: boolean }} [options]
+   * @returns {Promise<{ slot: 'main' | 'saved' | 'draft', main: object | null, draft: object | null, base: object | null, empty: boolean }>}
+   * `slot` is `'saved'` for an explicit save, `'draft'` for any other save of a session that has an
+   * explicit save (or was restored by slot, or whose draft was restored, or with `draft: true`), and
+   * `'main'` otherwise: the single record of 0.12.
+   */
+  async _resolveSessionSaveTarget(id, options = {}) {
+    if (options.explicit === true && options.draft === true) {
+      throw new TypeError('Helios storage: a save is either explicit or a draft, not both.');
+    }
+    const store = this.sessionStore;
+    const main = id != null && typeof store?.get === 'function'
+      ? await store.get(String(id), { hydrateNetworkData: false })
+      : null;
+    let slot = 'main';
+    if (options.explicit === true) slot = 'saved';
+    else if (main && (
+      options.draft === true
+      || sessionSlotsOf(main)?.explicit === true
+      || this._draftSessionIds.has(String(id))
+    )) slot = 'draft';
+    let draft = null;
+    if (main && slot !== 'main') {
+      const raw = await store.get(sessionDraftRecordId(id), { hydrateNetworkData: false });
+      draft = isValidSessionDraft(raw, main) ? raw : null;
+    }
+    const base = slot === 'draft' ? (draft ?? main) : main;
+    const empty = options.empty === true
+      ? true
+      : (options.empty === false ? false : sessionSlotsOf(base)?.empty === true);
+    return { slot, main: main ?? null, draft, base: base ?? null, empty };
+  }
+
+  /**
+   * Writes the slot bookkeeping of a record about to be stored, and its store id.
+   * @private
+   */
+  _applySessionSlots(envelope, target, now = this._now()) {
+    const id = envelope.payload?.session?.id ?? envelope.id;
+    if (target.slot === 'draft') {
+      envelope.id = sessionDraftRecordId(id);
+      return withSessionSlots(envelope, {
+        slot: 'draft',
+        baseRevision: sessionRevisionOf(target.main),
+        ...(target.empty ? { empty: true } : {}),
+      });
+    }
+    envelope.id = id;
+    const previous = sessionSlotsOf(target.main) ?? {};
+    const slots = { slot: 'main', revision: nextSessionRevision(previous.revision, now) };
+    if (target.slot === 'saved') {
+      slots.explicit = true;
+      const updatedAt = Number(envelope.payload?.session?.updatedAt);
+      slots.savedAt = Number.isFinite(updatedAt) ? updatedAt : now;
+    } else if (previous.explicit === true) {
+      slots.explicit = true;
+      slots.savedAt = previous.savedAt;
+    }
+    if (target.empty) slots.empty = true;
+    return withSessionSlots(envelope, slots);
+  }
+
+  /**
+   * Whether a save started by a scheduled autosave belongs to a session that is no longer current.
+   * Such a save is dropped: the engine now shows another session.
+   * @private
+   */
+  _isDroppedAutosave(options = {}) {
+    if (options._autosaveFor == null) return false;
+    if (this.sessionId != null && String(options._autosaveFor) === String(this.sessionId)) return false;
+    this._recordPersistenceChange('session-autosave-dropped', {
+      id: String(options._autosaveFor),
+      currentId: this.sessionId ?? null,
+      reason: options.reason ?? null,
+      stage: 'queued',
+    });
+    return true;
+  }
+
+  /**
+   * Cancels the autosave that is scheduled but not started, and forgets the state changes it would
+   * write. Used when the current session changes, after a restore of a session with an explicit save,
+   * when a draft is discarded and when an explicit save starts.
+   * @private
+   * @returns {Map<string, object>} The state changes that were pending.
+   */
+  _dropPendingAutosave(reason, sessionId = this.sessionId) {
+    const hadTimer = this._sessionAutosaveTimer != null || this._interactionAutosaveTimer != null;
+    const hadOptions = this._sessionAutosaveOptions != null || this._pendingInteractionAutosaveOptions != null;
+    if (this._sessionAutosaveTimer != null) this._clearScheduledTimeout(this._sessionAutosaveTimer);
+    if (this._interactionAutosaveTimer != null) this._clearScheduledTimeout(this._interactionAutosaveTimer);
+    this._sessionAutosaveTimer = null;
+    this._interactionAutosaveTimer = null;
+    this._sessionAutosaveOptions = null;
+    this._pendingInteractionAutosaveOptions = null;
+    const deltas = this._consumePendingStateOverrideDeltas();
+    if (hadTimer || hadOptions || deltas.size > 0) {
+      this._recordPersistenceChange('session-autosave-dropped', {
+        id: sessionId ?? null,
+        reason,
+        deltaCount: deltas.size,
+        stage: 'scheduled',
+      });
+    }
+    return deltas;
+  }
+
+  /**
+   * Runs a storage task in the session save queue, after the saves before it, without the save
+   * tracking (no `session-save-start` event and no `syncing` status).
+   * @private
+   */
+  _enqueueSessionTask(task) {
+    const queued = this._sessionSaveQueue.catch(() => null).then(task);
+    this._sessionSaveQueue = queued.catch(() => null);
+    return queued;
+  }
+
+  /**
+   * Reads the valid draft of session `id`, or `null`.
+   * @private
+   * @param {string} id
+   * @param {object} main - The main record (with its `metadata`).
+   * @param {{ hydrate?: boolean }} [options] - `hydrate: true` also reads its network and position bytes.
+   */
+  async _readSessionDraft(id, main, options = {}) {
+    if (!main || typeof this.sessionStore?.get !== 'function') return null;
+    const raw = await this.sessionStore.get(
+      sessionDraftRecordId(id),
+      options.hydrate === true ? undefined : { hydrateNetworkData: false },
+    );
+    return isValidSessionDraft(raw, main) ? raw : null;
   }
 
   _runScheduledSessionAutosave(options = {}) {
@@ -1927,6 +2177,16 @@ export class HeliosStorageManager extends EventTarget {
       this._deferAutosaveUntilSessionSaveIdle(flushOptions);
       return;
     }
+    const targetId = flushOptions.autosaveSessionId ?? flushOptions._autosaveFor ?? this.sessionId;
+    if (targetId == null || String(targetId) !== String(this.sessionId)) {
+      this._recordPersistenceChange('session-autosave-dropped', {
+        id: targetId ?? null,
+        currentId: this.sessionId ?? null,
+        reason: flushOptions.reason ?? null,
+        stage: 'timer',
+      });
+      return;
+    }
     const stateDeltas = this._consumePendingStateOverrideDeltas();
     const canWriteIncrementalState = stateDeltas.size > 0
       && flushOptions.includeNetwork !== true
@@ -1935,6 +2195,7 @@ export class HeliosStorageManager extends EventTarget {
     const savePromise = canWriteIncrementalState
       ? this._enqueueSessionSave(() => this._saveIncrementalSessionState({
         id: this.sessionId,
+        _autosaveFor: this.sessionId,
         reason: flushOptions.reason ?? 'storage-autosave',
         captureThumbnail: flushOptions.captureThumbnail === true
           ? true
@@ -1942,6 +2203,7 @@ export class HeliosStorageManager extends EventTarget {
       }, stateDeltas), flushOptions)
       : this.saveSession({
         id: this.sessionId,
+        _autosaveFor: this.sessionId,
         reason: flushOptions.reason ?? 'storage-autosave',
         autosync: flushOptions.autosync === true,
         includeNetwork: flushOptions.includeNetwork === true,
@@ -2462,14 +2724,24 @@ export class HeliosStorageManager extends EventTarget {
   async serializeSessionSnapshot(options = {}) {
     const timing = options._timing ?? null;
     const id = String(options.id ?? this.idFactory());
-    const existingRecord = options.preserveExisting === false || !this.sessionStore?.get
+    // `saveSessionSnapshot` reads the records once to choose the slot and hands them over:
+    // `_existingRecord` is the record whose data is reused (the draft or the main record),
+    // `_mainRecord` the main record, whose name and creation time the session keeps.
+    const providedExisting = Object.prototype.hasOwnProperty.call(options, '_existingRecord');
+    const existingRecord = options.preserveExisting === false || (!providedExisting && !this.sessionStore?.get)
       ? null
-      : await this._timeSessionSyncAsync(timing, 'session-store-get-existing', { id }, () => (
-        this.sessionStore.get(id, { hydrateNetworkData: false })
-      ));
+      : (providedExisting
+        ? options._existingRecord
+        : await this._timeSessionSyncAsync(timing, 'session-store-get-existing', { id }, () => (
+          this.sessionStore.get(id, { hydrateNetworkData: false })
+        )));
     const existingEnvelope = existingRecord
       ? this._timeSessionSync(timing, 'deserialize-existing-session', { id }, () => this.deserializeSessionSnapshot(existingRecord))
       : null;
+    const mainEnvelope = options.preserveExisting !== false && Object.prototype.hasOwnProperty.call(options, '_mainRecord')
+      ? (options._mainRecord ? this.deserializeSessionSnapshot(options._mainRecord) : null)
+      : existingEnvelope;
+    const empty = options._empty === true;
     if (this._isStalePositionAutosave(options) && this._sessionSaveQueuedCount > 0) {
       const requestedVersion = Number(options.positionDirtyVersion);
       const currentVersion = this._positionDirtyVersion;
@@ -2490,11 +2762,11 @@ export class HeliosStorageManager extends EventTarget {
           id,
           createdAt: Number.isFinite(options.createdAt)
             ? Number(options.createdAt)
-            : (Number(existingEnvelope?.payload?.session?.createdAt) || Date.now()),
+            : (Number(mainEnvelope?.payload?.session?.createdAt) || Date.now()),
           updatedAt: Number.isFinite(options.updatedAt) ? Number(options.updatedAt) : Date.now(),
           workspaceId: this.workspaceId,
           nickname: normalizeSessionNickname(options.nickname ?? options.name ?? options.label)
-            ?? normalizeSessionNickname(existingEnvelope?.payload?.session?.nickname),
+            ?? normalizeSessionNickname(mainEnvelope?.payload?.session?.nickname),
           unfinished: options.unfinished !== false,
           status: options.status ?? 'active',
         },
@@ -2502,16 +2774,17 @@ export class HeliosStorageManager extends EventTarget {
           ?? createPersistenceEnvelope(PERSISTENCE_KINDS.visualization, {
             storageState: this.serializeSnapshot(options.storage ?? {}),
           }),
-        networkData: existingEnvelope?.payload?.networkData ?? null,
-        positionData: existingEnvelope?.payload?.positionData ?? null,
-        thumbnail: await this._timeSessionSyncAsync(timing, 'resolve-session-thumbnail', {
+        networkData: empty ? null : (existingEnvelope?.payload?.networkData ?? null),
+        positionData: empty ? null : (existingEnvelope?.payload?.positionData ?? null),
+        networkSource: empty ? null : undefined,
+        thumbnail: empty ? null : await this._timeSessionSyncAsync(timing, 'resolve-session-thumbnail', {
           mode: options.captureThumbnail ?? null,
         }, () => this._resolveSessionSnapshotThumbnail(options, existingEnvelope)),
       });
     }
     const createdAt = Number.isFinite(options.createdAt)
       ? Number(options.createdAt)
-      : (Number(existingEnvelope?.payload?.session?.createdAt) || Date.now());
+      : (Number(mainEnvelope?.payload?.session?.createdAt) || Date.now());
     const updatedAt = Number.isFinite(options.updatedAt) ? Number(options.updatedAt) : Date.now();
     const networkFormat = typeof options.networkFormat === 'string'
       ? options.networkFormat
@@ -2548,14 +2821,16 @@ export class HeliosStorageManager extends EventTarget {
             ?? this.helios.serializeVisualizationState?.(visualizationOptions))
       ));
     const visualizationPayload = visualizationState?.payload ?? {};
-    const networkSource = options.networkSource ?? visualizationPayload.networkSource ?? null;
+    // A session that records "no network" keeps no network, no positions and no source, whatever
+    // the engine still holds from the network it showed before.
+    const networkSource = empty ? null : (options.networkSource ?? visualizationPayload.networkSource ?? null);
     const nickname = normalizeSessionNickname(options.nickname ?? options.name ?? options.label)
-      ?? normalizeSessionNickname(existingEnvelope?.payload?.session?.nickname)
-      ?? normalizeSessionNickname(networkSource?.baseName ?? networkSource?.name)
-      ?? normalizeSessionNickname(this.helios?._lastLoadedNetworkBase ?? this.helios?._lastLoadedNetworkName);
-    const includePositions = options.includePositions === true && options.positionData !== null;
-    const includeNetwork = options.includeNetwork !== false && options.networkData !== null;
-    const networkData = Object.prototype.hasOwnProperty.call(options, 'networkData')
+      ?? normalizeSessionNickname(mainEnvelope?.payload?.session?.nickname)
+      ?? (empty ? null : normalizeSessionNickname(networkSource?.baseName ?? networkSource?.name))
+      ?? (empty ? null : normalizeSessionNickname(this.helios?._lastLoadedNetworkBase ?? this.helios?._lastLoadedNetworkName));
+    const includePositions = !empty && options.includePositions === true && options.positionData !== null;
+    const includeNetwork = !empty && options.includeNetwork !== false && options.networkData !== null;
+    const networkData = empty ? null : Object.prototype.hasOwnProperty.call(options, 'networkData')
       ? options.networkData
       : includeNetwork
         ? await this._timeSessionSyncAsync(timing, 'save-portable-network', {
@@ -2575,11 +2850,13 @@ export class HeliosStorageManager extends EventTarget {
             format: networkFormat,
             data: networkData,
           }
-        : cloneSerializable(existingEnvelope?.payload?.networkData ?? {
+        : (empty
+          ? { format: networkFormat, data: null }
+          : cloneSerializable(existingEnvelope?.payload?.networkData ?? {
             format: networkFormat,
             data: null,
-          })));
-    const positionData = Object.prototype.hasOwnProperty.call(options, 'positionData')
+          }))));
+    const positionData = empty ? null : Object.prototype.hasOwnProperty.call(options, 'positionData')
       ? options.positionData
       : includePositions
         ? await this._timeSessionSyncAsync(timing, 'serialize-session-position-data', {
@@ -2597,8 +2874,8 @@ export class HeliosStorageManager extends EventTarget {
       storedByteLength: Number(positionData?.storedByteLength ?? 0) || 0,
     }, () => (positionData != null
         ? positionData
-        : cloneSerializable(existingEnvelope?.payload?.positionData ?? null)));
-    const thumbnail = await this._timeSessionSyncAsync(timing, 'resolve-session-thumbnail', {
+        : (empty ? null : cloneSerializable(existingEnvelope?.payload?.positionData ?? null))));
+    const thumbnail = empty ? null : await this._timeSessionSyncAsync(timing, 'resolve-session-thumbnail', {
       mode: options.captureThumbnail ?? null,
     }, () => this._resolveSessionSnapshotThumbnail({
       ...options,
@@ -2705,30 +2982,84 @@ export class HeliosStorageManager extends EventTarget {
     }
   }
 
+  /**
+   * Serializes the engine's current state and writes it into a session, in the slot the options
+   * choose (see `saveSession`).
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {object} [options] - The options of `saveSession`.
+   * @returns {Promise<object|null>} The stored session envelope (for a draft, its `id` is
+   * `<session id>::draft` and `payload.session.id` the session id), or `null` without sessions.
+   */
   async saveSessionSnapshot(options = {}) {
     if (!this.capabilities.sessions) return null;
     const timing = options._timing ?? null;
-    const envelope = await this._timeSessionSyncAsync(timing, 'serialize-session-snapshot', {
-      includeNetwork: options.includeNetwork !== false,
-      includePositions: options.includePositions === true,
-    }, () => this.serializeSessionSnapshot(options));
+    const requestedId = String(options.id ?? this.idFactory());
+    const target = await this._resolveSessionSaveTarget(requestedId, options);
+    const serializeOptions = {
+      ...options,
+      id: requestedId,
+      _existingRecord: target.base,
+      _mainRecord: target.main,
+      _empty: target.empty,
+    };
+    if (target.slot === 'saved' && target.draft && !target.empty) {
+      // The draft holds a network or positions newer than the explicit save: the save writes them again.
+      if (draftOwnsRecord(target.draft, 'networkData') && serializeOptions.includeNetwork === false) {
+        serializeOptions.includeNetwork = true;
+      }
+      if (draftOwnsRecord(target.draft, 'positionData') && serializeOptions.includePositions !== true) {
+        serializeOptions.includePositions = true;
+      }
+    }
+    // An explicit save of the current session captures everything an autosave scheduled before it
+    // would write, so that autosave is cancelled instead of writing a draft equal to the save.
+    const droppedDeltas = target.slot === 'saved' && this.sessionId != null && String(this.sessionId) === requestedId
+      ? this._dropPendingAutosave('session-explicit-save', requestedId)
+      : null;
+    let envelope = null;
+    try {
+      envelope = await this._timeSessionSyncAsync(timing, 'serialize-session-snapshot', {
+        includeNetwork: serializeOptions.includeNetwork !== false,
+        includePositions: serializeOptions.includePositions === true,
+      }, () => this.serializeSessionSnapshot(serializeOptions));
+      const serializedId = envelopeSessionId(envelope);
+      if (!serializedId) return null;
+      envelope.id = serializedId;
+      this._applySessionSlots(envelope, target);
+      await this._timeSessionSyncAsync(timing, 'session-store-put', {
+        id: envelope.id,
+        bytes: envelope.payload?.session?.bytes ?? null,
+        networkBytes: payloadDataByteLength(envelope.payload?.networkData?.data),
+        positionBytes: payloadDataByteLength(envelope.payload?.positionData?.data),
+      }, () => this.sessionStore?.put?.(envelope));
+    } catch (error) {
+      if (droppedDeltas?.size) this._restorePendingStateOverrideDeltas(droppedDeltas);
+      throw error;
+    }
     const id = envelopeSessionId(envelope);
-    if (!id) return null;
-    envelope.id = id;
-    await this._timeSessionSyncAsync(timing, 'session-store-put', {
-      id,
-      bytes: envelope.payload?.session?.bytes ?? null,
-      networkBytes: payloadDataByteLength(envelope.payload?.networkData?.data),
-      positionBytes: payloadDataByteLength(envelope.payload?.positionData?.data),
-    }, () => this.sessionStore?.put?.(envelope));
+    if (target.slot === 'saved' && typeof this.sessionStore?.delete === 'function') {
+      // The explicit save is written: the draft (its record and its own bytes) goes. A draft that
+      // cannot be deleted is harmless: its base revision no longer matches the main record.
+      try {
+        await this.sessionStore.delete(sessionDraftRecordId(id));
+      } catch (error) {
+        warnOnce(this, `draft-delete:${id}`, '[HeliosStorage] Could not delete the draft of a session after an explicit save; it is ignored from now on.', { error, sessionId: id });
+      }
+    }
+    if (target.slot === 'draft') this._draftSessionIds.add(String(id));
     this.sessionSavedAt = envelopeUpdatedAt(envelope) ?? Date.now();
     this.sessionSaveError = null;
     this.sessionRestoreError = null;
     this.sessionSaveWarning = null;
-    const savedPositions = envelope._heliosSavedPositionData === true
+    // A session that records "no network" has nothing of the network left to save.
+    const savedPositions = target.empty
+      || envelope._heliosSavedPositionData === true
       || (Object.prototype.hasOwnProperty.call(options, 'positionData') && options.positionData != null)
-      || (options.includeNetwork !== false && options.includeCurrentPositions !== false);
-    const savedNetwork = envelope._heliosSavedNetworkData === true
+      || (serializeOptions.includeNetwork !== false && options.includeCurrentPositions !== false);
+    const savedNetwork = target.empty
+      || envelope._heliosSavedNetworkData === true
       || (Object.prototype.hasOwnProperty.call(options, 'networkData') && options.networkData != null);
     const requestedPositionDirtyVersion = Number(options.positionDirtyVersion);
     const savedCurrentPositionVersion = !savedPositions
@@ -2765,7 +3096,20 @@ export class HeliosStorageManager extends EventTarget {
     await this._timeSessionSyncAsync(timing, 'set-unfinished-session-id', {
       id: envelope.payload?.session?.unfinished === false ? null : String(id),
     }, () => this.setUnfinishedSessionId(envelope.payload?.session?.unfinished === false ? null : String(id)));
-    this._emit('change', { reason: 'session-save', sessionId: id, status: this.persistenceStatus() });
+    if (target.slot === 'saved' && dirtyAfterSave && this.sessionId != null && String(this.sessionId) === String(id)) {
+      // What the explicit save did not include (a network or positions it was told to leave out)
+      // is autosaved into the draft, as the cancelled autosave would have done.
+      this._scheduleSessionAutosave({
+        reason: 'explicit-save-remainder',
+        source: 'storage',
+        includeNetwork: networkStillDirty,
+        includePositions: positionsStillDirty,
+        autosync: true,
+        captureThumbnail: false,
+        snapshotLayoutRuntime: positionsStillDirty,
+      });
+    }
+    this._emit('change', { reason: 'session-save', sessionId: id, slot: target.slot, status: this.persistenceStatus() });
     return envelope;
   }
 
@@ -2817,7 +3161,20 @@ export class HeliosStorageManager extends EventTarget {
         reason: options.reason ?? 'session-restore',
       });
     }
-    this._activateSession(String(payload.session.id));
+    const restoredId = String(payload.session.id);
+    this._activateSession(restoredId);
+    const restoredSlots = sessionSlotsOf(envelope);
+    const restoredDraft = restoredSlots?.slot === 'draft';
+    const draftMode = restoredDraft
+      || (options.slot != null && SESSION_SLOTS.includes(options.slot))
+      || restoredSlots?.explicit === true
+      || this._draftSessionIds.has(restoredId);
+    if (draftMode) {
+      // From now on the autosave of this session writes its draft. What the restore itself scheduled
+      // (the restored state echoing into the storage) equals what was restored and is not a draft.
+      this._draftSessionIds.add(restoredId);
+      this._dropPendingAutosave('session-restore', restoredId);
+    }
     this.explicitSessionInvalid = false;
     this.sessionSavedAt = Number(payload.session.updatedAt) || Date.now();
     this.sessionSaveError = null;
@@ -2847,13 +3204,36 @@ export class HeliosStorageManager extends EventTarget {
     }
     await this.setUnfinishedSessionId(options.markFinished === true ? null : this.sessionId);
     if (options.markFinished === true) {
+      if (restoredDraft) {
+        // The draft stays a draft: the status of the session is the main record's.
+        await this._rewriteMainSessionRecord(restoredId, (session) => {
+          session.unfinished = false;
+          session.status = 'restored';
+        });
+        return envelope;
+      }
       payload.session.unfinished = false;
       payload.session.status = 'restored';
-      const next = createPersistenceEnvelope(PERSISTENCE_KINDS.session, payload);
+      const next = createPersistenceEnvelope(PERSISTENCE_KINDS.session, payload, envelope.metadata);
       next.id = payload.session.id;
       await this.sessionStore?.put?.(next);
       return next;
     }
+    return envelope;
+  }
+
+  /**
+   * Changes the `payload.session` fields of a session's main record and stores it again, keeping
+   * its slot bookkeeping.
+   * @private
+   */
+  async _rewriteMainSessionRecord(id, mutate) {
+    const session = await this.getSession(id);
+    if (!session) return null;
+    mutate(session.payload.session);
+    const envelope = createPersistenceEnvelope(PERSISTENCE_KINDS.session, session.payload, session.metadata);
+    envelope.id = session.payload.session.id;
+    await this.sessionStore?.put?.(envelope);
     return envelope;
   }
 
@@ -2961,8 +3341,28 @@ export class HeliosStorageManager extends EventTarget {
     });
   }
 
+  /**
+   * Restores a stored session into the engine and makes it the current session.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {string} [sessionId=this.sessionId] - The session to restore.
+   * @param {object} [options]
+   * @param {boolean} [options.missingIsError=true] - Whether a missing requested session is recorded as a restore error.
+   * @param {'saved' | 'draft'} [options.slot] - Which state of the session to restore: `'saved'` the
+   * explicit save (for a session stored by 0.12, its only record), `'draft'` the autosaved draft
+   * (`null` is returned when the session has none). Without it the newest state is restored, as in
+   * 0.12: the draft when there is one, else the explicit save. Naming a slot also makes the autosave
+   * of this session write its draft from then on.
+   * @returns {Promise<object|null>} The restored envelope, or `null` when there is nothing to restore.
+   * @throws {TypeError} For a `slot` that is not `'saved'` or `'draft'`.
+   */
   async loadSession(sessionId = this.sessionId, options = {}) {
     if (!this.capabilities.sessions || !sessionId) return null;
+    const slot = options.slot ?? null;
+    if (slot != null && !SESSION_SLOTS.includes(slot)) {
+      throw new TypeError(`Helios storage: "${slot}" is not a session slot; use 'saved' or 'draft'.`);
+    }
     const record = await this.sessionStore?.get?.(sessionId);
     if (!record) {
       const requested = this.requestedSessionId != null && String(sessionId) === String(this.requestedSessionId);
@@ -2979,10 +3379,19 @@ export class HeliosStorageManager extends EventTarget {
       }
       return null;
     }
+    let source = record;
+    if (slot !== 'saved') {
+      const draft = await this._readSessionDraft(String(sessionId), record, { hydrate: true });
+      if (draft) source = draft;
+      else if (slot === 'draft') return null;
+    }
     this.explicitSessionInvalid = false;
     this.sessionRestoreError = null;
     this._activateSession(String(sessionId));
-    const restored = await this.restoreSessionSnapshot(record, { replaceUrlSession: true });
+    const restored = await this.restoreSessionSnapshot(source, {
+      replaceUrlSession: true,
+      ...(slot ? { slot } : {}),
+    });
     if (this.requestedSessionId != null && String(sessionId) === String(this.requestedSessionId)) {
       this.helios?.behavior?.interface?.dismissResumePrompt?.();
       this.helios?.behaviors?.get?.('interface')?.dismissResumePrompt?.();
@@ -2995,6 +3404,13 @@ export class HeliosStorageManager extends EventTarget {
 
   _activateSession(id) {
     const wasActive = this.sessionId != null;
+    const previousId = this.sessionId;
+    // A switch drops the autosave scheduled for the previous session: it would serialize what the
+    // engine shows after the switch. Callers that must keep those changes flush them before the
+    // switch (`startNewSession` does unless `flushPrevious: false`).
+    if (previousId != null && id != null && String(previousId) !== String(id)) {
+      this._dropPendingAutosave('session-switch', previousId);
+    }
     this.sessionId = id;
     if (!wasActive && this.capabilities.sessions) this.onSessionActivated?.();
   }
@@ -3171,6 +3587,7 @@ export class HeliosStorageManager extends EventTarget {
   }
 
   async _saveSessionOperation(options = {}) {
+    if (this._isDroppedAutosave(options)) return null;
     const saveOptions = {
       ...options,
       fullVisualizationState: options.fullVisualizationState === true,
@@ -3228,8 +3645,43 @@ export class HeliosStorageManager extends EventTarget {
     }
   }
 
+  /**
+   * Saves the engine's current state into a session. Saves run one after another.
+   *
+   * A session keeps two state slots: the explicit save and the autosaved draft.
+   * - `explicit: true` writes the explicit slot and discards the draft. From then on every other save
+   *   of this session (the engine's autosave included) writes the draft slot.
+   * - `draft: true` writes the draft slot of a stored session (a session that is not stored yet gets
+   *   its main record instead, as in 0.12).
+   * - Neither: the draft slot for a session that has an explicit save (or was restored by slot, or
+   *   whose draft was restored), else the session's single record, as in 0.12.
+   * A draft stores no copy of the network bytes or positions when they did not change since the
+   * explicit save: it refers to the explicit save's records. A failed draft write never changes the
+   * explicit save.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {object} [options]
+   * @param {string} [options.id] - The session. Default: a new id (a new session).
+   * @param {boolean} [options.explicit=false] - Write the explicit save and discard the draft.
+   * @param {boolean} [options.draft=false] - Write the draft slot. Not with `explicit`.
+   * @param {boolean} [options.empty] - `true`: the session records "no network" (an empty document):
+   * no network bytes, positions, network source or thumbnail are stored, and later saves of the
+   * session keep it empty until a save passes `empty: false`. Default: what the slot written over says.
+   * @param {boolean} [options.includeNetwork=true] - Serialize and store the network bytes; `false` reuses the stored ones.
+   * @param {boolean} [options.includePositions=false] - Store the layout positions as their own record.
+   * @param {string} [options.nickname] - The session's name.
+   * @param {boolean | 'auto'} [options.captureThumbnail] - Capture a thumbnail of the canvas.
+   * @param {boolean} [options.activate] - Make the saved session the current session.
+   * @param {boolean} [options.unfinished=true] - Whether the session is offered for resuming.
+   * @returns {Promise<object|null>} The stored envelope (see `saveSessionSnapshot`), or `null` without sessions.
+   * @throws {TypeError} With both `explicit` and `draft`. The store's error when the write fails.
+   */
   async saveSession(options = {}) {
     if (!this.capabilities.sessions) return null;
+    if (options.explicit === true && options.draft === true) {
+      throw new TypeError('Helios storage: a save is either explicit or a draft, not both.');
+    }
     const saveOptions = {
       ...options,
       fullVisualizationState: options.fullVisualizationState === true,
@@ -3237,18 +3689,80 @@ export class HeliosStorageManager extends EventTarget {
     return this._enqueueSessionSave(() => this._saveSessionOperation(saveOptions), saveOptions);
   }
 
-  async getSession(id) {
+  /**
+   * Reads a stored session.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {string} id - The session id.
+   * @param {object} [options]
+   * @param {'saved' | 'draft' | 'newest'} [options.slot='saved'] - `'saved'`: the main record (the
+   * explicit save, or the single record of a session without one), as in 0.12; `'draft'`: the
+   * valid draft, or `null`; `'newest'`: the draft when there is one, else the main record.
+   * @returns {Promise<object|null>} The session envelope with its bytes, or `null`.
+   */
+  async getSession(id, options = {}) {
     if (!this.capabilities.sessions || !id) return null;
     const record = await this.sessionStore?.get?.(id);
-    if (record) return this.deserializeSessionSnapshot(record);
-    return null;
+    if (!record) return null;
+    if (options.slot === 'draft' || options.slot === 'newest') {
+      const draft = await this._readSessionDraft(String(id), record, { hydrate: true });
+      if (draft) return this.deserializeSessionSnapshot(draft);
+      if (options.slot === 'draft') return null;
+    }
+    return this.deserializeSessionSnapshot(record);
+  }
+
+  /**
+   * Discards the autosaved draft of a session, so that its explicit save is its newest state again
+   * (what a "revert" needs after restoring the explicit save). For the current session the autosave
+   * scheduled but not started is cancelled too. Runs after the saves before it.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {string} [id=this.sessionId] - The session.
+   * @returns {Promise<boolean>} Whether the session had a draft record.
+   * @fires change - `detail.reason` `'session-draft-discard'`, with `sessionId` and `discarded`.
+   */
+  async discardSessionDraft(id = this.sessionId) {
+    if (!this.capabilities.sessions || id == null || id === '' || !this.sessionStore) return false;
+    const target = String(id);
+    if (this.sessionId != null && String(this.sessionId) === target) {
+      this._dropPendingAutosave('session-draft-discard', target);
+    }
+    const discarded = await this._enqueueSessionTask(async () => {
+      const draftId = sessionDraftRecordId(target);
+      const raw = await this.sessionStore.get?.(draftId, { hydrateNetworkData: false });
+      await this.sessionStore.delete?.(draftId);
+      return Boolean(raw);
+    });
+    this._emit('change', { reason: 'session-draft-discard', sessionId: target, discarded, status: this.persistenceStatus() });
+    return discarded;
   }
 
   async listSessions(options = {}) {
-    if (!this.capabilities.sessions) return [];
+    return (await this._readSessionRecords(options)).sessions;
+  }
+
+  /**
+   * Reads every session record once: the main records (filtered and sorted as `listSessions`
+   * gives them) and the draft records by session id.
+   * @private
+   */
+  async _readSessionRecords(options = {}) {
+    if (!this.capabilities.sessions) return { sessions: [], drafts: new Map() };
     const records = await this.sessionStore?.getAll?.() ?? [];
     const workspaceId = options.workspaceId ?? this.workspaceId ?? null;
+    const drafts = new Map();
     const sessions = records
+      .filter((entry) => {
+        if (entry && isSessionDraftRecord(entry)) {
+          const sessionId = entry?.payload?.session?.id;
+          if (sessionId != null) drafts.set(String(sessionId), entry);
+          return false;
+        }
+        return true;
+      })
       .filter((entry) => entry?.kind !== 'session-manifest'
         && entry?.kind !== 'session-network-data'
         && entry?.kind !== 'session-position-data'
@@ -3262,16 +3776,43 @@ export class HeliosStorageManager extends EventTarget {
       })
       .filter((entry) => options.includeFinished === true || entry.payload.session.unfinished !== false)
       .sort((a, b) => (envelopeUpdatedAt(b) ?? 0) - (envelopeUpdatedAt(a) ?? 0));
-    return Number.isFinite(options.limit)
-      ? sessions.slice(0, Math.max(0, Number(options.limit)))
-      : sessions;
+    return {
+      sessions: Number.isFinite(options.limit)
+        ? sessions.slice(0, Math.max(0, Number(options.limit)))
+        : sessions,
+      drafts,
+    };
   }
 
+  /**
+   * The stored sessions as small summaries, without their bytes, newest first.
+   *
+   * Besides the fields of 0.12, each summary says when each state slot was written:
+   * - `savedAt` {number|null}: the explicit save (for a session stored by 0.12, or one without an
+   *   explicit save, the time of its single record).
+   * - `draftAt` {number|null}: the autosaved draft, or `null` when there is none.
+   * - `draftNetworkSource` {object|null}: the draft's network source (name and counts), or `null`.
+   * - `empty` {boolean} / `draftEmpty` {boolean}: whether the explicit save / the draft records "no network".
+   * - `draftBytes` {number}: the bytes only the draft stores (included in `bytes`).
+   * `updatedAt` is the newest of the two, and `thumbnail` the draft's when it has one.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {object} [options] - The options of `listSessions` (`workspaceId`, `includeFinished`, `limit`, ...) and `currentSessionId`.
+   * @returns {Promise<object[]>} The summaries.
+   */
   async listSessionSummaries(options = {}) {
     if (!this.capabilities.sessions) return [];
     const currentSessionId = options.currentSessionId ?? this.sessionId ?? null;
-    const sessions = await this.listSessions(options);
-    return sessions.map((record) => sessionSummaryFromEnvelope(record, { currentSessionId }));
+    const { sessions, drafts } = await this._readSessionRecords(options);
+    return sessions.map((record) => {
+      const id = record?.payload?.session?.id;
+      const draft = id != null ? drafts.get(String(id)) : null;
+      return sessionSummaryFromEnvelope(record, {
+        currentSessionId,
+        draft: isValidSessionDraft(draft, record) ? draft : null,
+      });
+    });
   }
 
   async getResumeSessions(options = {}) {
@@ -3324,21 +3865,54 @@ export class HeliosStorageManager extends EventTarget {
     return this.loadSession(sessionId ?? this.sessionId);
   }
 
+  /**
+   * Restores a session into the engine: by id (through `loadSession`) or from a session record.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {string|object} sessionIdOrRecord - A session id, or a session envelope.
+   * @param {object} [options]
+   * @param {'saved' | 'draft'} [options.slot] - With an id: which state to restore (see `loadSession`).
+   * Without it the newest state is restored, as in 0.12.
+   * @returns {Promise<object|null>} The restored envelope, or `null`.
+   * @throws {TypeError} For a `slot` that is not `'saved'` or `'draft'`.
+   */
   async restoreSession(sessionIdOrRecord, options = {}) {
     if (!this.capabilities.sessions) return null;
-    if (typeof sessionIdOrRecord === 'string') return this.loadSession(sessionIdOrRecord);
+    if (typeof sessionIdOrRecord === 'string') {
+      return this.loadSession(sessionIdOrRecord, options.slot != null ? { slot: options.slot } : {});
+    }
     if (sessionIdOrRecord) return this.restoreSessionSnapshot(sessionIdOrRecord, options);
     return null;
   }
 
+  /**
+   * Deletes a stored session: its explicit save, its draft and their bytes.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {string} id - The session id.
+   * @returns {Promise<boolean>} Whether the session was stored.
+   * @fires change - `detail.reason` `'session-delete'`, with `sessionId` and `deleted`.
+   */
   async deleteSession(id) {
     if (!this.capabilities.sessions || !id) return false;
     const nativeRecord = await this.sessionStore?.get?.(id);
-    if (this.sessionStore?.delete) await this.sessionStore.delete(id);
+    if (this.sessionStore?.delete) {
+      await this.sessionStore.delete(id);
+      await this.sessionStore.delete(sessionDraftRecordId(id));
+    }
+    this._draftSessionIds.delete(String(id));
     const unfinishedId = await this.getUnfinishedSessionId();
     if (unfinishedId != null && String(unfinishedId) === String(id)) {
       await this.setUnfinishedSessionId(null);
     }
+    this._emit('change', {
+      reason: 'session-delete',
+      sessionId: id,
+      deleted: Boolean(nativeRecord),
+      status: this.persistenceStatus(),
+    });
     return Boolean(nativeRecord);
   }
 
@@ -3348,7 +3922,7 @@ export class HeliosStorageManager extends EventTarget {
     if (!session) return null;
     session.payload.session.unfinished = false;
     session.payload.session.status = 'finished';
-    const envelope = createPersistenceEnvelope(PERSISTENCE_KINDS.session, session.payload);
+    const envelope = createPersistenceEnvelope(PERSISTENCE_KINDS.session, session.payload, session.metadata);
     envelope.id = session.payload.session.id;
     await this.sessionStore?.put?.(envelope);
     const unfinishedId = await this.getUnfinishedSessionId();
@@ -3372,7 +3946,14 @@ export class HeliosStorageManager extends EventTarget {
       this._clearScheduledTimeout(this._sessionAutosaveTimer);
       this._sessionAutosaveTimer = null;
     }
-    const pending = this._sessionAutosaveOptions ?? {};
+    // The pending options come from change details: their `explicit` (a state change's own flag),
+    // `draft` and `empty` never choose the slot; only the caller's options do.
+    const {
+      explicit: _pendingExplicit,
+      draft: _pendingDraft,
+      empty: _pendingEmpty,
+      ...pending
+    } = this._sessionAutosaveOptions ?? {};
     this._sessionAutosaveOptions = null;
     const saveOptions = options.usePendingAutosaveOptions === true
       ? { ...pending, ...options }
@@ -3381,6 +3962,7 @@ export class HeliosStorageManager extends EventTarget {
     const stateDeltas = this._consumePendingStateOverrideDeltas();
     if (
       saveOptions.incremental !== false
+      && saveOptions.explicit !== true
       && stateDeltas.size > 0
       && saveOptions.includeNetwork !== true
       && saveOptions.includePositions !== true

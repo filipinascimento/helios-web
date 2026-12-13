@@ -136,6 +136,8 @@ export class HeliosView extends HeliosElement {
   #warned = new Set();
   #stopCapabilities = null;
   #capabilitiesOf = null;
+  #stopDocuments = null;
+  #documentsOf = null;
   #stopReasons = null;
   #reasonsOf = null;
   #redrawSoon = frameThrottle(() => this.#redraw());
@@ -190,6 +192,7 @@ export class HeliosView extends HeliosElement {
 
   connected() {
     this.#followCapabilities();
+    this.#followDocuments();
     this.#followInstance();
   }
 
@@ -199,6 +202,9 @@ export class HeliosView extends HeliosElement {
     this.#stopCapabilities?.();
     this.#stopCapabilities = null;
     this.#capabilitiesOf = null;
+    this.#stopDocuments?.();
+    this.#stopDocuments = null;
+    this.#documentsOf = null;
     this.#stopReasons?.();
     this.#stopReasons = null;
     this.#reasonsOf = null;
@@ -214,6 +220,10 @@ export class HeliosView extends HeliosElement {
       this.#followCapabilities();
       this.refresh('capabilities');
     }
+    if (key === 'documents') {
+      this.#followDocuments();
+      this.refresh('document', { reason: 'documents', id: this.context('documents')?.current?.()?.id ?? null });
+    }
     if (key === 'helios') this.#followInstance();
     // A view of its own follows another store or another instance. In a panel the panel draws again.
     if (!this.#panel && (key === 'settings' || key === 'helios' || key === 'registry')) this.requestUpdate();
@@ -226,6 +236,20 @@ export class HeliosView extends HeliosElement {
     this.#stopCapabilities?.();
     this.#capabilitiesOf = capabilities;
     this.#stopCapabilities = capabilities?.subscribe?.(() => this.refresh('capabilities')) ?? null;
+  }
+
+  // The document that is shown may change while the view is shown: another one is opened, this one is renamed,
+  // saved, or gets its first network. The detail is the one of `helios-document-change`: `{ reason, id }`.
+  #followDocuments() {
+    const documents = this.context('documents') ?? null;
+    if (documents === this.#documentsOf) return;
+    this.#stopDocuments?.();
+    this.#stopDocuments = null;
+    this.#documentsOf = documents;
+    if (typeof documents?.addEventListener !== 'function') return;
+    const told = (event) => this.refresh('document', event.detail);
+    documents.addEventListener('helios-document-change', told);
+    this.#stopDocuments = () => documents.removeEventListener('helios-document-change', told);
   }
 
   // What the instance shows may change while the view is shown: another network, an attribute, the selection.
