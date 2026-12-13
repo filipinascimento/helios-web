@@ -48,6 +48,7 @@ const KNOWN_FORCED_GAPS = Object.freeze([
   'inspector-grid/readOnly | helios-inspector-grid > button.helios-inspector-grid__name | no boundary in forced colours',
   'inspector-grid/search | helios-inspector-grid > button.helios-inspector-grid__name | no boundary in forced colours',
   'inspector-grid/several | helios-inspector-grid > button.helios-inspector-grid__name | no boundary in forced colours',
+  'inspector-grid/vector | helios-inspector-grid > button.helios-inspector-grid__name | no boundary in forced colours',
   'navigation-rail/default | helios-navigation-rail > button.helios-navigation-rail__arrange | no boundary in forced colours',
   'navigation-rail/default | helios-navigation-rail > button.helios-navigation-rail__fold | no boundary in forced colours',
   'navigation-rail/default | helios-navigation-rail > button.helios-navigation-rail__item | no boundary in forced colours',

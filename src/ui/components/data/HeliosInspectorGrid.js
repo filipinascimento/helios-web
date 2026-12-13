@@ -28,6 +28,12 @@ const SLICE_CHUNK = 256;
 
 const now = () => (globalThis.performance?.now?.() ?? Date.now());
 
+// A component of a vector that differs between the inspected elements.
+const MIXED = Symbol('mixed');
+
+// Whether an element is still in a network.
+const exists = (network, scope, id) => (scope === 'edge' ? network?.hasEdgeIndex?.(id) : network?.hasNodeIndex?.(id)) === true;
+
 /**
  * The attributes of one node or edge, or of several, in a table with the
  * columns Attribute, Type and Value; the values are controls while the
@@ -35,9 +41,16 @@ const now = () => (globalThis.performance?.now?.() ?? Date.now());
  *
  * It inspects the selection of the Helios instance of its scope, or the
  * elements a host gives in `ids`. With several elements a value is shown only
- * when every element has it; otherwise it reads "Multiple values". Above
- * 2,000 elements the comparison runs in slices and the values read
- * "Comparing…" until it ends.
+ * when every element has it; otherwise it reads "Multiple values". An
+ * editable vector has a text field per component, named "<attribute> <n>",
+ * each with its own "Multiple values"; writing one component writes, for
+ * each element, its vector with that component changed. Above 2,000 elements
+ * the comparison runs in slices and the values read "Comparing…" until it
+ * ends.
+ *
+ * When the one element that was shown leaves the network, the grid says
+ * "The inspected element was removed." in its status line (`role="status"`)
+ * until it shows an element again.
  *
  * The grid keeps one row per attribute name and patches it when the
  * elements or their values change; a new selection with the same attributes
@@ -48,7 +61,7 @@ const now = () => (globalThis.performance?.now?.() ?? Date.now());
  *
  * @public
  * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.
- * @fires helios-edit - `{ scope, ids, name, value }`: a value was written to every inspected element. `ids` is an array of the ids, `value` the parsed value.
+ * @fires helios-edit - `{ scope, ids, name, value, component }`: a value was written to every inspected element. `ids` is an array of the ids, `value` the parsed value; for a component of a vector, `value` is that component's value and `component` its index (`null` otherwise).
  * @fires helios-edit-error - `{ name, error }`: a write failed. The error is shown on the control, and no other element was written after it.
  * @example
  * <helios-scope id="app">
@@ -78,6 +91,7 @@ export class HeliosInspectorGrid extends HeliosElement {
     internal: { type: Boolean, default: false },
   };
 
+  #status = null;
   #empty = null;
   #emptyText = null;
   #emptySlot = null;
@@ -93,6 +107,8 @@ export class HeliosInspectorGrid extends HeliosElement {
 
   #rows = new Map();          // attribute name to its row record
   #given = null;              // `ids` as a set
+  #single = null;             // the one element the last draw showed: { network, scope, id }, else null
+  #retarget = false;          // other elements are to be shown: text typed for the ones before is dropped
   #shown = null;              // what the last draw showed: { helios, scope, ids, count, first, visible, editable }
   #token = 0;                 // the comparison that may still finish
   #timer = null;
@@ -106,6 +122,7 @@ export class HeliosInspectorGrid extends HeliosElement {
   #schedule = frameThrottle(() => this.#draw());
 
   render() {
+    this.#status = this.el('p', { class: 'helios-inspector-grid__status', attrs: { role: 'status' } });
     this.#emptyText = this.el('p', { class: 'helios-inspector-grid__empty-text' });
     this.#emptySlot = this.el('div', { class: 'helios-inspector-grid__empty-slot' });
     this.#empty = this.el('div', { class: 'helios-inspector-grid__empty' }, this.#emptyText, this.#emptySlot);
@@ -124,7 +141,7 @@ export class HeliosInspectorGrid extends HeliosElement {
     this.#content.hidden = true;
 
     const given = [...this.children];
-    this.append(this.#empty, this.#content);
+    this.append(this.#status, this.#empty, this.#content);
     for (const node of given) {
       if (node.getAttribute('slot') === 'empty') this.#emptySlot.append(node);
     }
@@ -166,6 +183,7 @@ export class HeliosInspectorGrid extends HeliosElement {
   }
 
   update(changed) {
+    if (changed.has('ids') || changed.has('scope')) this.#retarget = true;
     if (changed.has('ids')) {
       const ids = this.ids;
       this.#given = ids == null ? null : ids instanceof Set ? ids : new Set(ids);
@@ -198,6 +216,12 @@ export class HeliosInspectorGrid extends HeliosElement {
   get emptyElement() {
     this.prepare();
     return this.#empty;
+  }
+
+  /** The status line: "The inspected element was removed.", else empty. @returns {HTMLElement} */
+  get statusElement() {
+    this.prepare();
+    return this.#status;
   }
 
   /** Whether the values of several elements are still being compared. @returns {boolean} */
@@ -252,9 +276,14 @@ export class HeliosInspectorGrid extends HeliosElement {
   }
 
   #onReason(reason) {
-    if (reason === 'network') this.#followNetwork();
+    if (reason === 'network') {
+      this.#followNetwork();
+      this.#single = null;
+      this.#setStatus('');
+    }
     // Given elements of a given kind do not depend on the selection.
     if (reason === 'selection' && this.#given && this.scope) return;
+    if (reason === 'selection' || reason === 'network') this.#retarget = true;
     if (reason === 'editing' && this.editable != null) return;
     if (reason === 'dimension') return;
     this.#schedule();
@@ -296,11 +325,18 @@ export class HeliosInspectorGrid extends HeliosElement {
     if (helios !== this.#helios) this.#follow();
     const target = this.#target(helios);
     const first = target ? helios.inspectElement(target.scope, target.firstId) : null;
+    // The one element shown before has left the network: said until an element is shown again.
+    const single = this.#single;
+    if (single && single.network === helios?.network && !exists(single.network, single.scope, single.id)
+      && !(first && target.scope === single.scope && first.id === single.id)) this.#setStatus(this.t('inspector.removed'));
     if (!first) {
+      this.#single = null;
       this.#showEmpty();
       return;
     }
     const { scope, ids, count } = target;
+    this.#single = count === 1 ? { network: helios.network, scope, id: first.id } : null;
+    this.#setStatus('');
     const visible = first.attributes.filter((attribute) => this.internal || !attribute.name.startsWith('_'));
     const editable = this.editable ?? (typeof helios.editing === 'function' && helios.editing() === true);
     this.#shown = { helios, scope, ids, count, first, visible, editable };
@@ -340,6 +376,10 @@ export class HeliosInspectorGrid extends HeliosElement {
     }, { edgesView: true });
   }
 
+  #setStatus(text) {
+    if (this.#status.textContent !== text) this.#status.textContent = text;
+  }
+
   #showEmpty() {
     this.#shown = null;
     this.#empty.hidden = false;
@@ -351,12 +391,31 @@ export class HeliosInspectorGrid extends HeliosElement {
     for (const id of ids) if (id !== firstId) yield id;
   }
 
-  // Takes out of `shared` the attributes whose value differs for one element.
+  // Takes out of `shared` the attributes whose value differs for one element. A vector keeps the components that
+  // are the same, and the others are marked as mixed; it is taken out when none is the same.
   #compareOne(helios, scope, id, shared) {
     const item = helios.inspectElement(scope, id);
     if (!item) return;
     for (const attribute of item.attributes) {
-      if (shared.has(attribute.name) && !inspectorValuesMatch(attribute.value, shared.get(attribute.name))) shared.delete(attribute.name);
+      if (!shared.has(attribute.name)) continue;
+      const kept = shared.get(attribute.name);
+      if (attribute.dimension > 1 && Array.isArray(kept) && Array.isArray(attribute.value) && kept.length === attribute.value.length) {
+        let same = 0;
+        let changed = null;
+        kept.forEach((component, index) => {
+          if (component === MIXED) return;
+          if (inspectorValuesMatch(component, attribute.value[index])) {
+            same += 1;
+          } else {
+            changed ??= [...kept];
+            changed[index] = MIXED;
+          }
+        });
+        if (!same) shared.delete(attribute.name);
+        else if (changed) shared.set(attribute.name, changed);
+      } else if (!inspectorValuesMatch(attribute.value, kept)) {
+        shared.delete(attribute.name);
+      }
     }
   }
 
@@ -422,25 +481,39 @@ export class HeliosInspectorGrid extends HeliosElement {
     const value = this.el('td', { class: 'helios-inspector-grid__value' });
     const row = this.el('tr', { class: 'helios-inspector-grid__row' }, this.el('td', { class: 'helios-inspector-grid__attribute' }, button), type, value);
     row.dataset.name = name;
-    return { name, row, type, value, kind: null, control: null, options: null, shown: '', attribute: null };
+    return { name, row, type, value, kind: null, control: null, components: [], options: null, shown: '', attribute: null };
   }
 
   // Patches every row: `shared` maps the name of each attribute that has one value to it; `null` while comparing.
   #patchRows(shared) {
     const shown = this.#shown;
     if (!shown) return;
+    // Text typed for other elements and not written is dropped: its control is made again.
+    const retarget = this.#retarget;
+    this.#retarget = false;
     for (const record of this.#rows.values()) {
-      const state = shared == null ? 'comparing' : shared.has(record.name) ? 'shared' : 'mixed';
-      this.#patchRow(record, state, shown.editable);
+      if (retarget && (record.control?.editing === true || record.components.some((field) => field.editing === true))) {
+        this.#buildValue(record, record.kind, record.components.length);
+      }
+      const value = shared?.get(record.name);
+      // A vector some of whose components differ: shown per component, or as mixed in text.
+      const partial = Array.isArray(value) && value.includes(MIXED);
+      const state = shared == null ? 'comparing' : !shared.has(record.name) ? 'mixed' : partial ? 'partial' : 'shared';
+      this.#patchRow(record, state, shown.editable, partial ? value : null);
     }
   }
 
-  #patchRow(record, state, editable) {
+  #patchRow(record, state, editable, components = null) {
     const attribute = record.attribute;
     const type = attributeTypeLabel(attribute.type, attribute.dimension);
     if (record.type.textContent !== type) record.type.textContent = type;
     const kind = inspectorControlKind(attribute, editable);
-    if (kind !== record.kind) this.#buildValue(record, kind);
+    if (kind !== record.kind || (kind === 'vector' && record.components.length !== attribute.dimension)) this.#buildValue(record, kind, attribute.dimension);
+    if (kind === 'vector') {
+      this.#patchComponents(record, state, components);
+      return;
+    }
+    if (state === 'partial') state = 'mixed';
     const boolean = attribute.type === 'boolean';
     const note = state === 'mixed' ? this.t('inspector.multiple') : state === 'comparing' ? this.t('inspector.comparing') : '';
     const text = state !== 'shared' ? ''
@@ -472,13 +545,36 @@ export class HeliosInspectorGrid extends HeliosElement {
     }
   }
 
-  // The content of a value cell: text, a select or a text field.
-  #buildValue(record, kind) {
+  // The fields of a vector: one per component, each with its own "Multiple values".
+  #patchComponents(record, state, components) {
+    const attribute = record.attribute;
+    const values = Array.isArray(attribute.value) ? attribute.value : [];
+    const texts = [];
+    record.components.forEach((field, index) => {
+      const mixed = state === 'mixed' || (state === 'partial' && components?.[index] === MIXED);
+      const note = state === 'comparing' ? this.t('inspector.comparing') : mixed ? this.t('inspector.multiple') : '';
+      const text = note ? '' : inspectorValueText(values[index], attribute);
+      texts.push(text);
+      const label = this.t('inspector.component', { name: attribute.name, index: index + 1 });
+      if (field.label !== label) field.label = label;
+      if (field.placeholder !== note) field.placeholder = note;
+      field.disabled = state === 'comparing';
+      field.value = text;
+    });
+    record.shown = texts;
+  }
+
+  // The content of a value cell: text, a select, a text field, or a text field per component.
+  #buildValue(record, kind, dimension = 1) {
     record.kind = kind;
     record.options = null;
+    record.components = kind === 'vector'
+      ? Array.from({ length: dimension }, () => this.el(HeliosTextField, { class: 'helios-inspector-grid__control helios-inspector-grid__component' }))
+      : [];
     record.control = kind === 'select' ? this.el(HeliosSelect, { class: 'helios-inspector-grid__control' })
       : kind === 'text' ? this.el(HeliosTextField, { class: 'helios-inspector-grid__control' })
-        : this.el('span', { class: 'helios-inspector-grid__text' });
+        : kind === 'vector' ? this.el('div', { class: 'helios-inspector-grid__components' }, ...record.components)
+          : this.el('span', { class: 'helios-inspector-grid__text' });
     record.value.replaceChildren(record.control);
   }
 
@@ -516,10 +612,13 @@ export class HeliosInspectorGrid extends HeliosElement {
 
   #onChange(event) {
     const record = this.#recordOf(event.target);
-    if (!record || event.target !== record.control) return;
+    if (!record) return;
+    const component = record.kind === 'vector' ? record.components.indexOf(event.target) : -1;
+    if (event.target !== record.control && component < 0) return;
     // The grid tells its edits with its own events.
     event.stopPropagation();
-    this.#write(record, event.detail?.value);
+    if (component >= 0) this.#writeComponent(record, component, event.detail?.value);
+    else this.#write(record, event.detail?.value);
   }
 
   // Behaviour 4 and 5: parse, then write to every inspected element; the first failure stops the writes.
@@ -537,23 +636,58 @@ export class HeliosInspectorGrid extends HeliosElement {
     try {
       for (const id of ids) helios.setElementAttribute(scope, id, attribute.name, parsed.value);
     } catch (error) {
-      const field = record.control?.focusTarget;
-      if (typeof field?.setCustomValidity === 'function') {
-        field.setCustomValidity(String(error?.message ?? error));
-        field.reportValidity();
-      }
-      this.emit('helios-edit-error', { name: attribute.name, error });
+      this.#failed(record.control, attribute, error);
       return;
     }
-    this.emit('helios-edit', { scope, ids, name: attribute.name, value: parsed.value });
+    this.emit('helios-edit', { scope, ids, name: attribute.name, value: parsed.value, component: null });
     this.#schedule();
   }
 
+  // One component of a vector: each element keeps its other components. An empty field writes nothing.
+  #writeComponent(record, index, input) {
+    const shown = this.#shown;
+    if (!shown) return;
+    const { helios, scope } = shown;
+    const attribute = record.attribute;
+    const text = input == null ? '' : String(input);
+    const parsed = text.trim() === '' ? { ok: false } : parseInspectorValue(text, attribute.type, 1);
+    if (!parsed.ok) {
+      this.#restore(record, index);
+      return;
+    }
+    const ids = [...shown.ids];
+    try {
+      for (const id of ids) {
+        const current = helios.inspectElement(scope, id)?.attributes.find((entry) => entry.name === attribute.name)?.value;
+        if (!Array.isArray(current)) continue;
+        const next = [...current];
+        next[index] = parsed.value;
+        helios.setElementAttribute(scope, id, attribute.name, next);
+      }
+    } catch (error) {
+      this.#failed(record.components[index], attribute, error);
+      return;
+    }
+    this.emit('helios-edit', { scope, ids, name: attribute.name, value: parsed.value, component: index });
+    this.#schedule();
+  }
+
+  // Behaviour 5: the error of a write is the control's validity message.
+  #failed(control, attribute, error) {
+    const field = control?.focusTarget;
+    if (typeof field?.setCustomValidity === 'function') {
+      field.setCustomValidity(String(error?.message ?? error));
+      field.reportValidity();
+    }
+    this.emit('helios-edit-error', { name: attribute.name, error });
+  }
+
   // The control shows the value the grid showed before the edit.
-  #restore(record) {
+  #restore(record, component = -1) {
     const control = record.control;
     if (!control || record.kind === 'none') return;
     if (record.kind === 'text') control.value = record.shown;
+    if (record.kind === 'vector' && component >= 0) record.components[component].value = record.shown[component] ?? '';
     this.#schedule();
   }
 }

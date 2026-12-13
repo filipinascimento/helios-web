@@ -37,6 +37,9 @@ test('the control of a value: a select for a category and a boolean, a text fiel
   assert.equal(inspectorControlKind({ type: 'category', editable: true }, true), 'select');
   assert.equal(inspectorControlKind({ type: 'boolean', editable: true }, true), 'select');
   assert.equal(inspectorControlKind({ type: 'float', editable: true }, true), 'text');
+  assert.equal(inspectorControlKind({ type: 'float', editable: true, dimension: 1 }, true), 'text');
+  assert.equal(inspectorControlKind({ type: 'integer', editable: true, dimension: 2 }, true), 'vector');
+  assert.equal(inspectorControlKind({ type: 'integer', editable: true, dimension: 2 }, false), 'none');
   assert.equal(inspectorControlKind({ type: 'string', editable: true }, true), 'text');
   assert.equal(inspectorControlKind({ type: 'float', editable: true }, false), 'none');
   assert.equal(inspectorControlKind({ type: 'multiCategory', editable: false }, true), 'none');

@@ -139,4 +139,16 @@ export const inspectorGridStyles = css`
     inline-size: 100%;
     min-inline-size: 0;
   }
+  .helios-inspector-grid__components {
+    display: flex;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .helios-inspector-grid__component {
+    flex: 1 1 0;
+  }
+  .helios-inspector-grid__status {
+    margin: 0;
+    color: var(--helios-ui-muted);
+  }
 `;

@@ -26,6 +26,10 @@ const HOVER_FROM_HIGHLIGHT = `${HOVER}hoverStyleFromHighlight`;
 const LABEL_SOURCE = `${HOVER}hoverLabelSource`;
 const FILTER_RULES = `${FILTERS}rules`;
 const BACKGROUND = 'behaviors.appearance.background';
+/** The engine's key of `helios.editing()`: the switch "Edit network". */
+const EDITING_KEY = 'editing.enabled';
+/** The id of the notice "Click a node or an edge on the graph." of "Pick on graph". */
+const PICK_NOTICE = 'inspect.pick';
 
 /** The value of the engine's saved-selection key that names no attribute: the selection as it is. */
 const CURRENT_SELECTION = '__current_selection__';
@@ -120,7 +124,21 @@ const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9
  * Options: `editable` says whether the Inspector grid edits values. It is a
  * property of the view (`ui.panel('inspect').viewInstance.editable = false`)
  * and is also taken from the `params` of `ui.open('inspect', { params: {
- * editable: false } })`; a change patches the grid.
+ * editable: false } })`; a change patches the grid. While it is `null` (the
+ * grid follows the engine) the Inspector tab shows the switch "Edit
+ * network", bound to `editing.enabled`.
+ *
+ * Inspector picking: while the Inspector tab can be seen (its panel open,
+ * not collapsed, in view, and the interface shown), the view keeps the
+ * engine's inspector picking on (`helios.retainInspectorPicking()`), so that
+ * a click on a node or an edge shows it in the grid whatever the picking
+ * scopes are, without selecting it. A pick shows the picked element until
+ * the selection changes to something not empty; while more than one node is
+ * selected, a click on a node or on nothing shows the selection. "Select"
+ * selects the picked element. When the picked element leaves the network the
+ * grid says so. In the phone layout "Pick on graph" lowers the sheet and asks
+ * for a click on the graph (Escape or "Cancel" end it); the sheet comes back
+ * with the picked element.
  *
  * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
  * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
@@ -174,7 +192,7 @@ export class HeliosInspectView extends HeliosView {
    * draw order of active items. `behaviors.selection.selectors.node.rules` is
    * covered and not shown (open question 2). Read by the parity test.
    */
-  static keys = ['inspect', 'selection', 'filter', 'behaviors.selection', 'behaviors.hover', 'behaviors.filters', RENDER_ORDER];
+  static keys = ['inspect', 'selection', 'filter', 'behaviors.selection', 'behaviors.hover', 'behaviors.filters', RENDER_ORDER, EDITING_KEY];
 
   static properties = {
     /**
@@ -199,6 +217,12 @@ export class HeliosInspectView extends HeliosView {
   #patches = new Map();
   // The inspector grids that are shown: `editable` is patched on them.
   #grids = new Set();
+  // The "Edit network" switches that are shown: shown while `editable` is null.
+  #editSwitches = new Set();
+  // What follows the visibility of each Inspector tab that is drawn: called when the view enters or leaves the page.
+  #pickers = new Set();
+  // The element the last inspector pick showed, `{ scope, id }`, or null: kept when the tab is drawn again.
+  #pick = null;
   // The params whose options were taken: options are read from one params object once, not at every draw.
   #optionsFrom = null;
 
@@ -224,7 +248,24 @@ export class HeliosInspectView extends HeliosView {
     super.update(changed);
     if (changed.has('editable')) {
       for (const grid of this.#grids) if (grid.editable !== this.editable) grid.editable = this.editable;
+      for (const row of this.#editSwitches) if (row.hidden !== (this.editable !== null)) row.hidden = this.editable !== null;
     }
+  }
+
+  connected() {
+    super.connected();
+    for (const sync of this.#pickers) sync();
+  }
+
+  disconnected() {
+    super.disconnected();
+    // A view out of the page keeps nothing on: a move into the page again takes it back.
+    for (const sync of this.#pickers) sync();
+  }
+
+  contextChanged(key) {
+    super.contextChanged(key);
+    if (key === 'layout') for (const sync of this.#pickers) sync();
   }
 
   /**
@@ -278,9 +319,11 @@ export class HeliosInspectView extends HeliosView {
   }
 
   /**
-   * The group `grid`: the inspector grid, which follows the selection and the
-   * editing state itself (or the view's `editable`), and "Deselect" below it. The group `empty` stands in
-   * the grid's empty area.
+   * The group `grid`: "Edit network" (while `editable` is null), "Pick on
+   * graph" (in the phone layout), the inspector grid, which follows the
+   * selection and the editing state itself (or the view's `editable`) and
+   * shows a picked element, and "Select" and "Deselect" below it. The group
+   * `empty` stands in the grid's empty area.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -292,25 +335,30 @@ export class HeliosInspectView extends HeliosView {
     const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid', editable: this.editable }, empty);
     this.#grids.add(grid);
     signal.addEventListener('abort', () => this.#grids.delete(grid), { once: true });
+    // The row shows and hides itself by its own rules: it stands in a part the view hides.
+    const editing = this.el('div', { class: 'helios-inspect-view__part' }, ui.setting(EDITING_KEY, { label: this.t('view.inspect.editNetwork') }));
+    editing.hidden = this.editable !== null;
+    this.#editSwitches.add(editing);
+    signal.addEventListener('abort', () => this.#editSwitches.delete(editing), { once: true });
+    const pickOnGraph = ui.action(this.t('view.inspect.pickOnGraph'), () => { if (!pickOnGraph.blocked) picking.start(); });
+    const top = this.el('div', { class: 'helios-inspect-view__actions' }, pickOnGraph);
+    const select = ui.action(this.t('view.inspect.select'), () => { if (!select.blocked) picking.select(); });
     const deselect = ui.action(this.t('view.inspect.deselect'), () => {
       if (!deselect.blocked) this.#selection()?.clearSelection();
     });
-    const actions = this.el('div', { class: 'helios-inspect-view__actions' }, deselect);
+    const actions = this.el('div', { class: 'helios-inspect-view__actions' }, select, deselect);
     // An attribute's name opens it in the Attributes tab of Network data.
     this.listen(grid, 'helios-attribute-activate', (event) => {
       const { scope, name } = event.detail ?? {};
       if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', params: { attribute: { scope, name } } });
     }, { signal });
-    const sync = () => {
-      const { nodes, edges } = this.#count();
-      const scope = nodes && edges ? this.#scope(this.settings?.get?.(INSPECT_SCOPE)) : '';
-      if (grid.scope !== scope) grid.scope = scope;
-      const none = nodes + edges === 0;
-      if (actions.hidden !== none) actions.hidden = none;
-    };
-    this.watch([INSPECT_SCOPE], sync, signal);
-    this.#patch(['selection', 'network'], sync, signal);
-    return ui.group({ id: 'grid', title: '' }, grid, actions);
+    const group = ui.group({ id: 'grid', title: '' }, editing, top, grid, actions);
+    const picking = this.#followPicks({ grid, group, top, select, deselect, actions }, context);
+    this.watch([INSPECT_SCOPE], () => picking.apply(), signal);
+    this.#patch(['selection'], () => picking.selectionChanged(), signal);
+    this.#patch(['network'], () => picking.reset(), signal);
+    this.#patch(['topology'], () => picking.topologyChanged(), signal);
+    return group;
   }
 
   /**
@@ -863,6 +911,165 @@ export class HeliosInspectView extends HeliosView {
   }
 
   // --- inside ------------------------------------------------------------------
+
+  // What the Inspector tab does with inspector picking, for one draw: keeps the engine's picking on while the tab
+  // can be seen (or while "Pick on graph" waits for a click), shows a picked element in the grid without selecting
+  // it, and ends with the draw. The grid is given `scope` and `ids` and patches its rows itself.
+  #followPicks(parts, context) {
+    const { grid, group, top, select, deselect, actions } = parts;
+    const { signal } = context;
+    const helios = this.helios ?? null;
+    const panel = context.panel ?? null;
+    const state = { release: null, seen: false, waiting: null, ended: false, selectionQueued: false };
+    const view = this.ownerDocument.defaultView;
+
+    const interfaceShown = () => helios?.behavior?.interface?.interfaceVisible?.() !== false;
+    const phone = () => this.context('layout')?.mode === 'phone';
+    const has = (scope, id) => {
+      const network = helios?.network ?? null;
+      return (scope === 'edge' ? network?.hasEdgeIndex?.(id) : network?.hasNodeIndex?.(id)) === true;
+    };
+
+    // Section 1 of the picking: on while the tab can be seen, or while a click on the graph is awaited.
+    const sync = () => {
+      const seen = !state.ended && this.isConnected && state.seen && !(panel?.collapsed) && panel?.opened !== false;
+      const active = !state.ended && this.isConnected && interfaceShown() && (Boolean(state.waiting) || seen);
+      if (active && !state.release && typeof helios?.retainInspectorPicking === 'function') state.release = helios.retainInspectorPicking();
+      if (!active && state.release) {
+        state.release();
+        state.release = null;
+      }
+      const hidden = !phone();
+      if (top.hidden !== hidden) top.hidden = hidden;
+    };
+
+    // What the grid shows: the picked element, else the selection.
+    const apply = () => {
+      const { nodes, edges } = this.#count();
+      const pick = this.#pick;
+      if (pick) {
+        if (grid.scope !== pick.scope) grid.scope = pick.scope;
+        const ids = grid.ids;
+        if (!(ids?.length === 1 && ids[0] === pick.id)) grid.ids = [pick.id];
+      } else {
+        if (grid.ids !== null) grid.ids = null;
+        const scope = nodes && edges ? this.#scope(this.settings?.get?.(INSPECT_SCOPE)) : '';
+        if (grid.scope !== scope) grid.scope = scope;
+      }
+      const selection = this.#selection();
+      const selected = pick && (pick.scope === 'node' ? selection?.state?.selectedNodes : selection?.state?.selectedEdges)?.has(pick.id);
+      const offer = !(pick && selection && !selected);
+      if (select.hidden !== offer) select.hidden = offer;
+      if (deselect.hidden !== (nodes + edges === 0)) deselect.hidden = nodes + edges === 0;
+      const none = select.hidden && deselect.hidden;
+      if (actions.hidden !== none) actions.hidden = none;
+    };
+
+    // "Pick on graph": the sheet is lowered and a notice asks for a click; the sheet comes back after it.
+    const finish = () => {
+      const waiting = state.waiting;
+      if (!waiting) return;
+      state.waiting = null;
+      waiting.stopKeys.abort();
+      if (waiting.sheet?.isConnected && waiting.sheet.size === 'peek') waiting.sheet.setSize(waiting.size, waiting.height);
+      if (waiting.notice?.isConnected) waiting.notice.close('api');
+      sync();
+    };
+    const start = () => {
+      if (state.waiting || state.ended || !helios) return;
+      if (typeof helios.editingTool === 'function' && helios.editingTool() !== 'pointer') helios.editingTool('pointer');
+      this.#selection()?.areaTool?.('off');
+      const sheet = this.closest('.helios-sheet');
+      const waiting = { sheet, size: sheet?.size ?? null, height: sheet?.height ?? null, notice: null, stopKeys: new AbortController() };
+      state.waiting = waiting;
+      this.listen(this.ownerDocument, 'keydown', (event) => { if (event.key === 'Escape') finish(); }, { signal: waiting.stopKeys.signal });
+      sheet?.setSize('peek');
+      const notices = this.context('notices') ?? null;
+      waiting.notice = notices?.show?.(this.t('view.inspect.pickPrompt'), {
+        id: PICK_NOTICE,
+        duration: 0,
+        action: { label: this.t('view.inspect.pickCancel'), run: () => {} },
+      }) ?? null;
+      waiting.notice?.addEventListener('helios-close', () => { if (state.waiting === waiting) finish(); }, { once: true });
+      sync();
+    };
+
+    const onPick = (event) => {
+      const detail = event?.detail ?? event ?? {};
+      const kind = detail.kind === 'node' || detail.kind === 'edge' ? detail.kind : null;
+      const index = Number.isInteger(detail.index) ? detail.index : -1;
+      finish();
+      // More than one node selected: a click on a node or on nothing shows the selection (0.12).
+      this.#pick = kind && index >= 0 && !(kind === 'node' && this.#count().nodes > 1) ? { scope: kind, id: index } : null;
+      apply();
+    };
+
+    const end = () => {
+      state.ended = true;
+      finish();
+      sync();
+      observer?.disconnect();
+      this.#pickers.delete(sync);
+    };
+
+    const observer = typeof view?.IntersectionObserver === 'function'
+      ? new view.IntersectionObserver((entries) => {
+        state.seen = entries[entries.length - 1].isIntersecting;
+        sync();
+      })
+      : null;
+    if (!signal.aborted) {
+      observer?.observe(group);
+      this.#pickers.add(sync);
+      const stopPick = helios?.on?.('inspector:pick', onPick);
+      const behavior = helios?.behavior?.interface ?? null;
+      const stopInterface = behavior?.on?.('change', sync);
+      if (panel && typeof panel.addEventListener === 'function') this.listen(panel, 'helios-collapse-change', sync, { signal });
+      signal.addEventListener('abort', () => {
+        if (typeof stopPick === 'function') stopPick();
+        if (typeof stopInterface === 'function') stopInterface();
+        end();
+      }, { once: true });
+    }
+    apply();
+    sync();
+
+    return {
+      apply,
+      start,
+      // "Select": the picked element joins the selection, through the selection behavior.
+      select: () => {
+        const pick = this.#pick;
+        const selection = this.#selection();
+        if (!pick || !selection) return;
+        if (pick.scope === 'node') selection.setNodeSelected(pick.id, true);
+        else selection.setEdgeSelected(pick.id, true);
+      },
+      // A selection that is not empty is shown in place of the picked element; one emptied leaves it (0.12). The
+      // selection is read once its change has ended: a change can tell its steps one by one.
+      selectionChanged: () => {
+        if (state.selectionQueued) return;
+        state.selectionQueued = true;
+        queueMicrotask(() => {
+          state.selectionQueued = false;
+          if (state.ended) return;
+          const { nodes, edges } = this.#count();
+          if (nodes + edges > 0) this.#pick = null;
+          apply();
+        });
+      },
+      // The picked element left the network: the grid says so, and shows the selection.
+      topologyChanged: () => {
+        if (this.#pick && !has(this.#pick.scope, this.#pick.id)) this.#pick = null;
+        apply();
+      },
+      reset: () => {
+        this.#pick = null;
+        finish();
+        apply();
+      },
+    };
+  }
 
   // Runs `patch` for each of `reasons` until `signal` aborts.
   #patch(reasons, patch, signal) {
