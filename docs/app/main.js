@@ -880,6 +880,7 @@ async function bootstrap() {
       : {}),
   };
   const appParams = new URLSearchParams(window.location.search);
+  const interfacePreset = appParams.get('interface')?.trim().toLowerCase() || null;
   const heliosOptions = {
     editing: appParams.get('editing') === '1',
     quickControls: { areaSelection: appParams.get('areaSelection') !== '0' },
@@ -934,7 +935,9 @@ async function bootstrap() {
       minDisplacementRatio: 0.0005,
     },
     debug: DEBUG_CONFIG,
-    ui: false,
+    // `?interface=studio`: the workspace interface (a rail, docks, a canvas toolbar and the registered views)
+    // in place of the panels this page builds below. The engine loads its code only when asked.
+    ui: interfacePreset ? { preset: interfacePreset } : false,
     fileDrop: true,
     networkSource: {
       name: datasetInfo?.label ?? datasetInfo?.name ?? 'network',
@@ -1005,26 +1008,32 @@ async function bootstrap() {
 
   console.log("Helios is ready!");
 
-  // Optional UI overlay demo (panels, theming, attribute bindings).
-  const heliosUI = new HeliosUI({ helios, allowDrag: true });
-  heliosUI.createDemoPanel();
-  heliosUI.createMetricsPanel();
-  window.__heliosUI = heliosUI;
+  if (interfacePreset) {
+    // The engine made the workspace interface for the `ui: { preset }` option above.
+    await helios.ui?.ready;
+    window.__heliosUI = helios.ui;
+  } else {
+    // Optional UI overlay demo (panels, theming, attribute bindings).
+    const heliosUI = new HeliosUI({ helios, allowDrag: true });
+    heliosUI.createDemoPanel();
+    heliosUI.createMetricsPanel();
+    window.__heliosUI = heliosUI;
 
-  heliosUI.createMappersPanel({ dock: 'top-right', position: { x: 16, y: 16 } });
-  heliosUI.createLayoutPanel({ dock: 'top-right', position: { x: 16, y: 360 } });
-  heliosUI.createLegendsPanel({ dock: 'top-right', position: { x: 16, y: 560 } });
-  if (appParams.get('inspector') !== '0') {
-    heliosUI.createInspectorPanel({ dock: 'top-right', editable: true });
-  }
-  heliosUI.createFilterPanel({ dock: 'top-right' });
-  heliosUI.createCameraPanel({ dock: 'top-right' });
-  const selectionPanel = heliosUI.createSelectionPanel({
-    dock: 'top-right',
-  });
-  window.__heliosSelectionPanel = selectionPanel;
-  if (resolveDebugPanelEnabled()) {
-    heliosUI.createDebugPanel({ dock: 'right' });
+    heliosUI.createMappersPanel({ dock: 'top-right', position: { x: 16, y: 16 } });
+    heliosUI.createLayoutPanel({ dock: 'top-right', position: { x: 16, y: 360 } });
+    heliosUI.createLegendsPanel({ dock: 'top-right', position: { x: 16, y: 560 } });
+    if (appParams.get('inspector') !== '0') {
+      heliosUI.createInspectorPanel({ dock: 'top-right', editable: true });
+    }
+    heliosUI.createFilterPanel({ dock: 'top-right' });
+    heliosUI.createCameraPanel({ dock: 'top-right' });
+    const selectionPanel = heliosUI.createSelectionPanel({
+      dock: 'top-right',
+    });
+    window.__heliosSelectionPanel = selectionPanel;
+    if (resolveDebugPanelEnabled()) {
+      heliosUI.createDebugPanel({ dock: 'right' });
+    }
   }
 
   helios.on(EVENTS.NETWORK_REPLACED, () => {

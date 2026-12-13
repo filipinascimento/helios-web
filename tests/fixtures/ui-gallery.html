@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios UI gallery fixture</title>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      body { background: #0d1217; }
+      body[data-page-theme="light"] { background: #eef1f5; }
+      #stage { padding: 24px; display: flex; align-items: flex-start; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module">
+      // One component alone inside a helios-scope:
+      // ?component=switch&state=changed&theme=dark&size=touch&dir=ltr
+      import { lib, entries, entryById, mountState, mountContract, CONTRACT_KEY } from '../../docs/ui-gallery/gallery.js';
+
+      const params = new URLSearchParams(location.search);
+      const theme = params.get('theme') ?? 'dark';
+      document.body.dataset.pageTheme = theme === 'light' ? 'light' : 'dark';
+      const stage = document.getElementById('stage');
+      const ui = { lib, entries, entryById, stage, mountState, mountContract, CONTRACT_KEY };
+      window.__ui = ui;
+      ui.ready = (async () => {
+        if (params.has('component')) {
+          Object.assign(ui, mountState(stage, params.get('component'), params.get('state') ?? Object.keys(entryById.get(params.get('component'))?.states ?? {})[0], {
+            theme,
+            size: params.get('size') ?? 'pointer',
+            dir: params.get('dir') ?? 'ltr',
+            density: params.get('density') ?? '',
+          }));
+          await ui.element.updateComplete;
+        } else {
+          lib.defineHeliosUI();
+        }
+        return true;
+      })();
+    </script>
+  </body>
+</html>

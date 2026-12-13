@@ -10,9 +10,11 @@ import {
   NEUTRAL_EDGE_NO_STATE_STYLE,
   NEUTRAL_NODE_NO_STATE_STYLE,
   applyAutoBackgroundTone,
+  deserializeInteractionStyle,
   isNeutralEdgeStateStyle,
   isNeutralNodeStateStyle,
   resolveBackgroundColor,
+  serializeInteractionStyle,
 } from './selectionShared.js';
 
 export const DEFAULT_PICKING_OPTIONS = Object.freeze({
@@ -52,6 +54,70 @@ export function ensureInteractionStateStyleDefaults(helios) {
   if (!helios.edgeHoverStyle?.()) {
     helios.edgeHoverStyle?.({ ...DEFAULT_EDGE_HOVER_STYLE });
   }
+}
+
+/**
+ * The state entry of one of the engine's six interaction styles: the style of
+ * selected, highlighted or hovered nodes or edges.
+ *
+ * The value is the style as plain data (`serializeInteractionStyle`): the
+ * multipliers, `discard`, `forceMaxAlpha` and either `autoContrast` or the two
+ * colours `colorMul` and `colorAdd`. Setting it replaces the style.
+ *
+ * @param {object} behavior - The behavior that registers the entry.
+ * @param {object} options
+ * @param {'node'|'edge'} options.kind - Whose style.
+ * @param {'SELECTED'|'HIGHLIGHTED'|'HOVER'} options.state - Which state.
+ * @param {string} options.label - The label of the entry.
+ * @param {string} options.description - The description of the entry.
+ * @returns {object} A state entry for `stateEntries()`.
+ */
+export function interactionStyleEntry(behavior, { kind, state, label, description }) {
+  const node = kind === 'node';
+  const hover = state === 'HOVER';
+  const instance = () => behavior.context?.helios ?? null;
+  const slotOf = (helios) => Math.log2(helios.constructor.STATES?.[state]);
+  const read = () => {
+    const helios = instance();
+    if (!helios) return null;
+    const cache = helios._stateStyleCache ?? null;
+    // What was set is read before what is drawn: the renderer keeps single precision numbers and resolved colours.
+    const kept = hover
+      ? (node ? cache?.nodeHover : cache?.edgeHover)
+      : (node ? cache?.nodeSlots : cache?.edgeSlots)?.get(slotOf(helios));
+    if (kept) return serializeInteractionStyle(kept);
+    if (hover) return serializeInteractionStyle(node ? helios.nodeHoverStyle?.() : helios.edgeHoverStyle?.());
+    return serializeInteractionStyle(node ? helios.nodeStateStyle?.(state) : helios.edgeStateStyle?.(state));
+  };
+  const write = (value) => {
+    const helios = instance();
+    const style = deserializeInteractionStyle(value);
+    if (!helios || !style) return;
+    if (hover) {
+      if (node) helios.nodeHoverStyle(style);
+      else helios.edgeHoverStyle(style);
+    } else if (node) helios.nodeStateStyle(state, style);
+    else helios.edgeStateStyle(state, style);
+  };
+  const name = `${kind}${hover ? 'Hover' : 'State'}Style`;
+  return {
+    description,
+    default: read(),
+    type: 'object',
+    scope: 'workspace',
+    ui: { label, controller: 'custom' },
+    getter: read,
+    setter: write,
+    subscribe: (notify) => {
+      const helios = instance();
+      if (!helios || typeof notify !== 'function' || typeof behavior.context?.subscribe !== 'function') return () => {};
+      return behavior.context.subscribe(helios, 'ui:binding-change', (event) => {
+        const detail = event?.detail ?? {};
+        if (detail.name !== name || (!hover && Number(detail.slot) !== slotOf(helios))) return;
+        notify(undefined, { source: detail.source, trackOverride: detail.trackOverride === true, reason: 'interaction-style' });
+      });
+    },
+  };
 }
 
 export function resolveOtherElementsMode(context) {
@@ -186,6 +252,7 @@ export function applyHoverLabelConfig(context) {
 export default {
   DEFAULT_PICKING_OPTIONS,
   ensureInteractionStateStyleDefaults,
+  interactionStyleEntry,
   resolveOtherElementsMode,
   applyOtherElementsState,
   applyHoverConnectedEdges,

@@ -175,6 +175,8 @@ export class FilterBehavior extends Behavior {
         ui: {
           label: 'Min component size',
           controller: 'number',
+          min: 1,
+          step: 1,
         },
         getter: () => this.minComponentSize,
         setter: (value) => this.setMinComponentSize(value),

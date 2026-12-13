@@ -1,0 +1,103 @@
+{
+  "source": "arrangeSnapshot() of concepts/workspace/studio/studio.js, heliosweb-dev commit f7f29cd. Written by docs/ui/spec/reference/capture_arrangement.mjs; do not edit by hand.",
+  "viewport": {
+    "width": 1500,
+    "height": 900
+  },
+  "page": {
+    "left": [
+      "workspace",
+      "style"
+    ],
+    "right": [
+      "scene"
+    ],
+    "top": [
+      "motion"
+    ],
+    "bottom": [
+      "data"
+    ],
+    "floats": [
+      "output"
+    ]
+  },
+  "arrangement": {
+    "focus": "output",
+    "navExpanded": false,
+    "settings": {},
+    "rowHeights": {
+      "bottom": 156
+    },
+    "rowEnds": {
+      "top": {
+        "left": false,
+        "right": true
+      },
+      "bottom": {
+        "left": true,
+        "right": true
+      }
+    },
+    "placements": [
+      {
+        "key": "explore",
+        "tab": "inspect",
+        "dock": "right",
+        "pinned": false,
+        "width": 322,
+        "height": null
+      }
+    ],
+    "panels": [
+      {
+        "key": "motion",
+        "tab": "layout",
+        "dock": "top",
+        "pinned": true,
+        "width": 322,
+        "height": null
+      },
+      {
+        "key": "workspace",
+        "tab": "contents",
+        "dock": "left",
+        "pinned": true,
+        "width": 322,
+        "height": null
+      },
+      {
+        "key": "style",
+        "tab": "nodes",
+        "dock": "left",
+        "pinned": true,
+        "width": 322,
+        "height": null
+      },
+      {
+        "key": "data",
+        "tab": "network",
+        "dock": "bottom",
+        "pinned": true,
+        "width": 322,
+        "height": null
+      },
+      {
+        "key": "scene",
+        "tab": "camera",
+        "dock": "right",
+        "pinned": true,
+        "width": 338,
+        "height": null
+      },
+      {
+        "key": "output",
+        "tab": "figure",
+        "dock": "float",
+        "pinned": true,
+        "width": 322,
+        "height": null
+      }
+    ]
+  }
+}

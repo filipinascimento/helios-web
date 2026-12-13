@@ -1,4 +1,12 @@
 import { Behavior } from './Behavior.js';
+import {
+  AmbientOcclusionMode,
+  AmbientOcclusionQuality,
+  EdgeArrowHead,
+  EdgeDecoration,
+  EdgeRouting,
+  NodeShape,
+} from '../apiValues.js';
 
 const ACCESSOR_NAMES = Object.freeze([
   'background',
@@ -162,6 +170,22 @@ function appearanceEventTargetsEntry(detail = {}, entryKey = '', storagePath = '
   ));
 }
 
+/**
+ * Entries that hold one engine value between them: the light direction and
+ * its three components, the background under its two names. A write to one
+ * through the state manager makes the others read the engine again; without
+ * that they keep the number they had (a component of a unit vector changes
+ * when another one is set).
+ */
+const SHARED_VALUE_PATHS = Object.freeze({
+  shadedLightDirection: 'appearance.shaded.lightDirection',
+  shadedLightDirectionX: 'appearance.shaded.lightDirection',
+  shadedLightDirectionY: 'appearance.shaded.lightDirection',
+  shadedLightDirectionZ: 'appearance.shaded.lightDirection',
+  background: 'appearance.background',
+  clearColor: 'appearance.background',
+});
+
 const APPEARANCE_CONTROL_LABELS = Object.freeze({
   edgeDecoration: 'Edge Style',
   edgeArrowHead: 'Arrowhead',
@@ -232,6 +256,84 @@ function fallbackControlLabel(value) {
 
 function appearanceControlLabel(key) {
   return APPEARANCE_CONTROL_LABELS[key] ?? fallbackControlLabel(key);
+}
+
+/**
+ * Limits, slider range and step of each numeric appearance entry.
+ *
+ * `min` and `max` are the limits the accessor itself applies, or the least
+ * value that has a meaning: a control clamps a typed number to them. An entry
+ * with no `max` has no upper limit. `sliderMin` and `sliderMax` are the ends
+ * of the slider a control shows; a typed number may leave them.
+ */
+const APPEARANCE_NUMBER_UI = Object.freeze({
+  nodeSizeScale: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  nodeSizeBase: { min: 0, sliderMin: 0, sliderMax: 10, step: 0.1 },
+  nodeOpacityScale: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.05 },
+  nodeOpacityBase: { min: 0, sliderMin: 0, sliderMax: 1, step: 0.01 },
+  nodeOutlineWidthScale: { min: 0, sliderMin: 0, sliderMax: 4, step: 0.05 },
+  nodeOutlineWidthBase: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  semanticZoomExponent: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.01 },
+  edgeArrowScale: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  edgeWidthScale: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  edgeWidthBase: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  edgeOpacityScale: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.05 },
+  edgeOpacityBase: { min: 0, sliderMin: 0, sliderMax: 1, step: 0.01 },
+  edgeEndpointTrim: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.01 },
+  edgeAdaptiveQualitySlowFrameThresholdMs: { min: 0, max: 10000, sliderMin: 4, sliderMax: 100, step: 1 },
+  edgeAdaptiveQualitySlowFrameConsecutiveFrames: { min: 1, max: 240, sliderMin: 1, sliderMax: 60, step: 1 },
+  edgeAdaptiveQualityProbeIntervalMs: { min: 0, max: 60000, sliderMin: 100, sliderMax: 10000, step: 50 },
+  edgeAdaptiveQualityInteractionHoldMs: { min: 0, max: 5000, sliderMin: 0, sliderMax: 1000, step: 10 },
+  shadedLightDirectionX: { min: -1, max: 1, step: 0.01 },
+  shadedLightDirectionY: { min: -1, max: 1, step: 0.01 },
+  shadedLightDirectionZ: { min: -1, max: 1, step: 0.01 },
+  shadedDiffuseStrength: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.02 },
+  shadedAmbientStrength: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.02 },
+  shadedSpecularStrength: { min: 0, sliderMin: 0, sliderMax: 2, step: 0.02 },
+  shadedShininess: { min: 1, sliderMin: 1, sliderMax: 128, step: 1 },
+  ambientOcclusionStrength: { min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  ambientOcclusionRadius: { min: 1, sliderMin: 1, sliderMax: 100, step: 0.1 },
+  ambientOcclusionBias: { min: 0, sliderMin: 0, sliderMax: 1, step: 0.01 },
+  ambientOcclusionIntensityScale: { min: 0, sliderMin: 0, sliderMax: 4, step: 0.05 },
+  ambientOcclusionIntensityShift: { min: 0, sliderMin: 0, sliderMax: 1, step: 0.02 },
+});
+
+/** The control each array entry takes: a direction, or a colour. */
+const APPEARANCE_ARRAY_UI = Object.freeze({
+  shadedLightDirection: { controller: 'direction', mode: 'light' },
+  shadedLightColor: { controller: 'color' },
+  shadedAmbientTopColor: { controller: 'color' },
+  shadedAmbientBottomColor: { controller: 'color' },
+  shadedSpecularColor: { controller: 'color' },
+});
+
+/** The values each enumerated text entry accepts. */
+const APPEARANCE_OPTIONS = Object.freeze({
+  nodeShape: Object.freeze(Object.values(NodeShape)),
+  edgeDecoration: Object.freeze(Object.values(EdgeDecoration)),
+  edgeArrowHead: Object.freeze(Object.values(EdgeArrowHead)),
+  edgeRouting: Object.freeze(Object.values(EdgeRouting)),
+  ambientOcclusionMode: Object.freeze(Object.values(AmbientOcclusionMode)),
+  ambientOcclusionQuality: Object.freeze(Object.values(AmbientOcclusionQuality)),
+});
+
+/**
+ * The `ui` metadata of an accessor's state entry: its label, the control it
+ * takes and, for a number, its limits, slider range and step.
+ * @param {string} key - The accessor's name.
+ * @param {'boolean' | 'number' | 'string' | 'array' | 'object'} type - The entry's type.
+ * @returns {object}
+ */
+function appearanceEntryUi(key, type) {
+  const label = appearanceControlLabel(key);
+  if (type === 'boolean') return { label, controller: 'toggle' };
+  if (type === 'number' && APPEARANCE_NUMBER_UI[key]) {
+    const range = APPEARANCE_NUMBER_UI[key];
+    return { label, controller: range.sliderMax === undefined ? 'auto' : 'slider', ...range };
+  }
+  if (type === 'array' && APPEARANCE_ARRAY_UI[key]) return { label, ...APPEARANCE_ARRAY_UI[key] };
+  if (type === 'string' && APPEARANCE_OPTIONS[key]) return { label, controller: 'select', options: [...APPEARANCE_OPTIONS[key]] };
+  return { label, controller: 'auto' };
 }
 
 function cloneSerializable(value) {
@@ -433,7 +535,7 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
       shape: read('nodeShape', 'circle'),
       opacityScale: read('nodeOpacityScale', 1),
       opacityBase: read('nodeOpacityBase', 0),
-      outlineWidthScale: read('nodeOutlineWidthScale', 1),
+      outlineWidthScale: read('nodeOutlineWidthScale', 0),
       outlineWidthBase: read('nodeOutlineWidthBase', 0),
       semanticZoomExponent: read('semanticZoomExponent', 0),
       blendWithEdges: read('nodeBlendWithEdges', false),
@@ -446,7 +548,7 @@ function buildAppearanceSnapshot(helios, fallback = {}) {
       selfLoops: read('edgeSelfLoops', false),
       widthScale: read('edgeWidthScale', 1),
       widthBase: read('edgeWidthBase', 0),
-      opacityScale: read('edgeOpacityScale', 1),
+      opacityScale: read('edgeOpacityScale', 0.5),
       opacityBase: read('edgeOpacityBase', 0),
       endpointTrim: read('edgeEndpointTrim', 0.8),
       clampToNodeDiameter: read('edgeWidthClampToNodeDiameter', true),
@@ -574,7 +676,7 @@ export class AppearanceBehavior extends Behavior {
         type: inferType(value),
         scope: 'workspace',
         aliases: LEGACY_APPEARANCE_PATHS[key] ? [LEGACY_APPEARANCE_PATHS[key]] : [],
-        ui: { label: appearanceControlLabel(key), controller: inferType(value) === 'boolean' ? 'toggle' : 'auto' },
+        ui: appearanceEntryUi(key, inferType(value)),
         getter: () => (typeof this[key] === 'function'
           ? cloneSerializable(this[key]() ?? appearanceValueFromState(key, this.getPublicState()))
           : cloneSerializable(appearanceValueFromState(key, this.getPublicState()))),
@@ -644,6 +746,25 @@ export class AppearanceBehavior extends Behavior {
         getter: () => this.getPublicState().supersampling,
         setter: (value) => this._applyStateEntryValue('supersampling', value),
         subscribe: subscribeForEntry('supersampling', 'appearance.supersampling'),
+      },
+      // An accessor of the instance, not a part of the appearance state: the key reads and writes it as it is.
+      interactionRenderOrder: {
+        description: 'Whether hovered, selected and highlighted items are drawn after the others, on top of them.',
+        default: this.context?.helios?.interactionRenderOrder?.() !== false,
+        type: 'boolean',
+        scope: 'workspace',
+        ui: { label: 'Draw active items on top', controller: 'toggle' },
+        getter: () => this.context?.helios?.interactionRenderOrder?.() === true,
+        setter: (value) => { this.context?.helios?.interactionRenderOrder?.(value === true); },
+        subscribe: (notify) => {
+          const helios = this.context?.helios ?? null;
+          if (!helios || typeof this.context?.subscribe !== 'function') return () => {};
+          return this.context.subscribe(helios, 'ui:binding-change', (event) => {
+            const detail = event?.detail ?? {};
+            if (detail.name !== 'interactionRenderOrder') return;
+            notify(undefined, { source: detail.source, trackOverride: detail.trackOverride === true, reason: 'interaction-render-order' });
+          });
+        },
       },
       nodeStyle: groupedEntry('nodeStyle', 'Node Style'),
       edgeStyle: groupedEntry('edgeStyle', 'Edge Style'),
@@ -724,6 +845,11 @@ export class AppearanceBehavior extends Behavior {
     } finally {
       helios._suppressStateBindingUiEvent = Math.max(0, (helios._suppressStateBindingUiEvent ?? 1) - 1);
       this._muteSourceEvents = Math.max(0, this._muteSourceEvents - 1);
+    }
+    // Other entries hold the same engine value, or a part of it: they read it again.
+    const sharedPath = SHARED_VALUE_PATHS[key];
+    if (sharedPath) {
+      this.emitChange('state-apply', { source: 'binding', trackOverride: false, storageKeys: [sharedPath] });
     }
     return this;
   }

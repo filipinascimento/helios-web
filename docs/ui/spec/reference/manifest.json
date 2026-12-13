@@ -1,0 +1,1499 @@
+[
+  {
+    "name": "shell-default",
+    "image": "images/shell-default.png",
+    "title": "Workspace as it first opens",
+    "shows": "Navigation rail, canvas, canvas toolbar and the Workspace panel in the right dock.",
+    "steps": [
+      "Open the mockup in a window at least 1001 pixels wide."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "index.html",
+      "studio.css"
+    ],
+    "spec": "13_shell_and_documents.md"
+  },
+  {
+    "name": "shell-rail-expanded",
+    "image": "images/shell-rail-expanded.png",
+    "title": "Navigation rail, expanded",
+    "shows": "The rail with panel names, groups, the workspace switch, counts and Save.",
+    "steps": [
+      "Press the fold button at the top of the rail."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "studio.css",
+      "workspace.css"
+    ],
+    "spec": "08_bars_and_tools.md"
+  },
+  {
+    "name": "shell-four-docks",
+    "image": "images/shell-four-docks.png",
+    "title": "Panels in all four docks",
+    "shows": "Mapping on the left, Scene on the right, Layout above the graph and Network data below it.",
+    "steps": [
+      "Open Mapping & style, then its placement button, then Attach left.",
+      "Open Scene & effects and choose Attach right.",
+      "Open Layout and choose Attach above graph.",
+      "Open Network data, switch to Nodes and choose Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "dock-slots.js",
+      "dock-surfaces.css",
+      "horizontal-panels.css"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "shell-float",
+    "image": "images/shell-float.png",
+    "title": "A floating window over the canvas",
+    "shows": "The Layout panel floating, with its resize grip, beside a docked panel.",
+    "steps": [
+      "Open Layout, then its placement button, then Float on canvas."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "float-resize.js",
+      "panel-drag.js"
+    ],
+    "spec": "06_windows_and_overlays.md"
+  },
+  {
+    "name": "shell-arrangement-inspect-data",
+    "image": "images/shell-arrangement-inspect-data.png",
+    "title": "Arrangement: Inspect data",
+    "shows": "The table below the graph and the inspector on the right.",
+    "steps": [
+      "Press Arrange workspace at the foot of the rail, then Inspect data."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "shell-arrangement-design-figure",
+    "image": "images/shell-arrangement-design-figure.png",
+    "title": "Arrangement: Design a figure",
+    "shows": "Mapping on the left and the figure export on the right.",
+    "steps": [
+      "Press Arrange workspace, then Design a figure."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "shell-solid-surface",
+    "image": "images/shell-solid-surface.png",
+    "title": "Solid panel surface",
+    "shows": "The same workspace with opaque panels in place of glass.",
+    "steps": [
+      "Add panelSurface=solid to the address, or choose Solid under Arrange workspace."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?panelSurface=solid&tool=scene&tab=canvas",
+    "source": [
+      "panel-surface.js",
+      "dock-surfaces.css"
+    ],
+    "spec": "02_themes_and_tokens.md"
+  },
+  {
+    "name": "shell-narrow",
+    "image": "images/shell-narrow.png",
+    "title": "Narrow desktop window",
+    "shows": "The workspace between 801 and 1180 pixels wide.",
+    "steps": [
+      "Resize the window to about 1040 by 720 pixels and open Scene & effects."
+    ],
+    "viewport": "1040 \u00d7 720",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "studio.css",
+      "workspace-layout.js"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "shell-phone-closed",
+    "image": "images/shell-phone-closed.png",
+    "title": "Phone, no panel open",
+    "shows": "The rail as a strip at the bottom and the canvas toolbar scaled for touch.",
+    "steps": [
+      "Open the mockup on a phone, or at 390 by 664 pixels with touch emulation."
+    ],
+    "viewport": "390 \u00d7 664, touch",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.css",
+      "phone-sheet.css"
+    ],
+    "spec": "08_bars_and_tools.md"
+  },
+  {
+    "name": "shell-phone-sheet-half",
+    "image": "images/shell-phone-sheet-half.png",
+    "title": "Phone sheet, half",
+    "shows": "A panel as a bottom sheet at its half size.",
+    "steps": [
+      "On a phone, press Inspect & select in the strip.",
+      "The sheet opens at half height."
+    ],
+    "viewport": "390 \u00d7 664, touch",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "phone-sheet.js",
+      "phone-sheet.css"
+    ],
+    "spec": "06_windows_and_overlays.md"
+  },
+  {
+    "name": "shell-phone-sheet-full",
+    "image": "images/shell-phone-sheet-full.png",
+    "title": "Phone sheet, full",
+    "shows": "A panel as a bottom sheet at its full size.",
+    "steps": [
+      "On a phone, press Inspect & select in the strip.",
+      "Drag the grip up."
+    ],
+    "viewport": "390 \u00d7 664, touch",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "phone-sheet.js",
+      "phone-sheet.css"
+    ],
+    "spec": "06_windows_and_overlays.md"
+  },
+  {
+    "name": "shell-phone-sheet-peek",
+    "image": "images/shell-phone-sheet-peek.png",
+    "title": "Phone sheet, peek",
+    "shows": "A panel as a bottom sheet at its peek size.",
+    "steps": [
+      "On a phone, press Inspect & select in the strip.",
+      "Drag the grip down."
+    ],
+    "viewport": "390 \u00d7 664, touch",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "phone-sheet.js",
+      "phone-sheet.css"
+    ],
+    "spec": "06_windows_and_overlays.md"
+  },
+  {
+    "name": "panel-workspace-contents",
+    "image": "images/panel-workspace-contents.png",
+    "title": "Workspace \u00b7 Overview",
+    "shows": "The Overview tab of the Workspace panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Workspace from the rail and choose the Overview tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=contents",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-workspace-import",
+    "image": "images/panel-workspace-import.png",
+    "title": "Workspace \u00b7 Import",
+    "shows": "The Import tab of the Workspace panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Workspace from the rail and choose the Import tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=import",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-workspace-history",
+    "image": "images/panel-workspace-history.png",
+    "title": "Workspace \u00b7 History",
+    "shows": "The History tab of the Workspace panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Workspace from the rail and choose the History tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=history",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-network",
+    "image": "images/panel-data-network.png",
+    "title": "Network data \u00b7 Network",
+    "shows": "The Network tab of the Network data panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Network data from the rail and choose the Network tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=network",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-nodes",
+    "image": "images/panel-data-nodes.png",
+    "title": "Network data \u00b7 Nodes",
+    "shows": "The Nodes tab of the Network data panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Network data from the rail and choose the Nodes tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=nodes",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-edges",
+    "image": "images/panel-data-edges.png",
+    "title": "Network data \u00b7 Edges",
+    "shows": "The Edges tab of the Network data panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Network data from the rail and choose the Edges tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=edges",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-fields",
+    "image": "images/panel-data-fields.png",
+    "title": "Network data \u00b7 Attributes",
+    "shows": "The Attributes tab of the Network data panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Network data from the rail and choose the Attributes tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=fields",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-inspect",
+    "image": "images/panel-inspect-inspect.png",
+    "title": "Inspect & select \u00b7 Inspector",
+    "shows": "The Inspector tab of the Inspect & select panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Inspect & select from the rail and choose the Inspector tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=inspect",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-select",
+    "image": "images/panel-inspect-select.png",
+    "title": "Inspect & select \u00b7 Selection",
+    "shows": "The Selection tab of the Inspect & select panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Inspect & select from the rail and choose the Selection tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=select",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-filter",
+    "image": "images/panel-inspect-filter.png",
+    "title": "Inspect & select \u00b7 Filters",
+    "shows": "The Filters tab of the Inspect & select panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Inspect & select from the rail and choose the Filters tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=filter",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-states",
+    "image": "images/panel-inspect-states.png",
+    "title": "Inspect & select \u00b7 Interaction styles",
+    "shows": "The Interaction styles tab of the Inspect & select panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Inspect & select from the rail and choose the Interaction styles tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=states",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-analyze-metrics",
+    "image": "images/panel-analyze-metrics.png",
+    "title": "Analyze \u00b7 Analysis",
+    "shows": "The Analysis tab of the Analyze panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Analyze from the rail."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=analyze&tab=metrics",
+    "source": [
+      "analysis-view.js",
+      "analysis-methods.js",
+      "analysis-results.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-mapping-nodes",
+    "image": "images/panel-mapping-nodes.png",
+    "title": "Mapping & style \u00b7 Nodes",
+    "shows": "The Nodes tab of the Mapping & style panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Mapping & style from the rail and choose the Nodes tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-edges",
+    "image": "images/panel-mapping-edges.png",
+    "title": "Mapping & style \u00b7 Edges",
+    "shows": "The Edges tab of the Mapping & style panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Mapping & style from the rail and choose the Edges tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=edges",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-labels",
+    "image": "images/panel-mapping-labels.png",
+    "title": "Mapping & style \u00b7 Labels",
+    "shows": "The Labels tab of the Mapping & style panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Mapping & style from the rail and choose the Labels tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=labels",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-density",
+    "image": "images/panel-mapping-density.png",
+    "title": "Mapping & style \u00b7 Density",
+    "shows": "The Density tab of the Mapping & style panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Mapping & style from the rail and choose the Density tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=density",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-legends",
+    "image": "images/panel-mapping-legends.png",
+    "title": "Mapping & style \u00b7 Legends",
+    "shows": "The Legends tab of the Mapping & style panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Mapping & style from the rail and choose the Legends tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=legends",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-layout-layout",
+    "image": "images/panel-layout-layout.png",
+    "title": "Layout \u00b7 Layout",
+    "shows": "The Layout tab of the Layout panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Layout from the rail."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=motion&tab=layout",
+    "source": [
+      "view-views.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-canvas",
+    "image": "images/panel-scene-canvas.png",
+    "title": "Scene & effects \u00b7 Scene",
+    "shows": "The Scene tab of the Scene & effects panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Scene & effects from the rail and choose the Scene tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-camera",
+    "image": "images/panel-scene-camera.png",
+    "title": "Scene & effects \u00b7 Camera",
+    "shows": "The Camera tab of the Scene & effects panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Scene & effects from the rail and choose the Camera tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=camera",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-advanced",
+    "image": "images/panel-scene-advanced.png",
+    "title": "Scene & effects \u00b7 Rendering",
+    "shows": "The Rendering tab of the Scene & effects panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Scene & effects from the rail and choose the Rendering tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=advanced",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-figure",
+    "image": "images/panel-export-figure.png",
+    "title": "Export \u00b7 Figure",
+    "shows": "The Figure tab of the Export panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Export from the rail and choose the Figure tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=figure",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-network",
+    "image": "images/panel-export-network.png",
+    "title": "Export \u00b7 Network",
+    "shows": "The Network tab of the Export panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Export from the rail and choose the Network tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=network",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-workspace",
+    "image": "images/panel-export-workspace.png",
+    "title": "Export \u00b7 Workspace",
+    "shows": "The Workspace tab of the Export panel in the right dock, scrolled to the top.",
+    "steps": [
+      "Open Export from the rail and choose the Workspace tab."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=workspace",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-workspace-contents-full",
+    "image": "images/panel-workspace-contents-full.png",
+    "title": "Workspace \u00b7 Overview, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Workspace, choose Overview, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=contents",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-workspace-import-full",
+    "image": "images/panel-workspace-import-full.png",
+    "title": "Workspace \u00b7 Import, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Workspace, choose Import, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=import",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-workspace-history-full",
+    "image": "images/panel-workspace-history-full.png",
+    "title": "Workspace \u00b7 History, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Workspace, choose History, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=workspace&tab=history",
+    "source": [
+      "workspace-overview.js",
+      "import.js",
+      "workspaces.js",
+      "studio.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-network-full",
+    "image": "images/panel-data-network-full.png",
+    "title": "Network data \u00b7 Network, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Network data, choose Network, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=network",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-nodes-full",
+    "image": "images/panel-data-nodes-full.png",
+    "title": "Network data \u00b7 Nodes, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Network data, choose Nodes, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=nodes",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-edges-full",
+    "image": "images/panel-data-edges-full.png",
+    "title": "Network data \u00b7 Edges, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Network data, choose Edges, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=edges",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-data-fields-full",
+    "image": "images/panel-data-fields-full.png",
+    "title": "Network data \u00b7 Attributes, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Network data, choose Attributes, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=fields",
+    "source": [
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-inspect-full",
+    "image": "images/panel-inspect-inspect-full.png",
+    "title": "Inspect & select \u00b7 Inspector, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Inspect & select, choose Inspector, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=inspect",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-select-full",
+    "image": "images/panel-inspect-select-full.png",
+    "title": "Inspect & select \u00b7 Selection, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Inspect & select, choose Selection, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=select",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-filter-full",
+    "image": "images/panel-inspect-filter-full.png",
+    "title": "Inspect & select \u00b7 Filters, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Inspect & select, choose Filters, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=filter",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-inspect-states-full",
+    "image": "images/panel-inspect-states-full.png",
+    "title": "Inspect & select \u00b7 Interaction styles, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Inspect & select, choose Interaction styles, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=states",
+    "source": [
+      "network-views.js",
+      "fields.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-analyze-metrics-full",
+    "image": "images/panel-analyze-metrics-full.png",
+    "title": "Analyze \u00b7 Analysis, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Analyze and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=analyze&tab=metrics",
+    "source": [
+      "analysis-view.js",
+      "analysis-methods.js",
+      "analysis-results.js"
+    ],
+    "spec": "11_views_project_and_data.md"
+  },
+  {
+    "name": "panel-mapping-nodes-full",
+    "image": "images/panel-mapping-nodes-full.png",
+    "title": "Mapping & style \u00b7 Nodes, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Mapping & style, choose Nodes, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-edges-full",
+    "image": "images/panel-mapping-edges-full.png",
+    "title": "Mapping & style \u00b7 Edges, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Mapping & style, choose Edges, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=edges",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-labels-full",
+    "image": "images/panel-mapping-labels-full.png",
+    "title": "Mapping & style \u00b7 Labels, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Mapping & style, choose Labels, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=labels",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-density-full",
+    "image": "images/panel-mapping-density-full.png",
+    "title": "Mapping & style \u00b7 Density, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Mapping & style, choose Density, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=density",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-mapping-legends-full",
+    "image": "images/panel-mapping-legends-full.png",
+    "title": "Mapping & style \u00b7 Legends, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Mapping & style, choose Legends, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=legends",
+    "source": [
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-layout-layout-full",
+    "image": "images/panel-layout-layout-full.png",
+    "title": "Layout \u00b7 Layout, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Layout and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=motion&tab=layout",
+    "source": [
+      "view-views.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-canvas-full",
+    "image": "images/panel-scene-canvas-full.png",
+    "title": "Scene & effects \u00b7 Scene, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Scene & effects, choose Scene, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-camera-full",
+    "image": "images/panel-scene-camera-full.png",
+    "title": "Scene & effects \u00b7 Camera, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Scene & effects, choose Camera, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=camera",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-scene-advanced-full",
+    "image": "images/panel-scene-advanced-full.png",
+    "title": "Scene & effects \u00b7 Rendering, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Scene & effects, choose Rendering, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=advanced",
+    "source": [
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-figure-full",
+    "image": "images/panel-export-figure-full.png",
+    "title": "Export \u00b7 Figure, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Export, choose Figure, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=figure",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-network-full",
+    "image": "images/panel-export-network-full.png",
+    "title": "Export \u00b7 Network, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Export, choose Network, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=network",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "panel-export-workspace-full",
+    "image": "images/panel-export-workspace-full.png",
+    "title": "Export \u00b7 Workspace, full length",
+    "shows": "Every setting of the tab, in a window tall enough to need no scrolling.",
+    "steps": [
+      "Open Export, choose Workspace, and scroll through the panel."
+    ],
+    "viewport": "1366 \u00d7 2600",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=output&tab=workspace",
+    "source": [
+      "view-views.js",
+      "workspaces.js"
+    ],
+    "spec": "12_views_appearance_and_output.md"
+  },
+  {
+    "name": "row-scene-canvas",
+    "image": "images/row-scene-canvas.png",
+    "title": "Scene & effects \u00b7 Scene below the graph",
+    "shows": "The panel in the bottom dock, where groups become columns.",
+    "steps": [
+      "Open Scene & effects, then its placement button, then Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "column-layout.js",
+      "horizontal-panels.css",
+      "style-views.js",
+      "view-views.js",
+      "light-direction.js",
+      "orbit-globe.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "row-mapping-nodes",
+    "image": "images/row-mapping-nodes.png",
+    "title": "Mapping & style \u00b7 Nodes below the graph",
+    "shows": "The panel in the bottom dock, where groups become columns.",
+    "steps": [
+      "Open Mapping & style, then its placement button, then Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "column-layout.js",
+      "horizontal-panels.css",
+      "style-views.js",
+      "mapping-board.js",
+      "mapping-cords.js",
+      "palette-picker.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "row-data-nodes",
+    "image": "images/row-data-nodes.png",
+    "title": "Network data \u00b7 Nodes below the graph",
+    "shows": "The panel in the bottom dock, where groups become columns.",
+    "steps": [
+      "Open Network data, then its placement button, then Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=data&tab=nodes",
+    "source": [
+      "column-layout.js",
+      "horizontal-panels.css",
+      "network-views.js",
+      "data-table.js",
+      "fields.js",
+      "attribute-types.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "row-layout-layout",
+    "image": "images/row-layout-layout.png",
+    "title": "Layout \u00b7 Layout below the graph",
+    "shows": "The panel in the bottom dock, where groups become columns.",
+    "steps": [
+      "Open Layout, then its placement button, then Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=motion&tab=layout",
+    "source": [
+      "column-layout.js",
+      "horizontal-panels.css",
+      "view-views.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "row-analyze-metrics",
+    "image": "images/row-analyze-metrics.png",
+    "title": "Analyze \u00b7 Analysis below the graph",
+    "shows": "The panel in the bottom dock, where groups become columns.",
+    "steps": [
+      "Open Analyze, then its placement button, then Attach below graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=analyze&tab=metrics",
+    "source": [
+      "column-layout.js",
+      "horizontal-panels.css",
+      "analysis-view.js",
+      "analysis-methods.js",
+      "analysis-results.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-canvas-toolbar",
+    "image": "images/component-canvas-toolbar.png",
+    "title": "Canvas toolbar",
+    "shows": "The L-shaped toolbar: tools along the top, view actions down the side, the Helios mark in the corner.",
+    "steps": [
+      "Look at the top right of the canvas."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "canvas-tools.js",
+      "instruments.css"
+    ],
+    "spec": "08_bars_and_tools.md"
+  },
+  {
+    "name": "component-canvas-toolbar-dimension",
+    "image": "images/component-canvas-toolbar-dimension.png",
+    "title": "Canvas toolbar, dimension menu",
+    "shows": "The 2D and 3D menu opened from the toolbar.",
+    "steps": [
+      "Press the 2D button in the canvas toolbar."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "canvas-tools.js",
+      "instruments.css"
+    ],
+    "spec": "08_bars_and_tools.md"
+  },
+  {
+    "name": "component-placement-menu",
+    "image": "images/component-placement-menu.png",
+    "title": "Placement menu of a panel",
+    "shows": "Dock choices with diagrams, pin, width, and the sections that can open as panels.",
+    "steps": [
+      "Open Scene & effects and press the placement button in its header."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "studio.js",
+      "studio.css"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "component-placement-menu-row",
+    "image": "images/component-placement-menu-row.png",
+    "title": "Placement menu of a panel in a row dock",
+    "shows": "The extra choices for a panel above or below the graph: height and which dock takes the corners.",
+    "steps": [
+      "Attach Scene & effects below the graph, then press its placement button again."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "studio.js",
+      "row-ends.js"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "component-arrangements-menu",
+    "image": "images/component-arrangements-menu.png",
+    "title": "Arrange workspace menu",
+    "shows": "Panel surface choice and the named arrangements.",
+    "steps": [
+      "Press Arrange workspace at the foot of the rail."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "panel-surface.js"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "component-workspace-drawer",
+    "image": "images/component-workspace-drawer.png",
+    "title": "Workspace drawer",
+    "shows": "The list of saved workspaces opened from the rail.",
+    "steps": [
+      "Press the workspace name at the top of the rail."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "studio.js",
+      "workspaces.js",
+      "workspace.css"
+    ],
+    "spec": "13_shell_and_documents.md"
+  },
+  {
+    "name": "component-panel-header",
+    "image": "images/component-panel-header.png",
+    "title": "Panel header",
+    "shows": "Identity, tabs, and the pin, placement and close buttons.",
+    "steps": [
+      "Open Scene & effects and look at the top of the panel."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "studio.js",
+      "adaptive-tabs.js",
+      "adaptive-tabs.css",
+      "studio.css"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-tabs-inline",
+    "image": "images/component-tabs-inline.png",
+    "title": "Adaptive tabs, inline",
+    "shows": "The header of Mapping & style at 520 pixels wide.",
+    "steps": [
+      "Open Mapping & style, float it, and drag its resize grip until the panel is about 520 pixels wide."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "adaptive-tabs.js",
+      "adaptive-tabs.css"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-tabs-stacked",
+    "image": "images/component-tabs-stacked.png",
+    "title": "Adaptive tabs, stacked",
+    "shows": "The header of Mapping & style at 322 pixels wide.",
+    "steps": [
+      "Open Mapping & style, float it, and drag its resize grip until the panel is about 322 pixels wide."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "adaptive-tabs.js",
+      "adaptive-tabs.css"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-tabs-icons",
+    "image": "images/component-tabs-icons.png",
+    "title": "Adaptive tabs, icons",
+    "shows": "The header of Mapping & style at 250 pixels wide.",
+    "steps": [
+      "Open Mapping & style, float it, and drag its resize grip until the panel is about 250 pixels wide."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "adaptive-tabs.js",
+      "adaptive-tabs.css"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-scroll-hints",
+    "image": "images/component-scroll-hints.png",
+    "title": "Scroll arrows",
+    "shows": "Arrows at the edges of a panel body that has more content above or below.",
+    "steps": [
+      "Open Scene & effects in a short window and scroll part of the way down."
+    ],
+    "viewport": "1366 \u00d7 560",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "scroll-hints.js",
+      "studio.css"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-direction-globe",
+    "image": "images/component-direction-globe.png",
+    "title": "Light direction",
+    "shows": "The globe that sets the light direction, with its numeric fields.",
+    "steps": [
+      "Open Scene & effects and turn shading on."
+    ],
+    "viewport": "1366 \u00d7 1500",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "light-direction.js"
+    ],
+    "spec": "10_editors.md"
+  },
+  {
+    "name": "component-orbit-globe",
+    "image": "images/component-orbit-globe.png",
+    "title": "Orbit axis",
+    "shows": "The globe that sets the axis the camera orbits around.",
+    "steps": [
+      "Switch the view to 3D, open Scene & effects, choose Camera."
+    ],
+    "viewport": "1366 \u00d7 1500",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=camera",
+    "source": [
+      "orbit-globe.js",
+      "view-views.js"
+    ],
+    "spec": "10_editors.md"
+  },
+  {
+    "name": "component-palette-picker",
+    "image": "images/component-palette-picker.png",
+    "title": "Palette picker",
+    "shows": "The searchable list of palettes and colour maps.",
+    "steps": [
+      "Open Mapping & style, choose Nodes, and press the palette field of the Color channel."
+    ],
+    "viewport": "1366 \u00d7 1100",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "palette-picker.js",
+      "controls.css"
+    ],
+    "spec": "10_editors.md"
+  },
+  {
+    "name": "component-mapping-board",
+    "image": "images/component-mapping-board.png",
+    "title": "Mapping board",
+    "shows": "Attributes on one side, channels on the other, joined by cables.",
+    "steps": [
+      "Open Mapping & style, choose Nodes, and attach the panel below the graph."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=nodes",
+    "source": [
+      "mapping-board.js",
+      "mapping-cords.js",
+      "mapping-board.css"
+    ],
+    "spec": "10_editors.md"
+  },
+  {
+    "name": "component-data-table",
+    "image": "images/component-data-table.png",
+    "title": "Data table",
+    "shows": "The node table in the bottom dock with search and a selected row.",
+    "steps": [
+      "Press Arrange workspace, then Inspect data, then click a row."
+    ],
+    "viewport": "1680 \u00d7 1000",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "data-table.js",
+      "data-table.css"
+    ],
+    "spec": "09_data_and_charts.md"
+  },
+  {
+    "name": "component-rule-builder",
+    "image": "images/component-rule-builder.png",
+    "title": "Rule builder",
+    "shows": "Attribute rules that select nodes.",
+    "steps": [
+      "Open Inspect & select, choose Selection, and add a rule."
+    ],
+    "viewport": "1366 \u00d7 1200",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=explore&tab=select",
+    "source": [
+      "network-views.js",
+      "controls.css"
+    ],
+    "spec": "09_data_and_charts.md"
+  },
+  {
+    "name": "component-layout-monitor",
+    "image": "images/component-layout-monitor.png",
+    "title": "Layout monitor",
+    "shows": "Run state, temperature trace and the pause and reheat buttons while a layout runs.",
+    "steps": [
+      "Open Layout and start a force layout."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=motion&tab=layout",
+    "source": [
+      "view-views.js",
+      "instruments.css"
+    ],
+    "spec": "10_editors.md"
+  },
+  {
+    "name": "component-analysis-result",
+    "image": "images/component-analysis-result.png",
+    "title": "Analysis result",
+    "shows": "A method after it has run, with its chart and the attribute it wrote.",
+    "steps": [
+      "Open Analyze, choose a method and press Run."
+    ],
+    "viewport": "1366 \u00d7 1300",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=analyze&tab=metrics",
+    "source": [
+      "analysis-view.js",
+      "analysis-results.js",
+      "analysis.css"
+    ],
+    "spec": "09_data_and_charts.md"
+  },
+  {
+    "name": "component-detached-section",
+    "image": "images/component-detached-section.png",
+    "title": "A section opened as its own panel",
+    "shows": "Legends detached from Mapping & style and docked on its own.",
+    "steps": [
+      "Open Mapping & style, choose Legends, and press the detach button beside the section title."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=style&tab=legends",
+    "source": [
+      "controls.js",
+      "studio.js"
+    ],
+    "spec": "05_panels.md"
+  },
+  {
+    "name": "component-dock-drag-guide",
+    "image": "images/component-dock-drag-guide.png",
+    "title": "Dragging a panel toward a dock",
+    "shows": "The guide that appears while a panel is dragged by its header.",
+    "steps": [
+      "Float the Layout panel, then drag its header toward the left edge and hold."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "panel-drag.js",
+      "dock-surfaces.css"
+    ],
+    "spec": "07_docks_and_arrangement.md"
+  },
+  {
+    "name": "component-canvas-toolbar-links",
+    "image": "images/component-canvas-toolbar-links.png",
+    "title": "Canvas toolbar, links menu",
+    "shows": "The menu behind the Helios mark.",
+    "steps": [
+      "Press the Helios mark in the corner of the canvas toolbar."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/",
+    "source": [
+      "canvas-tools.js",
+      "instruments.css"
+    ],
+    "spec": "08_bars_and_tools.md"
+  },
+  {
+    "name": "component-setting-marks",
+    "image": "images/component-setting-marks.png",
+    "title": "Setting marks",
+    "shows": "Marks beside settings that differ from their defaults.",
+    "steps": [
+      "Open Scene & effects, turn shading on and change Blending."
+    ],
+    "viewport": "1366 \u00d7 900",
+    "mockup": "https://dev.heliosweb.io/concepts/workspace/studio/?tool=scene&tab=canvas",
+    "source": [
+      "controls.js",
+      "controls.css"
+    ],
+    "spec": "04_settings.md"
+  }
+]

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios UI state entries fixture</title>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      body { background: #0d1217; }
+      #canvas { inline-size: 320px; block-size: 240px; }
+      #stage { padding: 24px; }
+    </style>
+  </head>
+  <body>
+    <div id="canvas"></div>
+    <div id="stage"></div>
+    <script type="module">
+      // A Helios instance and a settings view over its state entries:
+      // ?renderer=webgl&mode=2d&theme=dark
+      import { lib, createHelios, mountStates, controlledEntries } from '../../docs/ui-gallery/states.js';
+
+      const params = new URLSearchParams(location.search);
+      const ui = { lib, controlledEntries };
+      window.__ui = ui;
+      ui.ready = (async () => {
+        ui.helios = await createHelios(document.getElementById('canvas'), {
+          renderer: params.get('renderer'),
+          mode: params.get('mode') === '3d' ? '3d' : '2d',
+        });
+        Object.assign(ui, mountStates(document.getElementById('stage'), ui.helios, { theme: params.get('theme') ?? 'dark' }));
+        await ui.view.updateComplete;
+        return true;
+      })();
+      ui.ready.catch((error) => { ui.error = String(error?.stack ?? error); });
+    </script>
+  </body>
+</html>

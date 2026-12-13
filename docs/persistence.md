@@ -91,6 +91,24 @@ helios.states.register(component, 'behaviors.layout', {
 });
 ```
 
+The `ui` object describes the control a setting takes:
+
+| Field | Meaning |
+| --- | --- |
+| `label`, `description` | The control's label and hint. |
+| `controller` | `toggle`, `slider`, `number`, `select`, `segmented`, `color`, `text`, `direction`, or another registered control kind. `custom` and `object` leave the key to a dedicated editor. `auto` chooses from the type and the other fields. |
+| `min`, `max` | Hard limits. A typed number is clamped to them. Leave `max` out when there is no upper limit. |
+| `sliderMin`, `sliderMax` | The ends of the slider. A typed number may leave them, up to the hard limits. They default to `min` and `max`. |
+| `step` | The amount an arrow key changes the value. A whole step of 1 or more makes the number whole. |
+| `options` | The values of a choice: plain values, `[value, label]` pairs or `{ value, label }` objects, or a function that returns such a list and is called each time the entry is read. |
+| `mode` | For `direction`: `light` or `axis`. |
+| `debounceMs` | How long a control waits after the last input before it writes. |
+
+The engine's own entries carry these fields. For example
+`behaviors.appearance.nodeSizeScale` has `min: 0`, `sliderMin: 0`,
+`sliderMax: 5` and `step: 0.05`, and `camera.controls.orbitAxis` has
+`controller: 'direction'` and `mode: 'axis'`.
+
 UI grouping is defined separately through panel schemas that reference state
 keys:
 

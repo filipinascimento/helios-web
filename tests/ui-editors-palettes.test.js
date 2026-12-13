@@ -1,0 +1,136 @@
+// The palette catalogue: docs/ui/spec/10_editors.md, section 1.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { colormaps } from '../src/colors/colormaps.js';
+import {
+  UIRegistry,
+  colorListPalette,
+  defaultPaletteKey,
+  isDivergingPalette,
+  paletteBackground,
+  paletteCatalog,
+  paletteColorToCss,
+  paletteEntries,
+  paletteLabel,
+  paletteMatches,
+  palettesOfKind,
+  registerPalettes,
+} from '../src/ui/index.js';
+
+const entries = paletteEntries(colormaps);
+
+test('the entries of the engine carry key, label, family and kind', () => {
+  assert.ok(entries.length > 100, `only ${entries.length} palettes`);
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  assert.equal(byKey.size, entries.length, 'keys are unique');
+  const viridis = byKey.get('interpolateViridis');
+  assert.deepEqual({ label: viridis.label, family: viridis.family, kind: viridis.kind }, { label: 'Viridis', family: 'd3', kind: 'sequential' });
+  assert.equal(byKey.get('interpolateRdBu').kind, 'diverging');
+  assert.equal(byKey.get('category18').kind, 'categorical');
+  const colors = viridis.colors(12);
+  assert.equal(colors.length, 12);
+  for (const color of colors) assert.match(color, /^(rgb|#)/);
+  assert.equal(viridis.colors().length, 12, 'a strip samples twelve colours');
+  assert.ok(Object.isFrozen(viridis));
+});
+
+test('labels drop the prefixes of the engine', () => {
+  assert.equal(paletteLabel('interpolateViridis'), 'Viridis');
+  assert.equal(paletteLabel('schemeCategory10'), 'Category10');
+  assert.equal(paletteLabel('CET_D1'), 'D1');
+  assert.equal(paletteLabel('cmasher_fusion'), 'fusion');
+  assert.equal(paletteLabel('category18'), 'category18');
+});
+
+test('edit-palette-08: a diverging picker offers only diverging palettes, a sequential one no scheme', () => {
+  const diverging = palettesOfKind(entries, 'diverging');
+  assert.ok(diverging.length >= 25, `only ${diverging.length} diverging palettes`);
+  for (const entry of diverging) {
+    assert.equal(entry.kind, 'diverging');
+    assert.ok(isDivergingPalette(entry.key), entry.key);
+  }
+  for (const key of ['interpolateRdBu', 'interpolateSpectral', 'cmasher_fusion', 'cmasher_watermelon']) {
+    assert.ok(diverging.some((entry) => entry.key === key), key);
+  }
+  assert.ok(diverging.some((entry) => /^CET_D\d/.test(entry.key)), 'the CET diverging maps');
+  assert.ok(!diverging.some((entry) => entry.key === 'interpolateViridis'));
+
+  const sequential = palettesOfKind(entries, 'sequential');
+  assert.ok(sequential.length > 0);
+  assert.ok(sequential.every((entry) => entry.kind !== 'categorical'));
+  assert.ok(sequential.some((entry) => entry.kind === 'diverging'), 'a diverging map is still a colormap');
+  const schemes = entries.filter((entry) => entry.kind === 'categorical');
+  assert.ok(schemes.length > 0);
+  assert.equal(sequential.length + schemes.length, entries.length);
+
+  assert.equal(palettesOfKind(entries, 'categorical').length, entries.length);
+  assert.equal(palettesOfKind(entries, 'any').length, entries.length);
+  assert.notEqual(palettesOfKind(entries), entries, 'a copy');
+});
+
+test('which palettes are diverging', () => {
+  assert.equal(isDivergingPalette('interpolateBrBG'), true);
+  assert.equal(isDivergingPalette('cmasher_iceburn'), true);
+  assert.equal(isDivergingPalette('CET_D13'), true);
+  assert.equal(isDivergingPalette('my-Diverging-map'), true);
+  assert.equal(isDivergingPalette('interpolateViridis'), false);
+  assert.equal(isDivergingPalette('CET_L08-NeonBurst'), false);
+  assert.equal(isDivergingPalette(undefined), false);
+});
+
+test('the palette a channel starts with', () => {
+  assert.equal(defaultPaletteKey('categorical', entries), 'category18');
+  assert.equal(defaultPaletteKey('diverging', palettesOfKind(entries, 'diverging')), 'interpolateRdBu');
+  assert.equal(defaultPaletteKey('sequential', palettesOfKind(entries, 'sequential')), 'interpolateViridis');
+  assert.equal(defaultPaletteKey('any', entries), 'interpolateViridis');
+  assert.equal(defaultPaletteKey('sequential', [entries[3]]), entries[3].key, 'the first entry when the usual one is not offered');
+  assert.equal(defaultPaletteKey('sequential', []), '');
+});
+
+test('a search matches when every word is in the label, the key or the family', () => {
+  const rdbu = entries.find((entry) => entry.key === 'interpolateRdBu');
+  assert.equal(paletteMatches(rdbu, []), true);
+  assert.equal(paletteMatches(rdbu, ['rd', 'bu']), true);
+  assert.equal(paletteMatches(rdbu, ['d3', 'rdbu']), true);
+  assert.equal(paletteMatches(rdbu, ['interpolate']), true);
+  assert.equal(paletteMatches(rdbu, ['rd', 'green']), false);
+});
+
+test('the background of a strip', () => {
+  assert.equal(paletteBackground([]), 'transparent');
+  assert.equal(paletteBackground(['#102030']), '#102030');
+  assert.equal(paletteBackground(['#111111', '#222222']), 'linear-gradient(90deg, #111111, #222222)');
+  assert.equal(paletteBackground(['#111111', '#222222'], true), 'linear-gradient(90deg, #111111 0% 50%, #222222 50% 100%)');
+});
+
+test('a colour of the engine is written as CSS', () => {
+  assert.equal(paletteColorToCss([1, 0.5, 0, 1]), 'rgb(255 128 0 / 1)');
+  assert.equal(paletteColorToCss([0, 0, 0]), 'rgb(0 0 0 / 1)');
+  assert.equal(paletteColorToCss([2, -1, 0.2, 0.25]), 'rgb(255 0 51 / 0.25)');
+  assert.equal(paletteColorToCss('#abcdef'), '#abcdef');
+});
+
+test('a list of colours is a palette', () => {
+  const palette = colorListPalette('current', 'Workspace colors', ['#ef8fa7', [0, 0, 1, 1]]);
+  assert.deepEqual({ key: palette.key, label: palette.label, kind: palette.kind }, { key: 'current', label: 'Workspace colors', kind: 'categorical' });
+  assert.deepEqual(palette.colors(), ['#ef8fa7', 'rgb(0 0 255 / 1)']);
+});
+
+test('registerPalettes fills the palettes of a registry, and its remover empties them', () => {
+  const registry = new UIRegistry();
+  assert.deepEqual(paletteCatalog(registry), []);
+  const remove = registerPalettes(colormaps, registry);
+  const catalog = paletteCatalog(registry);
+  assert.equal(catalog.length, entries.length);
+  assert.deepEqual(catalog.map((entry) => entry.key), entries.map((entry) => entry.key), 'in the order of the engine');
+  assert.equal(registry.palettes.get('interpolateViridis').label, 'Viridis');
+  // A scope's registry sees them and may add its own.
+  const child = new UIRegistry({ parent: registry });
+  child.palettes.set('lab', colorListPalette('lab', 'Lab', ['#000000', '#ffffff']));
+  assert.equal(paletteCatalog(child).length, entries.length + 1);
+  assert.equal(paletteCatalog(registry).length, entries.length);
+  // Registering again replaces, and does not throw.
+  registerPalettes(colormaps, registry)();
+  assert.deepEqual(paletteCatalog(registry), []);
+  remove();
+});

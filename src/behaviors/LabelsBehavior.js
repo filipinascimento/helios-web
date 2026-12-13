@@ -2,7 +2,7 @@ import { createLabelMapping } from '../labels/labelMappings.js';
 import { Behavior } from './Behavior.js';
 import { HeliosLabelHost } from '../labels/HeliosLabelHost.js';
 import { LabelSystem } from '../labels/LabelSystem.js';
-import { normalizeLabelOffsetPx } from '../labels/labelTypes.js';
+import { MAX_LABEL_OFFSET_PX, normalizeLabelOffsetPx } from '../labels/labelTypes.js';
 import { DEFAULT_HOVER_LABEL_STYLE, DEFAULT_SELECTED_LABEL_STYLE, DEFAULT_HIGHLIGHTED_LABEL_STYLE,
   normalizeLabelStyle, normalizeLabelFontWeight } from '../labels/labelStyles.js';
 
@@ -339,7 +339,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.maxVisible'],
-        ui: { label: 'Max Visible', controller: 'slider', min: 0, max: 1000, step: 1 },
+        ui: { label: 'Max Visible', controller: 'slider', min: 0, max: 2048, step: 1, sliderMin: 0, sliderMax: 500 },
         getter: () => this.state.maxVisible,
         setter: (value) => this.maxVisible(value),
         subscribe: subscribe('maxVisible'),
@@ -350,7 +350,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.minScreenRadius'],
-        ui: { label: 'Min Screen Radius', controller: 'slider', min: 0, max: 64, step: 0.5 },
+        ui: { label: 'Min Screen Radius', controller: 'slider', min: 0, step: 0.1, sliderMin: 0, sliderMax: 100 },
         getter: () => this.state.minScreenRadiusPx,
         setter: (value) => this.minScreenRadius(value),
         subscribe: subscribe('minScreenRadiusPx'),
@@ -404,7 +404,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.fontSizeScale'],
-        ui: { label: 'Font Size', controller: 'slider', min: 0.25, max: 8, step: 0.05 },
+        ui: { label: 'Font Size', controller: 'slider', min: 0.25, max: 8, step: 0.05, sliderMin: 0.25, sliderMax: 4 },
         getter: () => this.state.fontSizeScale,
         setter: (value) => this.fontSizeScale(value),
         subscribe: subscribe('fontSizeScale'),
@@ -437,7 +437,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.outlineWidth'],
-        ui: { label: 'Outline Width', controller: 'slider', min: 0, max: 8, step: 0.25 },
+        ui: { label: 'Outline Width', controller: 'slider', min: 0, step: 0.05, sliderMin: 0, sliderMax: 5 },
         getter: () => this.state.outlineWidth,
         setter: (value) => this.outlineWidth(value),
         subscribe: subscribe('outlineWidth'),
@@ -448,7 +448,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.offsetPx'],
-        ui: { label: 'Offset', controller: 'slider', min: 0, max: 32, step: 0.5 },
+        ui: { label: 'Offset', controller: 'slider', min: 0, max: MAX_LABEL_OFFSET_PX, step: 0.1, sliderMin: 0, sliderMax: 25 },
         getter: () => this.state.offsetPx,
         setter: (value) => this.offsetPx(value),
         subscribe: subscribe('offsetPx'),
@@ -459,7 +459,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.maxChars'],
-        ui: { label: 'Max Characters', controller: 'slider', min: 0, max: 512, step: 1 },
+        ui: { label: 'Max Characters', controller: 'slider', min: 0, max: 512, step: 1, sliderMin: 1, sliderMax: 120 },
         getter: () => this.state.maxChars,
         setter: (value) => this.maxChars(value),
         subscribe: subscribe('maxChars'),
@@ -470,7 +470,7 @@ export class LabelsBehavior extends Behavior {
         type: 'number',
         scope: 'workspace',
         aliases: ['labels.maxRows'],
-        ui: { label: 'Max Rows', controller: 'slider', min: 1, max: 8, step: 1 },
+        ui: { label: 'Max Rows', controller: 'slider', min: 1, max: 8, step: 1, sliderMin: 1, sliderMax: 8 },
         getter: () => this.state.maxRows,
         setter: (value) => this.maxRows(value),
         subscribe: subscribe('maxRows'),

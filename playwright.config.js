@@ -8,6 +8,10 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
 const baseURL = `http://127.0.0.1:${port}`;
 const runFullWebGpuMatrix = process.env.HELIOS_WEBGPU_ALL === '1';
 
+// The component library's own specs. They need no GPU, so they also run in
+// WebKit and Firefox. The two older interface specs keep their projects.
+const uiSpecs = /tests[\\/]ui-(?!boot-no-errors|responsiveness)[^\\/]*\.spec\.js$/;
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.js',
@@ -48,6 +52,28 @@ export default defineConfig({
             '--enable-features=AllowUnsafeWebGPU,UnsafeWebGPU',
             ...(isLinux ? ['--enable-features=Vulkan,UseSkiaRenderer'] : []),
           ],
+        },
+      },
+    },
+    {
+      name: 'webkit',
+      testMatch: uiSpecs,
+      use: { browserName: 'webkit' },
+    },
+    {
+      name: 'firefox',
+      testMatch: uiSpecs,
+      use: { browserName: 'firefox' },
+    },
+    {
+      // Scroll bars that take space, as on Windows and on macOS with a mouse.
+      name: 'chromium-classic-scrollbars',
+      testMatch: uiSpecs,
+      use: {
+        browserName: 'chromium',
+        launchOptions: {
+          ignoreDefaultArgs: ['--hide-scrollbars'],
+          args: ['--disable-features=OverlayScrollbar'],
         },
       },
     },

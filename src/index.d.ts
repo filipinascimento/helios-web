@@ -4,7 +4,7 @@ import type HeliosNetwork from "helios-network";
 export * from "./types/public-api.js";
 export { default } from "./types/public-api.js";
 
-export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; SELECTION_CHANGED: "selection:changed"; SELECTION_AREA_TOOL: "selection:area-tool"; SELECTION_AREA_ERROR: "selection:area-error"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; EDITING_CHANGED: "editing:changed"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
+export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; SELECTION_CHANGED: "selection:changed"; SELECTION_AREA_TOOL: "selection:area-tool"; SELECTION_AREA_ERROR: "selection:area-error"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; EDITING_CHANGED: "editing:changed"; EDITING_TOOL: "editing:tool"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
 /** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS: readonly ("triangle" | "diamond" | "bar")[];
 /** Ordered fixed edge styles for menus. For per-edge styles use EdgeDecoration.StateBits. */
@@ -2124,6 +2124,19 @@ declare module "./types/public-api.js" {
    */
     supersampling(value?: "auto" | "on" | "off" | boolean, ...args: any[]): string | Helios;
 /**
+   * Read the camera's basis: the world-space directions of the screen's
+   * right, the screen's up, and the view direction (into the screen). Each is
+   * a unit vector. A direction `[x, y, z]` given in view space (x right, y up,
+   * z toward the viewer) is `x * right + y * up - z * forward` in world space.
+   *
+   * @public
+   * @apiSection Camera And View
+   * @returns {{ right: number[], up: number[], forward: number[] }} New arrays on every call. Before a renderer is available: the basis of an unrotated camera.
+   * @example
+   * const { right, up, forward } = helios.cameraBasis();
+   */
+    cameraBasis(): { right: number[]; up: number[]; forward: number[]; };
+/**
    * Read or set whether the density overlay is enabled.
    *
    * @public
@@ -2327,6 +2340,56 @@ declare module "./types/public-api.js" {
    */
     legendsEnabled(value?: boolean, ...args: any[]): boolean | Helios;
 /**
+   * The `quickControls` option in force, with its defaults: which tools the
+   * canvas toolbar of this instance shows, and how it is placed.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {object} A copy: `{ enabled, autoFit, layout, zoom, areaSelection,
+   * reserveLegendSpace, theme, buttonSize, gap, margin, legendOffset, zoomFactor }`.
+   * `buttonSize`, `gap` and `margin` are `null` unless the option gave them.
+   */
+    quickControls(): object;
+/**
+   * The canvas toolbar this instance made for its `quickControls` option: a
+   * `helios-canvas-toolbar` element, whose `corner`, `rowTools`, `columnTools`
+   * and `zoomFactor` a host may set.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {HTMLElement|null} `null` when the option is `false`, while an
+   * interface shows a canvas toolbar of its own, and where there is no page.
+   * @example
+   * const toolbar = helios.quickControlsElement();
+   * if (toolbar) toolbar.corner = false;   // no links button
+   */
+    quickControlsElement(): HTMLElement | null;
+/**
+   * Takes the canvas toolbar of this instance away for as long as an
+   * interface shows one of its own over the same canvas. The new `HeliosUI`
+   * calls it; a host that draws its own tools may call it too.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {() => void} Call it to give the toolbar back. The toolbar returns
+   * when everyone who took it away has given it back.
+   * @example
+   * const release = helios.suspendQuickControls();
+   * // ... later
+   * release();
+   */
+    suspendQuickControls(): () => void;
+/**
+   * Zoom the view about the centre of the viewport. In two dimensions the zoom and the pan are both
+   * multiplied, so the point at the centre stays there; in three the camera distance is divided.
+   * The result is kept within the camera's limits.
+   * @public
+   * @apiSection Camera And View
+   * @param {number} factor - Above 1 zooms in, below 1 zooms out.
+   * @returns {boolean} False when nothing changed: no camera yet, or the view is at a limit.
+   */
+    zoomBy(factor: number): boolean;
+/**
    * Read or set reserved viewport insets for overlays such as labels and legends.
    *
    * @public
@@ -2364,6 +2427,25 @@ declare module "./types/public-api.js" {
    * @returns {Layout} Layout instance bound to the current render network.
    */
     createLayout(layoutOption: object | Layout): Layout;
+/**
+   * Read or choose the graph tool: what a click or a drag on the canvas does beside navigation.
+   * `pointer` is no tool. `add-node` and `add-edge` need editing to be enabled; while one of them is
+   * chosen and Shift is held, a click removes what it hits. `move-nodes` drags nodes whether editing
+   * is enabled or not. Escape returns to `pointer`. Every change of the tool, and of what Shift makes
+   * of it, emits `editing:tool` with `{ tool, removes }`.
+   * @public
+   * @apiSection Interaction
+   * @param {'pointer'|'add-node'|'add-edge'|'move-nodes'} [tool] - The tool to choose.
+   * @returns {'pointer'|'add-node'|'add-edge'|'move-nodes'|Helios} The current tool when called without arguments, otherwise this view.
+   */
+    editingTool(tool?: "pointer" | "add-node" | "add-edge" | "move-nodes", ...args: any[]): "pointer" | "add-node" | "add-edge" | "move-nodes" | Helios;
+/**
+   * Whether the chosen graph tool removes what is clicked: `add-node` or `add-edge` while Shift is held.
+   * @public
+   * @apiSection Interaction
+   * @returns {boolean} True while a click removes a node or an edge.
+   */
+    editingToolRemoves(): boolean;
 /**
    * Add nodes to the backing network and initialize their visual state.
    *

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios UI gallery</title>
+    <link rel="stylesheet" href="./gallery.css" />
+  </head>
+  <body>
+    <header class="gallery-head">
+      <h1>Helios UI gallery</h1>
+      <a href="./states.html">State entries of a Helios instance</a>
+      <label>Theme
+        <select id="theme">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="high-contrast">High contrast</option>
+        </select>
+      </label>
+      <label>Size
+        <select id="size">
+          <option value="pointer">Pointer</option>
+          <option value="touch">Touch</option>
+        </select>
+      </label>
+      <label>Direction
+        <select id="dir">
+          <option value="ltr">Left to right</option>
+          <option value="rtl">Right to left</option>
+        </select>
+      </label>
+    </header>
+    <main id="gallery"></main>
+    <script type="module" src="./page.js"></script>
+  </body>
+</html>

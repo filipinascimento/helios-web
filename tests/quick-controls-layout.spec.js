@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+// The canvas toolbar the engine mounts for its `quickControls` option, over a real graph. The parts of the
+// toolbar itself are tested in tests/ui-bars-canvas.spec.js.
 test('quick tool rows wrap inside the canvas and leave the empty corner available', async ({ page }) => {
   await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=24&layout=none');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
@@ -11,16 +13,20 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
     h.legends({ showDensity: true, showNodeColor: false, placements: { density: 'top-right' } });
   });
   const controls = page.locator('.helios-quick-controls');
-  const tools = controls.locator('.helios-quick-controls__tools button:visible');
-  const rowWidths = () => page.evaluate(() => window.__helios._quickControls.legendExclusion.rowWidths);
+  const tools = controls.locator('.helios-canvas-toolbar__row [data-bar-item]:visible');
+  // What the legends keep clear of beside the column: the box of the row.
+  const rowBox = () => page.evaluate(() => window.__helios._quickControls.legendExclusion.rows[0]);
   await expect(tools).toHaveCount(4);
-  const [initialWidth] = await rowWidths();
+  await expect.poll(async () => (await rowBox())?.width ?? 0).toBeGreaterThan(0);
+  const initial = await rowBox();
   await page.evaluate(() => { window.__helios.editing(true); });
   await expect(tools).toHaveCount(6);
   await page.evaluate(() => { window.__helios.behavior.selection.setNodeSelected(0, true); });
   await expect(tools).toHaveCount(7);
-  expect((await rowWidths())[0]).toBeCloseTo(initialWidth * 7 / 4);
+  // Three more tools of 35 pixels: the legends keep clear of the longer row.
+  await expect.poll(async () => (await rowBox()).width).toBe(initial.width + 3 * 35);
 
+  let oneLine = 0;
   for (const width of [640, 320, 164]) {
     await page.locator('#app').evaluate((node, w) => { node.style.width = w + 'px'; }, width);
     await expect.poll(() => page.evaluate(() => window.__helios.layers.size.width)).toBe(width);
@@ -28,31 +34,46 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
       const rect = element => element.getBoundingClientRect();
       const plot = rect(document.querySelector('.helios-layer-canvas3d'));
       const logo = rect(root.querySelector('[data-helios-quick-control="helios"]'));
-      const column = Array.from(root.querySelectorAll(':scope > button'), rect);
-      const row = Array.from(root.querySelectorAll('.helios-quick-controls__tools button:not([hidden])'), rect);
+      const joint = rect(root.querySelector('.helios-canvas-toolbar__joint'));
+      const rowFrame = rect(root.querySelector('.helios-canvas-toolbar__row'));
+      const column = Array.from(root.querySelectorAll('.helios-canvas-toolbar__column [data-bar-item]'), rect);
+      const row = Array.from(root.querySelectorAll('.helios-canvas-toolbar__row [data-bar-item]'), rect).filter(box => box.width > 0);
       const hit = document.elementFromPoint(row[0].left + 2, Math.max(...row.map(b => b.bottom)) + 8);
       return {
-        aligned: column.every(button => button.left === logo.left),
-        inside: row.every(button => button.left >= plot.left && button.right < logo.left),
+        // The corner has no border at its left, where the row joins it: its middle is half a pixel from that of the column.
+        aligned: column.every(button => button.left === column[0].left) && Math.abs((column[0].left + column[0].right) - (logo.left + logo.right)) <= 1,
+        inside: row.every(button => button.left >= plot.left && button.right <= joint.left),
         tops: new Set(row.map(button => button.top)).size,
-        firstTop: row[0].top,
-        logoTop: logo.top,
+        rowTop: rowFrame.top,
+        rowWidth: rowFrame.width,
+        rowHeight: rowFrame.height,
+        // From where the row may start to the corner.
+        room: joint.left - rect(root).left,
+        cornerTop: joint.top,
         blankAcceptsGraphInput: hit === document.querySelector('.helios-layer-canvas3d'),
       };
     });
     expect(layout.aligned).toBe(true);
     expect(layout.inside).toBe(true);
-    expect(layout.firstTop).toBe(layout.logoTop);
+    expect(layout.rowTop).toBe(layout.cornerTop);
+    // The row takes more lines only where one line does not fit between its start and the corner.
+    if (width === 640) {
+      expect(layout.tops).toBe(1);
+      oneLine = layout.rowWidth;
+    } else {
+      expect(layout.tops > 1).toBe(layout.room < oneLine);
+    }
     if (width === 164) expect(layout.tops).toBeGreaterThan(1);
-    else expect(layout.tops).toBe(1);
     expect(layout.blankAcceptsGraphInput).toBe(true);
-    expect((await rowWidths()).length).toBe(layout.tops);
+    // The legends keep clear of every line of the row.
+    await expect.poll(async () => { const box = await rowBox(); return box.bottom - box.top; }).toBe(layout.rowHeight);
     await expect.poll(() => page.evaluate(() => {
       const legend = document.querySelector('.helios-legend[data-legend-kind="density"]')?.getBoundingClientRect();
       if (!legend) return ['missing density legend'];
       const overlaps = [];
-      for (const button of document.querySelectorAll('.helios-quick-controls__button:not([hidden])')) {
+      for (const button of document.querySelectorAll('.helios-quick-controls [data-bar-item]')) {
         const b = button.getBoundingClientRect();
+        if (!b.width || !b.height) continue;
         if (b.bottom > legend.top && b.right > legend.left && b.left < legend.right && b.top < legend.bottom) {
           overlaps.push([button.dataset.heliosQuickControl, b.x, b.y, b.width, legend.x, legend.y, legend.width, legend.height]);
         }
@@ -61,46 +82,19 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
     }), `Legend collision at canvas width ${width}`).toEqual([]);
   }
 
-  const logo = controls.getByRole('button', { name: 'Helios links' });
+  // The links open under the corner, inside the page.
+  const logo = controls.getByRole('button', { name: 'Helios Web menu' });
   await logo.click();
-  const menu = await controls.getByRole('menu').boundingBox();
+  const menu = await page.getByRole('navigation', { name: 'Helios Web links' }).boundingBox();
   const anchor = await logo.boundingBox();
   expect(menu.x).toBeGreaterThanOrEqual(0);
-  expect(menu.x + menu.width).toBeLessThan(anchor.x);
-  expect(anchor.x - (menu.x + menu.width)).toBeLessThan(15);
+  expect(menu.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+  expect(menu.y - (anchor.y + anchor.height)).toBeLessThan(15);
   await logo.click();
-  const expandedRows = await rowWidths();
+  await expect(page.getByRole('navigation', { name: 'Helios Web links' })).toHaveCount(0);
+  const expanded = await rowBox();
   await page.evaluate(() => { window.__helios.editing(false); });
   await expect(tools).toHaveCount(4);
-  expect((await rowWidths()).length).toBeLessThan(expandedRows.length);
-});
-
-test('edit tools align their plus and minus badges in the lower right', async ({ page }) => {
-  await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&dataset=directed&inspector=edit');
-  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  await page.evaluate(() => { window.__helios.editing(true); });
-  const anchors = [];
-  for (const name of ['add-node', 'add-edge']) {
-    const tool = page.locator('[data-helios-quick-control="' + name + '"]');
-    const geometry = () => tool.evaluate(button => {
-      const svg = button.querySelector('svg');
-      const circles = [...svg.querySelectorAll('circle')].map(circle => circle.getBBox());
-      const badge = svg.lastElementChild.getBBox();
-      return {
-        x: badge.x + badge.width / 2, y: badge.y + badge.height / 2,
-        right: Math.max(...circles.map(c => c.x + c.width)),
-        bottom: Math.max(...circles.map(c => c.y + c.height)),
-      };
-    });
-    const before = await geometry();
-    expect(before.x).toBeGreaterThan(before.right);
-    expect(before.y).toBeGreaterThan(before.bottom);
-    anchors.push([before.x, before.y]);
-    await tool.click();
-    await page.keyboard.down('Shift');
-    await expect(tool).toHaveAttribute('aria-label', /^Remove /);
-    expect(await geometry()).toEqual(before);
-    await page.keyboard.up('Shift');
-  }
-  expect(anchors[0]).toEqual(anchors[1]);
+  // Fewer tools need fewer lines.
+  await expect.poll(async () => { const box = await rowBox(); return box.bottom - box.top; }).toBeLessThan(expanded.bottom - expanded.top);
 });

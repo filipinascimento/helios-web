@@ -37,7 +37,7 @@ test.describe('legends overlay', () => {
       await page.locator('#app').evaluate((app, h) => { app.style.height = h + 'px'; }, height);
       await expect.poll(() => page.evaluate((h) => {
         const legend = document.querySelector('.helios-legend[data-legend-kind="density"]')?.getBoundingClientRect();
-        const toolbar = document.querySelector('.helios-quick-controls')?.getBoundingClientRect();
+        const toolbar = document.querySelector('.helios-quick-controls .helios-canvas-toolbar__column')?.getBoundingClientRect();
         const view = document.querySelector('.helios-layer-svg')?.getBoundingClientRect();
         if (!legend || !toolbar || view?.height !== h) return false;
         return h === 390

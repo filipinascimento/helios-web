@@ -623,11 +623,12 @@ function safeRectFromSize(size, insets, config, toolbar) {
     top: toolbar.top - toolbar.gap,
     bottom: toolbar.top + toolbar.height + toolbar.gap,
   } : null;
-  const toolRows = column ? (toolbar.rowWidths ?? []).map((rowWidth, index) => ({
-    left: column.left - rowWidth,
+  // The row of the toolbar and its selection chip lie to the left of the column.
+  const toolRows = column ? (toolbar.rows ?? []).map((row) => ({
+    left: width - toolbar.right - toolbar.width - row.width - toolbar.gap,
     right: column.right,
-    top: column.top + index * (toolbar.width + toolbar.gap),
-    bottom: toolbar.top + (index + 1) * (toolbar.width + toolbar.gap),
+    top: row.top - toolbar.gap,
+    bottom: row.bottom + toolbar.gap,
   })) : [];
   return {
     toolbar: column,

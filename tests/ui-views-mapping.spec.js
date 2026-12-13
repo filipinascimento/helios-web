@@ -1,0 +1,430 @@
+// The Mapping & style view, tabs Labels and Legends: docs/ui/spec/12_views_appearance_and_output.md, sections 2.4 and 2.6.
+import { test, expect } from '@playwright/test';
+import { watchPage } from './ui-helpers.js';
+
+const LABELS = 'behaviors.labels.';
+const LEGENDS = 'behaviors.legends.';
+
+const frames = (page, count = 3) => page.evaluate(async (count) => {
+  for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}, count);
+
+// A Helios instance with the interface over it and the Mapping panel open. The interface is `window.__shell`.
+// `before` runs in the page with the instance, before the interface is made.
+async function openMapping(page, { id = 'mapping', open = {}, labels = null, width = 1000, height = 760 } = {}) {
+  await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+  await page.waitForFunction(() => window.__ui?.ready === true);
+  await page.evaluate(([width, height]) => window.__ui.create({}, { width, height }), [width, height]);
+  await page.evaluate(async ([id, open, labels]) => {
+    const { lib, helios } = window.__ui;
+    if (labels) helios.labels(labels);
+    window.__shell = new lib.HeliosUI({ helios, preset: 'panels', layout: 'desktop', shortcuts: false });
+    await window.__shell.ready;
+    window.__shell.open(id, open);
+    await window.__shell.panel('mapping').updateComplete;
+  }, [id, open, labels]);
+  await frames(page);
+  return page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Mapping & style', exact: true }) });
+}
+
+// The rows of a panel: [label, key without its prefix, control].
+const rows = (page, id = 'mapping') => page.evaluate((id) => [...window.__shell.panel(id).querySelectorAll('.helios-setting-row')]
+  .map((row) => [row.labelText ?? row.label, (row.key ?? '').replace(/^behaviors\.(labels|legends)\./, ''), (row.controlElement ?? row.querySelector('.helios-control'))?.localName ?? 'none']), id);
+
+const state = (page, key) => page.evaluate((key) => window.__ui.helios.states.get(key), key);
+
+// The row of a key, as the page has it.
+const rowOf = (key) => `.helios-setting[key="${key}"]`;
+
+test.describe('mapping view: labels and legends', () => {
+  test('the panel has the title, the tabs, the section and the rows of the specification, and the id of the mockup opens it', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { id: 'style' });
+    await expect(panel).toBeVisible();
+    expect(await page.evaluate(() => {
+      const { lib } = window.__ui;
+      const spec = window.__shell.panels.get('mapping');
+      const panel = window.__shell.panel('mapping');
+      return {
+        spec: [spec.name, spec.shortName, spec.group, spec.icon, spec.width, Object.keys(spec.tabs), Object.keys(spec.sections), spec.requires, spec.view === lib.HeliosMappingView],
+        view: [panel.viewInstance.localName, panel.viewInstance instanceof lib.HeliosView],
+        open: window.__shell.arrangement.openKeys(),
+        builtin: lib.BUILTIN_VIEWS.map((View) => View.id),
+        groups: [...panel.querySelectorAll('.helios-setting-group')].map((group) => [group.resolvedGroupId, group.heading]),
+      };
+    })).toEqual({
+      spec: ['Mapping & style', 'Mapping', 'View', 'mapping', 390, ['labels', 'legends'], ['legends'], ['network'], true],
+      view: ['helios-mapping-view', true],
+      open: ['mapping'],
+      builtin: ['mapping', 'layout', 'scene'],
+      groups: [['display', 'Label display']],
+    });
+    await expect(panel.getByRole('tab')).toHaveText(['Labels', 'Legends']);
+    // The labels are shown for the selection by default, so the settings are there.
+    expect(await state(page, `${LABELS}mode`)).toBe('selected-only');
+    expect(await rows(page)).toEqual([
+      ['Visibility', 'mode', 'helios-segmented'],
+      ['Text source', 'source', 'helios-select'],
+      ['Font scale', 'fontSizeScale', 'helios-value-control'],
+      ['Font family', 'fontFamily', 'helios-text-field'],
+      ['Text color', 'fill', 'helios-color-field'],
+      ['Text alpha', '', 'helios-value-control'],
+      ['Outline color', 'outlineColor', 'helios-color-field'],
+      ['Outline alpha', '', 'helios-value-control'],
+      ['Outline width', 'outlineWidth', 'helios-value-control'],
+      ['Offset', 'offsetPx', 'helios-value-control'],
+      ['Maximum characters', 'maxChars', 'helios-value-control'],
+      ['Maximum lines', 'maxRows', 'helios-number-field'],
+      ['Maximum labels', 'maxVisible', 'helios-value-control'],
+      ['Minimum screen radius', 'minScreenRadiusPx', 'helios-value-control'],
+      ['Stability', 'stability', 'helios-select'],
+      ['Responsiveness', 'responsiveness', 'helios-select'],
+    ]);
+    await expect(panel.getByRole('radio')).toHaveText(['Off', 'Auto', 'Selected only']);
+    await expect(panel.getByRole('radio', { name: 'Selected only' })).toHaveAttribute('aria-checked', 'true');
+    // The folds are closed until asked for.
+    await expect(panel.getByText('Font family')).toBeHidden();
+    await panel.getByText('Typography & placement').click();
+    await expect(panel.getByText('Font family')).toBeVisible();
+    await panel.getByText('Visibility budget').click();
+    await expect(panel.getByRole('combobox', { name: 'Stability' }).locator('option')).toHaveText(['Stable', 'Balanced', 'Responsive']);
+
+    // The Legends tab: one group, which is a section.
+    await panel.getByRole('tab', { name: 'Legends' }).click();
+    await expect(panel.getByRole('switch', { name: 'Show legends' })).toHaveAttribute('aria-checked', 'true');
+    expect(await rows(page)).toEqual([
+      ['Show legends', 'enabled', 'helios-switch'],
+      ['Node colors', 'showNodeColor', 'helios-switch'],
+      ['Edge colors', 'showEdgeColor', 'helios-switch'],
+      ['Node sizes', 'showNodeSize', 'helios-switch'],
+      ['Edge widths', 'showEdgeWidth', 'helios-switch'],
+      ['Label colors', 'showLabelColor', 'helios-switch'],
+      ['Density', 'showDensity', 'helios-switch'],
+      ['Avoid docks', 'respectDockInsets', 'helios-switch'],
+      ['Scale', 'scale', 'helios-value-control'],
+      ['Bar height', 'continuousHeight', 'helios-value-control'],
+      ['Maximum characters', 'maxChars', 'helios-value-control'],
+      ['Maximum rows', 'maxRows', 'helios-value-control'],
+    ]);
+    expect(await page.evaluate(() => [...window.__shell.panel('mapping').querySelectorAll('.helios-setting-group')].map((group) => [group.resolvedGroupId, group.heading, group.section])))
+      .toEqual([['legends', 'Legends', 'legends']]);
+    watch.assertClean();
+  });
+
+  test('views-mapping-04: with visibility Off the settings below are hidden and kept; they are made the first time they are shown', async ({ page }) => {
+    const watch = watchPage(page);
+    // Opened with the labels off: nothing below the first row exists yet.
+    const panel = await openMapping(page, { labels: { mode: 'off' } });
+    await expect(panel.getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
+    expect(await rows(page)).toEqual([['Visibility', 'mode', 'helios-segmented']]);
+    // The control names what it shows and hides.
+    const controlled = await page.evaluate(() => {
+      const control = window.__shell.panel('mapping').querySelector('.helios-segmented');
+      const region = document.getElementById(control.getAttribute('aria-controls'));
+      return [Boolean(region), region?.hidden, region?.childElementCount, control.contains(region)];
+    });
+    expect(controlled).toEqual([true, true, 0, false]);
+
+    await panel.getByRole('radio', { name: 'Selected only' }).click();
+    expect(await state(page, `${LABELS}mode`)).toBe('selected-only');
+    await expect(panel.getByText('Text source')).toBeVisible();
+    await panel.getByText('Visibility budget').click();
+    const budget = panel.getByRole('spinbutton', { name: 'Maximum labels' });
+    await expect(budget).toHaveValue('120');
+    await budget.fill('37');
+    await budget.press('Enter');
+    expect(await state(page, `${LABELS}maxVisible`)).toBe(37);
+    await page.evaluate(() => { window.__row = document.querySelector('.helios-setting[key="behaviors.labels.maxVisible"]'); });
+
+    // Off: hidden, and the engine told.
+    await panel.getByRole('radio', { name: 'Off' }).click();
+    expect(await page.evaluate(() => window.__ui.helios.behavior.labels.mode())).toBe('off');
+    await expect(panel.getByText('Maximum labels')).toBeHidden();
+    await expect(panel.getByText('Text source')).toBeHidden();
+    await expect(panel.getByText('Visibility budget')).toBeHidden();
+
+    // Back: the typed value is there, in the same row, with its fold as it was left.
+    await panel.getByRole('radio', { name: 'Selected only' }).click();
+    await expect(budget).toBeVisible();
+    await expect(budget).toHaveValue('37');
+    expect(await page.evaluate(() => window.__row === document.querySelector('.helios-setting[key="behaviors.labels.maxVisible"]') && window.__row.isConnected)).toBe(true);
+
+    // A mode set from code shows and hides the same way.
+    await page.evaluate(() => { window.__ui.helios.labels({ mode: 'off' }); });
+    await expect(panel.getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
+    await expect(budget).toBeHidden();
+    await page.evaluate(() => { window.__ui.helios.labels({ mode: 'auto' }); });
+    await expect(panel.getByRole('radio', { name: 'Auto labels' })).toHaveAttribute('aria-checked', 'true');
+    await expect(budget).toHaveValue('37');
+    watch.assertClean();
+  });
+
+  test('views-mapping-05: in the Visibility control ArrowRight moves the single tab stop and the choice, wrapping; End chooses the last', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { labels: { mode: 'off' } });
+    const stops = () => panel.getByRole('radio').evaluateAll((segments) => segments.map((segment) => segment.tabIndex));
+    const checked = () => panel.getByRole('radio').evaluateAll((segments) => segments.map((segment) => segment.getAttribute('aria-checked') === 'true'));
+    // The segment that reads "Auto" is named for what it chooses.
+    await expect(panel.getByRole('radio', { name: 'Auto labels' })).toHaveText('Auto');
+    await expect(panel.getByRole('radiogroup', { name: 'Visibility' })).toBeVisible();
+    expect(await stops()).toEqual([0, -1, -1]);
+
+    await panel.getByRole('radio', { name: 'Off' }).focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await checked()).toEqual([false, true, false]);
+    expect(await stops()).toEqual([-1, 0, -1]);
+    expect(await state(page, `${LABELS}mode`)).toBe('auto');
+    await expect(panel.getByRole('radio', { name: 'Auto labels' })).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    expect(await state(page, `${LABELS}mode`)).toBe('selected-only');
+    await page.keyboard.press('ArrowRight');
+    expect(await state(page, `${LABELS}mode`)).toBe('off');
+    expect(await stops()).toEqual([0, -1, -1]);
+    await expect(panel.getByRole('radio', { name: 'Off' })).toBeFocused();
+
+    await page.keyboard.press('End');
+    expect(await state(page, `${LABELS}mode`)).toBe('selected-only');
+    expect(await stops()).toEqual([-1, -1, 0]);
+    await expect(panel.getByRole('radio', { name: 'Selected only' })).toBeFocused();
+    watch.assertClean();
+  });
+
+  test('Text source lists Auto, the node id and the attributes of the nodes, and follows the network without the tab being drawn again', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    const source = panel.getByRole('combobox', { name: 'Text source' });
+    const options = () => source.locator('option').allTextContents();
+    const value = () => page.evaluate((selector) => document.querySelector(selector).controlElement.value, rowOf(`${LABELS}source`));
+    // The fixture's network has no attribute of its own; the engine's are not listed.
+    expect(await options()).toEqual(['Auto', 'Node ID']);
+    expect(await value()).toBe(null);
+    expect(await state(page, `${LABELS}source`)).toBe(null);
+
+    await source.selectOption({ label: 'Node ID' });
+    expect(await state(page, `${LABELS}source`)).toBe('$id');
+    expect(await page.evaluate(() => window.__ui.helios.behavior.labels.source())).toBe('$id');
+
+    // An attribute that is defined is offered, in the order of the names; the rows are the ones that were there.
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      window.__rows = [...window.__shell.panel('mapping').querySelectorAll('.helios-setting')];
+      helios.network.defineNodeAttribute('Topic', AttributeType.String, 1);
+      helios.network.defineNodeAttribute('Field', AttributeType.String, 1);
+      helios.network.defineNodeAttribute('_lab_private', AttributeType.Float, 1);
+      helios.network.defineEdgeAttribute('Kind', AttributeType.String, 1);
+    });
+    await expect(source.locator('option')).toHaveText(['Auto', 'Node ID', 'Field', 'Topic']);
+    expect(await value()).toBe('$id');
+    expect(await page.evaluate(() => {
+      const now = [...window.__shell.panel('mapping').querySelectorAll('.helios-setting')];
+      return now.length === window.__rows.length && now.every((row, index) => row === window.__rows[index]);
+    })).toBe(true);
+
+    await source.selectOption({ label: 'Topic' });
+    expect(await state(page, `${LABELS}source`)).toBe('Topic');
+
+    // A removed attribute leaves the list; one that is still the source is shown as what it is.
+    await page.evaluate(() => { window.__ui.helios.network.removeNodeAttribute('Field'); });
+    await expect(source.locator('option')).toHaveText(['Auto', 'Node ID', 'Topic']);
+    await page.evaluate(() => { window.__ui.helios.network.removeNodeAttribute('Topic'); });
+    await expect(source.locator('option')).toHaveText(['Auto', 'Node ID', 'Topic (custom)']);
+    expect(await value()).toBe('Topic');
+
+    // Auto is no source: the engine then looks for one itself.
+    await source.selectOption({ label: 'Auto' });
+    expect(await state(page, `${LABELS}source`)).toBe(null);
+    await expect(source.locator('option')).toHaveText(['Auto', 'Node ID', 'Topic (custom)']);
+    watch.assertClean();
+  });
+
+  test('a colour and its alpha are one key: the field edits the colour, the row below it the opacity', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    await panel.getByText('Typography & placement').click();
+    expect(await state(page, `${LABELS}fill`)).toBe('#f4f7ff');
+    expect(await state(page, `${LABELS}outlineColor`)).toBe('#001426cc');
+    const textAlpha = panel.getByRole('spinbutton', { name: 'Text alpha' });
+    const outlineAlpha = panel.getByRole('spinbutton', { name: 'Outline alpha' });
+    await expect(textAlpha).toHaveValue('1');
+    await expect(outlineAlpha).toHaveValue('0.8');
+    // The colour fields show no opacity of their own, whether the value carries one or not.
+    await expect(panel.getByRole('spinbutton', { name: /^Opacity of/ })).toHaveCount(0);
+
+    await textAlpha.fill('0.5');
+    await textAlpha.press('Enter');
+    expect(await state(page, `${LABELS}fill`)).toBe('#f4f7ff80');
+    await expect(panel.getByRole('spinbutton', { name: /^Opacity of/ })).toHaveCount(0);
+
+    // Another colour keeps the opacity.
+    await page.evaluate((selector) => {
+      const field = document.querySelector(selector).controlElement;
+      field.commit(field.fromHex('#102030', 0.5));
+    }, rowOf(`${LABELS}fill`));
+    expect(await state(page, `${LABELS}fill`)).toBe('#10203080');
+    await expect(textAlpha).toHaveValue('0.5');
+
+    // The row follows a colour set from code.
+    await page.evaluate(() => { window.__ui.helios.labels({ outlineColor: '#00142640' }); });
+    await expect(outlineAlpha).toHaveValue('0.25');
+    await outlineAlpha.fill('1');
+    await outlineAlpha.press('Enter');
+    expect(await state(page, `${LABELS}outlineColor`)).toBe('#001426ff');
+    watch.assertClean();
+  });
+
+  test('the sliders have the range of the specification inside the limits of the engine, and a typed number may leave the slider', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    await panel.getByText('Typography & placement').click();
+    await panel.getByText('Visibility budget').click();
+    const limits = (prefix, names) => page.evaluate(([prefix, names]) => Object.fromEntries(names.map((name) => {
+      const control = document.querySelector(`.helios-setting[key="${prefix}${name}"]`).controlElement;
+      return [name, [control.min ?? null, control.max ?? null, control.softMin ?? null, control.softMax ?? null, control.step ?? null]];
+    })), [prefix, names]);
+    expect(await limits(LABELS, ['fontSizeScale', 'outlineWidth', 'offsetPx', 'maxChars', 'maxRows', 'maxVisible', 'minScreenRadiusPx'])).toEqual({
+      fontSizeScale: [0.25, 8, 0.25, 4, 0.05],
+      outlineWidth: [0, null, 0, 5, 0.05],
+      offsetPx: [0, 32, 0, 25, 0.1],
+      maxChars: [0, 512, 1, 120, 1],
+      maxRows: [1, 8, null, null, 1],
+      maxVisible: [0, 2048, 0, 500, 1],
+      minScreenRadiusPx: [0, null, 0, 100, 0.1],
+    });
+
+    // Beyond the slider, within the engine's limit.
+    const scale = panel.getByRole('spinbutton', { name: 'Font scale' });
+    await scale.fill('6');
+    await scale.press('Enter');
+    expect(await state(page, `${LABELS}fontSizeScale`)).toBe(6);
+    await scale.fill('20');
+    await scale.press('Enter');
+    expect(await state(page, `${LABELS}fontSizeScale`)).toBe(8);
+    await expect(scale).toHaveValue('8');
+
+    await panel.getByRole('tab', { name: 'Legends' }).click();
+    await panel.getByText('Placement & text').click();
+    expect(await limits(LEGENDS, ['scale', 'continuousHeight', 'maxChars', 'maxRows'])).toEqual({
+      scale: [0.6, 3, 0.6, 3, 0.05],
+      continuousHeight: [72, 320, 72, 320, 1],
+      maxChars: [0, 512, 1, 120, 1],
+      maxRows: [1, 8, 1, 8, 1],
+    });
+    // What the engine keeps is what the row shows.
+    const legendScale = panel.getByRole('spinbutton', { name: 'Scale' });
+    await legendScale.fill('2.5');
+    await legendScale.press('Enter');
+    expect(await page.evaluate(() => window.__ui.helios.legends().scale)).toBe(2.5);
+    expect(await state(page, `${LEGENDS}scale`)).toBe(2.5);
+    watch.assertClean();
+  });
+
+  test('views-mapping-07: Font scale 2 doubles the height of the text of a label, and legend Scale 2 the width of a legend', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { labels: { mode: 'auto' } });
+    const textHeight = () => page.evaluate(() => {
+      const text = document.querySelector('.helios-label-layer text[data-node-id]');
+      return text ? Number.parseFloat(getComputedStyle(text).fontSize) : 0;
+    });
+    await expect.poll(textHeight, { timeout: 10_000 }).toBeGreaterThan(0);
+    const before = await textHeight();
+    const scale = panel.getByRole('spinbutton', { name: 'Font scale' });
+    await scale.fill('2');
+    await scale.press('Enter');
+    await expect.poll(textHeight, { timeout: 10_000 }).toBeCloseTo(before * 2, 1);
+
+    // A legend of the node colours, by a mapping of the index.
+    await page.evaluate(() => {
+      const { helios } = window.__ui;
+      if (!helios.behavior.mappers.setChannelConfig('node', 'color', { type: 'colormap', attributes: '$index', domain: [0, 11], colormap: 'interpolateViridis', clamp: true })) throw new Error('no colour mapper');
+    });
+    const legendWidth = () => page.evaluate(() => document.querySelector('.helios-legend')?.getBoundingClientRect().width ?? 0);
+    await expect.poll(legendWidth, { timeout: 10_000 }).toBeGreaterThan(0);
+    await frames(page, 4);
+    const width = await legendWidth();
+    await panel.getByRole('tab', { name: 'Legends' }).click();
+    await panel.getByText('Placement & text').click();
+    const legendScale = panel.getByRole('spinbutton', { name: 'Scale' });
+    await legendScale.fill('2');
+    await legendScale.press('Enter');
+    await expect.poll(async () => Math.abs((await legendWidth()) / width - 2), { timeout: 10_000 }).toBeLessThan(0.15);
+    watch.assertClean();
+  });
+
+  test('views-mapping-06: with legends off the rows are hidden in the tab and in the Legends panel; either turns them on; closing the panel returns the group', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { open: { tab: 'legends' } });
+    const show = panel.getByRole('switch', { name: 'Show legends' });
+    await expect(show).toHaveAttribute('aria-checked', 'true');
+    // The switch names what it shows and hides: the rows below it, not itself.
+    const region = () => show.evaluate((element) => {
+      const region = document.getElementById(element.getAttribute('aria-controls'));
+      return [Boolean(region), region?.hidden, region?.contains(element), region?.querySelectorAll('.helios-setting').length];
+    });
+    expect(await region()).toEqual([true, false, false, 11]);
+    await expect(panel.getByRole('switch', { name: 'Node sizes' })).toHaveAttribute('aria-checked', 'false');
+    await panel.getByRole('switch', { name: 'Node sizes' }).click();
+    expect(await page.evaluate(() => window.__ui.helios.legends().showNodeSize)).toBe(true);
+
+    await show.click();
+    expect(await page.evaluate(() => window.__ui.helios.legends().enabled)).toBe(false);
+    await expect(panel.getByText('Node sizes')).toBeHidden();
+    await expect(panel.getByText('Placement & text')).toBeHidden();
+    expect(await region()).toEqual([true, true, false, 11]);
+
+    // As a panel of its own: the same rows, hidden the same way.
+    await panel.getByRole('button', { name: 'Open Legends as a separate panel' }).click();
+    const own = page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Legends', exact: true }) }).last();
+    await expect(own.getByRole('switch', { name: 'Show legends' })).toHaveAttribute('aria-checked', 'false');
+    await expect(own.getByText('Node sizes')).toBeHidden();
+    await expect(panel.getByRole('switch', { name: 'Show legends' })).toHaveCount(0);
+    expect(await page.evaluate(() => window.__shell.isOpen('legends'))).toBe(true);
+
+    await own.getByRole('switch', { name: 'Show legends' }).click();
+    expect(await page.evaluate(() => window.__ui.helios.legends().enabled)).toBe(true);
+    await expect(own.getByRole('switch', { name: 'Node sizes' })).toHaveAttribute('aria-checked', 'true');
+
+    // A legend turned on from code is checked without anything being drawn again.
+    await page.evaluate(() => {
+      window.__row = document.querySelector('.helios-setting[key="behaviors.legends.showEdgeWidth"]');
+      window.__ui.helios.legends({ showEdgeWidth: true });
+    });
+    await expect(own.getByRole('switch', { name: 'Edge widths' })).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => window.__row === document.querySelector('.helios-setting[key="behaviors.legends.showEdgeWidth"]'))).toBe(true);
+
+    await page.evaluate(() => { window.__shell.close('legends'); });
+    await expect(panel.getByRole('switch', { name: 'Show legends' })).toHaveAttribute('aria-checked', 'true');
+    await expect(panel.getByRole('switch', { name: 'Node sizes' })).toHaveAttribute('aria-checked', 'true');
+    watch.assertClean();
+  });
+
+  test('a subclass that overrides one group changes that group, and what stands below the Visibility row can be replaced', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    await page.evaluate(() => {
+      const { lib } = window.__ui;
+      class LabMappingView extends lib.HeliosMappingView {
+        static tag = 'lab-mapping-view';
+        renderLabelSettings(builder, context) {
+          return [...super.renderLabelSettings(builder, context), builder.note('Lab label note')];
+        }
+        renderLegendsGroup(builder, context) {
+          const group = super.renderLegendsGroup(builder, context);
+          group.append(builder.note('Lab legend note'));
+          return group;
+        }
+      }
+      window.__shell.panels.set(LabMappingView);
+    });
+    await expect(panel.getByText('Lab label note')).toBeVisible();
+    await panel.getByRole('radio', { name: 'Off' }).click();
+    await expect(panel.getByText('Lab label note')).toBeHidden();
+    await panel.getByRole('tab', { name: 'Legends' }).click();
+    await expect(panel.getByText('Lab legend note')).toBeVisible();
+    expect(await page.evaluate(() => {
+      const panel = window.__shell.panel('mapping');
+      return [panel.viewInstance.localName, window.__ui.lib.defaultRegistry.panels.get('mapping').view === window.__ui.lib.HeliosMappingView];
+    })).toEqual(['lab-mapping-view', true]);
+    watch.assertClean();
+  });
+});

@@ -515,6 +515,7 @@ Some common renderer/graph-layer “global” knobs are available directly on `H
 - Background/clear color: `helios.background('#0b1020')` (alias: `helios.clearColor(...)`)
 - Scene dimension: `helios.mode()` / `await helios.setMode('3d')`
 - Camera poses/transitions: `helios.cameraPose()` / `helios.setCameraPose(...)` / `await helios.transitionCamera(...)`
+- Camera axes: `helios.cameraBasis()` returns `{ right, up, forward }`, the unit axes of the camera in world space, as new arrays (for converting a direction between world space and what the viewer sees)
 - Camera automation: `helios.cameraControls({...})` / `helios.cameraTargetNodes([...])` / `helios.cameraFollowNodes([...])` / `helios.frameNetwork({ animate: true, resetOrientation: false })` including delegate-aware auto-fit, moving node-centroid follow, and 3D orbit axis control
 - Double-click a node to follow it while the layout runs. The first click identifies the node even if it moves before the second click. Pan or zoom manually to stop following.
 - Narrow position readback: `await helios.snapshotNodePosition(id)`, `await helios.snapshotNodePositions(ids)`, and `await helios.snapshotNodeCentroid(ids)` for selection/camera work without full delegate snapshots

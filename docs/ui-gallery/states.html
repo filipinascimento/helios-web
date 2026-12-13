@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios UI gallery: state entries</title>
+    <link rel="stylesheet" href="./gallery.css" />
+    <style>
+      .states-page { display: flex; gap: 24px; align-items: flex-start; padding: 24px; }
+      .states-canvas { position: sticky; inset-block-start: 24px; inline-size: 480px; block-size: 360px; flex: none; }
+    </style>
+  </head>
+  <body data-page-theme="dark">
+    <header class="gallery-head">
+      <h1>Helios UI gallery: state entries</h1>
+      <a href="./index.html">Components</a>
+    </header>
+    <main class="states-page">
+      <div id="canvas" class="states-canvas"></div>
+      <div id="states"></div>
+    </main>
+    <script type="module">
+      // Every state entry of a Helios instance that takes a control, bound to
+      // the instance: ?theme=light&renderer=webgl&mode=3d
+      import { createHelios, mountStates } from './states.js';
+
+      const params = new URLSearchParams(location.search);
+      const theme = params.get('theme') ?? 'dark';
+      document.body.dataset.pageTheme = theme === 'light' ? 'light' : 'dark';
+      const helios = await createHelios(document.getElementById('canvas'), {
+        renderer: params.get('renderer'),
+        mode: params.get('mode') === '3d' ? '3d' : '2d',
+      });
+      mountStates(document.getElementById('states'), helios, { theme, dir: params.get('dir') ?? 'ltr' });
+    </script>
+  </body>
+</html>

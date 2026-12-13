@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { Helios } from '../src/index.js';
 
 class FakeClassList {
@@ -155,7 +156,7 @@ function createHarness() {
   helios._quickControlsOverlayInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   helios._overlayInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   helios._quickControls = null;
-  helios._quickControlCleanups = [];
+  helios._quickControlsHolds = new Set();
   helios._quickControlsConfig = {
     enabled: true,
     autoFit: true,
@@ -232,139 +233,81 @@ function createHarness() {
   return { helios, root, document };
 }
 
-test('quick controls render by default and reserve right-side legend space', () => {
+// The quick controls are the canvas toolbar of the interface library, which the engine mounts where a page has
+// custom elements: its markup, options and layout are tested in a browser (tests/ui-bars-canvas.spec.js,
+// tests/ui-bars-compat.spec.js and tests/quick-controls-layout.spec.js). What stays here is what the engine does
+// without a page.
+test('without a page that has custom elements the engine mounts no toolbar and keeps no room for one', () => {
   const { helios, root } = createHarness();
 
   const controls = helios._setupQuickControls();
 
-  assert.ok(controls);
-  assert.equal(root.children.includes(controls), true);
-  assert.ok(controls.querySelector('[data-helios-quick-control="auto-fit"]'));
-  assert.ok(controls.querySelector('[data-helios-quick-control="layout"]'));
-  assert.ok(controls.querySelector('[data-helios-quick-control="zoom-in"]'));
-  assert.ok(controls.querySelector('[data-helios-quick-control="zoom-out"]'));
-  assert.equal(controls.querySelector('[data-helios-quick-control="rectangle"]'), null);
-  assert.ok(controls.querySelector('[data-helios-quick-control="helios"]'));
-  assert.equal(helios.overlayInsets().right, 116);
+  assert.equal(controls, null);
+  assert.equal(helios.quickControlsElement(), null);
+  assert.equal(root.children.length, 0);
+  assert.deepEqual(helios.overlayInsets(), { top: 0, right: 0, bottom: 0, left: 0 });
 
+  // The insets a host gives are kept as they are.
   helios.overlayInsets({ top: 12, right: 100 });
-
-  assert.deepEqual(helios.overlayInsets(), { top: 12, right: 116, bottom: 0, left: 0 });
-  assert.equal(controls.style.top, '24px');
-  assert.equal(controls.style.right, '112px');
+  assert.deepEqual(helios.overlayInsets(), { top: 12, right: 100, bottom: 0, left: 0 });
 });
 
-test('quick controls stay inside the graph viewport when a right dock is active', () => {
+test('bars-compat-05: the engine has no quick controls markup and no stylesheet for them', () => {
+  const source = readFileSync(new URL('../src/Helios.js', import.meta.url), 'utf8');
+  assert.equal(source.includes('helios-quick-controls__'), false);
+  assert.equal(source.includes('--helios-quick-'), false);
+  assert.equal(/createElement\(['"]button['"]\)[^\n]*quick/i.test(source), false);
+  // The tools are those of the interface library: the module that drew the 0.12 buttons is gone.
+  assert.equal(existsSync(new URL('../src/editing/toolbarControls.js', import.meta.url)), false);
+  assert.equal(source.includes("from './ui/compat/quickControls.js'"), true);
+});
+
+test('quickControls() gives a copy of the option in force', () => {
   const { helios } = createHarness();
 
-  const controls = helios._setupQuickControls();
-  helios.layers.viewportInsets = { top: 0, right: 320, bottom: 0, left: 0 };
-  helios.overlayInsets({ top: 0, right: 0, bottom: 0, left: 0 });
-  helios._updateQuickControlsPlacement();
+  const config = helios.quickControls();
 
-  assert.equal(controls.style.right, '332px');
+  assert.equal(config.enabled, true);
+  assert.equal(config.zoomFactor, 1.25);
+  assert.equal(config.legendOffset, 64);
+  config.enabled = false;
+  assert.equal(helios.quickControls().enabled, true);
 });
 
-test('quick controls expose Helios links menu', () => {
-  const { helios, document } = createHarness();
-  const controls = helios._setupQuickControls();
-  const heliosButton = controls.querySelector('[data-helios-quick-control="helios"]');
-  const menu = controls.querySelector('.helios-quick-controls__menu');
-  const website = controls.querySelector('[data-url="https://heliosweb.io/"]');
-  const issue = controls.querySelector('[data-url="https://github.com/filipinascimento/helios-web/issues/new"]');
-
-  assert.ok(heliosButton);
-  assert.ok(menu);
-  assert.ok(website);
-  assert.ok(issue);
-  assert.equal(menu.hidden, true);
-
-  heliosButton.click();
-  assert.equal(menu.hidden, false);
-  assert.equal(heliosButton.getAttribute('aria-expanded'), 'true');
-
-  website.click();
-  assert.equal(menu.hidden, true);
-  assert.equal(document.openedUrls.at(-1)?.url, 'https://heliosweb.io/');
-  assert.equal(document.openedUrls.at(-1)?.target, '_blank');
-
-  heliosButton.click();
-  issue.click();
-  assert.equal(document.openedUrls.at(-1)?.url, 'https://github.com/filipinascimento/helios-web/issues/new');
-});
-
-test('quick control buttons toggle fit, layout, and zoom', () => {
+test('suspendQuickControls() gives a release that can be called once, in any order', () => {
   const { helios } = createHarness();
-  const controls = helios._setupQuickControls();
-  const fit = controls.querySelector('[data-helios-quick-control="auto-fit"]');
-  const layout = controls.querySelector('[data-helios-quick-control="layout"]');
-  const zoomIn = controls.querySelector('[data-helios-quick-control="zoom-in"]');
+  let setups = 0;
+  helios._setupQuickControls = () => { setups += 1; return null; };
 
-  assert.equal(fit.classList.contains('is-active'), true);
-  fit.click();
-  assert.equal(helios.cameraControls().autoFit, false);
+  const first = helios.suspendQuickControls();
+  const second = helios.suspendQuickControls();
+  assert.equal(helios._quickControlsHolds.size, 2);
+  first();
+  first();
+  assert.equal(setups, 0);
+  second();
+  // The toolbar returns when the last one who took it away gives it back.
+  assert.equal(setups, 1);
+  assert.equal(helios._quickControlsHolds.size, 0);
 
-  fit.click();
-  assert.equal(helios.cameraControls().autoFit, true);
-  assert.equal(helios.requestFrameNetworkCalls.length, 1);
-
-  layout.click();
-  assert.equal(layout.getAttribute('aria-label'), 'Run layout');
-  layout.click();
-  assert.equal(layout.getAttribute('aria-label'), 'Pause layout');
-
-  zoomIn.click();
-  assert.equal(helios.cameraControls().autoFit, false);
-  assert.ok(helios.renderer.camera.zoom > 1);
-  assert.deepEqual(helios.setCameraPoseCalls.at(-1)?.options, { source: 'ui' });
-  assert.ok(helios.scheduler.renderRequests > 0);
+  // After the view was destroyed nothing is mounted again.
+  const late = helios.suspendQuickControls();
+  helios._destroyed = true;
+  late();
+  assert.equal(setups, 1);
 });
 
-test('zoom buttons preserve the panned center even when the scale is clamped', () => {
+test('zooming preserves the panned center even when the scale is clamped', () => {
   const { helios } = createHarness();
   const camera = helios.renderer.camera;
   Object.assign(camera, { pan2D: [80, -40, 0], zoom: 2, minZoom: 1.9, maxZoom: 2.1 });
-  const controls = helios._setupQuickControls();
-  for (const [button, expectedZoom] of [['zoom-in', 2.1], ['zoom-out', 1.9]]) {
-    controls.querySelector('[data-helios-quick-control="' + button + '"]').click();
+  for (const [factor, expectedZoom] of [[1.25, 2.1], [1 / 1.25, 1.9]]) {
+    assert.equal(helios.zoomBy(factor), true);
     const { pose } = helios.setCameraPoseCalls.at(-1);
     assert.equal(pose.zoom, expectedZoom);
     assert.deepEqual(Array.from(pose.pan2D), [40 * expectedZoom, -20 * expectedZoom, 0]);
-    camera.pan2D = pose.pan2D;
+    Object.assign(camera, { pan2D: pose.pan2D, zoom: pose.zoom });
   }
-});
-
-test('optional area buttons share one active tool with the selection behavior', () => {
-  const { helios } = createHarness();
-  helios._quickControlsConfig.areaSelection = true;
-  const listeners = new Map();
-  let active = 'off';
-  helios.on = (type, cb) => {
-    listeners.set(type, cb);
-    return () => listeners.delete(type);
-  };
-  helios.behavior = { selection: {
-    areaTool(tool) {
-      if (tool === undefined) return active;
-      active = tool;
-      listeners.get('selection:area-tool')({ detail: { tool } });
-    },
-  } };
-  const controls = helios._setupQuickControls();
-  const rectangle = controls.querySelector('[data-helios-quick-control="rectangle"]');
-  const lasso = controls.querySelector('[data-helios-quick-control="lasso"]');
-  assert.equal(rectangle.getAttribute('aria-pressed'), 'false');
-  rectangle.click();
-  assert.equal(active, 'rectangle');
-  lasso.click();
-  assert.equal(rectangle.getAttribute('aria-pressed'), 'false');
-  assert.equal(lasso.getAttribute('aria-pressed'), 'true');
-  lasso.click();
-  assert.equal(active, 'off');
-  helios.behavior.selection.areaTool('rectangle');
-  assert.equal(rectangle.getAttribute('aria-pressed'), 'true');
-  helios._destroyQuickControls();
-  assert.equal(listeners.has('selection:area-tool'), false);
 });
 
 test('core startup spinner remains visible on light backgrounds', () => {
@@ -392,42 +335,27 @@ test('core startup spinner remains visible on light backgrounds', () => {
   }
 });
 
-test('quick controls follow the active UI theme', () => {
+test('zoomBy zooms about the centre within the camera limits, and says when nothing changed', () => {
   const { helios } = createHarness();
-  helios.ui = { theme: 'light' };
-
-  const controls = helios._setupQuickControls();
-
-  assert.equal(controls.dataset.theme, 'light');
-
-  helios.ui.theme = 'dark';
-  helios._syncQuickControlsTheme();
-
-  assert.equal(controls.dataset.theme, 'dark');
-
-  helios._syncQuickControlsTheme('light');
-
-  assert.equal(controls.dataset.theme, 'light');
-});
-
-test('quick controls light theme uses the restrained blue accent', () => {
-  const { helios } = createHarness();
-  const css = helios._quickControlsStyleText();
-
-  assert.match(
-    css,
-    /\.helios-quick-controls\[data-theme="light"\]\s*\{[\s\S]*--helios-quick-bg-solid:\s*rgba\(247, 247, 249, 0\.97\);[\s\S]*--helios-quick-fg:\s*#1f2328;[\s\S]*--helios-quick-border:\s*#e6e6ea;[\s\S]*--helios-quick-accent:\s*#5e7cb9;/,
-  );
-  assert.doesNotMatch(css, /\.helios-quick-controls\[data-theme="light"\]\s*\{[\s\S]*#0ea5e9/);
-});
-
-test('quick controls can be disabled before setup', () => {
-  const { helios, root } = createHarness();
-  helios._quickControlsConfig = { ...helios._quickControlsConfig, enabled: false };
-
-  const controls = helios._setupQuickControls();
-
-  assert.equal(controls, null);
-  assert.equal(root.children.length, 0);
-  assert.deepEqual(helios.overlayInsets(), { top: 0, right: 0, bottom: 0, left: 0 });
+  const camera = helios.renderer.camera;
+  Object.assign(camera, { pan2D: [80, -40, 0], zoom: 2, minZoom: 1, maxZoom: 2.5 });
+  assert.equal(helios.zoomBy(1.25), true);
+  let { pose, options } = helios.setCameraPoseCalls.at(-1);
+  assert.equal(pose.zoom, 2.5);
+  // The world point at the centre stays there: the pan grows with the zoom.
+  assert.deepEqual(Array.from(pose.pan2D), [100, -50, 0]);
+  assert.deepEqual(options, { source: 'ui' });
+  Object.assign(camera, { pan2D: pose.pan2D, zoom: pose.zoom });
+  const calls = helios.setCameraPoseCalls.length;
+  // At the limit nothing changes.
+  assert.equal(helios.zoomBy(2), false);
+  assert.equal(helios.setCameraPoseCalls.length, calls);
+  assert.equal(helios.zoomBy(0.8), true);
+  ({ pose } = helios.setCameraPoseCalls.at(-1));
+  assert.equal(pose.zoom, 2);
+  assert.deepEqual(Array.from(pose.pan2D), [80, -40, 0]);
+  assert.throws(() => helios.zoomBy(0), RangeError);
+  assert.throws(() => helios.zoomBy(Number.NaN), RangeError);
+  helios.renderer.camera = null;
+  assert.equal(helios.zoomBy(1.25), false);
 });

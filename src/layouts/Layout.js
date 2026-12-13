@@ -68,6 +68,22 @@ export class Layout {
     }
   }
 
+  /**
+   * The parameters of the layout, for an interface that shows and changes
+   * them. A layout of a host overrides it.
+   *
+   * @public
+   * @returns {{ key: string, label: string, dynamic: boolean, bindings: object[] }}
+   * `key` names the algorithm and `dynamic` says whether it runs by itself.
+   * Each binding describes one parameter: `{ key, label, type, get, set,
+   * hint, min, max, step, scale, inputMin, inputMax, sliderMin, sliderMax,
+   * options, format, history, group }`. `type` is `'number'`, `'boolean'`,
+   * `'select'` or `'display'` (a value that is shown and not set). `min` and
+   * `max` are the range of the slider and, without `inputMin` and
+   * `inputMax`, the limits of the value. `group` is optional and says where
+   * a panel shows the parameter: `'forces'`, `'temperature'`, `'solver'` or
+   * `'components'`. A binding without one is placed by its label.
+   */
   getParameterBindings() {
     return {
       key: 'static',
@@ -455,6 +471,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         bindings: [
           {
             key: 'jitter',
+            group: 'forces',
             label: 'Jitter',
             type: 'number',
             min: 0,
@@ -474,6 +491,7 @@ export class WorkerLayout extends WorkerPositionLayout {
       bindings: [
         {
           key: 'repulsionStrategy',
+          group: 'forces',
           label: 'Repulsion',
           type: 'select',
           options: [
@@ -486,6 +504,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'negativeSampling',
+          group: 'solver',
           label: 'Extra negatives',
           type: 'boolean',
           get: () => Boolean(this.options.negativeSampling),
@@ -493,6 +512,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'negativesPerNode',
+          group: 'solver',
           label: 'Negatives / node',
           type: 'number',
           min: 1,
@@ -503,6 +523,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'repulsionExponent',
+          group: 'solver',
           label: 'Repulsion exp.',
           type: 'number',
           min: 0.1,
@@ -513,6 +534,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'attractionExponent',
+          group: 'solver',
           label: 'Attraction exp.',
           type: 'number',
           min: 0.1,
@@ -523,6 +545,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'kRepulsion',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Repulsion',
             min: 0.06,
@@ -533,6 +556,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'kAttraction',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Attraction',
             min: 0.000035,
@@ -543,6 +567,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'kGravity',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Gravity',
             min: 0.000005,
@@ -554,6 +579,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'epsilon',
+          group: 'solver',
           label: 'Softening',
           type: 'number',
           min: 0.001,
@@ -564,6 +590,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'minDistance',
+          group: 'solver',
           label: 'Min distance',
           type: 'number',
           min: 0.001,
@@ -574,6 +601,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'maxForce',
+          group: 'solver',
           label: 'Max force',
           type: 'number',
           min: 0.1,
@@ -584,6 +612,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'maxStep',
+          group: 'solver',
           label: 'Max step',
           type: 'number',
           min: 0.01,
@@ -594,6 +623,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'eta',
+          group: 'solver',
           label: 'Eta',
           type: 'number',
           min: 0.001,
@@ -604,6 +634,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         withVelocityRetentionBinding({
           key: 'damping',
+          group: 'temperature',
           type: 'number',
           min: 0,
           max: 1,
@@ -613,6 +644,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         }),
         {
           key: 'theta',
+          group: 'solver',
           label: 'Theta',
           type: 'number',
           min: 0.1,
@@ -623,6 +655,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'leafSize',
+          group: 'solver',
           label: 'Leaf size',
           type: 'number',
           min: 1,
@@ -633,6 +666,7 @@ export class WorkerLayout extends WorkerPositionLayout {
         },
         {
           key: 'recenter',
+          group: 'solver',
           label: 'Recenter',
           type: 'boolean',
           get: () => this.options.recenter !== false,

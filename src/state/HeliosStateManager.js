@@ -604,7 +604,9 @@ export class HeliosStateManager extends EventTarget {
     const requestedKey = normalizeStateKey(key);
     const target = this.resolveKey(requestedKey);
     if (!target) return null;
-    const entry = this.entries.get(target) ?? normalizeStateEntry(target, {});
+    // A value for a key that nothing registered gets a stand-in entry, marked
+    // `inferred` until `register` replaces it with the real one.
+    const entry = this.entries.get(target) ?? { ...normalizeStateEntry(target, {}), inferred: true };
     if (!this.entries.has(target)) {
       this.entries.set(target, entry);
       this._trackKnownStateKey(target);

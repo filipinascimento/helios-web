@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios data table fixture</title>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      body { background: #0d1217; }
+      #stage { inline-size: 540px; max-inline-size: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module">
+      // A data table over a network with no engine around it: ?nodes=1000001&scope=node
+      // The network is a path (node i to node i + 1) with the String attribute "Name"; node 14 and edge 21 are
+      // removed, so that ids and positions differ. `window.__ui.meter` counts what is read from the network.
+      import HeliosNetwork, { AttributeType } from 'helios-network';
+      import * as lib from '../../src/ui/index.js';
+
+      const params = new URLSearchParams(location.search);
+      const total = Math.max(40, Number(params.get('nodes')) || 1000001);
+      const ui = { lib, AttributeType, ready: false, meter: { ids: 0, values: 0 }, listeners: { network: 0, instance: 0 }, events: [] };
+      window.__ui = ui;
+
+      const network = await HeliosNetwork.create({ initialNodes: total, initialEdges: total - 1 });
+      const ends = new Uint32Array((total - 1) * 2);
+      for (let index = 0; index < total - 1; index += 1) {
+        ends[index * 2] = index;
+        ends[index * 2 + 1] = index + 1;
+      }
+      network.addEdges(ends);
+      network.defineNodeAttribute('Name', AttributeType.String, 1);
+      network.setNodeStringAttribute('Name', 3, 'Orchid');
+      network.setNodeStringAttribute('Name', total - 1, 'Orchid');
+      network.removeNodes([14]);
+      network.removeEdges([21]);
+
+      // Ids are read one at a time: a read of the whole list of indices is an error.
+      for (const key of ['nodeIndices', 'edgeIndices']) {
+        const get = Object.getOwnPropertyDescriptor(HeliosNetwork.prototype, key).get;
+        Object.defineProperty(network, key, {
+          get() {
+            return new Proxy(get.call(this), {
+              get(target, prop) {
+                if (typeof prop === 'string' && /^[0-9]+$/.test(prop)) {
+                  ui.meter.ids += 1;
+                  return target[prop];
+                }
+                throw new Error(`Unexpected bulk read ${String(prop)}`);
+              },
+            });
+          },
+        });
+      }
+      const getBuffer = network.getNodeAttributeBuffer;
+      network.getNodeAttributeBuffer = function getNodeAttributeBuffer(...args) {
+        const buffer = getBuffer.apply(this, args);
+        if (buffer.getString) {
+          const read = buffer.getString;
+          buffer.getString = (id) => {
+            ui.meter.values += 1;
+            return read(id);
+          };
+        }
+        return buffer;
+      };
+      // The listeners that stand on the network now.
+      const on = network.on;
+      network.on = function listen(...args) {
+        const stop = on.apply(this, args);
+        ui.listeners.network += 1;
+        let stopped = false;
+        return () => {
+          if (!stopped) ui.listeners.network -= 1;
+          stopped = true;
+          return stop();
+        };
+      };
+
+      // What a table asks of a Helios instance: its network, its selection and its events.
+      class Instance extends EventTarget {
+        constructor() {
+          super();
+          this.network = network;
+          const state = { selectedNodes: new Set(), selectedEdges: new Set() };
+          const apply = (key) => (ids, { mode = 'add' } = {}) => {
+            if (mode === 'replace') state[key].clear();
+            for (const id of ids) {
+              if (mode === 'remove') state[key].delete(id);
+              else state[key].add(id);
+            }
+            this.dispatchEvent(new Event('selection:changed'));
+          };
+          this.behavior = { selection: { state, selectNodes: apply('selectedNodes'), selectEdges: apply('selectedEdges') } };
+        }
+
+        addEventListener(...args) {
+          ui.listeners.instance += 1;
+          return super.addEventListener(...args);
+        }
+
+        removeEventListener(...args) {
+          ui.listeners.instance -= 1;
+          return super.removeEventListener(...args);
+        }
+      }
+
+      lib.defineHeliosUI();
+      const scope = new lib.HeliosScope();
+      scope.theme = params.get('theme') ?? 'dark';
+      scope.helios = new Instance();
+      scope.settings = new lib.MemorySettings({});
+      const table = new lib.HeliosDataTable();
+      table.scope = params.get('scope') === 'edge' ? 'edge' : 'node';
+      for (const type of ['helios-row-activate', 'helios-column-activate', 'helios-query-change', 'helios-error']) {
+        table.addEventListener(type, (event) => ui.events.push({ type, detail: JSON.parse(JSON.stringify(event.detail ?? null)) }));
+      }
+      scope.append(table);
+      document.getElementById('stage').append(scope);
+      Object.assign(ui, { network, helios: scope.helios, scope, table, total });
+      await table.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      ui.ready = true;
+    </script>
+  </body>
+</html>

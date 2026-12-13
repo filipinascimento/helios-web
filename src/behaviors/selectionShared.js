@@ -24,6 +24,51 @@ export function resolveInteractionStyle(style, helios) {
   };
 }
 
+/**
+ * A state style as plain data, for the state registry and for storage.
+ *
+ * The built-in selected, highlighted and hover styles take their colour from
+ * the background (a darker or a lighter tone, whichever stands out). Such a
+ * style is written with `autoContrast`, the strength of that tone from 0 to 1,
+ * and without `colorMul` and `colorAdd`, so that it still follows the
+ * background after it was stored and read back.
+ *
+ * @param {object|null} style - A node or edge state style, as the engine keeps it.
+ * @returns {object|null} A copy with plain arrays; `null` for no style.
+ */
+export function serializeInteractionStyle(style) {
+  if (!style || typeof style !== 'object') return null;
+  const copy = {};
+  for (const [key, value] of Object.entries(style)) {
+    copy[key] = Array.isArray(value) || ArrayBuffer.isView(value) ? Array.from(value) : value;
+  }
+  if (usesInteractionContrast(style)) {
+    delete copy.colorMul;
+    delete copy.colorAdd;
+    copy.autoContrast = style[AUTO_CONTRAST];
+  }
+  return copy;
+}
+
+/**
+ * The inverse of `serializeInteractionStyle`.
+ *
+ * @param {object|null} value - A style as plain data. With `autoContrast` and
+ * neither `colorMul` nor `colorAdd` its colour follows the background; with a
+ * colour, `autoContrast` is ignored.
+ * @returns {object|null} A style to give to `nodeStateStyle`, `edgeStateStyle`,
+ * `nodeHoverStyle` or `edgeHoverStyle`; `null` for no style.
+ */
+export function deserializeInteractionStyle(value) {
+  if (!value || typeof value !== 'object') return null;
+  const { autoContrast, ...style } = value;
+  const amount = Number(autoContrast);
+  if (autoContrast != null && Number.isFinite(amount) && style.colorMul == null && style.colorAdd == null) {
+    return contrastStyle(Math.min(1, Math.max(0, amount)), style);
+  }
+  return style;
+}
+
 export function patchInteractionStyle(previous, patch, helios) {
   // A manual color edit fixes both parts of the current color transform.
   // Geometry-only edits keep the automatic contrast policy.

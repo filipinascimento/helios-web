@@ -511,6 +511,7 @@ export class GpuForceLayout extends Layout {
     const bindings = [
       {
         key: 'alphaCurrent',
+        group: 'temperature',
         label: 'Temp.',
         type: 'display',
         get: () => Number(this.positionDelegate?.alpha ?? this.options.alpha ?? DEFAULT_OPTIONS.alpha),
@@ -528,6 +529,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'maxNeighborsPerNode',
+        group: 'solver',
         label: 'Neighbors / node',
         type: 'number',
         min: 1,
@@ -538,6 +540,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'outputScale',
+        group: 'forces',
         ...withLogScaleBinding({
           label: 'Output scale',
           min: 0.1,
@@ -548,6 +551,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'rotationDamping',
+        group: 'solver',
         label: 'Rotation damping',
         hint: 'Projects out the estimated rigid-body spin after each GPU step. 0 disables the correction; 1 removes the full fitted rotation component.',
         type: 'number',
@@ -563,6 +567,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'layoutScheduling',
+        group: 'solver',
         label: 'Scheduling',
         hint: 'Auto uses chunked WebGPU layout above 500k active nodes. Full keeps the legacy one-step dispatch. Chunked reduces render queue stalls but converges more slowly.',
         type: 'select',
@@ -576,6 +581,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'layoutChunkCount',
+        group: 'solver',
         label: 'Chunks',
         hint: 'Number of WebGPU layout chunks per full sweep when chunked scheduling is active.',
         type: 'number',
@@ -594,6 +600,7 @@ export class GpuForceLayout extends Layout {
     if (!umapModel) {
       bindings.push({
         key: 'componentForces',
+        group: 'components',
         label: 'Components',
         hint: 'Auto uses component halo targets for disconnected singleton-heavy layouts. Off disables component metadata. Force halo applies the component halo whenever the active graph has multiple components.',
         type: 'select',
@@ -607,6 +614,7 @@ export class GpuForceLayout extends Layout {
       });
       bindings.push({
         key: 'componentHaloStrength',
+        group: 'components',
         label: 'Halo strength',
         hint: 'Weak spring strength pulling disconnected components toward deterministic halo targets around the largest component.',
         type: 'number',
@@ -622,6 +630,7 @@ export class GpuForceLayout extends Layout {
       });
       bindings.push({
         key: 'componentHaloRadiusScale',
+        group: 'components',
         label: 'Halo radius',
         hint: 'Scales deterministic component halo rings relative to the largest component and layout radius.',
         type: 'number',
@@ -641,6 +650,7 @@ export class GpuForceLayout extends Layout {
       bindings.push(
         {
           key: 'umapEpochCurrent',
+          group: 'temperature',
           label: 'Epochs',
           type: 'display',
           get: () => Number(this.positionDelegate?.getCompletedEpochs?.() ?? 0),
@@ -648,6 +658,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'umapNegativeSampleRate',
+          group: 'solver',
           label: 'Negative sample rate',
           type: 'number',
           min: 0,
@@ -658,6 +669,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'sampleChurn',
+          group: 'solver',
           label: 'Negative sample churn',
           hint: '0 keeps sampled negatives fixed; positive values progressively refresh sampled negatives between steps. This is an implementation detail for interactive UMAP, not a standard UMAP-learn parameter.',
           type: 'number',
@@ -676,6 +688,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'umapA',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'UMAP a',
             min: 0.01,
@@ -686,6 +699,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'umapB',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'UMAP b',
             min: 0.01,
@@ -696,6 +710,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'umapGamma',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'Gamma',
             min: 0.01,
@@ -706,6 +721,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'kRepulsion',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'Repulsion importance',
             min: 0.001,
@@ -716,6 +732,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'kAttraction',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'Attraction importance',
             min: 0.001,
@@ -729,6 +746,7 @@ export class GpuForceLayout extends Layout {
       bindings.push(
         {
           key: sampleKey,
+          group: 'solver',
           label: sampleLabel,
           type: 'number',
           min: 1,
@@ -744,6 +762,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'sampleChurn',
+          group: 'solver',
           label: 'Sample churn',
           hint: '0 keeps repulsion samples fixed; positive values progressively refresh samples. This only affects sampled repulsion, not exact repulsion on smaller active sets.',
           type: 'number',
@@ -762,6 +781,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'linkDistance',
+          group: 'forces',
           label: 'Link distance',
           type: 'number',
           min: 0.1,
@@ -772,6 +792,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'forceNormalizationType',
+          group: 'solver',
           label: 'Normalize by',
           type: 'select',
           options: [
@@ -785,6 +806,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'kRepulsion',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Repulsion',
             min: 0.01,
@@ -795,6 +817,7 @@ export class GpuForceLayout extends Layout {
         },
         {
           key: 'kAttraction',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Attraction',
             min: 0.0062,
@@ -809,6 +832,7 @@ export class GpuForceLayout extends Layout {
     bindings.push(
       {
         key: 'kGravity',
+        group: 'forces',
         ...withLogScaleBinding({
           label: 'Gravity',
           min: 0.00001,
@@ -820,6 +844,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'eta',
+        group: 'solver',
         label: 'Eta',
         type: 'number',
         min: 0.001,
@@ -830,6 +855,7 @@ export class GpuForceLayout extends Layout {
       },
       withVelocityRetentionBinding({
         key: 'damping',
+        group: 'temperature',
         type: 'number',
         min: 0,
         max: 1,
@@ -839,6 +865,7 @@ export class GpuForceLayout extends Layout {
       }),
       {
         key: 'maxStep',
+        group: 'solver',
         label: 'Max step',
         type: 'number',
         min: 0.01,
@@ -852,6 +879,7 @@ export class GpuForceLayout extends Layout {
     if (!umapModel) {
       bindings.push({
         key: 'minDistance',
+        group: 'solver',
         label: 'Min distance',
         type: 'number',
         min: 0.001,
@@ -865,6 +893,7 @@ export class GpuForceLayout extends Layout {
     bindings.push(
       {
         key: 'autoStopAtAlphaMin',
+        group: 'temperature',
         label: 'Stop at min temp',
         type: 'boolean',
         get: () => this.options.autoStopAtAlphaMin !== false,
@@ -872,6 +901,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'alphaDecay',
+        group: 'temperature',
         ...createZeroableUnitLogBinding({
           label: 'Temp. decay',
         }),
@@ -880,6 +910,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'alphaTarget',
+        group: 'temperature',
         ...createZeroableUnitLogBinding({
           label: 'Temp. target',
         }),
@@ -888,6 +919,7 @@ export class GpuForceLayout extends Layout {
       },
       {
         key: 'alphaMin',
+        group: 'temperature',
         ...createZeroableUnitLogBinding({
           label: 'Temp. min',
         }),

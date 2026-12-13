@@ -58,6 +58,43 @@ const helios = new Helios(network, {
 await helios.ready;
 ```
 
+### The workspace interface (`helios-web/ui`)
+
+A `ui` object that names a `preset` creates the new workspace interface instead of the panels above: a rail, docks, a canvas toolbar and the registered views (Mapping & style, Layout, Scene & effects). Its code is loaded only when it is asked for.
+
+```js
+const helios = new Helios(network, {
+  container: document.querySelector('#app'),
+  ui: { preset: 'studio' }, // or 'viewer', 'panels', 'none'; `panels`, `theme` and the other options of its constructor go with it
+});
+await helios.ready;
+helios.ui.open('scene');
+```
+
+Without `preset` the interface of this page is created, as before.
+
+The panels can also stand in the page's own layout, beside the graph. They read and write the same state as a panel over the canvas, and the session carries the tab and the collapsed state of each:
+
+```js
+import { HeliosUI } from 'helios-web/ui';
+
+const helios = new Helios(network, { container: '#graph', ui: false });
+await helios.ready;
+
+const ui = new HeliosUI({ helios, preset: 'none' });
+const sidebar = document.querySelector('#sidebar');
+ui.mount('scene', sidebar);
+ui.mount('layout', sidebar, { collapsed: true });
+ui.mount('mapping', sidebar, { section: 'legends', heading: 'Legend settings' });
+ui.mountTools(document.querySelector('#tools'), { groups: ['view'] });
+
+// Markup of your own is bound the same way:
+// <aside id="mine"><helios-setting key="behaviors.legends.enabled"></helios-setting></aside>
+ui.scope(document.querySelector('#mine'));
+```
+
+`ui.mount(id, container, options)` takes `tab`, `section`, `actions` (the header buttons to keep: `'close'`, `'pin'`, `'arrange'`), `collapsible`, `collapsed`, `heading`, `header` (`false` for the body alone), `width` and `material`. It throws when the panel requires something that is missing (a network, for the Layout panel), and the message names it.
+
 HeliosUI attaches to Helios’ built-in HTML overlay layer by default (via `helios.layers.addLayer('ui', ...)`).
 When panels are docked to the left or right edge, HeliosUI also feeds those insets back into Helios so SVG legends can stay inside the usable viewport automatically.
 

@@ -12,6 +12,9 @@ function getRealpathSafe(p) {
 
 export default defineConfig(({ mode }) => {
   const useHttps = mode === 'https' || process.env.HTTPS === 'true';
+  // `vite build --mode ui` builds the component library as its own entry
+  // (`helios-web/ui`). It runs after the main build and keeps its output.
+  const buildUi = mode === 'ui';
 
   return {
     // Keep worker URLs relative to the library entry when another app bundles it.
@@ -50,6 +53,7 @@ export default defineConfig(({ mode }) => {
       exclude: ['helios-network'],
       entries: [
         'tests/fixtures/**/*.html',
+        'docs/ui-gallery/**/*.html',
         'scripts/layout-calibration/calibration-page.html',
         'docs/examples/**/*.html',
       ],
@@ -57,18 +61,29 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'esnext',
       sourcemap: true,
-      lib: {
-        entry: resolve(__dirname, 'src/index.js'),
-        name: 'HeliosWeb',
-        fileName: (format) => {
-          if (format === 'es') return 'helios-web.es.js';
-          if (format === 'umd') return 'helios-web.umd.cjs';
-          return `helios-web.${format}.js`;
-        },
-      },
+      emptyOutDir: !buildUi,
+      lib: buildUi
+        ? {
+            entry: resolve(__dirname, 'src/ui/index.js'),
+            formats: ['es'],
+            fileName: () => 'helios-web-ui.es.js',
+          }
+        : {
+            entry: resolve(__dirname, 'src/index.js'),
+            name: 'HeliosWeb',
+            fileName: (format) => {
+              if (format === 'es') return 'helios-web.es.js';
+              if (format === 'umd') return 'helios-web.umd.cjs';
+              return `helios-web.${format}.js`;
+            },
+          },
       rollupOptions: {
         external: ['helios-network'],
         output: {
+          // The engine loads the workspace interface with import(). The package stays one file per format, as
+          // before 0.13, for the pages and the tools that copy `dist/helios-web.es.js` alone. The interface is
+          // split off when both entries share their chunks (docs/ui/spec/01_architecture.md, section 17).
+          inlineDynamicImports: !buildUi,
           exports: 'named',
           globals: {
             'helios-network': 'HeliosNetwork',

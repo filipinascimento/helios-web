@@ -1,0 +1,2416 @@
+[
+  {
+    "panel": "workspace",
+    "library": "workspace",
+    "name": "Workspace",
+    "tab": "contents",
+    "tabName": "Overview",
+    "items": []
+  },
+  {
+    "panel": "workspace",
+    "library": "workspace",
+    "name": "Workspace",
+    "tab": "import",
+    "tabName": "Import",
+    "items": [
+      {
+        "group": "Network file",
+        "section": "",
+        "folded": false,
+        "label": "Open a network…",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Workspace file",
+        "section": "",
+        "folded": false,
+        "label": "Open a workspace…",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Create",
+        "section": "",
+        "folded": false,
+        "label": "Import node & edge tables…",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Create",
+        "section": "",
+        "folded": false,
+        "label": "Generate network…",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Create",
+        "section": "",
+        "folded": false,
+        "label": "New network…",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "workspace",
+    "library": "workspace",
+    "name": "Workspace",
+    "tab": "history",
+    "tabName": "History",
+    "items": [
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "Tracked states",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "State changes",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "UI changes",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "Persistence changes",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "Network status",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "Session",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Last 5 minutes",
+        "section": "",
+        "folded": true,
+        "label": "Refresh counts",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "data",
+    "library": "data",
+    "name": "Network data",
+    "tab": "network",
+    "tabName": "Network",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Editable network",
+        "kind": "switch",
+        "key": "inspector.edit",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Mean degree",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "data",
+    "library": "data",
+    "name": "Network data",
+    "tab": "nodes",
+    "tabName": "Nodes",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "IDFieldDegreeTopic0416Network science1411Graph theory246Comm",
+        "kind": "table",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "data",
+    "library": "data",
+    "name": "Network data",
+    "tab": "edges",
+    "tabName": "Edges",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "IDFromToWeight0102120522113306431254176404742785249506105161",
+        "kind": "table",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "data",
+    "library": "data",
+    "name": "Network data",
+    "tab": "fields",
+    "tabName": "Attributes",
+    "items": [
+      {
+        "group": "Attributes",
+        "section": "",
+        "folded": false,
+        "label": "Scope",
+        "kind": "select",
+        "key": "data.fields.scope",
+        "default": "All",
+        "detail": "All | Node | Edge | Network",
+        "visible": true
+      },
+      {
+        "group": "Attributes",
+        "section": "",
+        "folded": false,
+        "label": "AttributeScopeTypeFieldNodeCategoryDegreeNodeFloatTopicNodeS",
+        "kind": "table",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Field",
+        "section": "",
+        "folded": false,
+        "label": "Scope",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Field",
+        "section": "",
+        "folded": false,
+        "label": "Type",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Field",
+        "section": "",
+        "folded": false,
+        "label": "Dimensions",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Field",
+        "section": "",
+        "folded": false,
+        "label": "ElementValueNode 0NetworksNode 1NetworksNode 2NetworksNode 3",
+        "kind": "table",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Field",
+        "section": "",
+        "folded": false,
+        "label": "Map to node color",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Internal attributes",
+        "kind": "switch",
+        "key": "data.fields.hidden",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "explore",
+    "library": "inspect",
+    "name": "Inspect & select",
+    "tab": "inspect",
+    "tabName": "Inspector",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Browse nodes",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Browse edges",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "explore",
+    "library": "inspect",
+    "name": "Inspect & select",
+    "tab": "select",
+    "tabName": "Selection",
+    "items": [
+      {
+        "group": "Current selection",
+        "section": "",
+        "folded": false,
+        "label": "Center",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Current selection",
+        "section": "",
+        "folded": false,
+        "label": "Expand neighbors",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Current selection",
+        "section": "",
+        "folded": false,
+        "label": "Clear",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Attribute",
+        "kind": "select",
+        "key": "selection.node.rule.attribute",
+        "default": "Field",
+        "detail": "Field | Degree | Topic | Query",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Choose by",
+        "kind": "select",
+        "key": "selection.node.rule.Field.entry",
+        "default": "List",
+        "detail": "List | Text",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Categories",
+        "kind": "select",
+        "key": "",
+        "default": "",
+        "detail": "Complexity | Design | Learning | Life science | Networks",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Categories",
+        "kind": "text",
+        "key": "selection.node.rule.Field.values",
+        "default": "",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Replace",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": false,
+        "label": "Add matches",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Select matching nodes",
+        "section": "",
+        "folded": true,
+        "label": "Replace on change",
+        "kind": "switch",
+        "key": "selection.auto",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Recall",
+        "kind": "select",
+        "key": "selection.saved",
+        "default": "",
+        "detail": "Current selection",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Attribute name",
+        "kind": "text",
+        "key": "selection.name",
+        "default": "selection",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "explore",
+    "library": "inspect",
+    "name": "Inspect & select",
+    "tab": "filter",
+    "tabName": "Filters",
+    "items": [
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": false,
+        "label": "Nodes / Edges",
+        "kind": "segmented",
+        "key": "filter.scope",
+        "default": "Nodes",
+        "detail": "Nodes | Edges",
+        "visible": true
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": false,
+        "label": "Attribute",
+        "kind": "select",
+        "key": "filter.node.rule.attribute",
+        "default": "Field",
+        "detail": "Field | Degree | Topic | Query",
+        "visible": true
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": false,
+        "label": "Choose by",
+        "kind": "select",
+        "key": "filter.node.rule.Field.entry",
+        "default": "List",
+        "detail": "List | Text",
+        "visible": true
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": false,
+        "label": "Categories",
+        "kind": "select",
+        "key": "",
+        "default": "",
+        "detail": "Complexity | Design | Learning | Life science | Networks",
+        "visible": true
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": false,
+        "label": "Categories",
+        "kind": "text",
+        "key": "filter.node.rule.Field.values",
+        "default": "",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": true,
+        "label": "Apply to",
+        "kind": "select",
+        "key": "filter.target",
+        "default": "render",
+        "detail": "Drawing only | Drawing and layout",
+        "visible": true
+      },
+      {
+        "group": "Filters",
+        "section": "filters",
+        "folded": true,
+        "label": "Minimum component size",
+        "kind": "number",
+        "key": "filter.component",
+        "default": "1",
+        "detail": "min 1, step 1",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "explore",
+    "library": "inspect",
+    "name": "Inspect & select",
+    "tab": "states",
+    "tabName": "Interaction styles",
+    "items": [
+      {
+        "group": "Picking",
+        "section": "",
+        "folded": false,
+        "label": "Select nodes on click",
+        "kind": "switch",
+        "key": "interaction.nodeClick",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Picking",
+        "section": "",
+        "folded": false,
+        "label": "Select edges on click",
+        "kind": "switch",
+        "key": "interaction.edgeClick",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Picking",
+        "section": "",
+        "folded": false,
+        "label": "Hover nodes",
+        "kind": "switch",
+        "key": "interaction.nodeHover",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Picking",
+        "section": "",
+        "folded": false,
+        "label": "Hover edges",
+        "kind": "switch",
+        "key": "interaction.edgeHover",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": false,
+        "label": "State",
+        "kind": "select",
+        "key": "style.emphasis.state",
+        "default": "Selected",
+        "detail": "Selected | Hover | Highlighted | Other when selected | Other when highlighted",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": false,
+        "label": "Apply to",
+        "kind": "segmented",
+        "key": "style.emphasis.kind",
+        "default": "Nodes",
+        "detail": "Nodes | Edges",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": false,
+        "label": "Size",
+        "kind": "slider with number",
+        "key": "style.emphasis.Selected.Nodes.size",
+        "default": "1",
+        "detail": "min 0, step any",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": false,
+        "label": "Opacity gain",
+        "kind": "slider with number",
+        "key": "style.emphasis.Selected.Nodes.opacity",
+        "default": "1",
+        "detail": "min 0, step any",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": false,
+        "label": "Outline",
+        "kind": "slider with number",
+        "key": "style.emphasis.Selected.Nodes.outline",
+        "default": "1",
+        "detail": "min 0, step any",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Visibility boost",
+        "kind": "switch",
+        "key": "style.emphasis.Selected.Nodes.boost",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Discard",
+        "kind": "switch",
+        "key": "style.emphasis.Selected.Nodes.discard",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Tint",
+        "kind": "colour",
+        "key": "style.emphasis.Selected.Nodes.tint",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Tint alpha",
+        "kind": "slider with number",
+        "key": "style.emphasis.Selected.Nodes.tintAlpha",
+        "default": "1",
+        "detail": "min 0, step any",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Blend",
+        "kind": "colour",
+        "key": "style.emphasis.Selected.Nodes.blend",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Emphasis",
+        "section": "",
+        "folded": true,
+        "label": "Blend alpha",
+        "kind": "slider with number",
+        "key": "style.emphasis.Selected.Nodes.blendAlpha",
+        "default": "0",
+        "detail": "min 0, step any",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "On hover",
+        "kind": "switch",
+        "key": "interaction.hoverConnectedEdges",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "On highlight",
+        "kind": "switch",
+        "key": "interaction.highlightConnectedEdges",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "On selection",
+        "kind": "switch",
+        "key": "interaction.selectedConnectedEdges",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Direction",
+        "kind": "select",
+        "key": "interaction.edgeDirection",
+        "default": "both",
+        "detail": "Both | Incoming | Outgoing",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Dim others on hover",
+        "kind": "switch",
+        "key": "interaction.hoverAffectsOtherElements",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Hover label",
+        "kind": "switch",
+        "key": "interaction.hoverLabel",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Label source",
+        "kind": "select",
+        "key": "interaction.labelSource",
+        "default": "Auto",
+        "detail": "Auto | Topic",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Draw active items on top",
+        "kind": "switch",
+        "key": "interaction.onTop",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "analyze",
+    "library": "analyze",
+    "name": "Analyze",
+    "tab": "metrics",
+    "tabName": "Analysis",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Method",
+        "kind": "select",
+        "key": "",
+        "default": "",
+        "detail": "Degree | Strength | Local clustering | Eigenvector centrality | Betweenness centrality | Dimensionality | Leiden",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Direction",
+        "kind": "select",
+        "key": "analysis.degree.direction",
+        "default": "both",
+        "detail": "Both | Incoming | Outgoing",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Output attribute",
+        "kind": "text",
+        "key": "analysis.degree.output",
+        "default": "degree",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Calculate",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "style",
+    "library": "mapping",
+    "name": "Mapping & style",
+    "tab": "nodes",
+    "tabName": "Nodes",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Find mapping attribute",
+        "kind": "studio-map-board",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Source attribute",
+        "kind": "select",
+        "key": "style.nodes.color.source",
+        "default": "Field",
+        "detail": "Fixed value | Index | Field | Degree | Topic | color | size | outline | outlineColor | position",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Map with",
+        "kind": "select",
+        "key": "style.nodes.color.method.Field",
+        "default": "Categories",
+        "detail": "Categories",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Palette",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Complexity",
+        "kind": "colour",
+        "key": "style.nodes.color.category.0",
+        "default": "#ef8fa7",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Design",
+        "kind": "colour",
+        "key": "style.nodes.color.category.1",
+        "default": "#ffaf64",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Learning",
+        "kind": "colour",
+        "key": "style.nodes.color.category.2",
+        "default": "#bb9af7",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Life science",
+        "kind": "colour",
+        "key": "style.nodes.color.category.3",
+        "default": "#69cdb6",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Networks",
+        "kind": "colour",
+        "key": "style.nodes.color.category.4",
+        "default": "#78afff",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Other values",
+        "kind": "colour",
+        "key": "style.nodes.color.other",
+        "default": "#ef8fa7",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Order",
+        "kind": "select",
+        "key": "style.nodes.color.order",
+        "default": "Alphabetical",
+        "detail": "Frequency | Alphabetical | Natural | Manual",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": true,
+        "label": "Maximum categories",
+        "kind": "number",
+        "key": "style.nodes.color.cap",
+        "default": "64",
+        "detail": "min 1, step any",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Disconnect",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": false,
+        "label": "Size",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.size",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": false,
+        "label": "Opacity",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.opacity",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": true,
+        "label": "Outline scale",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.outline",
+        "default": "1",
+        "detail": "step any",
+        "visible": false
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": true,
+        "label": "Base size",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.baseSize",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": true,
+        "label": "Base opacity",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.baseOpacity",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Node scale",
+        "section": "",
+        "folded": true,
+        "label": "Base outline",
+        "kind": "slider with number",
+        "key": "style.nodes.scale.baseOutline",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "style",
+    "library": "mapping",
+    "name": "Mapping & style",
+    "tab": "edges",
+    "tabName": "Edges",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Find mapping attribute",
+        "kind": "studio-map-board",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Source attribute",
+        "kind": "select",
+        "key": "style.edges.color.source",
+        "default": "@node.color",
+        "detail": "Fixed value | Index | Weight | Node · color | Node · outlineColor",
+        "visible": true
+      },
+      {
+        "group": "Color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Endpoints",
+        "kind": "segmented",
+        "key": "style.edges.color.ends",
+        "default": "Both",
+        "detail": "Both | Source | Target",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": false,
+        "label": "Parallel edges",
+        "kind": "select",
+        "key": "style.edges.geometry.routing",
+        "default": "Off",
+        "detail": "Off | Straight offsets | Curved | Clockwise (directed)",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": false,
+        "label": "Show self-loops",
+        "kind": "switch",
+        "key": "style.edges.geometry.loops",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Arrowhead",
+        "kind": "select",
+        "key": "style.edges.geometry.head",
+        "default": "Triangle",
+        "detail": "Triangle | Diamond | Bar",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Arrowhead scale",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.headScale",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Width scale",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.width",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Opacity scale",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.opacity",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Base width",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.baseWidth",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Base opacity",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.baseOpacity",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Edge geometry",
+        "section": "",
+        "folded": true,
+        "label": "Endpoint trim",
+        "kind": "slider with number",
+        "key": "style.edges.geometry.trim",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "style",
+    "library": "mapping",
+    "name": "Mapping & style",
+    "tab": "labels",
+    "tabName": "Labels",
+    "items": [
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": false,
+        "label": "Visibility",
+        "kind": "segmented",
+        "key": "style.labels.display.visibility",
+        "default": "Auto labels",
+        "detail": "Off | Auto | Selected only",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": false,
+        "label": "Text source",
+        "kind": "select",
+        "key": "style.labels.display.source",
+        "default": "Topic",
+        "detail": "Auto | Node ID | Field | Degree | Topic",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": false,
+        "label": "Font scale",
+        "kind": "slider with number",
+        "key": "style.labels.display.scale",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Font family",
+        "kind": "text",
+        "key": "style.labels.display.family",
+        "default": "system-ui",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Text color",
+        "kind": "colour",
+        "key": "style.labels.display.fill",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Text alpha",
+        "kind": "slider with number",
+        "key": "style.labels.display.alpha",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Outline color",
+        "kind": "colour",
+        "key": "style.labels.display.outline",
+        "default": "#101319",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Outline alpha",
+        "kind": "slider with number",
+        "key": "style.labels.display.outlineAlpha",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Outline width",
+        "kind": "slider with number",
+        "key": "style.labels.display.width",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Offset",
+        "kind": "slider with number",
+        "key": "style.labels.display.offset",
+        "default": "3",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Maximum characters",
+        "kind": "slider with number",
+        "key": "style.labels.display.chars",
+        "default": "50",
+        "detail": "step 1",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Maximum lines",
+        "kind": "number",
+        "key": "style.labels.display.lines",
+        "default": "2",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Maximum labels",
+        "kind": "slider with number",
+        "key": "style.labels.display.budget",
+        "default": "5",
+        "detail": "step 1",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Minimum screen radius",
+        "kind": "slider with number",
+        "key": "style.labels.display.radius",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Stability",
+        "kind": "select",
+        "key": "style.labels.display.stability",
+        "default": "Balanced",
+        "detail": "Stable | Balanced | Responsive",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": true,
+        "label": "Responsiveness",
+        "kind": "select",
+        "key": "style.labels.display.responsiveness",
+        "default": "Balanced",
+        "detail": "Stable | Balanced | Responsive",
+        "visible": true
+      },
+      {
+        "group": "Label display",
+        "section": "",
+        "folded": false,
+        "label": "Find mapping attribute",
+        "kind": "studio-map-board",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Text color mapping",
+        "section": "",
+        "folded": false,
+        "label": "Source attribute",
+        "kind": "select",
+        "key": "style.labels.color.source",
+        "default": "Label settings",
+        "detail": "Label settings | Fixed value | Index | Field | Degree | Topic | Node color",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "style",
+    "library": "mapping",
+    "name": "Mapping & style",
+    "tab": "density",
+    "tabName": "Density",
+    "items": [
+      {
+        "group": "Density layer",
+        "section": "",
+        "folded": false,
+        "label": "Show density",
+        "kind": "switch",
+        "key": "style.density.show",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "style",
+    "library": "mapping",
+    "name": "Mapping & style",
+    "tab": "legends",
+    "tabName": "Legends",
+    "items": [
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Show legends",
+        "kind": "switch",
+        "key": "style.legends.show",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Node colors",
+        "kind": "switch",
+        "key": "style.legends.nodes",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Edge colors",
+        "kind": "switch",
+        "key": "style.legends.edges",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Node sizes",
+        "kind": "switch",
+        "key": "style.legends.size",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Edge widths",
+        "kind": "switch",
+        "key": "style.legends.width",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Label colors",
+        "kind": "switch",
+        "key": "style.legends.labels",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": false,
+        "label": "Density",
+        "kind": "switch",
+        "key": "style.legends.density",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": true,
+        "label": "Avoid docks",
+        "kind": "switch",
+        "key": "style.legends.dock",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": true,
+        "label": "Scale",
+        "kind": "slider with number",
+        "key": "style.legends.scale",
+        "default": "1",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": true,
+        "label": "Bar height",
+        "kind": "slider with number",
+        "key": "style.legends.height",
+        "default": "100",
+        "detail": "step 1",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": true,
+        "label": "Maximum characters",
+        "kind": "slider with number",
+        "key": "style.legends.chars",
+        "default": "30",
+        "detail": "step 1",
+        "visible": true
+      },
+      {
+        "group": "Legends",
+        "section": "legends",
+        "folded": true,
+        "label": "Maximum rows",
+        "kind": "slider with number",
+        "key": "style.legends.rows",
+        "default": "12",
+        "detail": "step 1",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "motion",
+    "library": "layout",
+    "name": "Layout",
+    "tab": "layout",
+    "tabName": "Layout",
+    "items": [
+      {
+        "group": "Position nodes",
+        "section": "",
+        "folded": false,
+        "label": "Algorithm",
+        "kind": "select",
+        "key": "layout.algorithm",
+        "default": "static",
+        "detail": "Force (worker) | Force (GPU/WebGL2) | D3 Force 3D (worker) | Jitter (worker) | Static (no layout)",
+        "visible": true
+      },
+      {
+        "group": "Position nodes",
+        "section": "",
+        "folded": false,
+        "label": "Start positions",
+        "kind": "select",
+        "key": "layout.position",
+        "default": "_helios_visuals_position",
+        "detail": "Current positions | Random positions (2D square)",
+        "visible": true
+      },
+      {
+        "group": "Position nodes",
+        "section": "",
+        "folded": false,
+        "label": "Run force layout",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "scene",
+    "library": "scene",
+    "name": "Scene & effects",
+    "tab": "canvas",
+    "tabName": "Scene",
+    "items": [
+      {
+        "group": "Canvas",
+        "section": "",
+        "folded": false,
+        "label": "Dimension",
+        "kind": "mode switch",
+        "key": "scene.dim",
+        "default": "2D",
+        "detail": "2D | 3D",
+        "visible": true
+      },
+      {
+        "group": "Canvas",
+        "section": "",
+        "folded": false,
+        "label": "Background",
+        "kind": "colour",
+        "key": "scene.background",
+        "default": "#101319",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Canvas",
+        "section": "",
+        "folded": false,
+        "label": "Blending",
+        "kind": "select",
+        "key": "scene.blend",
+        "default": "Smooth",
+        "detail": "Alpha | Smooth | Additive | Screen | Max | Additive (normalized) | Additive (tonemapped) | Additive (normalized bright)",
+        "visible": true
+      },
+      {
+        "group": "Canvas",
+        "section": "",
+        "folded": true,
+        "label": "Background alpha",
+        "kind": "slider with number",
+        "key": "scene.alpha",
+        "default": "1",
+        "detail": "min 0, max 1, step any",
+        "visible": true
+      },
+      {
+        "group": "Canvas",
+        "section": "",
+        "folded": true,
+        "label": "Interface theme",
+        "kind": "segmented",
+        "key": "scene.theme",
+        "default": "Dark",
+        "detail": "Light | Dark",
+        "visible": true
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": false,
+        "label": "Enable shading",
+        "kind": "switch",
+        "key": "scene.lit",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": false,
+        "label": "Light coordinates",
+        "kind": "segmented",
+        "key": "scene.direction.representation",
+        "default": "xyz",
+        "detail": "XYZ | Az·El",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": false,
+        "label": "Light color",
+        "kind": "colour",
+        "key": "scene.light",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": false,
+        "label": "Diffuse intensity",
+        "kind": "slider with number",
+        "key": "scene.diffuse",
+        "default": "0.5",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Shade nodes",
+        "kind": "switch",
+        "key": "scene.shadeNodes",
+        "default": "true",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Shade edges",
+        "kind": "switch",
+        "key": "scene.shadeEdges",
+        "default": "false",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Ambient top",
+        "kind": "colour",
+        "key": "scene.top",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Ambient bottom",
+        "kind": "colour",
+        "key": "scene.bottom",
+        "default": "#a3a3a3",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Ambient intensity",
+        "kind": "slider with number",
+        "key": "scene.ambient",
+        "default": "1",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Specular color",
+        "kind": "colour",
+        "key": "scene.specColor",
+        "default": "#ffffff",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Specular intensity",
+        "kind": "slider with number",
+        "key": "scene.spec",
+        "default": "0",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Shading",
+        "section": "shading",
+        "folded": true,
+        "label": "Shininess",
+        "kind": "slider with number",
+        "key": "scene.shininess",
+        "default": "48",
+        "detail": "min 1, step 1",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": false,
+        "label": "Enable ambient occlusion",
+        "kind": "switch",
+        "key": "scene.ao",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": false,
+        "label": "Strength",
+        "kind": "slider with number",
+        "key": "scene.strength",
+        "default": "1.5",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": false,
+        "label": "Radius",
+        "kind": "slider with number",
+        "key": "scene.radius",
+        "default": "50",
+        "detail": "min 1, step any",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Mode",
+        "kind": "select",
+        "key": "scene.aoMode",
+        "default": "Fast SSAO",
+        "detail": "Fast SSAO | Smooth SSAO",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Quality",
+        "kind": "select",
+        "key": "scene.quality",
+        "default": "Medium",
+        "detail": "Low | Medium | High | Ultra",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Include nodes",
+        "kind": "switch",
+        "key": "scene.aoNodes",
+        "default": "true",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Include edges",
+        "kind": "switch",
+        "key": "scene.aoEdges",
+        "default": "false",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Bias",
+        "kind": "slider with number",
+        "key": "scene.bias",
+        "default": "0.02",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Intensity scale",
+        "kind": "slider with number",
+        "key": "scene.fastScale",
+        "default": "1.25",
+        "detail": "min 0, step any",
+        "visible": false
+      },
+      {
+        "group": "Ambient occlusion",
+        "section": "occlusion",
+        "folded": true,
+        "label": "Intensity shift",
+        "kind": "slider with number",
+        "key": "scene.fastShift",
+        "default": "0.05",
+        "detail": "min 0, step any",
+        "visible": false
+      }
+    ]
+  },
+  {
+    "panel": "scene",
+    "library": "scene",
+    "name": "Scene & effects",
+    "tab": "camera",
+    "tabName": "Camera",
+    "items": [
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": false,
+        "label": "Zoom",
+        "kind": "studio-camera-options",
+        "key": "camera.zoom",
+        "default": "1.35024705709683",
+        "detail": "min 0.001, step any",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": false,
+        "label": "Frame",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": false,
+        "label": "Zoom",
+        "kind": "slider with number",
+        "key": "camera.zoom",
+        "default": "1.35024705709683",
+        "detail": "min 0.001, step any",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": false,
+        "label": "Keep graph in view",
+        "kind": "switch",
+        "key": "camera.autoFit",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": true,
+        "label": "Fit interval (ms)",
+        "kind": "slider with number",
+        "key": "camera.autoFitIntervalMs",
+        "default": "900",
+        "detail": "min 100, max 5000, step 1",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": true,
+        "label": "Animate moves",
+        "kind": "switch",
+        "key": "camera.animation",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Camera",
+        "section": "camera",
+        "folded": true,
+        "label": "Duration (ms)",
+        "kind": "slider with number",
+        "key": "camera.animationDurationMs",
+        "default": "520",
+        "detail": "min 0, step 1",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "scene",
+    "library": "scene",
+    "name": "Scene & effects",
+    "tab": "advanced",
+    "tabName": "Rendering",
+    "items": [
+      {
+        "group": "Rendering",
+        "section": "",
+        "folded": false,
+        "label": "Supersampling",
+        "kind": "select",
+        "key": "scene.samples",
+        "default": "Auto",
+        "detail": "Off | Auto | 2×",
+        "visible": true
+      },
+      {
+        "group": "Rendering",
+        "section": "",
+        "folded": false,
+        "label": "Semantic zoom exponent",
+        "kind": "slider with number",
+        "key": "scene.zoom",
+        "default": "0",
+        "detail": "step any",
+        "visible": true
+      },
+      {
+        "group": "Rendering",
+        "section": "",
+        "folded": false,
+        "label": "Blend nodes",
+        "kind": "switch",
+        "key": "scene.blendNodes",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Rendering",
+        "section": "",
+        "folded": false,
+        "label": "Edge depth write",
+        "kind": "switch",
+        "key": "scene.depth",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Rendering",
+        "section": "",
+        "folded": false,
+        "label": "Clamp edge widths",
+        "kind": "switch",
+        "key": "scene.clamp",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": false,
+        "label": "Fast edge lines",
+        "kind": "switch",
+        "key": "scene.fast",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": false,
+        "label": "Adaptive edges",
+        "kind": "switch",
+        "key": "scene.adaptive",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Slow frame threshold (ms)",
+        "kind": "slider with number",
+        "key": "scene.slow",
+        "default": "66",
+        "detail": "step 1",
+        "visible": false
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Consecutive slow frames",
+        "kind": "slider with number",
+        "key": "scene.frames",
+        "default": "12",
+        "detail": "step 1",
+        "visible": false
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Probe interval (ms)",
+        "kind": "slider with number",
+        "key": "scene.probe",
+        "default": "900",
+        "detail": "step 1",
+        "visible": false
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Interaction hold (ms)",
+        "kind": "slider with number",
+        "key": "scene.hold",
+        "default": "180",
+        "detail": "step 1",
+        "visible": false
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Fast during camera motion",
+        "kind": "switch",
+        "key": "scene.fastCamera",
+        "default": "true",
+        "detail": "",
+        "visible": false
+      },
+      {
+        "group": "Edge performance",
+        "section": "",
+        "folded": true,
+        "label": "Fast during layout",
+        "kind": "switch",
+        "key": "scene.fastLayout",
+        "default": "true",
+        "detail": "",
+        "visible": false
+      }
+    ]
+  },
+  {
+    "panel": "output",
+    "library": "export",
+    "name": "Export",
+    "tab": "figure",
+    "tabName": "Figure",
+    "items": [
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "File type",
+        "kind": "segmented",
+        "key": "figure.format",
+        "default": "png",
+        "detail": "PNG | SVG",
+        "visible": true
+      },
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "SVG content",
+        "kind": "select",
+        "key": "figure.svgMode",
+        "default": "auto",
+        "detail": "Auto | Vector | Hybrid",
+        "visible": false
+      },
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "Size",
+        "kind": "select",
+        "key": "figure.preset",
+        "default": "window@x2",
+        "detail": "Window | Window @2x | Window @4x | 1080p | 4K | 8K | Custom",
+        "visible": true
+      },
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "Width (px)",
+        "kind": "number",
+        "key": "figure.width",
+        "default": "2732",
+        "detail": "min 1, step 1",
+        "visible": false
+      },
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "Height (px)",
+        "kind": "number",
+        "key": "figure.height",
+        "default": "5200",
+        "detail": "min 1, step 1",
+        "visible": false
+      },
+      {
+        "group": "Save figure",
+        "section": "",
+        "folded": false,
+        "label": "File name",
+        "kind": "text",
+        "key": "figure.baseName",
+        "default": "figure",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Output",
+        "kind": "",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Labels",
+        "kind": "switch",
+        "key": "figure.includeLabels",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Legends",
+        "kind": "switch",
+        "key": "figure.includeLegends",
+        "default": "true",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Legend scale",
+        "kind": "slider with number",
+        "key": "figure.legendScale",
+        "default": "1",
+        "detail": "min 0.01, step any",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Respect panel margins",
+        "kind": "switch",
+        "key": "figure.includeInterface",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Transparent background",
+        "kind": "switch",
+        "key": "figure.transparentBackground",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Alpha",
+        "kind": "select",
+        "key": "figure.alphaMode",
+        "default": "straight",
+        "detail": "Straight | Premultiplied",
+        "visible": false
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Supersampling",
+        "kind": "select",
+        "key": "figure.supersampling",
+        "default": "1",
+        "detail": "1× | 2× | 4×",
+        "visible": true
+      },
+      {
+        "group": "",
+        "section": "",
+        "folded": true,
+        "label": "Show crop on graph",
+        "kind": "switch",
+        "key": "figure.showFrame",
+        "default": "false",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "output",
+    "library": "export",
+    "name": "Export",
+    "tab": "network",
+    "tabName": "Network",
+    "items": [
+      {
+        "group": "",
+        "section": "",
+        "folded": false,
+        "label": "Download network",
+        "kind": "button",
+        "key": "",
+        "default": "",
+        "detail": "",
+        "visible": true
+      }
+    ]
+  },
+  {
+    "panel": "output",
+    "library": "export",
+    "name": "Export",
+    "tab": "workspace",
+    "tabName": "Workspace",
+    "items": []
+  }
+]

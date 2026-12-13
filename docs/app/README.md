@@ -21,6 +21,17 @@ test specifically requires that override.
 Mapper, appearance, and edge defaults come from Helios internals rather than
 app-specific setup.
 
+### The workspace interface (`?interface=studio`)
+
+Pass `?interface=studio` to boot the app with the workspace interface of
+`helios-web/ui` in place of the standard panels: a navigation rail, docks, the
+canvas toolbar and the registered views (Mapping & style, Layout, Scene &
+effects). `viewer`, `panels` and `none` name the other presets. The app gives
+the name to the engine (`new Helios(network, { ui: { preset } })`), so the flag
+works the same in a packaged app. Without the parameter the app is as before. The panels of the workspace are still being
+added, so data, filters, the inspector and export are in the standard panels
+only.
+
 ### Editing and selection
 
 Open **Inspector** to inspect a node or edge. Turn on **Edit network** to change attributes, add elements, move or pin nodes, or delete the selection. The top row contains the pointer, area selection tools, and editing tools. Fit, layout, and zoom sit below the Helios icon. For a read-only presentation without the panel or selection tools, use `?inspector=0&areaSelection=0`. See the [editing guide](../network-editing.md).

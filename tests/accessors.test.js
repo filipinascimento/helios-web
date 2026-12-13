@@ -911,6 +911,37 @@ test('setMode() updates projection, active layout mode, and emits a mode change 
   }]);
 });
 
+test('cameraBasis gives the unit right, up and forward vectors of the camera as new arrays', () => {
+  const helios = Object.create(Helios.prototype);
+  // Before a renderer is available: an unrotated camera.
+  assert.deepEqual(helios.cameraBasis(), { right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, -1] });
+
+  let updates = 0;
+  helios.renderer = {
+    camera: {
+      right: new Float32Array([0, 0, -2]),
+      up: new Float32Array([0, 3, 0]),
+      forward: new Float32Array([-1, 0, 0]),
+      updateBasis: () => { updates += 1; },
+    },
+  };
+  const basis = helios.cameraBasis();
+  // The camera brings its basis up to date first, and the vectors are of unit length.
+  assert.equal(updates, 1);
+  assert.deepEqual(basis, { right: [0, 0, -1], up: [0, 1, 0], forward: [-1, 0, 0] });
+  // The caller's own copies: a change does not reach the camera, and the next call gives other arrays.
+  basis.right[0] = 9;
+  assert.equal(helios.renderer.camera.right[0], 0);
+  assert.notEqual(helios.cameraBasis().right, basis.right);
+  // A view direction (x right, y up, z toward the viewer) in world space: x * right + y * up - z * forward.
+  const { right, up, forward } = helios.cameraBasis();
+  const world = [0, 1, 2].map((index) => (0 * right[index]) + (0 * up[index]) - (1 * forward[index]));
+  assert.deepEqual(world, [1, 0, 0]);
+  // A vector that is not finite falls back to the unrotated one.
+  helios.renderer.camera.up = [Number.NaN, 0, 0];
+  assert.deepEqual(helios.cameraBasis().up, [0, 1, 0]);
+});
+
 test('camera pose helpers expose capture, apply, and transition through Helios', async () => {
   const calls = { requestRender: 0, updateMatrices: 0 };
   const helios = Object.create(Helios.prototype);

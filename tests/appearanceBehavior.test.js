@@ -202,3 +202,69 @@ test('appearance behavior serializes and restores public appearance config', () 
   assert.equal(restored.ambientOcclusionStrength(), 2.4);
   assert.equal(restored.ambientOcclusionQuality(), 'ultra');
 });
+
+test('appearance state entries describe the control each value takes', () => {
+  const { appearance } = attachAppearanceBehavior();
+  const entries = appearance.stateEntries();
+
+  // A number has a least value, the ends of its slider and a step.
+  assert.deepEqual(
+    { ...entries.nodeSizeScale.ui, label: undefined },
+    { label: undefined, controller: 'slider', min: 0, sliderMin: 0, sliderMax: 5, step: 0.05 },
+  );
+  assert.deepEqual(
+    { ...entries.edgeAdaptiveQualityProbeIntervalMs.ui, label: undefined },
+    { label: undefined, controller: 'slider', min: 0, max: 60000, sliderMin: 100, sliderMax: 10000, step: 50 },
+  );
+  assert.deepEqual(
+    { ...entries.shadedLightDirectionX.ui, label: undefined },
+    { label: undefined, controller: 'auto', min: -1, max: 1, step: 0.01 },
+  );
+  for (const [name, entry] of Object.entries(entries)) {
+    if (entry.type !== 'number') continue;
+    assert.ok(Number.isFinite(entry.ui.min), `${name} has a least value`);
+    assert.ok(Number.isFinite(entry.ui.step) && entry.ui.step > 0, `${name} has a step`);
+    if (entry.ui.controller === 'slider') {
+      assert.ok(entry.ui.sliderMax > entry.ui.sliderMin, `${name} has a slider range`);
+      assert.ok(entry.ui.sliderMin >= entry.ui.min, `${name}: the slider starts inside the limits`);
+      if (entry.ui.max !== undefined) assert.ok(entry.ui.sliderMax <= entry.ui.max, `${name}: the slider ends inside the limits`);
+    }
+  }
+
+  // An array names its control.
+  assert.equal(entries.shadedLightDirection.ui.controller, 'direction');
+  assert.equal(entries.shadedLightDirection.ui.mode, 'light');
+  for (const name of ['background', 'shadedLightColor', 'shadedAmbientTopColor', 'shadedAmbientBottomColor', 'shadedSpecularColor']) {
+    assert.equal(entries[name].ui.controller, 'color', name);
+  }
+  for (const [name, entry] of Object.entries(entries)) {
+    // clearColor is the background under its older name: no view shows it twice.
+    if (entry.type === 'array' && name !== 'clearColor') assert.notEqual(entry.ui.controller, 'auto', `${name} names its control`);
+  }
+
+  // A text with a fixed set of values lists them.
+  assert.deepEqual(entries.edgeArrowHead.ui, { label: 'Arrowhead', controller: 'select', options: ['triangle', 'diamond', 'bar'] });
+  assert.deepEqual(entries.ambientOcclusionMode.ui.options, ['fast', 'smooth']);
+  for (const [name, entry] of Object.entries(entries)) {
+    if (entry.type !== 'string') continue;
+    assert.equal(entry.ui.controller, 'select', `${name} is a choice`);
+    assert.ok(entry.ui.options.includes(entry.default), `${name}: the default is one of the options`);
+  }
+});
+
+test('appearance defaults before the renderer exists are the renderer defaults', () => {
+  const helios = createAppearanceHeliosHarness();
+  helios.renderer = null;
+  helios.options = { clearColor: [0.2, 0.3, 0.4, 1] };
+  const { appearance } = attachAppearanceBehavior(helios);
+  const entries = appearance.stateEntries();
+
+  // The graph layer starts with no outline scale and half edge opacity.
+  assert.equal(entries.nodeOutlineWidthScale.default, 0);
+  assert.equal(entries.edgeOpacityScale.default, 0.5);
+  // The background is the colour the renderer will start with, never null:
+  // a reset writes the default back through background(color).
+  assert.deepEqual(entries.background.default, [0.2, 0.3, 0.4, 1]);
+  assert.deepEqual(helios.background(), [0.2, 0.3, 0.4, 1]);
+  assert.notEqual(helios.background(), helios.options.clearColor, 'a copy');
+});

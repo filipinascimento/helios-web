@@ -20,6 +20,7 @@ import {
   applyOtherElementsState,
   applySelectedConnectedEdges,
   ensureInteractionStateStyleDefaults,
+  interactionStyleEntry,
   syncPicking,
 } from './interactionShared.js';
 
@@ -333,6 +334,18 @@ export class SelectionBehavior extends Behavior {
         setter: (value) => this.setSelectorRules(value, { silent: true }),
         subscribe: subscribe('selectors.node.rules'),
       },
+      selectedNodeStyle: interactionStyleEntry(this, {
+        kind: 'node',
+        state: 'SELECTED',
+        label: 'Selected Node Style',
+        description: 'Style of selected nodes: sizeMul, opacityMul, outlineMul, discard, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
+      selectedEdgeStyle: interactionStyleEntry(this, {
+        kind: 'edge',
+        state: 'SELECTED',
+        label: 'Selected Edge Style',
+        description: 'Style of selected edges: widthMul, opacityMul, discard, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
       otherSelectedNodeStyle: {
         description: 'Style applied to non-selected nodes while nodes are selected.',
         default: { ...this.state.otherSelectedNodeStyle },

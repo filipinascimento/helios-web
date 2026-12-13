@@ -400,6 +400,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
       bindings: [
         {
           key: 'alphaCurrent',
+          group: 'temperature',
           label: 'Temp.',
           type: 'display',
           get: () => Number(this.settings.alpha ?? DEFAULT_SETTINGS.alpha),
@@ -417,6 +418,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'forcesStrength',
+          group: 'forces',
           label: 'Force strength',
           type: 'number',
           min: 0,
@@ -427,6 +429,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'forcesRatio',
+          group: 'solver',
           ...withLogScaleBinding({
             label: 'Force ratio',
             min: 0.01,
@@ -437,6 +440,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'repulsiveExponent',
+          group: 'solver',
           label: 'Repulsion exp.',
           type: 'number',
           min: 0.1,
@@ -447,6 +451,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'attractiveExponent',
+          group: 'solver',
           label: 'Attraction exp.',
           type: 'number',
           min: 0.1,
@@ -457,6 +462,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'gravity',
+          group: 'forces',
           ...withLogScaleBinding({
             label: 'Gravity',
             min: 0.0005,
@@ -467,6 +473,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'viscosity',
+          group: 'solver',
           label: 'Viscosity',
           type: 'number',
           min: 0,
@@ -477,6 +484,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'linkDistance',
+          group: 'forces',
           label: 'Link distance',
           type: 'number',
           min: 1,
@@ -487,6 +495,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'collisionEnabled',
+          group: 'solver',
           label: 'Collision',
           type: 'boolean',
           get: () => Boolean(this.settings.collisionEnabled),
@@ -494,6 +503,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'collisionRadius',
+          group: 'solver',
           label: 'Collision radius',
           type: 'number',
           min: 0,
@@ -504,6 +514,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'forceNormalizationType',
+          group: 'solver',
           label: 'Normalize by',
           type: 'select',
           options: [
@@ -516,6 +527,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'autoStopAtAlphaMin',
+          group: 'temperature',
           label: 'Stop at min temp',
           type: 'boolean',
           get: () => this.settings.autoStopAtAlphaMin !== false,
@@ -523,6 +535,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'alphaDecay',
+          group: 'temperature',
           ...createZeroableUnitLogBinding({
             label: 'Temp. decay',
           }),
@@ -531,6 +544,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'alphaTarget',
+          group: 'temperature',
           ...createZeroableUnitLogBinding({
             label: 'Temp. target',
           }),
@@ -539,6 +553,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'alphaMin',
+          group: 'temperature',
           ...createZeroableUnitLogBinding({
             label: 'Temp. min',
           }),
@@ -547,6 +562,7 @@ export class D3Force3DLayout extends WorkerPositionLayout {
         },
         {
           key: 'recenter',
+          group: 'solver',
           label: 'Recenter',
           type: 'boolean',
           get: () => this.settings.recenter !== false,

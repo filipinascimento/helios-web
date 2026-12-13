@@ -235,10 +235,11 @@ export class LegendsBehavior extends Behavior {
       showEdgeColor: booleanEntry('showEdgeColor', 'Edge Colors'),
       showNodeSize: booleanEntry('showNodeSize', 'Node Sizes'),
       showEdgeWidth: booleanEntry('showEdgeWidth', 'Edge Widths'),
-      maxChars: numberEntry('maxChars', 'Max Chars', { min: 0, max: 80, step: 1 }),
-      maxRows: numberEntry('maxRows', 'Max Rows', { min: 1, max: 8, step: 1 }),
-      scale: numberEntry('scale', 'Scale', { min: 0.25, max: 4, step: 0.05 }),
-      continuousHeight: numberEntry('continuousHeight', 'Bar Height', { min: 24, max: 260, step: 1 }),
+      // `min` and `max` are the limits the legend controller applies; `sliderMin` and `sliderMax` the range of a slider.
+      maxChars: numberEntry('maxChars', 'Max Chars', { min: 0, max: 512, step: 1, sliderMin: 1, sliderMax: 120 }),
+      maxRows: numberEntry('maxRows', 'Max Rows', { min: 1, max: 8, step: 1, sliderMin: 1, sliderMax: 8 }),
+      scale: numberEntry('scale', 'Scale', { min: 0.6, max: 3, step: 0.05, sliderMin: 0.6, sliderMax: 3 }),
+      continuousHeight: numberEntry('continuousHeight', 'Bar Height', { min: 72, max: 320, step: 1, sliderMin: 72, sliderMax: 320 }),
       titles: {
         description: 'Custom legend titles.',
         default: cloneTitles(this.state.titles),

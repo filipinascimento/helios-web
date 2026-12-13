@@ -1,0 +1,3190 @@
+[
+  {
+    "key": "behaviors.appearance.ambientOcclusion",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "supported": false,
+      "enabled": false,
+      "nodes": true,
+      "edges": false,
+      "strength": 1.5,
+      "radius": 50,
+      "bias": 0.02,
+      "mode": "fast",
+      "intensityScale": 1.25,
+      "intensityShift": 0.05,
+      "quality": "medium"
+    },
+    "ui": {
+      "label": "Ambient Occlusion",
+      "controller": "object"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionBias",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.02,
+    "ui": {
+      "label": "Bias",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.bias"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionEdges",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Edges",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.edges"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionEnabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Ambient Occlusion",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.enabled"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionIntensityScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1.25,
+    "ui": {
+      "label": "Fast Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.intensityScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionIntensityShift",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.05,
+    "ui": {
+      "label": "Fast Shift",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.intensityShift"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionMode",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "fast",
+    "ui": {
+      "label": "Mode",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.mode"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionNodes",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Nodes",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.nodes"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionQuality",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "medium",
+    "ui": {
+      "label": "Quality",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.quality"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionRadius",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 50,
+    "ui": {
+      "label": "Radius",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.radius"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.ambientOcclusionStrength",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1.5,
+    "ui": {
+      "label": "Strength",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.ambientOcclusion.strength"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.background",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Background",
+      "controller": "color"
+    },
+    "aliases": [
+      "appearance.background"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.clearColor",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "ui": {
+      "label": "Clear Color",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.background"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQuality",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "enabled": false,
+      "slowFrameThresholdMs": 66,
+      "averageWindowFrames": 12,
+      "probeIntervalMs": 900,
+      "interactionHoldMs": 180,
+      "fastDuringCamera": true,
+      "fastDuringLayout": true,
+      "slowFrameConsecutiveFrames": 12,
+      "cameraIdleMs": 180,
+      "active": false,
+      "manualFastRendering": false,
+      "reason": "disabled",
+      "lastRenderMs": null,
+      "qualityFrameAverageMs": null,
+      "qualityFrameSampleCount": 0
+    },
+    "ui": {
+      "label": "Adaptive Edge Quality",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualityEnabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Adaptive Edges",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.enabled"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualityFastDuringCamera",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Fast During Camera",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.fastDuringCamera"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualityFastDuringLayout",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Fast During Layout",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.fastDuringLayout"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualityInteractionHoldMs",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 180,
+    "ui": {
+      "label": "Interaction Hold",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.interactionHoldMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualityProbeIntervalMs",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 900,
+    "ui": {
+      "label": "Probe Interval",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.probeIntervalMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualitySlowFrameConsecutiveFrames",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 12,
+    "ui": {
+      "label": "Averaging Frames",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.slowFrameConsecutiveFrames"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeAdaptiveQualitySlowFrameThresholdMs",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 66,
+    "ui": {
+      "label": "Slow Frame Threshold",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.adaptiveQuality.slowFrameThresholdMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeArrowHead",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "triangle",
+    "ui": {
+      "label": "Arrowhead",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.arrowHead"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeArrowScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Arrowhead Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.arrowScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeDecoration",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "solid",
+    "ui": {
+      "label": "Edge Style",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.decoration"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeDepthWrite",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Edge Depth Write",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.depthWrite"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeEndpointTrim",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.8,
+    "ui": {
+      "label": "Edge Endpoint Trim",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.endpointTrim"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeFastRendering",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Fast Edge Lines",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.fastRendering"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeOpacityBase",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Edge Opacity Base",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.opacityBase"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeOpacityScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Edge Opacity Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.opacityScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeRouting",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "off",
+    "ui": {
+      "label": "Parallel edges",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.routing"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeSelfLoops",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Show self-loops",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.selfLoops"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "decoration": "solid",
+      "arrowScale": 1,
+      "arrowHead": "triangle",
+      "routing": "off",
+      "selfLoops": false,
+      "widthScale": 1,
+      "widthBase": 0,
+      "opacityScale": 1,
+      "opacityBase": 0,
+      "endpointTrim": 0.8,
+      "clampToNodeDiameter": true,
+      "depthWrite": false,
+      "fastRendering": false,
+      "adaptiveQuality": {
+        "enabled": false,
+        "slowFrameThresholdMs": 66,
+        "averageWindowFrames": 12,
+        "probeIntervalMs": 900,
+        "interactionHoldMs": 180,
+        "fastDuringCamera": true,
+        "fastDuringLayout": true,
+        "slowFrameConsecutiveFrames": 12,
+        "cameraIdleMs": 180,
+        "active": false,
+        "manualFastRendering": false,
+        "reason": "disabled",
+        "lastRenderMs": null,
+        "qualityFrameAverageMs": null,
+        "qualityFrameSampleCount": 0
+      }
+    },
+    "ui": {
+      "label": "Edge Style",
+      "controller": "object"
+    },
+    "aliases": [
+      "appearance.edgeStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeTransparencyMode",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "weighted",
+    "ui": {
+      "label": "Edge Transparency",
+      "controller": "select",
+      "options": [
+        "weighted",
+        "alpha",
+        "max"
+      ]
+    },
+    "aliases": [
+      "appearance.edgeTransparencyMode"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeWidthBase",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Edge Width Base",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.widthBase"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeWidthClampToNodeDiameter",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Clamp Edge Widths",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.edgeStyle.clampToNodeDiameter"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.edgeWidthScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Edge Width Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.edgeStyle.widthScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeBlendWithEdges",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Blend Nodes",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.nodeStyle.blendWithEdges"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeOpacityBase",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Node Opacity Base",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.opacityBase"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeOpacityScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Node Opacity Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.opacityScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeOutlineWidthBase",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Outline Width Base",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.outlineWidthBase"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeOutlineWidthScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Outline Width Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.outlineWidthScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeShape",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "circle",
+    "ui": {
+      "label": "Node Shape",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.shape"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeSizeBase",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Node Size Base",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.sizeBase"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeSizeScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Node Size Scale",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.sizeScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.nodeStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "sizeScale": 1,
+      "sizeBase": 0,
+      "shape": "circle",
+      "opacityScale": 1,
+      "opacityBase": 0,
+      "outlineWidthScale": 1,
+      "outlineWidthBase": 0,
+      "semanticZoomExponent": 0,
+      "blendWithEdges": false
+    },
+    "ui": {
+      "label": "Node Style",
+      "controller": "object"
+    },
+    "aliases": [
+      "appearance.nodeStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.semanticZoomExponent",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Semantic Zoom Exp.",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.nodeStyle.semanticZoomExponent"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shaded",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "enabled": false,
+      "nodes": true,
+      "edges": false,
+      "lightDirection": [
+        0.577350269,
+        0.577350269,
+        0.577350269
+      ],
+      "lightColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "ambientTopColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "ambientBottomColor": [
+        0.6392156862745098,
+        0.6392156862745098,
+        0.6392156862745098,
+        1
+      ],
+      "diffuseStrength": 0.5,
+      "ambientStrength": 1,
+      "specularColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "specularStrength": 0,
+      "shininess": 48
+    },
+    "ui": {
+      "label": "Shading",
+      "controller": "object"
+    },
+    "aliases": [
+      "appearance.shaded"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedAmbientBottomColor",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      0.6392156862745098,
+      0.6392156862745098,
+      0.6392156862745098,
+      1
+    ],
+    "ui": {
+      "label": "Ambient Bottom",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.ambientBottomColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedAmbientStrength",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Ambient",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.ambientStrength"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedAmbientTopColor",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "ui": {
+      "label": "Ambient Top",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.ambientTopColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedDiffuseStrength",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.5,
+    "ui": {
+      "label": "Diffuse",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.diffuseStrength"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedEdges",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Edges",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.shaded.edges"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedEnabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Shaded",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.shaded.enabled"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedLightColor",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "ui": {
+      "label": "Light Color",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.lightColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedLightDirection",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      0.577350269,
+      0.577350269,
+      0.577350269
+    ],
+    "ui": {
+      "label": "Light Direction",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.lightDirection"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedLightDirectionX",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.577350269,
+    "ui": {
+      "label": "Light X",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.lightDirection.0"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedLightDirectionY",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.577350269,
+    "ui": {
+      "label": "Light Y",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.lightDirection.1"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedLightDirectionZ",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0.577350269,
+    "ui": {
+      "label": "Light Z",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.lightDirection.2"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedNodes",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Nodes",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "appearance.shaded.nodes"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedShininess",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 48,
+    "ui": {
+      "label": "Shininess",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.shininess"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedSpecularColor",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "ui": {
+      "label": "Specular Color",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.specularColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.shadedSpecularStrength",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Specular",
+      "controller": "auto"
+    },
+    "aliases": [
+      "appearance.shaded.specularStrength"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.state",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "options": {
+        "background": null,
+        "edgeTransparencyMode": "weighted",
+        "supersampling": "auto",
+        "nodeStyle": {
+          "sizeScale": 1,
+          "sizeBase": 0,
+          "shape": "circle",
+          "opacityScale": 1,
+          "opacityBase": 0,
+          "outlineWidthScale": 1,
+          "outlineWidthBase": 0,
+          "semanticZoomExponent": 0,
+          "blendWithEdges": false
+        },
+        "edgeStyle": {
+          "decoration": "solid",
+          "arrowScale": 1,
+          "arrowHead": "triangle",
+          "routing": "off",
+          "selfLoops": false,
+          "widthScale": 1,
+          "widthBase": 0,
+          "opacityScale": 1,
+          "opacityBase": 0,
+          "endpointTrim": 0.8,
+          "clampToNodeDiameter": true,
+          "depthWrite": false,
+          "fastRendering": false,
+          "adaptiveQuality": {
+            "enabled": false,
+            "slowFrameThresholdMs": 66,
+            "averageWindowFrames": 12,
+            "probeIntervalMs": 900,
+            "interactionHoldMs": 180,
+            "fastDuringCamera": true,
+            "fastDuringLayout": true,
+            "slowFrameConsecutiveFrames": 12,
+            "cameraIdleMs": 180,
+            "active": false,
+            "manualFastRendering": false,
+            "reason": "disabled",
+            "lastRenderMs": null,
+            "qualityFrameAverageMs": null,
+            "qualityFrameSampleCount": 0
+          }
+        },
+        "shaded": {
+          "enabled": false,
+          "nodes": true,
+          "edges": false,
+          "lightDirection": [
+            0.577350269,
+            0.577350269,
+            0.577350269
+          ],
+          "lightColor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "ambientTopColor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "ambientBottomColor": [
+            0.6392156862745098,
+            0.6392156862745098,
+            0.6392156862745098,
+            1
+          ],
+          "diffuseStrength": 0.5,
+          "ambientStrength": 1,
+          "specularColor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "specularStrength": 0,
+          "shininess": 48
+        },
+        "ambientOcclusion": {
+          "supported": false,
+          "enabled": false,
+          "nodes": true,
+          "edges": false,
+          "strength": 1.5,
+          "radius": 50,
+          "bias": 0.02,
+          "mode": "fast",
+          "intensityScale": 1.25,
+          "intensityShift": 0.05,
+          "quality": "medium"
+        }
+      }
+    },
+    "ui": {},
+    "aliases": [
+      "appearance.state"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.appearance.supersampling",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "auto",
+    "ui": {
+      "label": "Supersampling",
+      "controller": "select",
+      "options": [
+        "auto",
+        "off",
+        "on"
+      ]
+    },
+    "aliases": [
+      "appearance.supersampling"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.filters.enabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Enabled",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "filters.enabled"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.filters.minComponentSize",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Min component size",
+      "controller": "number"
+    },
+    "aliases": [
+      "filters.minComponentSize"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.filters.rules",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [],
+    "ui": {
+      "label": "Rules",
+      "controller": "custom"
+    },
+    "aliases": [
+      "filters.rules"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.filters.scope",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "render",
+    "ui": {
+      "label": "Scope",
+      "controller": "select",
+      "options": [
+        "render",
+        "render+layout"
+      ]
+    },
+    "aliases": [
+      "filters.scope"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.fallbackSources",
+    "type": "array",
+    "scope": "workspace",
+    "persist": true,
+    "default": [
+      "Label",
+      "Name",
+      "$id"
+    ],
+    "ui": {},
+    "aliases": [
+      "labels.fallbackSources"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.fill",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "#f4f7ff",
+    "ui": {
+      "label": "Fill",
+      "controller": "color"
+    },
+    "aliases": [
+      "labels.fill"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.fontFamily",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+    "ui": {
+      "label": "Font Family",
+      "controller": "text"
+    },
+    "aliases": [
+      "labels.fontFamily"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.fontSizeScale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Font Size",
+      "controller": "slider",
+      "min": 0.25,
+      "max": 8,
+      "step": 0.05
+    },
+    "aliases": [
+      "labels.fontSizeScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.fontWeight",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "normal",
+    "ui": {},
+    "aliases": [
+      "labels.fontWeight"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.highlightedStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "fontWeight": "bold"
+    },
+    "ui": {},
+    "aliases": [
+      "labels.highlightedStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.hoverStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "fontSizeDeltaPt": 2,
+      "fontWeight": "bold"
+    },
+    "ui": {},
+    "aliases": [
+      "labels.hoverStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.maxChars",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 45,
+    "ui": {
+      "label": "Max Characters",
+      "controller": "slider",
+      "min": 0,
+      "max": 512,
+      "step": 1
+    },
+    "aliases": [
+      "labels.maxChars"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.maxRows",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 2,
+    "ui": {
+      "label": "Max Rows",
+      "controller": "slider",
+      "min": 1,
+      "max": 8,
+      "step": 1
+    },
+    "aliases": [
+      "labels.maxRows"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.maxVisible",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 120,
+    "ui": {
+      "label": "Max Visible",
+      "controller": "slider",
+      "min": 0,
+      "max": 1000,
+      "step": 1
+    },
+    "aliases": [
+      "labels.maxVisible"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.minScreenRadiusPx",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Min Screen Radius",
+      "controller": "slider",
+      "min": 0,
+      "max": 64,
+      "step": 0.5
+    },
+    "aliases": [
+      "labels.minScreenRadius"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.mode",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "selected-only",
+    "ui": {
+      "label": "Mode",
+      "controller": "select",
+      "options": [
+        "off",
+        "auto",
+        "selected-only"
+      ]
+    },
+    "aliases": [
+      "labels.mode"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.offsetPx",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 4,
+    "ui": {
+      "label": "Offset",
+      "controller": "slider",
+      "min": 0,
+      "max": 32,
+      "step": 0.5
+    },
+    "aliases": [
+      "labels.offsetPx"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.outlineColor",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "#001426cc",
+    "ui": {
+      "label": "Outline Color",
+      "controller": "color"
+    },
+    "aliases": [
+      "labels.outlineColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.outlineWidth",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 2,
+    "ui": {
+      "label": "Outline Width",
+      "controller": "slider",
+      "min": 0,
+      "max": 8,
+      "step": 0.25
+    },
+    "aliases": [
+      "labels.outlineWidth"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.responsiveness",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "balanced",
+    "ui": {
+      "label": "Responsiveness",
+      "controller": "select",
+      "options": [
+        "stable",
+        "balanced",
+        "responsive"
+      ]
+    },
+    "aliases": [
+      "labels.responsiveness"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.selectedStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "fontSizeDeltaPt": 2,
+      "fontWeight": "bold"
+    },
+    "ui": {},
+    "aliases": [
+      "labels.selectedStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.source",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Source",
+      "controller": "text"
+    },
+    "aliases": [
+      "labels.source"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.stability",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "balanced",
+    "ui": {
+      "label": "Stability",
+      "controller": "select",
+      "options": [
+        "stable",
+        "balanced",
+        "responsive"
+      ]
+    },
+    "aliases": [
+      "labels.stability"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.labels.state",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "options": {
+        "mode": "selected-only",
+        "source": null,
+        "sourceVersion": 0,
+        "maxVisible": 120,
+        "minScreenRadiusPx": 0,
+        "stability": "balanced",
+        "responsiveness": "balanced",
+        "fallbackSources": [
+          "Label",
+          "Name",
+          "$id"
+        ],
+        "fontFamily": "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+        "fontSizeScale": 1,
+        "fontWeight": "normal",
+        "hoverStyle": {
+          "fontSizeDeltaPt": 2,
+          "fontWeight": "bold"
+        },
+        "selectedStyle": {
+          "fontSizeDeltaPt": 2,
+          "fontWeight": "bold"
+        },
+        "highlightedStyle": {
+          "fontWeight": "bold"
+        },
+        "fill": "#f4f7ff",
+        "outlineColor": "#001426cc",
+        "outlineWidth": 2,
+        "offsetPx": 4,
+        "maxChars": 45,
+        "maxRows": 2
+      }
+    },
+    "ui": {},
+    "aliases": [
+      "labels.state"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.layout.layoutType",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "static",
+    "ui": {
+      "label": "Layout",
+      "controller": "select"
+    },
+    "aliases": [
+      "layout.layoutType"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.layout.parameters",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {},
+    "ui": {
+      "label": "Parameters",
+      "controller": "object",
+      "debounceMs": 220
+    },
+    "aliases": [
+      "layout.parameters"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.layout.pauseOnInteraction",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Pause On Input",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "layout.pauseOnInteraction"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.layout.running",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Running",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "layout.running"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.layout.state",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "options": {
+        "layoutType": "static",
+        "parameters": {},
+        "running": true,
+        "pauseOnInteraction": false
+      }
+    },
+    "ui": {},
+    "aliases": [
+      "layout.state"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.continuousHeight",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 132,
+    "ui": {
+      "label": "Bar Height",
+      "controller": "slider",
+      "min": 24,
+      "max": 260,
+      "step": 1
+    },
+    "aliases": [
+      "legends.continuousHeight"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.enabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Visible",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.enabled"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.maxChars",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 24,
+    "ui": {
+      "label": "Max Chars",
+      "controller": "slider",
+      "min": 0,
+      "max": 80,
+      "step": 1
+    },
+    "aliases": [
+      "legends.maxChars"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.maxRows",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 2,
+    "ui": {
+      "label": "Max Rows",
+      "controller": "slider",
+      "min": 1,
+      "max": 8,
+      "step": 1
+    },
+    "aliases": [
+      "legends.maxRows"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.placements",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "nodeColor": "auto",
+      "edgeColor": "auto",
+      "labelColor": "auto",
+      "nodeSize": "auto",
+      "edgeWidth": "auto",
+      "density": "auto"
+    },
+    "ui": {},
+    "aliases": [
+      "legends.placements"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.respectDockInsets",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Dock Aware",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.respectDockInsets"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.scale",
+    "type": "number",
+    "scope": "workspace",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Scale",
+      "controller": "slider",
+      "min": 0.25,
+      "max": 4,
+      "step": 0.05
+    },
+    "aliases": [
+      "legends.scale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showDensity",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Density",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showDensity"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showEdgeColor",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Edge Colors",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showEdgeColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showEdgeWidth",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Edge Widths",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showEdgeWidth"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showLabelColor",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Label Colors",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showLabelColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showNodeColor",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Node Colors",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showNodeColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.showNodeSize",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Node Sizes",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "legends.showNodeSize"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.state",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "options": {
+        "enabled": true,
+        "respectDockInsets": true,
+        "margin": 12,
+        "gap": 12,
+        "maxChars": 24,
+        "maxRows": 2,
+        "fontFamily": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "fontSize": 12,
+        "scale": 1,
+        "scalePreviewLegends": false,
+        "illustratorCompatible": false,
+        "continuousHeight": 132,
+        "zoomAwareSizeIn2D": false,
+        "showPanel": false,
+        "panelOpacity": 0.14,
+        "textOutline": true,
+        "textOutlineWidth": 1.35,
+        "showNodeColor": true,
+        "showLabelColor": false,
+        "showDensity": true,
+        "showEdgeColor": true,
+        "showNodeSize": false,
+        "showEdgeWidth": false,
+        "interactiveCategorical": true,
+        "legendHoverHighlight": true,
+        "legendClickSelect": true,
+        "legendClickAction": "highlight",
+        "titles": {},
+        "placements": {
+          "nodeColor": "auto",
+          "edgeColor": "auto",
+          "labelColor": "auto",
+          "nodeSize": "auto",
+          "edgeWidth": "auto",
+          "density": "auto"
+        }
+      }
+    },
+    "ui": {},
+    "aliases": [
+      "legends.state"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.legends.titles",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {},
+    "ui": {},
+    "aliases": [
+      "legends.titles"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.edge",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "mode": "edge",
+      "defaultId": "default",
+      "mappers": {
+        "default": {
+          "channels": {
+            "color": {
+              "serializable": true,
+              "type": "nodeToEdge",
+              "attributes": "@node.color",
+              "divergent": false,
+              "endpoints": "both",
+              "rules": []
+            },
+            "width": {
+              "serializable": true,
+              "type": "constant",
+              "divergent": false,
+              "endpoints": "both",
+              "value": 1,
+              "rules": []
+            },
+            "opacity": {
+              "serializable": true,
+              "type": "constant",
+              "divergent": false,
+              "endpoints": "both",
+              "value": 1,
+              "rules": []
+            }
+          }
+        }
+      }
+    },
+    "ui": {
+      "label": "Edge Mappers",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.edge"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.edge.color",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "nodeToEdge",
+      "attributes": "@node.color",
+      "divergent": false,
+      "endpoints": "both",
+      "rules": []
+    },
+    "ui": {
+      "label": "Edge Color",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.edge.color"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.edge.decoration",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Edge Decoration",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.edge.decoration"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.edge.opacity",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "constant",
+      "divergent": false,
+      "endpoints": "both",
+      "value": 1,
+      "rules": []
+    },
+    "ui": {
+      "label": "Edge Opacity",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.edge.opacity"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.edge.width",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "constant",
+      "divergent": false,
+      "endpoints": "both",
+      "value": 1,
+      "rules": []
+    },
+    "ui": {
+      "label": "Edge Width",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.edge.width"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "mode": "label",
+      "defaultId": "default",
+      "mappers": {
+        "default": {
+          "channels": {}
+        }
+      }
+    },
+    "ui": {
+      "label": "Label Mappers",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.color",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Text color",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.color"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.outline",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Outline width",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.outline"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.outlineColor",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Outline color",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.outlineColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.size",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Font size",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.size"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.style",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Font style",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.style"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.label.weight",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Font weight",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.label.weight"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "mode": "node",
+      "defaultId": "default",
+      "mappers": {
+        "default": {
+          "channels": {
+            "color": {
+              "serializable": true,
+              "type": "colormap",
+              "attributes": "$index",
+              "colormap": "CET_L08-NeonBurst",
+              "alpha": 1,
+              "clamp": true,
+              "divergent": false,
+              "endpoints": "both",
+              "domain": [
+                0,
+                119
+              ],
+              "defaultValue": [
+                0.9718954248366013,
+                0.3843137254901961,
+                0.34117647058823536,
+                1
+              ],
+              "rules": []
+            },
+            "size": {
+              "serializable": true,
+              "type": "constant",
+              "divergent": false,
+              "endpoints": "both",
+              "value": 8,
+              "rules": []
+            },
+            "outline": {
+              "serializable": true,
+              "type": "constant",
+              "divergent": false,
+              "endpoints": "both",
+              "value": 0.1,
+              "rules": []
+            },
+            "outlineColor": {
+              "serializable": true,
+              "type": "constant",
+              "divergent": false,
+              "endpoints": "both",
+              "value": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "rules": []
+            }
+          }
+        }
+      }
+    },
+    "ui": {
+      "label": "Node Mappers",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.color",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "colormap",
+      "attributes": "$index",
+      "colormap": "CET_L08-NeonBurst",
+      "alpha": 1,
+      "clamp": true,
+      "divergent": false,
+      "endpoints": "both",
+      "domain": [
+        0,
+        119
+      ],
+      "defaultValue": [
+        0.9718954248366013,
+        0.3843137254901961,
+        0.34117647058823536,
+        1
+      ],
+      "rules": []
+    },
+    "ui": {
+      "label": "Node Color",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.color"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.opacity",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Node Opacity",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.opacity"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.outline",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "constant",
+      "divergent": false,
+      "endpoints": "both",
+      "value": 0.1,
+      "rules": []
+    },
+    "ui": {
+      "label": "Node Outline",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.outline"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.outlineColor",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "constant",
+      "divergent": false,
+      "endpoints": "both",
+      "value": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "rules": []
+    },
+    "ui": {
+      "label": "Node Outline Color",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.outlineColor"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.position",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Node Position",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.position"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.shape",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Node Shape",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.shape"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.mappers.node.size",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "serializable": true,
+      "type": "constant",
+      "divergent": false,
+      "endpoints": "both",
+      "value": 8,
+      "rules": []
+    },
+    "ui": {
+      "label": "Node Size",
+      "controller": "custom"
+    },
+    "aliases": [
+      "mappers.node.size"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.edgeClick",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Edge Click Selection",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "selection.edgeClick"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.nodeClick",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Node Click Selection",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "selection.nodeClick"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.otherSelectedEdgeStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "widthMul": 0.85,
+      "opacityMul": 0.85,
+      "discard": false,
+      "forceMaxAlpha": false,
+      "colorMul": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "colorAdd": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "ui": {
+      "label": "Other Selected Edge Style",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.otherSelectedEdgeStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.otherSelectedEdgeTone",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "enabled": true,
+      "amount": 0.4
+    },
+    "ui": {
+      "label": "Other Selected Edge Tone",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.otherSelectedEdgeTone"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.otherSelectedNodeStyle",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "sizeMul": 0.75,
+      "opacityMul": 1,
+      "outlineMul": 0.75,
+      "discard": false,
+      "forceMaxAlpha": false,
+      "colorMul": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "colorAdd": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "ui": {
+      "label": "Other Selected Node Style",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.otherSelectedNodeStyle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.otherSelectedNodeTone",
+    "type": "object",
+    "scope": "workspace",
+    "persist": true,
+    "default": {
+      "enabled": true,
+      "amount": 0.4
+    },
+    "ui": {
+      "label": "Other Selected Node Tone",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.otherSelectedNodeTone"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.savedSelectionAttribute",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "__current_selection__",
+    "ui": {
+      "label": "Saved Selection Attribute",
+      "controller": "text"
+    },
+    "aliases": [
+      "selection.savedSelectionAttribute"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.selectedConnectedEdges",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Connected Edges",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "selection.selectedConnectedEdges"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.selectedEdgeDirection",
+    "type": "string",
+    "scope": "workspace",
+    "persist": true,
+    "default": "both",
+    "ui": {
+      "label": "Edge direction",
+      "controller": "select",
+      "options": [
+        "both",
+        "outgoing",
+        "incoming"
+      ]
+    },
+    "aliases": [
+      "selection.selectedEdgeDirection"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.selectedEdges",
+    "type": "array",
+    "scope": "session",
+    "persist": true,
+    "default": [],
+    "ui": {
+      "label": "Selected Edges",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.selectedEdges"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.selectedNodes",
+    "type": "array",
+    "scope": "session",
+    "persist": true,
+    "default": [],
+    "ui": {
+      "label": "Selected Nodes",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.selectedNodes"
+    ],
+    "bound": true
+  },
+  {
+    "key": "behaviors.selection.selectors.node.rules",
+    "type": "array",
+    "scope": "session",
+    "persist": true,
+    "default": [],
+    "ui": {
+      "label": "Node Selector Rules",
+      "controller": "custom"
+    },
+    "aliases": [
+      "selection.selectors.node.rules"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.animation",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Animation",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "cameraControls.animation"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.animationDurationMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 520,
+    "ui": {
+      "label": "Animation Duration Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.animationDurationMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFit",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Auto Fit",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "cameraControls.autoFit"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitCoverage",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Auto Fit Coverage",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitCoverage"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitIntervalMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 900,
+    "ui": {
+      "label": "Auto Fit Interval Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitIntervalMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitIntervalNodeCountRef",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 5000,
+    "ui": {
+      "label": "Auto Fit Interval Node Count Ref",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitIntervalNodeCountRef"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitLargeNetworkScale",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Auto Fit Large Network Scale",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitLargeNetworkScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitMaxIntervalMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 6000,
+    "ui": {
+      "label": "Auto Fit Max Interval Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitMaxIntervalMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitMaxSamples",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 50000,
+    "ui": {
+      "label": "Auto Fit Max Samples",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitMaxSamples"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitMinIntervalMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 250,
+    "ui": {
+      "label": "Auto Fit Min Interval Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitMinIntervalMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.autoFitPaddingRatio",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 0.08,
+    "ui": {
+      "label": "Auto Fit Padding Ratio",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.autoFitPaddingRatio"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.followTarget",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Follow Target",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "cameraControls.followTarget"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.followUpdateIntervalMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 180,
+    "ui": {
+      "label": "Follow Update Interval Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.followUpdateIntervalMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.largeNetworkStartupDurationMs",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 2200,
+    "ui": {
+      "label": "Large Network Startup Duration Ms",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.largeNetworkStartupDurationMs"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.largeNetworkStartupEdgeThreshold",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 1000000,
+    "ui": {
+      "label": "Large Network Startup Edge Threshold",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.largeNetworkStartupEdgeThreshold"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.largeNetworkStartupFit",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": true,
+    "ui": {
+      "label": "Large Network Startup Fit",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "cameraControls.largeNetworkStartupFit"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.largeNetworkStartupNodeThreshold",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 1000000,
+    "ui": {
+      "label": "Large Network Startup Node Threshold",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.largeNetworkStartupNodeThreshold"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.largeNetworkStartupScale",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 4,
+    "ui": {
+      "label": "Large Network Startup Scale",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.largeNetworkStartupScale"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.orbit",
+    "type": "boolean",
+    "scope": "session",
+    "persist": true,
+    "default": false,
+    "ui": {
+      "label": "Orbit",
+      "controller": "toggle"
+    },
+    "aliases": [
+      "cameraControls.orbit"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.orbitAngle",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 0,
+    "ui": {
+      "label": "Orbit Angle",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.orbitAngle"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.orbitAxis",
+    "type": "array",
+    "scope": "session",
+    "persist": true,
+    "default": [
+      0,
+      1,
+      0
+    ],
+    "ui": {
+      "label": "Orbit Axis",
+      "controller": "custom"
+    },
+    "aliases": [
+      "cameraControls.orbitAxis"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.orbitDirection",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 1,
+    "ui": {
+      "label": "Orbit Direction",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.orbitDirection"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.orbitSpeed",
+    "type": "number",
+    "scope": "session",
+    "persist": true,
+    "default": 0.08,
+    "ui": {
+      "label": "Orbit Speed",
+      "controller": "number"
+    },
+    "aliases": [
+      "cameraControls.orbitSpeed"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.controls.targetNodeIndices",
+    "type": "object",
+    "scope": "session",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Target Node Indices",
+      "controller": "custom"
+    },
+    "aliases": [
+      "cameraControls.targetNodeIndices"
+    ],
+    "bound": true
+  },
+  {
+    "key": "camera.pose",
+    "type": "object",
+    "scope": "session",
+    "persist": true,
+    "default": null,
+    "ui": {
+      "label": "Camera Pose",
+      "controller": "custom",
+      "debounceMs": 240
+    },
+    "aliases": [],
+    "bound": true
+  },
+  {
+    "key": "layout.runtime.state",
+    "type": "object",
+    "scope": "session",
+    "persist": true,
+    "default": {
+      "schema": "helios-web.layout-runtime-state",
+      "version": 1,
+      "capturedAt": 1797112599707,
+      "layoutType": "la",
+      "positionSource": "network",
+      "delegateType": null,
+      "mode": "2d",
+      "layoutState": "running",
+      "layoutEnabled": true,
+      "running": true,
+      "nodeCount": 119,
+      "alpha": null,
+      "center": null,
+      "positions": null
+    },
+    "ui": {},
+    "aliases": [],
+    "bound": true
+  },
+  {
+    "key": "network.persistence.autosave",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "network.persistence.enabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "positions.persistence.autosave",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": false,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "positions.persistence.enabled",
+    "type": "boolean",
+    "scope": "workspace",
+    "persist": true,
+    "default": true,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "preferences.autosave",
+    "type": "boolean",
+    "scope": "user",
+    "persist": true,
+    "default": false,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "scene.dimension",
+    "type": "enum",
+    "scope": "network",
+    "persist": true,
+    "default": "2d",
+    "ui": {
+      "label": "Dimension",
+      "controller": "segmented",
+      "options": [
+        "2d",
+        "3d"
+      ]
+    },
+    "aliases": [],
+    "bound": true
+  },
+  {
+    "key": "ui.responsive.compactDockSide",
+    "type": "string",
+    "scope": "user",
+    "persist": true,
+    "default": null,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "ui.responsive.lastViewportClass",
+    "type": "string",
+    "scope": "user",
+    "persist": true,
+    "default": null,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "ui.responsive.preferredMode",
+    "type": "string",
+    "scope": "user",
+    "persist": true,
+    "default": null,
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  },
+  {
+    "key": "ui.theme",
+    "type": "string",
+    "scope": "user",
+    "persist": true,
+    "default": "light",
+    "ui": {},
+    "aliases": [],
+    "bound": false
+  }
+]

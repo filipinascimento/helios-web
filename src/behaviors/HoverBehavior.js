@@ -14,10 +14,18 @@ import {
   applyHoverLabelConfig,
   applyOtherElementsState,
   ensureInteractionStateStyleDefaults,
+  interactionStyleEntry,
   needsEdgeHoverTracking,
   needsNodeHoverTracking,
   syncPicking,
 } from './interactionShared.js';
+
+// The older names of three options, and the state each one sets.
+const OPTION_ALIASES = Object.freeze({
+  enableNodeHover: 'nodeHover',
+  enableEdgeHover: 'edgeHover',
+  enableHoverLabels: 'hoverLabel',
+});
 
 /**
  * Built-in behavior for hover picking and hover labels.
@@ -138,8 +146,93 @@ export class HoverBehavior extends Behavior {
         this.syncPicking();
       }
     }
-    this.emitChange('options');
+    this.emitChange('options', { stateKeys: keys.map((key) => `hover.${OPTION_ALIASES[key] ?? key}`) });
     return this;
+  }
+
+  /**
+   * The state entries of the behavior, registered as `behaviors.hover.<name>`:
+   * the eight hover settings, the styles of highlighted and hovered nodes and
+   * edges, and the styles and tones of the other elements while some are
+   * highlighted.
+   *
+   * @returns {Record<string, object>} The entries by name.
+   */
+  stateEntries() {
+    const subscribe = (key) => (notify) => {
+      if (typeof notify !== 'function') return () => {};
+      return this.on('change', (event) => {
+        const detail = event?.detail ?? event ?? {};
+        if (detail.reason === 'restore' || (detail.reason === 'options' && detail.stateKeys?.includes(`hover.${key}`))) notify(undefined, detail);
+      });
+    };
+    const flag = (key, label, description) => ({
+      description,
+      default: this.state[key] === true,
+      type: 'boolean',
+      scope: 'workspace',
+      ui: { label, controller: 'toggle' },
+      getter: () => this.state[key] === true,
+      setter: (value) => this.update({ [key]: value === true }),
+      subscribe: subscribe(key),
+    });
+    const part = (key, label, description) => ({
+      description,
+      default: { ...this.state[key] },
+      type: 'object',
+      scope: 'workspace',
+      ui: { label, controller: 'custom' },
+      getter: () => ({ ...this.state[key] }),
+      setter: (value) => this.update({ [key]: value }),
+      subscribe: subscribe(key),
+    });
+    return {
+      nodeHover: flag('nodeHover', 'Hover nodes', 'Whether a node under the pointer takes the hover style.'),
+      edgeHover: flag('edgeHover', 'Hover edges', 'Whether an edge under the pointer takes the hover style.'),
+      hoverLabel: flag('hoverLabel', 'Hover label', 'Whether the node under the pointer shows its label.'),
+      hoverLabelSource: {
+        description: 'What the hover label shows: "auto", or the name of a node attribute.',
+        default: this.state.hoverLabelSource,
+        type: 'string',
+        scope: 'workspace',
+        ui: { label: 'Label source', controller: 'text' },
+        getter: () => this.state.hoverLabelSource,
+        setter: (value) => this.update({ hoverLabelSource: typeof value === 'string' && value ? value : 'auto' }),
+        subscribe: subscribe('hoverLabelSource'),
+      },
+      hoverConnectedEdges: flag('hoverConnectedEdges', 'Connected edges on hover', 'Whether the edges of the hovered node take the hover style.'),
+      highlightConnectedEdges: flag('highlightConnectedEdges', 'Connected edges on highlight', 'Whether the edges of highlighted nodes are highlighted.'),
+      hoverAffectsOtherElements: flag('hoverAffectsOtherElements', 'Dim others on hover', 'Whether the other elements take the "other when highlighted" style while an element is hovered.'),
+      hoverStyleFromHighlight: flag('hoverStyleFromHighlight', 'Use highlight style', 'Whether the hover style is a copy of the highlighted style.'),
+      highlightedNodeStyle: interactionStyleEntry(this, {
+        kind: 'node',
+        state: 'HIGHLIGHTED',
+        label: 'Highlighted Node Style',
+        description: 'Style of highlighted nodes: sizeMul, opacityMul, outlineMul, discard, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
+      highlightedEdgeStyle: interactionStyleEntry(this, {
+        kind: 'edge',
+        state: 'HIGHLIGHTED',
+        label: 'Highlighted Edge Style',
+        description: 'Style of highlighted edges: widthMul, opacityMul, discard, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
+      nodeStyle: interactionStyleEntry(this, {
+        kind: 'node',
+        state: 'HOVER',
+        label: 'Hovered Node Style',
+        description: 'Style of the hovered node: sizeMul, opacityMul, outlineMul, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
+      edgeStyle: interactionStyleEntry(this, {
+        kind: 'edge',
+        state: 'HOVER',
+        label: 'Hovered Edge Style',
+        description: 'Style of the hovered edge: widthMul, opacityMul, forceMaxAlpha, and autoContrast or colorMul and colorAdd.',
+      }),
+      otherHighlightNodeStyle: part('otherHighlightNodeStyle', 'Other Highlighted Node Style', 'Style applied to the other nodes while some are highlighted.'),
+      otherHighlightEdgeStyle: part('otherHighlightEdgeStyle', 'Other Highlighted Edge Style', 'Style applied to the other edges while some elements are highlighted.'),
+      otherHighlightNodeTone: part('otherHighlightNodeTone', 'Other Highlighted Node Tone', 'Automatic background tone mix for the other nodes while some are highlighted: enabled and amount.'),
+      otherHighlightEdgeTone: part('otherHighlightEdgeTone', 'Other Highlighted Edge Tone', 'Automatic background tone mix for the other edges while some elements are highlighted: enabled and amount.'),
+    };
   }
 
   serialize() {

@@ -44,18 +44,40 @@ export interface HeliosUIAutoOptions extends Record<string, unknown> {
   panelOptions?: Record<string, Record<string, unknown>>;
 }
 
+/**
+ * The canvas toolbar at the top right of the graph. An interface that shows a
+ * canvas toolbar of its own reads these options and takes the place of the
+ * toolbar the instance makes.
+ */
 export interface HeliosQuickControlsOptions extends Record<string, unknown> {
+  /** `false`: no toolbar. */
   enabled?: boolean;
+  /** `false`: no fit tool. */
   autoFit?: boolean;
+  /** The same as `autoFit`. */
   fit?: boolean;
+  /** `false`: no layout tool. */
   layout?: boolean;
+  /** `false`: no zoom tools. */
   zoom?: boolean;
+  /** `true`: the rectangle and lasso selection tools. */
   areaSelection?: boolean;
+  /** `false`: legends and labels do not keep clear of the column of tools. */
   reserveLegendSpace?: boolean;
+  /** The theme of the toolbar while the instance has no interface. */
   theme?: string;
-  buttonSize?: number;
-  gap?: number;
-  margin?: number;
+  /** The size of a tool in pixels, 28 to 96. Default: that of the theme. */
+  buttonSize?: number | null;
+  /**
+   * @deprecated The distance between the tools is the toolbar's own. Given a
+   * value, the option says so once and changes nothing.
+   */
+  gap?: number | null;
+  /** The distance from the edge of the canvas in pixels, 0 to 96. Default: 8. */
+  margin?: number | null;
+  /** More room, in pixels, kept free beside the column. */
+  legendOffset?: number;
+  /** By how much one press of a zoom tool zooms. Default: 1.25. */
   zoomFactor?: number;
 }
 

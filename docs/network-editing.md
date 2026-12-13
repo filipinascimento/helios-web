@@ -107,6 +107,24 @@ console.log(removed); // { nodes: 0, edges: 1 }
 
 `deleteSelection()` acts on the current node **and** edge selections and returns the actual removal counts, including incident edges. A programmatic caller decides whether to ask for confirmation. Use `helios.editing(false)` to turn off these editing commands. Reading attributes and changing the selection work with editing off.
 
+### Choose the graph tool
+
+The toolbar's **Add node**, **Add edge**, **Move nodes** and **Pointer** buttons set one value that you can also read and set yourself:
+
+```js
+helios.editingTool();            // 'pointer', 'add-node', 'add-edge' or 'move-nodes'
+helios.editingTool('add-edge');  // the next drag on the graph draws an edge
+helios.on('editing:tool', ({ detail }) => {
+  // detail.tool is the chosen tool; detail.removes is true while Shift turns an add tool into a remove tool
+  myButton.setAttribute('aria-pressed', String(detail.tool === 'add-edge'));
+});
+helios.editingTool('pointer');   // back to navigation; Escape does the same
+```
+
+`add-node` and `add-edge` throw while editing is off. `move-nodes` works in either mode. `helios.editingToolRemoves()` returns the same value as `detail.removes`. The rectangle and lasso are tools of the selection: choose one with `helios.behavior.selection.areaTool('lasso')`, and set the graph tool to `pointer` when you do, so that a drag has one meaning.
+
+To zoom from a button of your own, call `helios.zoomBy(1.25)` or `helios.zoomBy(0.8)`. The point at the centre of the view stays in place.
+
 To follow selection changes across the view, listen for `selection:changed`. The event’s `detail.state.selectedNodes` and `detail.state.selectedEdges` are sets of network IDs. Read them in the handler to get the current selection.
 
 You can also query nodes in a rectangle without changing the selection, or apply a polygon to it. Coordinates are CSS pixels measured from the top-left corner of the graph viewport.

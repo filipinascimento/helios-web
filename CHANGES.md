@@ -2,6 +2,95 @@
 
 ## Unreleased
 
+- The quick controls are now the canvas toolbar of the interface library (`<helios-canvas-toolbar>`): the same tools, drawn with the theme of the interface. `quickControls: false` and the `autoFit`, `layout`, `zoom`, `areaSelection`, `reserveLegendSpace`, `legendOffset`, `zoomFactor` and `theme` options work as before. The class `helios-quick-controls`, `data-theme` and `data-helios-quick-control` stay on the new elements for one release.
+
+- `quickControls.buttonSize` and `quickControls.margin` now default to the theme's tool size (35 pixels) and 8 pixels; give a value to set them. `quickControls.gap` is ignored and says so once. A host style can still size the tools with `--helios-quick-size`; the other `--helios-quick-*` custom properties are gone.
+
+- The toolbar's column starts with a dimension button (2D or 3D). The lasso, rectangle, move and pointer tools are one choice: pressing the pressed one no longer turns it off. The corner button opens its four links as ordinary links in a menu under it.
+
+- `helios.quickControls()` returns the option in force. `helios.quickControlsElement()` returns the toolbar element, so a host can set `corner`, `chip`, `rowTools`, `columnTools` or `zoomFactor` on it. `helios.suspendQuickControls()` takes the toolbar away and returns the function that gives it back: an interface that shows a canvas toolbar of its own calls it, so one toolbar stands over a canvas.
+
+- The new `HeliosUI` shows the canvas toolbar in its workspace and reads the `quickControls` option of its instance; its `toolbar` option replaces or removes it. `ui.canvasToolbar` is the element, and `ui.mountTools(container, options)` places the same tools in the host's own layout.
+
+- New `HeliosView`: the abstract class a panel's content is written as. A subclass names its panel with static members and writes one method per tab (`renderCameraTab(ui, context)` for the tab `camera`); `registry.panels.register(MyView)` gives the panel. A view draws again only for the reasons in `static refreshOn`, once per frame, never while hidden, and keeps the scroll position, the open folds and the focus. Placed in a `<helios-scope>` with a `tab` attribute, a view works without a panel.
+
+- `registry.panels.extend(panelId, { id, tab, before, after, render })` adds a group to a tab of a panel, and `registry.panels.configure(panelId, { hiddenTabs, hiddenGroups, tabOrder, width, name })` changes a panel without code. Both return the function that undoes them and apply to one registry, so a second workspace on the page is not affected.
+
+- A menu item with `command` shows that command's label and shortcut, is disabled while the command is, and runs it when chosen.
+
+- New panel "Scene & effects" (`HeliosSceneView`, registered as `scene`): the background, blending and interface theme, shading, ambient occlusion, the camera (fit, zoom or distance, framing, 3D orbit with its axis shown in view space) and the rendering options, each row bound to its state key. Its groups Shading, Ambient occlusion and Camera open as panels of their own. `registerBuiltinViews(registry)` registers the built-in views; `new HeliosUI()` does so for the default registry.
+
+- Presets: `new HeliosUI({ preset })` takes `'studio'` (navigation rail, docks, canvas toolbar, shortcuts heard in the whole page), `'panels'` (docks and toolbar), `'viewer'` (the toolbar only), `'none'`, the id of a preset a host registered in `registry.presets`, or a preset object. The options `rail`, `toolbar`, `shortcuts`, `arrangement` and the new `panels` (a list of panel ids, or `false`) win over the preset. **The default is now `'studio'`**, with one exception that keeps pages written for 0.12 as they were: an interface that names no preset and has `createPanel` called in the task that constructs it has `'panels'`. A page that creates its panels later, and wants no rail, asks for `preset: 'panels'`; a `createPanel` call that arrives after the choice says so once. `ui.preset` gives the parts in force.
+
+- `await ui.ready` settles when the interface has built its parts; the event `helios-ui-ready` is dispatched then, and the workspace element has `data-ready`.
+
+- The theme of the interface follows the state key `ui.theme` once it holds a choice, and `ui.setTheme()` and `ui.toggleTheme()` write the key, so the choice is saved with the session and shown by the "Interface theme" row. `ThemeManager.attachSettings(settings, { defaults: false })` follows only a choice.
+
+- A section that is opened as a panel of its own in the docks now shows the very group its panel drew, with a "Show panel" row in its place, and gives it back when it closes.
+
+- `ui.open(id, { params })` passes parameters to the view, for an address inside a tab: `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`.
+
+- `HeliosView.watch(keys, run, signal)` runs a function now and whenever one of the keys changes; `view.workspace` is the workspace around a view. `SettingsBuilder.modeSwitch` without a key accepts a change that returns a promise: the switch is busy until it settles and applies a choice made meanwhile after it.
+
+- New panel "Layout" (`HeliosLayoutView`, registered as `layout`; the id `motion` opens it too): the algorithm, the start positions, the state of a layout that runs by itself with run, pause and reheat, its temperature, and one row per parameter of the layout's descriptor, each bound to its state key (`behaviors.layout.parameters.<key>`). A layout a host registered has its rows without more code. A subclass replaces `renderPositionGroup`, `renderBinding(ui, binding)` or `groupOfBinding(binding)`.
+
+- New `<helios-layout-monitor>` (`HeliosLayoutMonitor`): the state of a layout, a button that runs or pauses it, one that reheats it, and a trace of its temperature. It follows the layout behavior of its scope, or the one given as `layout`. New `<helios-trace>` (`HeliosTrace`): a short time series with its newest reading, which takes samples only while it can be seen; `tracePoints(samples, options)` is its geometry.
+
+- An icon button takes `size="control"`: 29 by 25 with the border of a button, for a button among the controls of a settings row. New icon `reheat`.
+
+- The binding of a layout parameter may name its `group` (`'forces'`, `'temperature'`, `'solver'` or `'components'`), which is where the Layout panel shows it. Every binding of the built-in layouts does. `Layout.getParameterBindings()` documents the fields of a binding.
+
+- A control that is bound to a state entry with the 0.12 fields `inputMin` and `inputMax` takes them as the limits of its value, and `min` and `max` of that entry as the range of its slider, as 0.12 did. A layout parameter that may be zero and has a logarithmic slider ("Temp. target") can be zero again.
+
+- `HeliosWorkspace.defaultArrangement` that is set in the task the workspace enters the page in is applied as if it had been given before.
+
+- New panel "Mapping & style" (`HeliosMappingView`, registered as `mapping`; the id `style` opens it too), with its first two tabs. **Labels**: which nodes have a label (Off, Auto, Selected only), the text of a label (Auto, the node id, or an attribute of the nodes), its scale, and the folds "Typography & placement" and "Visibility budget". With the labels off the settings below are hidden and kept; they are made the first time they are shown. **Legends**: a switch that shows the legends, one per kind of legend, and the fold "Placement & text"; the group opens as a panel of its own. Every row is bound to its state key (`behaviors.labels.*`, `behaviors.legends.*`), so a change from code shows without anything being drawn again; the list of "Text source" is filled in place when an attribute is defined or removed. Override points: `renderLabelsTab`, `renderDisplayGroup`, `renderLabelSettings`, `renderLegendsTab`, `renderLegendsGroup`. The tabs Nodes, Edges and Density come with the mapping board.
+
+- Views and panels follow the Helios instance of their scope by themselves. New `followReasons(helios, listener, signal?)` and `INSTANCE_REASONS`: what changed in an instance, told as the reasons a view is refreshed for (`network`, `attributes`, `topology`, `selection`, `dimension`, `editing`), with one set of listeners per instance however many views follow it. A panel passes every reason to a view class (`view.refresh(reason, detail)`) and draws a render function again for another network only; a view that stands on its own in a `<helios-scope>` follows the instance itself. Before, only `network:replaced` reached a view.
+
+- `new Helios(network, { ui: { preset: 'studio' } })` creates the workspace interface of `helios-web/ui` (`'studio'`, `'viewer'`, `'panels'`, `'none'` or a registered preset), with the other options of its constructor (`panels`, `theme`, `layout`, `toolbar`, ...). `helios.ui` is then that interface, ready when `helios.ready` resolves, and destroyed with the instance. It shows the theme of the instance; the key `ui.theme` stays at its default unless a theme is chosen. A `ui` option without `preset` (`ui: true`, `ui: { panels: [...] }`) creates the 0.12 interface, as before. The engine loads the interface with `import()`. Both builds stay one file per format (`dist/helios-web.es.js`, `dist/helios-web.umd.cjs`), with the interface inside, so that pages and tools that copy the one file keep working; the interface becomes a chunk of its own when the two entries share their chunks. `HeliosUI.setTheme(name, { source: 'default' })` shows a theme without keeping it as a choice. `npm run size:ui` builds the engine with the interface split off, to report what a page without it would load (`engine`) and what the interface adds (`engineOnDemand`).
+
+- Two state keys for what the interface binds. `editing.enabled` is `helios.editing()`: a write of the key turns editing on or off, and `editing:changed` moves the key. `behaviors.appearance.interactionRenderOrder` is `helios.interactionRenderOrder()`, both ways. The option of the instance (`editing`, `interactionRenderOrder`) is the default of its key.
+- State keys for hover and for the styles of selected, highlighted and hovered elements. `behaviors.hover.nodeHover`, `edgeHover`, `hoverLabel`, `hoverLabelSource`, `hoverConnectedEdges`, `highlightConnectedEdges`, `hoverAffectsOtherElements`, `hoverStyleFromHighlight`, and `otherHighlightNodeStyle`, `otherHighlightEdgeStyle`, `otherHighlightNodeTone`, `otherHighlightEdgeTone` are the settings of the hover behavior. `behaviors.selection.selectedNodeStyle` and `selectedEdgeStyle`, `behaviors.hover.highlightedNodeStyle`, `highlightedEdgeStyle`, `nodeStyle` and `edgeStyle` are the six interaction styles; they are saved with the workspace from now on. A style whose colour follows the background is written with `autoContrast` and without colours, so it still follows the background after it is stored. `nodeStateStyle`, `edgeStateStyle`, `nodeHoverStyle` and `edgeHoverStyle` send `ui:binding-change` when they set a style.
+
+- Data components of `helios-web/ui`. `HeliosDataTable` (`<helios-data-table>`): a table with virtual rows, a search field and selection, over the nodes or edges of an instance (`scope`) or over any `source` of the host; a million rows scroll with fewer than thirty rows in the page and reads bounded by the rows in view. `NetworkTableSource`, `TableWindow`, the attribute helpers (`listAttributes`, `describeAttribute`, `attributeTypeLabel`, `isMappable`, `fieldColor`, `markField`) and the cell text (`cellReader`, `floatText`, `objectText`). `HeliosAttributePicker` (a select of the attributes of a scope that follows the network), `HeliosAttributeList` (the attributes with their type, dimensions and a sample of values) and `HeliosInspectorGrid` (the attributes of the selected elements, with editing).
+
+- Charts of `helios-web/ui`: `HeliosHistogram`, `HeliosProfileChart`, `HeliosCommunityChart`, `HeliosStatList`, `simpleTable`, with `distribution`, `summarizeDimension`, `summarizeCommunities`, `formatChartNumber`, `formatTick` and the three functions analysis methods of the Studio prototype call (`renderDistribution`, `renderDimension`, `renderCommunities`).
+
+- The channel model of the mapping editors (`listChannels`, `listSources`, `channelMethods`, `draftFromConfig`, `configFromDraft`, `applyDraft`, `connectDraft`, `disconnectDraft`): one description of every mapping channel, source and method, with a draft that is written to the engine and read back without loss.
+
+- `new HeliosUI({ tools: { edit, select, view, links } })`: which tool groups the canvas toolbar shows. `false` leaves a group out; `links: false` leaves out the corner button with its menu. `rowTools`, `columnTools` and `corner` of the `toolbar` option come first.
+
+- The app (`docs/app/main.js`) takes `?interface=studio`: it boots with the workspace interface in place of the standard panels. `viewer`, `panels` and `none` name the other presets. Without the parameter the app is unchanged.
+
+- `ui.mount(id, container, options)` takes the options of a panel in the host's own layout: `section` (one section of a panel as a panel of its own: `ui.mount('mapping', sidebar, { section: 'legends' })`), `collapsible` (default `true`), `collapsed` (for a panel that has no state yet; a panel that was shown before is as it was left), `heading`, `header` (`false` mounts the body alone; `'tabs'` leaves the tabs), `width` (default `'100%'`: the host's layout decides) and `material` (default `'solid'`). Mounting a panel again changes its look in place. A panel that goes back to a dock or a window has its own header, material and width again. `ui.mount` throws for a panel whose capability is missing, and the message names the capability: `the panel "layout" cannot be mounted: it requires "network", which is not available.` New `ui.scope(target)` (and `workspace.scope(target)`, `workspace.unscope(target?)`): wraps the content of an element of the host's in a `<helios-scope>` bound to the interface, so that a `<helios-setting key="...">`, a control with a `key` or a `<helios-panel view="scene">` the host wrote reads and writes the state of the instance. `ui.destroy()` puts the content back.
+
+- Every control takes `controls`: the id of an element it shows, hides or fills, written as `aria-controls`. An option of a segmented control takes `ariaLabel`, a name that says more than its label. `<helios-color-field hide-alpha>` shows no opacity field for a value that has one, for a host that edits the opacity in a row of its own; the Scene panel's "Background" does.
+
+- The state entries of the label and legend settings say what the engine applies: `min` and `max` are its limits (`behaviors.labels.maxVisible` to 2048, `minScreenRadiusPx` and `outlineWidth` without an upper limit, `behaviors.legends.scale` 0.6 to 3, `continuousHeight` 72 to 320, `maxChars` to 512), and `sliderMin` and `sliderMax` the range of a slider. The 0.12 panels give their own ranges and are unchanged, except that a legend scale or bar height typed below what the legends accept is now limited by the field instead of springing back.
+
+- New `helios.cameraBasis()`: the unit right, up and forward vectors of the camera in world space, as new arrays.
+
+- `HeliosDisclosure.isOpen` says whether the content is shown now. A disclosure no longer closes again when it updates in the moment after it was pressed.
+
+- New `<helios-navigation-rail>` (`HeliosNavigationRail`): the launcher of panels at the start edge of a workspace, 68 pixels wide or 173 with names, and a strip along the bottom on a phone. It lists the panels of the registry in their groups, marks the panel in focus and the other open ones, and shows the Arrange button and the save state at its foot. Turn it on with the `rail` option of `HeliosUI` (`true`, or `{ brand, panelFilter, actions, showStatus, label }`); `ui.navigationRail` is the element. Whether it shows names is the setting `ui.rail.expanded`, which the command `rail.toggle` flips. A host that shows panels in its own layout listens for `helios-rail-select` and cancels it.
+
+- New `<helios-status-bar>` (`HeliosStatusBar`): the counts of the network, the size of the selection and the save state, kept current and announced politely, at most four times per second. `content` chooses and orders the items, and takes items of your own. The save button reads the document model a scope provides as `documents` (`HeliosScope.documents`).
+
+- A tooltip that the pointer brought now leaves when the pointer moves off its element, even when the browser reports no `pointerout`. It used to stay behind after the text under the pointer had been replaced.
+
+- `helios.editingTool()` reads the graph tool and `helios.editingTool('add-node')` chooses it: `pointer`, `add-node`, `add-edge` or `move-nodes`. `helios.editingToolRemoves()` says whether Shift has turned an add tool into a remove tool. The new `editing:tool` event reports each change with `{ tool, removes }`. A toolbar of your own can now offer the same tools as the built-in one, and both show the same chosen tool.
+
+- `helios.zoomBy(factor)` zooms about the centre of the viewport within the camera limits, in 2D and 3D. It returns `false` when the view is already at a limit.
+
+- State entries describe their control. Numeric appearance, camera and filter settings carry `min`, `step` and a slider range (`sliderMin`, `sliderMax`); the light direction and the orbit axis name the `direction` control; the shading colours name `color`; enumerated settings list their `options`. See "Persistence" for the fields.
+
+- `helios.background()` returns the starting colour before the renderer exists, so resetting `behaviors.appearance.background` no longer throws.
+
+- `behaviors.appearance.nodeOutlineWidthScale` and `edgeOpacityScale` default to the renderer's values (0 and 0.5) before the renderer exists. Resetting either one used to write 1.
+
+- Setting the light direction or one of its components through `helios.states` updates the other entries of that vector. The same holds for `background` and `clearColor`.
+
 - The + and − buttons keep the current graph center fixed when zooming a panned 2D view.
 
 - Graph cursors now follow picking, navigation, selection, and editing gestures. Set `interactionCursors` to customize the feedback or turn it off.

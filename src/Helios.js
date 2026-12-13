@@ -1,5 +1,5 @@
 import { NodeMoveController } from './editing/NodeMoveController.js';
-import { setupToolbarTools } from './editing/toolbarControls.js';
+import { ToolbarEditor } from './editing/toolbarEditor.js';
 import { hasElement, inspectNetworkElement, writeElementAttribute } from './editing/networkElements.js';
 import { observeNetwork } from './editing/observeNetwork.js';
 import { areaPolygon, readAreaNodeIds } from './rendering/areaPicking.js';
@@ -36,6 +36,7 @@ import { SvgLegendController } from './legends/SvgLegendController.js';
 import { HeliosFilter } from './filters/HeliosFilter.js';
 import { DensityLayer } from './rendering/engine/DensityLayer.js';
 import { HeliosUI } from './ui/HeliosUI.js';
+import { mountQuickControls } from './ui/compat/quickControls.js';
 import { BEHAVIOR_IDS, Behavior, BehaviorManager, createDefaultBehaviorRegistry } from './behaviors/index.js';
 import {
   DEFAULT_EDGE_HOVER_STYLE,
@@ -639,6 +640,34 @@ const CAMERA_CONTROL_STATE_KEYS = Object.freeze([
   'followUpdateIntervalMs',
   'targetNodeIndices',
 ]);
+
+/**
+ * Limits, slider range, step and control of the camera control entries.
+ *
+ * `min` and `max` are the limits `normalizeCameraControlConfig` applies.
+ * `sliderMin` and `sliderMax` are the ends of the slider a control shows; a
+ * typed number may leave them, up to the limits.
+ */
+const CAMERA_CONTROL_UI = Object.freeze({
+  autoFitCoverage: { min: 0.5, max: 1, step: 0.01 },
+  autoFitPaddingRatio: { min: 0, max: 1, step: 0.01 },
+  autoFitMaxSamples: { min: 32, max: 1000000, step: 1 },
+  autoFitIntervalMs: { controller: 'slider', min: 0, max: 60000, sliderMin: 100, sliderMax: 5000, step: 100 },
+  autoFitMinIntervalMs: { min: 0, max: 60000, step: 10 },
+  autoFitMaxIntervalMs: { min: 0, max: 60000, step: 10 },
+  autoFitLargeNetworkScale: { min: 0, max: 32, step: 0.1 },
+  autoFitIntervalNodeCountRef: { min: 1, step: 1 },
+  largeNetworkStartupNodeThreshold: { min: 1, step: 1 },
+  largeNetworkStartupEdgeThreshold: { min: 1, step: 1 },
+  largeNetworkStartupScale: { min: 1, max: 64, step: 0.1 },
+  largeNetworkStartupDurationMs: { min: 0, max: 60000, step: 10 },
+  animationDurationMs: { controller: 'slider', min: 0, max: 60000, sliderMin: 0, sliderMax: 2000, step: 10 },
+  orbitSpeed: { controller: 'slider', min: 0, max: 10, sliderMin: 0, sliderMax: 1, step: 0.01 },
+  orbitDirection: { controller: 'select', options: [{ value: 1, label: 'Clockwise' }, { value: -1, label: 'Counterclockwise' }] },
+  orbitAxis: { controller: 'direction', mode: 'axis' },
+  orbitAngle: { min: -89, max: 89, step: 1 },
+  followUpdateIntervalMs: { min: 0, max: 60000, step: 10 },
+});
 
 function isExplicitCameraStateSource(source, options = {}) {
   const value = String(source ?? '').trim();
@@ -1351,14 +1380,15 @@ const QUICK_CONTROL_DEFAULTS = Object.freeze({
   areaSelection: false,
   reserveLegendSpace: true,
   theme: 'dark',
-  buttonSize: 34,
-  gap: 6,
-  margin: 12,
+  // The size of a tool and the distance from the edge are those of the toolbar's theme unless the option gives them.
+  buttonSize: null,
+  gap: null,
+  margin: null,
   legendOffset: 0,
   zoomFactor: 1.25,
 });
-const QUICK_CONTROL_HELIOS_URL = 'https://heliosweb.io/';
-const QUICK_CONTROL_ISSUE_URL = 'https://github.com/filipinascimento/helios-web/issues/new';
+// How far legends keep from the canvas toolbar.
+const QUICK_CONTROL_LEGEND_CLEARANCE = 6;
 const BASELINE_REFRESH_IGNORED_OVERRIDES = new Set(['exporter.baseName', 'exporter.preset']);
 const WARNING_KEYS_BY_OWNER = new WeakMap();
 
@@ -1785,9 +1815,9 @@ function normalizeQuickControlsConfig(value, options = {}) {
     zoom: patch.zoom !== false,
     areaSelection: patch.areaSelection === true,
     reserveLegendSpace: patch.reserveLegendSpace !== false,
-    buttonSize: normalizePositiveInteger(patch.buttonSize, QUICK_CONTROL_DEFAULTS.buttonSize, 28, 96),
-    gap: normalizeNonNegativeNumber(patch.gap, QUICK_CONTROL_DEFAULTS.gap, 0, 32),
-    margin: normalizeNonNegativeNumber(patch.margin, QUICK_CONTROL_DEFAULTS.margin, 0, 96),
+    buttonSize: patch.buttonSize == null ? null : normalizePositiveInteger(patch.buttonSize, 34, 28, 96),
+    gap: patch.gap == null ? null : normalizeNonNegativeNumber(patch.gap, 6, 0, 32),
+    margin: patch.margin == null ? null : normalizeNonNegativeNumber(patch.margin, 12, 0, 96),
     legendOffset: normalizeNonNegativeNumber(patch.legendOffset, QUICK_CONTROL_DEFAULTS.legendOffset, 0, 160),
     zoomFactor: normalizeNonNegativeNumber(patch.zoomFactor, QUICK_CONTROL_DEFAULTS.zoomFactor, 1.01, 8),
   };
@@ -2253,6 +2283,7 @@ export const EVENTS = Object.freeze({
   CAMERA_CONTROL_CHANGE: 'camera:control-change',
   NETWORK_REPLACED: 'network:replaced',
   EDITING_CHANGED: 'editing:changed',
+  EDITING_TOOL: 'editing:tool',
   MAPPERS_CHANGED: 'mappers:changed',
   GRAPH_FILTER_CHANGED: 'graph:filter-changed',
 });
@@ -2329,14 +2360,30 @@ export const EVENTS = Object.freeze({
  * @param {number} [options.camera.largeNetworkStartupDurationMs=2200] -
  * Duration of the automatic startup settle animation.
  * @param {boolean|object} [options.interactionCursors=true] - Graph cursor feedback. Supply CSS cursors by action, or false to use host styling.
- * @param {boolean|object} [options.quickControls=true] - Compact top-right
- * auto-fit, layout pause/run, and zoom controls. Pass `false` to disable all
- * controls, or disable individual groups with `autoFit`, `layout`, or `zoom`.
- * @param {boolean} [options.quickControls.areaSelection=false] - Show rectangle and lasso
- * selection buttons beside zoom. The standalone app enables these buttons.
+ * @param {boolean|object} [options.quickControls=true] - The canvas toolbar at the
+ * top right of the graph: a column of view tools (dimension, fit, layout,
+ * zoom), a row of pointer and edit tools, and a corner button with links.
+ * Pass `false` for no toolbar, or turn groups off with `autoFit`, `layout`
+ * or `zoom`. An interface that shows a canvas toolbar of its own takes the
+ * place of this one.
+ * @param {boolean} [options.quickControls.areaSelection=false] - Show the rectangle and lasso
+ * selection tools in the row. The standalone app enables them.
+ * @param {boolean} [options.quickControls.reserveLegendSpace=true] - Keep legends and labels
+ * out from under the column.
+ * @param {number} [options.quickControls.zoomFactor=1.25] - By how much one press of a zoom tool zooms.
+ * @param {number} [options.quickControls.legendOffset=0] - More room, in pixels, kept free beside the column.
+ * @param {number} [options.quickControls.buttonSize] - The size of a tool in pixels (28 to 96). Default: that of the theme.
+ * @param {number} [options.quickControls.margin] - The distance from the edge of the canvas in pixels. Default: that of the toolbar (8).
+ * @param {string} [options.quickControls.theme] - The theme of the toolbar while the instance has no interface.
  * @param {boolean|object} [options.ui=false] - Optional HeliosUI creation.
  * Pass `true` to create the standard panel set, or an object with HeliosUI
  * options and `panels` set to a panel name, array of names, `true`, or `false`.
+ * An object that names a `preset` (`'studio'`, `'viewer'`, `'panels'`,
+ * `'none'` or a registered one) creates the workspace interface of
+ * `helios-web/ui` instead: `ui: { preset: 'studio' }`. Its code is loaded
+ * when it is asked for, and `helios.ui` is then that interface, with the
+ * options of its constructor (`panels`, `theme`, `layout`, `toolbar`, ...).
+ * Without `preset` the 0.12 interface is created.
  * @param {object} [options.networkSource] - Metadata for the active network,
  * such as `name`, `baseName`, `format`, and provenance fields used by
  * persistence and file actions.
@@ -3410,8 +3457,7 @@ export class Helios extends EventTarget {
       defaultTheme: this._initialTheme,
     });
     this._quickControls = null;
-    this._quickControlCleanups = [];
-    this._setupQuickControls();
+    this._quickControlsHolds = new Set();
     this.densityMap = {
       setBandwidth: (value) => {
         this.densityBandwidth(value);
@@ -3472,6 +3518,8 @@ export class Helios extends EventTarget {
     this._setupAutoThemeDefaults();
     this.ui = null;
     this._observeBackingNetwork();
+    // The canvas toolbar reads the states and the behaviors of the instance.
+    this._setupQuickControls();
     this.ready = this.initialize();
   }
 
@@ -4252,6 +4300,26 @@ export class Helios extends EventTarget {
         }),
       },
     });
+    states.register(this, 'editing', {
+      enabled: {
+        description: 'Whether the network can be edited: nodes and edges added, removed and changed.',
+        default: this.options?.editing === true,
+        type: 'boolean',
+        scope: 'session',
+        ui: { label: 'Editable network', controller: 'toggle' },
+        // What `editing()` returns, read where it is kept.
+        getter: () => this.options?.editing === true,
+        setter: (value) => { this.editing(value === true); },
+        subscribe: (notify) => this.on(EVENTS.EDITING_CHANGED, (event) => {
+          const detail = event?.detail ?? event ?? {};
+          notify(detail.enabled === true, {
+            source: 'binding',
+            reason: 'editing-changed',
+            trackOverride: false,
+          });
+        }),
+      },
+    });
     const cameraControlEntries = {};
     const initialControls = this._snapshotCameraControlState();
     const cameraControlSubscribe = (notify) => this.on(EVENTS.CAMERA_CONTROL_CHANGE, () => {
@@ -4276,6 +4344,7 @@ export class Helios extends EventTarget {
         ui: {
           label: key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()),
           controller: type === 'boolean' ? 'toggle' : (type === 'number' ? 'number' : 'custom'),
+          ...cloneSerializable(CAMERA_CONTROL_UI[key] ?? {}),
         },
         getter: () => cloneSerializable(this._snapshotCameraControlState()?.[key]),
         setter: (nextValue, detail = {}) => {
@@ -11480,7 +11549,12 @@ export class Helios extends EventTarget {
    * @returns {Array<number>|Helios} Current RGBA color when omitted; otherwise this Helios instance.
    */
   background(color) {
-    if (arguments.length === 0) return this._getRendererProp('clearColor');
+    if (arguments.length === 0) {
+      const current = this._getRendererProp('clearColor');
+      if (current != null) return current;
+      // Before the renderer exists, the colour it starts with is in the options.
+      return Array.isArray(this.options?.clearColor) ? [...this.options.clearColor] : current;
+    }
     const normalized = normalizeColorInput(color);
     if (!normalized) {
       throw new Error('background(color) expects #rgb/#rgba/#rrggbb/#rrggbbaa or [r,g,b(,a)]');
@@ -11536,6 +11610,35 @@ export class Helios extends EventTarget {
    */
   cameraPose() {
     return captureCameraPose(this.renderer?.camera ?? null);
+  }
+
+  /**
+   * Read the camera's basis: the world-space directions of the screen's
+   * right, the screen's up, and the view direction (into the screen). Each is
+   * a unit vector. A direction `[x, y, z]` given in view space (x right, y up,
+   * z toward the viewer) is `x * right + y * up - z * forward` in world space.
+   *
+   * @public
+   * @apiSection Camera And View
+   * @returns {{ right: number[], up: number[], forward: number[] }} New arrays on every call. Before a renderer is available: the basis of an unrotated camera.
+   * @example
+   * const { right, up, forward } = helios.cameraBasis();
+   */
+  cameraBasis() {
+    const camera = this.renderer?.camera ?? null;
+    camera?.updateBasis?.();
+    const unit = (vector, fallback) => {
+      const x = Number(vector?.[0]);
+      const y = Number(vector?.[1]);
+      const z = Number(vector?.[2]);
+      const length = Math.hypot(x, y, z);
+      return Number.isFinite(length) && length > 1e-9 ? [x / length, y / length, z / length] : fallback;
+    };
+    return {
+      right: unit(camera?.right, [1, 0, 0]),
+      up: unit(camera?.up, [0, 1, 0]),
+      forward: unit(camera?.forward, [0, 0, -1]),
+    };
   }
 
   /**
@@ -12442,371 +12545,89 @@ export class Helios extends EventTarget {
     return this.legends({ enabled: value === true });
   }
 
-  _quickControlsStyleText() {
-    return `
-.helios-quick-controls {
-  --helios-quick-bg: rgba(12, 14, 18, 0.72);
-  --helios-quick-bg-solid: rgba(12, 14, 18, 0.94);
-  --helios-quick-fg: rgba(244, 246, 250, 0.92);
-  --helios-quick-border: color-mix(in srgb, var(--helios-quick-fg) 12%, transparent);
-  --helios-quick-accent: #38bdf8;
-  --helios-quick-pressed-bg: #395668;
-  --helios-quick-pressed-border: #7596a8;
-  --helios-quick-pressed-fg: #e5f0f5;
-  --helios-quick-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
-  --helios-quick-blur: 14px;
-  position: absolute;
-  z-index: 40;
-  display: grid;
-  width: var(--helios-quick-size, 44px);
-  gap: var(--helios-quick-gap, 8px);
-  pointer-events: none;
-  font: 700 15px/1 var(--helios-ui-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-}
-.helios-quick-controls__tools {
-  position: absolute;
-  top: 0;
-  right: calc(100% + var(--helios-quick-gap, 8px));
-  display: flex;
-  width: max-content;
-  max-width: var(--helios-quick-tools-width, none);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--helios-quick-gap, 8px);
-  pointer-events: none;
-}
-.helios-quick-controls__tools > button {
-  flex: none;
-}
-.helios-quick-controls[data-theme="light"] {
-  --helios-quick-bg: rgba(247, 247, 249, 0.78);
-  --helios-quick-bg-solid: rgba(247, 247, 249, 0.97);
-  --helios-quick-fg: #1f2328;
-  --helios-quick-border: #e6e6ea;
-  --helios-quick-accent: #5e7cb9;
-  --helios-quick-pressed-bg: #bbcee5;
-  --helios-quick-pressed-border: #6c86a4;
-  --helios-quick-pressed-fg: #203b54;
-  --helios-quick-shadow: 0 12px 30px rgba(31, 35, 40, 0.12);
-}
-.helios-quick-controls__button {
-  box-sizing: border-box;
-  width: var(--helios-quick-size, 44px);
-  height: var(--helios-quick-size, 44px);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--helios-quick-accent) 38%, var(--helios-quick-border));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--helios-quick-accent) 16%, var(--helios-quick-bg-solid));
-  color: var(--helios-quick-fg);
-  box-shadow: var(--helios-quick-shadow);
-  backdrop-filter: blur(var(--helios-quick-blur));
-  -webkit-backdrop-filter: blur(var(--helios-quick-blur));
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.helios-quick-controls__button:hover,
-.helios-quick-controls__button:focus-visible {
-  border-color: color-mix(in srgb, var(--helios-quick-accent) 55%, var(--helios-quick-border));
-  background: color-mix(in srgb, var(--helios-quick-accent) 22%, var(--helios-quick-bg-solid));
-  color: var(--helios-quick-fg);
-  outline: none;
-}
-.helios-quick-controls__button:focus-visible {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--helios-quick-accent) 22%, transparent), var(--helios-quick-shadow);
-}
-.helios-quick-controls__button.is-active {
-  background: var(--helios-quick-pressed-bg);
-  color: var(--helios-quick-pressed-fg);
-  border-color: var(--helios-quick-pressed-border);
-}
-.helios-quick-controls__button.is-active:focus-visible {
-  outline: 2px solid var(--helios-quick-fg);
-  outline-offset: 2px;
-}
-.helios-quick-controls__button svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.25;
-}
-.helios-quick-controls__button--layout svg {
-  fill: currentColor;
-  stroke: none;
-}
-.helios-quick-controls__button--zoom {
-  font-size: 21px;
-  font-weight: 700;
-}
-.helios-quick-controls__button--helios svg {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-  stroke: currentColor;
-}
-.helios-quick-controls__menu {
-  position: absolute;
-  top: 0;
-  right: calc(var(--helios-quick-size, 44px) + var(--helios-quick-gap, 8px) + 4px);
-  box-sizing: border-box;
-  width: max-content;
-  min-width: min(186px, var(--helios-quick-menu-width, 186px));
-  max-width: var(--helios-quick-menu-width, none);
-  display: grid;
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--helios-quick-accent) 32%, var(--helios-quick-border));
-  border-radius: 10px;
-  background: var(--helios-quick-bg-solid);
-  box-shadow: var(--helios-quick-shadow);
-  backdrop-filter: blur(var(--helios-quick-blur));
-  -webkit-backdrop-filter: blur(var(--helios-quick-blur));
-  pointer-events: auto;
-}
-.helios-quick-controls:has(.helios-quick-controls__tools:not([hidden]):not(:empty)) .helios-quick-controls__menu {
-  top: var(--helios-quick-tools-bottom);
-}
-.helios-quick-controls__tools[hidden],
-.helios-quick-controls__button[hidden],
-.helios-quick-controls__menu[hidden] {
-  display: none;
-}
-.helios-quick-controls__menu-button {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 28px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--helios-quick-fg);
-  font: 600 12px/1.1 var(--helios-ui-font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-  text-align: left;
-  cursor: pointer;
-}
-.helios-quick-controls__menu-button:hover,
-.helios-quick-controls__menu-button:focus-visible {
-  background: color-mix(in srgb, var(--helios-quick-accent) 18%, transparent);
-  outline: none;
-}
-`;
+  /**
+   * The `quickControls` option in force, with its defaults: which tools the
+   * canvas toolbar of this instance shows, and how it is placed.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {object} A copy: `{ enabled, autoFit, layout, zoom, areaSelection,
+   * reserveLegendSpace, theme, buttonSize, gap, margin, legendOffset, zoomFactor }`.
+   * `buttonSize`, `gap` and `margin` are `null` unless the option gave them.
+   */
+  quickControls() {
+    return { ...(this._quickControlsConfig ?? QUICK_CONTROL_DEFAULTS) };
   }
 
-  _quickControlButton(doc, { name, label, className = '', html = '', text = '' }) {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = `helios-quick-controls__button ${className}`.trim();
-    button.dataset.heliosQuickControl = name;
-    button.setAttribute('aria-label', label);
-    button.title = label;
-    if (html) button.innerHTML = html;
-    else button.textContent = text;
-    return button;
+  /**
+   * The canvas toolbar this instance made for its `quickControls` option: a
+   * `helios-canvas-toolbar` element, whose `corner`, `rowTools`, `columnTools`
+   * and `zoomFactor` a host may set.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {HTMLElement|null} `null` when the option is `false`, while an
+   * interface shows a canvas toolbar of its own, and where there is no page.
+   * @example
+   * const toolbar = helios.quickControlsElement();
+   * if (toolbar) toolbar.corner = false;   // no links button
+   */
+  quickControlsElement() {
+    return this._quickControls?.root ?? null;
   }
 
-  _quickControlsHeliosIconMarkup() {
-    return `
-<svg viewBox="0 0 600 600" aria-hidden="true">
-  <path d="M245 331 124 103" fill="none" stroke-width="32" />
-  <path d="M245 331 62 482" fill="none" stroke-width="22" />
-  <path d="M279 358 482 495" fill="none" stroke-width="30" />
-  <circle cx="245" cy="331" r="104" stroke="none" />
-  <circle cx="124" cy="103" r="58" stroke="none" />
-  <circle cx="480" cy="493" r="58" stroke="none" />
-  <circle cx="62" cy="478" r="27" stroke="none" />
-  <path d="M367 331a122 122 0 1 1-122-122v-34a156 156 0 1 0 156 156h-34Z" stroke="none" />
-  <path d="M533 54h36v278h-36zM281 175h287v34H281zM367 54h34v241h-34z" stroke="none" />
-</svg>`;
-  }
-
-  _quickControlsMenuButton(doc, { label, url }) {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'helios-quick-controls__menu-button';
-    button.dataset.url = url;
-    button.setAttribute('role', 'menuitem');
-    button.textContent = label;
-    return button;
-  }
-
-  _openQuickControlUrl(url) {
-    const win = this.layers?.root?.ownerDocument?.defaultView ?? globalThis.window ?? globalThis;
-    const opened = typeof win?.open === 'function'
-      ? win.open(url, '_blank', 'noopener,noreferrer')
-      : null;
-    if (opened && typeof opened === 'object') opened.opener = null;
-    return opened;
+  /**
+   * Takes the canvas toolbar of this instance away for as long as an
+   * interface shows one of its own over the same canvas. The new `HeliosUI`
+   * calls it; a host that draws its own tools may call it too.
+   *
+   * @public
+   * @apiSection Configuration
+   * @returns {() => void} Call it to give the toolbar back. The toolbar returns
+   * when everyone who took it away has given it back.
+   * @example
+   * const release = helios.suspendQuickControls();
+   * // ... later
+   * release();
+   */
+  suspendQuickControls() {
+    const hold = Symbol('quick-controls-hold');
+    const holds = (this._quickControlsHolds ??= new Set());
+    holds.add(hold);
+    if (holds.size === 1) this._destroyQuickControls();
+    return () => {
+      if (!holds.delete(hold) || holds.size > 0 || this._destroyed) return;
+      this._setupQuickControls();
+    };
   }
 
   _setupQuickControls() {
     const config = this._quickControlsConfig ?? QUICK_CONTROL_DEFAULTS;
-    if (config.enabled !== true || !this.layers?.root) {
-      this._setQuickControlsOverlayInsets({ top: 0, right: 0, bottom: 0, left: 0 });
-      return null;
-    }
-    const doc = this.layers.root.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
-    if (!doc || typeof doc.createElement !== 'function') return null;
-
     this._destroyQuickControls();
-
-    const root = doc.createElement('div');
-    root.className = 'helios-quick-controls';
-    root.dataset.theme = this._resolveQuickControlsTheme();
-    root.style.setProperty('--helios-quick-size', `${config.buttonSize}px`);
-    root.style.setProperty('--helios-quick-gap', `${config.gap}px`);
-
-    const style = doc.createElement('style');
-    style.textContent = this._quickControlsStyleText();
-    root.appendChild(style);
-
-    const buttons = {};
-    const toolRow = doc.createElement('div');
-    toolRow.className = 'helios-quick-controls__tools';
-    root.appendChild(toolRow);
-    let heliosMenu = null;
-    buttons.helios = this._quickControlButton(doc, {
-      name: 'helios',
-      label: 'Helios links',
-      className: 'helios-quick-controls__button--helios',
-      html: this._quickControlsHeliosIconMarkup(),
+    if (config.enabled !== true || !this.layers?.root || this._quickControlsHolds?.size) return null;
+    const controls = mountQuickControls(this, {
+      layers: this.layers,
+      config,
+      theme: this._resolveQuickControlsTheme(),
+      changed: () => this._readQuickControlsGeometry(),
     });
-    buttons.helios.setAttribute('aria-haspopup', 'menu');
-    buttons.helios.setAttribute('aria-expanded', 'false');
-    root.appendChild(buttons.helios);
-    heliosMenu = doc.createElement('div');
-    heliosMenu.className = 'helios-quick-controls__menu';
-    heliosMenu.setAttribute('role', 'menu');
-    heliosMenu.hidden = true;
-    const websiteButton = this._quickControlsMenuButton(doc, {
-      label: 'Go to heliosweb.io',
-      url: QUICK_CONTROL_HELIOS_URL,
-    });
-    const issueButton = this._quickControlsMenuButton(doc, {
-      label: 'Report a problem',
-      url: QUICK_CONTROL_ISSUE_URL,
-    });
-    heliosMenu.appendChild(websiteButton);
-    heliosMenu.appendChild(issueButton);
-    root.appendChild(heliosMenu);
-    if (config.autoFit) {
-      buttons.autoFit = this._quickControlButton(doc, {
-        name: 'auto-fit',
-        label: 'Toggle automatic fit',
-        className: 'helios-quick-controls__button--fit',
-        html: `
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <path d="M8 4H4v4" />
-  <path d="M16 4h4v4" />
-  <path d="M20 16v4h-4" />
-  <path d="M4 16v4h4" />
-</svg>`,
-      });
-      root.appendChild(buttons.autoFit);
-    }
-    if (config.layout) {
-      buttons.layout = this._quickControlButton(doc, {
-        name: 'layout',
-        label: 'Pause layout',
-        className: 'helios-quick-controls__button--layout',
-      });
-      root.appendChild(buttons.layout);
-    }
-    if (config.zoom) {
-      buttons.zoomIn = this._quickControlButton(doc, {
-        name: 'zoom-in',
-        label: 'Zoom in',
-        className: 'helios-quick-controls__button--zoom',
-        text: '+',
-      });
-      buttons.zoomOut = this._quickControlButton(doc, {
-        name: 'zoom-out',
-        label: 'Zoom out',
-        className: 'helios-quick-controls__button--zoom',
-        text: '-',
-      });
-      root.appendChild(buttons.zoomIn);
-      root.appendChild(buttons.zoomOut);
-    }
+    if (!controls) return null;
+    this._quickControls = controls;
+    // Where it stands is read when it was laid out: the toolbar reports its sizes.
+    controls.place(this._quickControlsPlace());
+    return controls.root;
+  }
 
-    const addCleanup = (cleanup) => {
-      if (typeof cleanup === 'function') this._quickControlCleanups.push(cleanup);
+  // What covers the edges of the canvas: the insets a host gave for its overlays, and the part of the root an
+  // interface took for its docks.
+  _quickControlsPlace() {
+    const overlay = normalizeInsets(this._baseOverlayInsets);
+    const viewport = normalizeInsets(this.layers?.viewportInsets);
+    return {
+      top: Math.max(overlay.top, viewport.top),
+      right: Math.max(overlay.right, viewport.right),
+      left: Math.max(overlay.left, viewport.left),
     };
-    const listenButton = (button, type, handler) => {
-      if (!button || typeof button.addEventListener !== 'function') return;
-      button.addEventListener(type, handler);
-      addCleanup(() => button.removeEventListener?.(type, handler));
-    };
-
-    const setHeliosMenuOpen = (open) => {
-      if (!heliosMenu || !buttons.helios) return;
-      heliosMenu.hidden = open !== true;
-      buttons.helios.setAttribute('aria-expanded', open === true ? 'true' : 'false');
-      buttons.helios.classList?.toggle?.('is-active', open === true);
-    };
-    const openMenuUrl = (url) => {
-      setHeliosMenuOpen(false);
-      this._openQuickControlUrl(url);
-    };
-
-    listenButton(buttons.helios, 'click', (event) => {
-      event?.preventDefault?.();
-      event?.stopPropagation?.();
-      setHeliosMenuOpen(heliosMenu?.hidden === true);
-    });
-    listenButton(websiteButton, 'click', () => openMenuUrl(QUICK_CONTROL_HELIOS_URL));
-    listenButton(issueButton, 'click', () => openMenuUrl(QUICK_CONTROL_ISSUE_URL));
-    listenButton(buttons.autoFit, 'click', () => {
-      const next = this.cameraControls?.().autoFit !== true;
-      this.cameraControls?.({ autoFit: next, followTarget: false, targetNodeIndices: null });
-      this._syncQuickControls();
-      if (next) {
-        this.requestFrameNetwork?.({
-          animate: this._cameraControlConfig?.animation === true,
-          resetOrientation: this.mode?.() === '3d',
-        });
-      }
-    });
-    listenButton(buttons.layout, 'click', () => {
-      const running = this._quickControlsLayoutRunning();
-      if (running) this.stopLayout?.('quick-controls');
-      else this.startLayout?.();
-      this._syncQuickControls();
-    });
-    listenButton(buttons.zoomIn, 'click', () => this._applyQuickZoom(1));
-    listenButton(buttons.zoomOut, 'click', () => this._applyQuickZoom(-1));
-
-    setupToolbarTools(this, toolRow, buttons, config.areaSelection, listenButton, addCleanup);
-
-    addCleanup(this.on?.(EVENTS.CAMERA_CONTROL_CHANGE, () => this._syncQuickControls()));
-    addCleanup(this.on?.(EVENTS.LAYOUT_START, () => this._syncQuickControls()));
-    addCleanup(this.on?.(EVENTS.LAYOUT_STOP, () => this._syncQuickControls()));
-    addCleanup(this.on?.(EVENTS.LAYOUT_CHANGED, () => this._syncQuickControls()));
-    if (typeof doc.addEventListener === 'function') {
-      const closeHeliosMenu = (event) => {
-        if (heliosMenu?.hidden === true) return;
-        const target = event?.target ?? null;
-        if (target && typeof root.contains === 'function' && root.contains(target)) return;
-        setHeliosMenuOpen(false);
-      };
-      doc.addEventListener('pointerdown', closeHeliosMenu);
-      addCleanup(() => doc.removeEventListener?.('pointerdown', closeHeliosMenu));
-    }
-
-    if (typeof this.layers.addLayer === 'function') this.layers.addLayer('quick-controls', root);
-    else this.layers.root.appendChild(root);
-    this._quickControls = { root, buttons };
-    this._updateQuickControlsPlacement();
-    this._updateQuickControlsOverlayInsets();
-    this._syncQuickControls();
-    return root;
   }
 
   _resolveQuickControlsTheme() {
@@ -12815,67 +12636,32 @@ export class Helios extends EventTarget {
   }
 
   _syncQuickControlsTheme(theme = null) {
-    const root = this._quickControls?.root ?? null;
-    if (!root) return this;
-    root.dataset.theme = (typeof theme === 'string' && theme) ? theme : this._resolveQuickControlsTheme();
+    const controls = this._quickControls ?? null;
+    if (!controls) return this;
+    controls.setTheme((typeof theme === 'string' && theme) ? theme : this._resolveQuickControlsTheme());
     return this;
   }
 
   _destroyQuickControls() {
-    for (const cleanup of this._quickControlCleanups ?? []) cleanup?.();
-    this._quickControlCleanups = [];
-    if (this._quickControls?.root) {
-      if (typeof this.layers?.removeLayer === 'function') this.layers.removeLayer('quick-controls');
-      else this._quickControls.root.remove?.();
-    }
+    this._quickControls?.destroy();
     this._quickControls = null;
     this._setQuickControlsOverlayInsets({ top: 0, right: 0, bottom: 0, left: 0 });
   }
 
-  _quickControlsLayoutRunning() {
-    const scheduler = this.scheduler ?? null;
-    const state = typeof scheduler?.getLayoutState === 'function'
-      ? scheduler.getLayoutState()
-      : (scheduler?.layoutEnabled !== false ? 'running' : 'stopped');
-    return state !== 'stopped';
-  }
-
-  _syncQuickControls() {
-    const buttons = this._quickControls?.buttons ?? {};
-    if (buttons.autoFit) {
-      const active = this.cameraControls?.().autoFit === true;
-      buttons.autoFit.classList?.toggle?.('is-active', active);
-      buttons.autoFit.setAttribute?.('aria-pressed', String(active));
-      const label = active ? 'Auto fit is on' : 'Auto fit is off';
-      buttons.autoFit.title = label;
-      buttons.autoFit.setAttribute?.('aria-label', label);
-    }
-    if (buttons.layout) {
-      const running = this._quickControlsLayoutRunning();
-      buttons.layout.classList?.toggle?.('is-active', running);
-      buttons.layout.setAttribute?.('aria-pressed', String(running));
-      const label = running ? 'Pause layout' : 'Run layout';
-      buttons.layout.title = label;
-      buttons.layout.setAttribute?.('aria-label', label);
-      buttons.layout.innerHTML = running
-        ? `
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <rect x="7" y="5" width="3.6" height="14" rx="0.9" />
-  <rect x="13.4" y="5" width="3.6" height="14" rx="0.9" />
-</svg>`
-        : `
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <path d="M8 5.5v13l10-6.5Z" />
-</svg>`;
-    }
-    this._syncQuickControlsTheme();
-  }
-
-  _applyQuickZoom(direction) {
+  /**
+   * Zoom the view about the centre of the viewport. In two dimensions the zoom and the pan are both
+   * multiplied, so the point at the centre stays there; in three the camera distance is divided.
+   * The result is kept within the camera's limits.
+   * @public
+   * @apiSection Camera And View
+   * @param {number} factor - Above 1 zooms in, below 1 zooms out.
+   * @returns {boolean} False when nothing changed: no camera yet, or the view is at a limit.
+   */
+  zoomBy(factor) {
+    if (!Number.isFinite(factor) || factor <= 0) throw new RangeError('zoomBy expects a positive number');
     const camera = this.renderer?.camera ?? null;
     if (!camera) return false;
-    const factor = this._quickControlsConfig?.zoomFactor ?? QUICK_CONTROL_DEFAULTS.zoomFactor;
-    const scale = direction >= 0 ? factor : (1 / factor);
+    const scale = factor;
     const pose = this.cameraPose?.() ?? captureCameraPose(camera);
     if (pose?.mode === '3d') {
       const current = Number.isFinite(pose.distance) ? pose.distance : Number(camera.distance);
@@ -12900,73 +12686,52 @@ export class Helios extends EventTarget {
         pan2D: [-centerX * nextZoom, -centerY * nextZoom, pose.pan2D[2]],
       }, { source: 'ui' });
     }
-    this._syncQuickControls();
     return true;
   }
 
+  // Keeps the toolbar clear of what covers the edges of the canvas.
   _updateQuickControlsPlacement() {
-    const root = this._quickControls?.root ?? null;
-    if (!root?.style) return;
-    const config = this._quickControlsConfig ?? QUICK_CONTROL_DEFAULTS;
-    const overlay = normalizeInsets(this._baseOverlayInsets);
-    const viewport = normalizeInsets(this.layers?.viewportInsets);
-    const placement = {
-      top: Math.max(overlay.top, viewport.top),
-      right: Math.max(overlay.right, viewport.right),
-      bottom: Math.max(overlay.bottom, viewport.bottom),
-      left: Math.max(overlay.left, viewport.left),
-    };
-    root.style.top = `${placement.top + config.margin}px`;
-    root.style.right = `${placement.right + config.margin}px`;
-    // The root is the vertical column. The horizontal group extends to its left
-    // and wraps only when the available canvas width cannot fit a single row.
-    const group = root.querySelector('.helios-quick-controls__tools');
-    const tools = group && !group.hidden
-      ? Array.from(group.children).filter(button => !button.hidden).length : 0;
-    const columnButtons = Object.values(this._quickControls.buttons)
-      .filter(button => button.parentNode === root && !button.hidden).length;
-    const width = this.layers?.size?.width || Infinity;
-    const available = width - (placement.left - viewport.left) - (placement.right - viewport.right) - 2 * config.margin;
-    const gap = config.gap;
-    const size = Math.min(config.buttonSize, Math.max(28, Math.floor((available - tools * gap) / (tools + 1))));
-    const perRow = Math.max(1, Math.floor((available - size) / (size + gap)));
-    const toolWidth = Math.min(tools, perRow) * (size + gap) - gap;
-    root.style.setProperty('--helios-quick-size', `${size}px`);
-    root.style.setProperty('--helios-quick-tools-width', `${Math.max(0, toolWidth)}px`);
-    if (Number.isFinite(available)) {
-      root.style.setProperty('--helios-quick-menu-width', `${Math.max(0, available - size - gap - 4)}px`);
-    }
+    const controls = this._quickControls ?? null;
+    if (!controls) return;
+    if (controls.place(this._quickControlsPlace())) this._readQuickControlsGeometry();
+  }
 
-    const rowWidths = [];
-    for (let remaining = tools; remaining > 0; remaining -= perRow) {
-      rowWidths.push(Math.min(remaining, perRow) * (size + gap));
-    }
-    root.style.setProperty('--helios-quick-tools-bottom', `${rowWidths.length * (size + gap)}px`);
-    // Exclusions use viewport SVG coordinates. Keep the empty space under the
-    // tools available to labels and legends even when the horizontal arm is wide.
-    this._quickControls.legendExclusion = config.reserveLegendSpace ? {
-      top: placement.top - viewport.top + config.margin,
-      right: placement.right - viewport.right + config.margin,
-      width: size,
-      height: columnButtons * size + (columnButtons - 1) * gap,
-      rowWidths,
-      gap,
+  // Where the toolbar stands, for what keeps clear of it: the legends, and the right inset of labels.
+  _readQuickControlsGeometry() {
+    const controls = this._quickControls ?? null;
+    if (!controls) return;
+    const config = this._quickControlsConfig ?? QUICK_CONTROL_DEFAULTS;
+    const boxes = config.reserveLegendSpace ? controls.measure() : null;
+    const viewport = normalizeInsets(this.layers?.viewportInsets);
+    const rootWidth = this.layers?.root?.clientWidth ?? 0;
+    // Legends are laid out in the viewport, measured from its right edge: its size may differ in an export.
+    const exclusion = boxes ? {
+      top: boxes.column.top - viewport.top,
+      right: rootWidth - viewport.right - (boxes.column.left + boxes.column.width),
+      width: boxes.column.width,
+      height: boxes.column.height,
+      rows: boxes.rows.map((row) => ({
+        width: boxes.column.left - row.left,
+        top: row.top - viewport.top,
+        bottom: row.top + row.height - viewport.top,
+      })),
+      gap: QUICK_CONTROL_LEGEND_CLEARANCE,
       extraOffset: config.legendOffset,
     } : null;
+    const changed = JSON.stringify(exclusion) !== JSON.stringify(controls.legendExclusion ?? null);
+    controls.legendExclusion = exclusion;
+    this._updateQuickControlsOverlayInsets();
+    if (changed) this.scheduler?.requestRender?.();
   }
 
   _updateQuickControlsOverlayInsets() {
     const config = this._quickControlsConfig ?? QUICK_CONTROL_DEFAULTS;
-    if (config.enabled !== true || config.reserveLegendSpace !== true || !this._quickControls?.root) {
-      this._setQuickControlsOverlayInsets({ top: 0, right: 0, bottom: 0, left: 0 });
-      return;
-    }
-    this._setQuickControlsOverlayInsets({
-      top: 0,
-      right: config.margin + config.buttonSize + config.gap + config.legendOffset,
-      bottom: 0,
-      left: 0,
-    });
+    const controls = this._quickControls ?? null;
+    const column = controls && config.enabled === true && config.reserveLegendSpace === true ? controls.reservedWidth() : 0;
+    const right = column > 0 ? controls.inset() + column + config.legendOffset : 0;
+    const prev = this._quickControlsOverlayInsets ?? null;
+    if (prev && prev.top === 0 && prev.bottom === 0 && prev.left === 0 && prev.right === right) return;
+    this._setQuickControlsOverlayInsets({ top: 0, right, bottom: 0, left: 0 });
   }
 
   _setQuickControlsOverlayInsets(insets) {
@@ -13146,6 +12911,43 @@ export class Helios extends EventTarget {
       this.emit(EVENTS.EDITING_CHANGED, { enabled });
     }
     return this;
+  }
+
+  /**
+   * Read or choose the graph tool: what a click or a drag on the canvas does beside navigation.
+   * `pointer` is no tool. `add-node` and `add-edge` need editing to be enabled; while one of them is
+   * chosen and Shift is held, a click removes what it hits. `move-nodes` drags nodes whether editing
+   * is enabled or not. Escape returns to `pointer`. Every change of the tool, and of what Shift makes
+   * of it, emits `editing:tool` with `{ tool, removes }`.
+   * @public
+   * @apiSection Interaction
+   * @param {'pointer'|'add-node'|'add-edge'|'move-nodes'} [tool] - The tool to choose.
+   * @returns {'pointer'|'add-node'|'add-edge'|'move-nodes'|Helios} The current tool when called without arguments, otherwise this view.
+   */
+  editingTool(tool) {
+    if (!arguments.length) return this._toolbarEditor?.tool ?? 'pointer';
+    if (tool === 'pointer' && !this._toolbarEditor) return this;
+    this._ensureToolbarEditor().setTool(tool);
+    return this;
+  }
+
+  /**
+   * Whether the chosen graph tool removes what is clicked: `add-node` or `add-edge` while Shift is held.
+   * @public
+   * @apiSection Interaction
+   * @returns {boolean} True while a click removes a node or an edge.
+   */
+  editingToolRemoves() {
+    const editor = this._toolbarEditor;
+    return editor?.shift === true && (editor.tool === 'add-node' || editor.tool === 'add-edge');
+  }
+
+  // One editor per view: every toolbar that arms a tool shares it.
+  _ensureToolbarEditor() {
+    this._toolbarEditor ??= new ToolbarEditor(this, (tool, shift) => {
+      this.emit(EVENTS.EDITING_TOOL, { tool, removes: shift === true && (tool === 'add-node' || tool === 'add-edge') });
+    });
+    return this._toolbarEditor;
   }
 
   async _beginNodeMove(ids) {
@@ -13801,6 +13603,7 @@ export class Helios extends EventTarget {
     ) {
       this.nodeHoverStyle(usesInteractionContrast(next) ? next : this.nodeStateStyle(resolvedSlot));
     }
+    this._emitUIBindingChange?.('nodeStateStyle', next, { slot: Number(resolvedSlot) });
     this.scheduler.requestRender();
     return this;
   }
@@ -13876,6 +13679,7 @@ export class Helios extends EventTarget {
     ) {
       this.edgeHoverStyle(usesInteractionContrast(next) ? next : this.edgeStateStyle(resolvedSlot));
     }
+    this._emitUIBindingChange?.('edgeStateStyle', next, { slot: Number(resolvedSlot) });
     this.scheduler.requestRender();
     return this;
   }
@@ -13936,6 +13740,7 @@ export class Helios extends EventTarget {
     const next = patchInteractionStyle(this._stateStyleCache?.nodeHover, style, this);
     if (this._stateStyleCache) this._stateStyleCache.nodeHover = next;
     this.renderer?.graphLayer?.setNodeHoverStyle?.(resolveInteractionStyle(next, this));
+    this._emitUIBindingChange?.('nodeHoverStyle', next);
     this.scheduler.requestRender();
     return this;
   }
@@ -13965,6 +13770,7 @@ export class Helios extends EventTarget {
     const next = patchInteractionStyle(this._stateStyleCache?.edgeHover, style, this);
     if (this._stateStyleCache) this._stateStyleCache.edgeHover = next;
     this.renderer?.graphLayer?.setEdgeHoverStyle?.(resolveInteractionStyle(next, this));
+    this._emitUIBindingChange?.('edgeHoverStyle', next);
     this.scheduler.requestRender();
     return this;
   }
@@ -16129,6 +15935,8 @@ export class Helios extends EventTarget {
     const themeOption = this._hasExplicitThemeOption && !hasUiTheme
       ? { theme: this._initialTheme ?? 'dark' }
       : {};
+    // A `ui` object that names a preset asks for the workspace interface.
+    if (hasOwnStringOption(uiOptions, 'preset')) return this._initializeWorkspaceUI(uiOptions, themeOption);
     const ui = new HeliosUI({ helios: this, ...themeOption, ...uiOptions });
     this.ui = ui;
     this._applyAutoThemeDefaults(this._autoThemeDefaults?.currentTheme ?? this._initialTheme ?? 'dark');
@@ -16137,6 +15945,31 @@ export class Helios extends EventTarget {
       ? uiOptions.panels
       : (requested === true ? true : false);
     this._createOptionalUIPanels(ui, panels, uiOptions.panelOptions ?? uiOptions.panelsOptions ?? {});
+    this._refreshPersistenceBaselineAfterUiInit();
+    return ui;
+  }
+
+  /**
+   * Creates the workspace interface of `helios-web/ui` for a `ui` option that
+   * names a preset. The code of the interface is loaded here, so that an
+   * instance without it does not wait for it.
+   * @param {object} uiOptions - The `ui` option: the options of the interface's constructor.
+   * @param {{ theme?: string }} themeOption - The theme of the instance, when the host chose one and the `ui` option names none.
+   * @returns {Promise<object | null>} The interface, or `null` when the instance was destroyed meanwhile.
+   */
+  async _initializeWorkspaceUI(uiOptions, themeOption = {}) {
+    const { HeliosUI: WorkspaceUI } = await import('./ui/index.js');
+    if (this._destroyed) return null;
+    if (this.ui) return this.ui;
+    // `panelOptions` are the options of the 0.12 panel factories: the panels of a workspace are registered views.
+    const { panelOptions: _panelOptions, panelsOptions: _panelsOptions, ...options } = uiOptions;
+    const ui = new WorkspaceUI({ helios: this, ...themeOption, ...options });
+    this.ui = ui;
+    await ui.ready;
+    if (this._destroyed) return null;
+    // The interface shows the theme the instance read from the page, unless one was chosen.
+    this._applyAutoThemeDefaults(this._autoThemeDefaults?.currentTheme ?? this._initialTheme ?? 'dark');
+    this._syncQuickControlsTheme(ui.theme);
     this._refreshPersistenceBaselineAfterUiInit();
     return ui;
   }
@@ -16192,6 +16025,8 @@ export class Helios extends EventTarget {
    */
   destroy() {
     if (this._destroyed) return;
+    this._toolbarEditor?.destroy();
+    this._toolbarEditor = null;
     this._nodeMoves?.cancel();
     this._nodeMoves = null;
     this._destroyed = true;
