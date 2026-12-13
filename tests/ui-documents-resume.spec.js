@@ -147,6 +147,54 @@ test.describe('resuming the work of an earlier visit', () => {
     watch.assertClean();
     expectOnlyKnownWarnings(watch);
   });
+  test('shell-start-06: an interface the engine builds takes the session the engine began as its first workspace, and a second visit offers the first', async ({ page }, testInfo) => {
+    const watch = watchPage(page);
+    const names = storageNames(testInfo);
+    // The engine makes the interface before it has stored its session: the first workspace is that session, not
+    // a second one beside it.
+    const made = async () => {
+      await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+      await page.waitForFunction(() => window.__ui?.ready === true);
+      return page.evaluate(async ({ names }) => {
+        await window.__ui.create({
+          storage: { type: 'browser', sessions: { dbName: names.dbName } },
+          workspaceId: names.workspaceId,
+          session: { autosave: true },
+          warnOnUnsavedSessionChanges: false,
+          ui: { preset: 'studio', documents: { draftDelay: 60, confirmLeave: false } },
+        }, { width: 1100, height: 700 });
+        const { helios } = window.__ui;
+        const ui = helios.ui;
+        await ui.ready;
+        window.__host = { ui };
+        return {
+          id: ui.documents.current()?.id ?? null,
+          session: helios.storage.sessionId ?? null,
+          stored: (await helios.storage.listSessionSummaries({ includeFinished: true })).map((entry) => entry.id),
+        };
+      }, { names });
+    };
+    const first = await made();
+    expect(first.id).toBe(first.session);
+    expect(first.stored).toEqual([first.id]);
+    await expect(page.locator('helios-notice')).toHaveCount(0);
+    await page.evaluate(() => window.__host.ui.documents.save());
+    await page.evaluate(() => window.__ui.helios.destroy());
+
+    const second = await made();
+    expect(second.id).toBe(second.session);
+    expect(second.id).not.toBe(first.id);
+    expect([...second.stored].sort()).toEqual([first.id, second.id].sort());
+    const notice = page.locator('helios-notice');
+    await expect(notice).toHaveCount(1);
+    await expect(notice.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await notice.getByRole('button', { name: 'Resume' }).click();
+    await expect.poll(() => page.evaluate(() => window.__host.ui.documents.current()?.id)).toBe(first.id);
+    await expect(notice).toHaveCount(0);
+    watch.assertClean();
+    expectOnlyKnownWarnings(watch);
+  });
+
   test('shell-ui-02 (documents, the default): the studio of an instance that keeps a session has documents without the option; false, another preset and an instance without a session have none', async ({ page }, testInfo) => {
     const watch = watchPage(page);
     const names = storageNames(testInfo);

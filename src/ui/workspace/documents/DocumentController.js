@@ -274,8 +274,10 @@ export class DocumentController extends EventTarget {
   /**
    * Opens the active document of the catalogue (its draft if it has one),
    * else creates the first document from what the engine shows, named after
-   * the network's file or "Untitled workspace". Then begins to follow the
-   * edits and adds the `beforeunload` listener.
+   * the network's file or "Untitled workspace". When the catalogue names an
+   * active document it has not stored yet (the session an engine began for
+   * this visit), the first document is that one, under its id. Then begins
+   * to follow the edits and adds the `beforeunload` listener.
    * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>} The current document.
    */
   init() {
@@ -289,7 +291,7 @@ export class DocumentController extends EventTarget {
         await this.#adopt(summary, newest.kind, 'open');
       } else {
         const name = this.#helios.networkFile?.()?.baseName || this.#t('documents.untitled');
-        await this.#create(name, await this.#capture());
+        await this.#create(name, await this.#capture(), id != null && !summary ? { id: String(id) } : {});
       }
       this.#follow();
       this.#listenUnload();
