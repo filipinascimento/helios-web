@@ -382,4 +382,26 @@ test.describe('HeliosInspectorGrid', () => {
     expect(await value(page, 0, 'Name')).toBe('Myriel');
     watch.assertClean();
   });
+
+  test('text typed stays when the selection tells of something other than its elements, and is then written', async ({ page }) => {
+    const watch = watchPage(page);
+    await setup(page, { nodes: [0, 1] });
+    const count = page.getByRole('textbox', { name: 'Sample count', exact: true });
+    await count.fill('12');
+    // `selection:changed` with the same elements: the area tool, the attributes, the same nodes chosen again.
+    await page.evaluate(() => {
+      const selection = window.__ui.helios.behavior.selection;
+      selection.areaTool('rectangle');
+      selection.areaTool('off');
+      selection.emitChange('attributes');
+      selection.selectNodes([0, 1], { mode: 'replace' });
+    });
+    await frames(page);
+    await expect(count).toHaveValue('12');
+    await count.press('Enter');
+    await expect.poll(() => value(page, 1, 'Sample count')).toBe(12);
+    expect(await value(page, 0, 'Sample count')).toBe(12);
+    expect(await value(page, 2, 'Sample count')).toBe(4);
+    watch.assertClean();
+  });
 });

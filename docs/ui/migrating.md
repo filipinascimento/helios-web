@@ -292,11 +292,12 @@ The panels:
 
 - The Layout view stops a layout with the reason `'ui:layout'` (0.12: `'ui:layout-panel'`), writes `behaviors.layout.*` with the scope `workspace` (0.12 wrote `layout.pauseOnInteraction` and `layout.parameters.*` with the scope `network`), and has no 150 ms and 220 ms debounce.
 - A control writes a value only when it differs from the one it shows: typing the default into a field at its default records no override (0.12 recorded it). A number typed outside the range of its key is written clamped to that range (0.12 passed it on and the behavior clamped it).
-- Filters apply on "Add filter"; 0.12 applied a rule as it was edited. The category list of the rule builder has no counts per category, no All and None, and no "N of M selected".
+- Filters apply on "Add filter"; 0.12 applied a rule as it was edited. The category list of the rule builder has the counts per category, All and None, and "N of M selected", as in 0.12.
 - "Selected edge direction" is "Direction" under Interaction styles › Connected edges, and is hidden (0.12: disabled) while "On selection" is off.
-- A panel has no indicator of its own: marks stand on groups and rows. The mapper channels and the last metrics output have no mark.
-- The Inspector tab does not keep inspector picking on, has no "Select", no "Pick on graph" prompt and no "removed" status, and shows a vector as one field. A workspace whose only panel is the Inspector has no control that turns editing on.
-- Analyze records its last run in `analysis.lastRun`, not `metrics.lastOutput`.
+- A panel has no indicator of its own: marks stand on groups and rows. The mark of the mapper channels stands after "Visuals" on the mapping board, and the mark of the last metrics output in the heading "Result" of Analyze.
+- The Inspector tab keeps inspector picking on while it can be seen, as the 0.12 inspector did, through the public `helios.retainInspectorPicking()` and `EVENTS.INSPECTOR_PICK`. It has "Select", "Pick on graph" in the phone layout, the "removed" status, a field per vector component, and "Edit network" while `editable` is `null` (0.12: `editable: true`). A value is written when its field commits (Enter or leaving the field); there are no "Apply" buttons. The "pick" cursor of 0.12 is not set.
+- "Delete selection" of the workspace toolbar asks above 50 elements, with the dialog of the interface; 0.12 asked before every removal with the browser's dialog (the engine's own toolbar, `ui: false`, still does).
+- Analyze writes `metrics.lastOutput` as 0.12 did, beside `analysis.lastRun`. Its `metric` is the id of the method in the new registry (`clustering`, `eigenvector`), not the 0.12 name (`local-clustering`, `eigenvector-centrality`).
 - A scale domain that follows the data is fitted again to a new network only while the channel editor is in the page.
 - The name of the network and the name of its file are two things: Workspace, Overview, "Network name" is the network's attribute, which a file carries; a downloaded file is named after the document, else after the file the network was loaded from. 0.12 had one editable field, the file's base name.
 

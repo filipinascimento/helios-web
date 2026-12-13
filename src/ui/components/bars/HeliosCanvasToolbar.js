@@ -270,7 +270,9 @@ export class HeliosCanvasToolbar extends HeliosBar {
     super.refreshItems();
     if (!this.rendered) return;
     const items = this.items;
-    for (const item of items) {
+    // Every button has its 0.12 name, also one that is hidden or disabled now: `items` lists the ones focus can
+    // reach, and a tool that shows itself later (Delete selection, with the selection) is selected by its name too.
+    for (const item of this.querySelectorAll('[data-item-id]')) {
       const name = QUICK_CONTROL_NAMES[item.dataset.itemId];
       if (name && item.dataset.heliosQuickControl !== name) item.dataset.heliosQuickControl = name;
     }

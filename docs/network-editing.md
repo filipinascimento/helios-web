@@ -67,7 +67,7 @@ The framework lets you expose inspection, editing, and area controls independent
 
 ```js
 import HeliosNetwork, { AttributeType } from 'helios-network';
-import { Helios, HeliosUI } from 'helios-web';
+import { Helios } from 'helios-web';
 
 const network = await HeliosNetwork.create({ directed: true });
 network.defineNodeAttribute('label', AttributeType.String);
@@ -75,15 +75,31 @@ network.defineEdgeAttribute('weight', AttributeType.Float);
 
 const helios = new Helios(network, {
   container: document.querySelector('#graph'),
-  quickControls: { areaSelection: true },
+  ui: { preset: 'studio' },
 });
 await helios.ready;
 
-const ui = new HeliosUI({ helios });
-ui.createInspectorPanel({ dock: 'top-right', editable: true });
+helios.ui.open('inspect', { tab: 'inspect', place: 'right' });
 ```
 
-Omit `editable: true` for a read-only inspector. Passing it exposes the **Edit network** switch. For an editor that starts with editing enabled, pass `editing: true` to the Helios constructor.
+The Inspector tab shows the **Edit network** switch and follows `helios.editing()`. For a read-only inspector pass `params: { editable: false }` to `open`: the switch is not shown and every value is text. For an editor that starts with editing enabled, pass `editing: true` to the Helios constructor. The canvas toolbar of the workspace has the lasso and the rectangle; `tools: { select: false }` takes the selection tools away.
+
+While the Inspector tab can be seen, a click on a node or an edge shows it there without selecting it, whatever the picking scopes are; **Select** selects it. To do the same without the tab, hold the picking yourself:
+
+```js
+import { EVENTS } from 'helios-web';
+
+const release = helios.retainInspectorPicking();
+const stop = helios.on(EVENTS.INSPECTOR_PICK, ({ detail }) => {
+  // kind is 'node', 'edge' or null (nothing was hit); index is the element, or -1.
+  if (detail.kind) console.log(helios.inspectElement(detail.kind, detail.index));
+});
+// later
+stop();
+release();
+```
+
+`ui.createInspectorPanel({ editable: true })` of 0.12 still works and is deprecated: see [Migrating from the 0.12 interface](ui/migrating.md).
 
 ## Edit from JavaScript
 

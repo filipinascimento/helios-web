@@ -106,12 +106,23 @@ const RUNS = Object.freeze({
     ['legends-overlay.spec.js', 'B'],
   ],
   'views-layout-06': [['quick-controls-layout.spec.js', 'B'], ['layoutBehavior.test.js', 'A']],
+  'data-inspector-09': [['inspector.spec.js', 'B']],
+  'views-inspect-10': [['inspector.spec.js', 'B'], ['basic-selection-panel.spec.js', 'B'], ['controls-filter.spec.js', 'B']],
   'views-export-08': [['figure-export.spec.js', 'B'], ['figure-export-availability.spec.js', 'B']],
 });
 
 const groupOf = (file) => Object.entries(groups).find(([, files]) => files.includes(file))?.[0] ?? null;
 
 // Asserts what a Node test can of a run check: each file exists and is in its group, and the Node files pass.
+// A check that was open while tests of its files were left to fix: none is now. (A `test.skip` with its reason
+// stays: a test of one browser, or of an object of 0.12 that the port names the replacement of.)
+function noneLeftToFix(id) {
+  for (const [file] of RUNS[id]) {
+    const source = readFileSync(join(ROOT, 'tests', file), 'utf8');
+    assert.doesNotMatch(source, /\btest\.fixme\(/, `tests/${file} leaves a test to fix`);
+  }
+}
+
 function checkRun(id) {
   for (const [file, group] of RUNS[id]) {
     assert.ok(existsSync(join(ROOT, 'tests', file)), `tests/${file} does not exist`);
@@ -129,3 +140,11 @@ test('edit-palette-10: tests/colormapPreview.test.js and tests/mappersPanel.test
 test('views-mapping-10: tests/mappersPanel.test.js, the four mappers-panel specs, mappers-colormap-picker.spec.js and legends-overlay.spec.js pass through the deprecated layer', () => checkRun('views-mapping-10'));
 test('views-layout-06: tests/quick-controls-layout.spec.js and tests/layoutBehavior.test.js pass through the deprecated layer', () => checkRun('views-layout-06'));
 test('views-export-08: tests/figure-export.spec.js and figure-export-availability.spec.js pass through the deprecated layer after the locator-only port', () => checkRun('views-export-08'));
+test('data-inspector-09: tests/inspector.spec.js passes through the deprecated layer after the port, with no test left to fix', () => {
+  checkRun('data-inspector-09');
+  noneLeftToFix('data-inspector-09');
+});
+test('views-inspect-10: tests/inspector.spec.js, basic-selection-panel.spec.js and controls-filter.spec.js pass through the deprecated layer after the port, with no test left to fix', () => {
+  checkRun('views-inspect-10');
+  noneLeftToFix('views-inspect-10');
+});

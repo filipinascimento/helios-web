@@ -78,8 +78,6 @@ const KNOWN_GAPS = Object.freeze({
     'interval.high': 'No use.',
     'select.placeholder': 'No use.',
     'color.pick': 'No use.',
-    'checklist.all': 'No use.',
-    'checklist.none': 'No use.',
     'checklist.search': 'No use.',
     'checklist.more.one': 'No use (nor of checklist.more.other).',
     'checklist.more.other': 'No use, as above.',

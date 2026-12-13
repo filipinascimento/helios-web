@@ -109,6 +109,8 @@ export class HeliosInspectorGrid extends HeliosElement {
   #given = null;              // `ids` as a set
   #single = null;             // the one element the last draw showed: { network, scope, id }, else null
   #retarget = false;          // other elements are to be shown: text typed for the ones before is dropped
+  #recheck = false;           // the selection told of a change: the next draw sees whether the elements are others
+  #before = null;             // the elements the last draw was asked for: { scope, count, ids }, `ids` up to the slice threshold
   #shown = null;              // what the last draw showed: { helios, scope, ids, count, first, visible, editable }
   #token = 0;                 // the comparison that may still finish
   #timer = null;
@@ -283,7 +285,9 @@ export class HeliosInspectorGrid extends HeliosElement {
     }
     // Given elements of a given kind do not depend on the selection.
     if (reason === 'selection' && this.#given && this.scope) return;
-    if (reason === 'selection' || reason === 'network') this.#retarget = true;
+    if (reason === 'network') this.#retarget = true;
+    // The selection tells of more than its elements (its options, its area tool, its attributes): the draw compares.
+    if (reason === 'selection') this.#recheck = true;
     if (reason === 'editing' && this.editable != null) return;
     if (reason === 'dimension') return;
     this.#schedule();
@@ -324,6 +328,13 @@ export class HeliosInspectorGrid extends HeliosElement {
     const helios = this.context('helios') ?? null;
     if (helios !== this.#helios) this.#follow();
     const target = this.#target(helios);
+    if (this.#recheck) {
+      this.#recheck = false;
+      if (!this.#sameElements(target)) this.#retarget = true;
+    }
+    this.#before = target
+      ? { scope: target.scope, count: target.count, ids: target.count <= INSPECTOR_SLICE_THRESHOLD ? Array.from(target.ids) : null }
+      : null;
     const first = target ? helios.inspectElement(target.scope, target.firstId) : null;
     // The one element shown before has left the network: said until an element is shown again.
     const single = this.#single;
@@ -378,6 +389,20 @@ export class HeliosInspectorGrid extends HeliosElement {
 
   #setStatus(text) {
     if (this.#status.textContent !== text) this.#status.textContent = text;
+  }
+
+  // Whether the draw before was asked for these elements, in this order. Above the slice threshold the ids are
+  // not kept, and a change the selection tells of counts as other elements.
+  #sameElements(target) {
+    const before = this.#before;
+    if (!before || !target) return !before && !target;
+    if (before.scope !== target.scope || before.count !== target.count || !before.ids) return false;
+    let index = 0;
+    for (const id of target.ids) {
+      if (before.ids[index] !== id) return false;
+      index += 1;
+    }
+    return true;
   }
 
   #showEmpty() {

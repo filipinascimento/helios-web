@@ -16,7 +16,7 @@ const byId = new Map(checks.map((check) => [check.id, check]));
 const named = namedIds();
 
 // The size of the open list when it was written. Lower it when checks get tests; it never grows.
-const OPEN_LIMIT = 3;
+const OPEN_LIMIT = 1;
 
 test('the checks tables are read', () => {
   assert.ok(checks.length >= 700, `only ${checks.length} checks`);

@@ -70,7 +70,6 @@ async function graphCenter(page) {
 }
 
 test('repeat placement, inspect an edge, delete targeted elements, and preserve unrelated selection', async ({ page }) => {
-  test.fixme(true, 'Blocked outside the Inspector, in the workspace canvas toolbar: a tool gets data-helios-quick-control only when it is usable at the last refreshItems, so "Delete selection", which appears with the selection, has none; and the workspace tool "Delete selection" asks no confirm below 50 elements, where 0.12 asked before every removal. The picking and "Select" steps pass.');
   test.slow();
   const panel = await openInspector(page);
   await page.evaluate(() => {
@@ -150,12 +149,14 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
   await expect.poll(counts).toEqual([2, 1]);
   expect(await selection()).toEqual(keep);
   await toolbar(page, 'pointer').click();
-  page.once('dialog', dialog => dialog.dismiss());
-  await remove.click();
-  expect(await counts()).toEqual([2, 1]);
-  page.once('dialog', dialog => dialog.accept());
+  // 0.12 asked before every removal, with the browser's dialog. The workspace asks above 50 elements, with its own
+  // dialog (docs/ui/spec/08_bars_and_tools.md, the command selection.delete): a node and an edge go at once.
+  const asked = [];
+  page.on('dialog', (dialog) => { asked.push(dialog.message()); dialog.dismiss(); });
   await remove.click();
   await expect.poll(counts).toEqual([1, 0]);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(asked).toEqual([]);
   await expect(remove).toBeHidden();
 });
 

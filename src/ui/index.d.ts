@@ -1796,7 +1796,9 @@ declare namespace __core_pointer {
      *
      * A session starts when the primary button is pressed and the pointer then
      * moves `threshold` pixels, so a press without movement stays a click. `move`
-     * is called at most once per animation frame with the latest position. `end`
+     * is called at most once per animation frame with the latest position, and
+     * once more at a release when the pointer moved since the last call: the last
+     * `move` before `end` has the position of the release. `end`
      * is called exactly once after `start`: on release, on `pointercancel`, when
      * Escape is pressed or when the host is disconnected (the last two with
      * `cancelled: true`).
@@ -2180,6 +2182,11 @@ declare namespace __core_strings_en {
         'vector.component': "{label} {axis}";
         'checklist.all': "All";
         'checklist.none': "None";
+        'checklist.summary': "{count} of {total} selected";
+        'checklist.summaryAll': "All {total} selected";
+        'checklist.summaryEmpty': "No choices";
+        'checklist.count.one': "{number} element";
+        'checklist.count.other': "{number} elements";
         'checklist.search': "Search";
         'checklist.more.one': "{count} more value";
         'checklist.more.other': "{count} more values";
@@ -2487,6 +2494,8 @@ declare namespace __core_strings_en {
         'inspector.comparing': "Comparing…";
         'inspector.true': "True";
         'inspector.false': "False";
+        'inspector.removed': "The inspected element was removed.";
+        'inspector.component': "{name} {index}";
         'channel.node.color': "Color";
         'channel.node.size': "Size";
         'channel.node.opacity': "Opacity";
@@ -2620,6 +2629,8 @@ declare namespace __core_strings_en {
         'view.analyze.cancel': "Cancel";
         'view.analyze.progress': "Analysis progress";
         'view.analyze.result': "Analysis result";
+        'view.analyze.resultHeading': "Result";
+        'view.analyze.lastOutput': "Last output: {attributes}";
         'view.analyze.recent': "Other results";
         'view.analyze.calculating': "Calculating…";
         'view.analyze.progressCount': "{current} / {total} {unit}";
@@ -2869,6 +2880,11 @@ declare namespace __core_strings_en {
         'view.inspect.scope.node': "Nodes";
         'view.inspect.scope.edge': "Edges";
         'view.inspect.deselect': "Deselect";
+        'view.inspect.select': "Select";
+        'view.inspect.editNetwork': "Edit network";
+        'view.inspect.pickOnGraph': "Pick on graph";
+        'view.inspect.pickPrompt': "Click a node or an edge on the graph.";
+        'view.inspect.pickCancel': "Cancel";
         'view.inspect.browseNodes': "Browse nodes";
         'view.inspect.browseEdges': "Browse edges";
         'view.inspect.selectionTab': "Selection";
@@ -4625,11 +4641,22 @@ declare namespace __components_controls_HeliosCheckList {
      * Several independent choices: which columns a table shows, which attributes
      * an export includes. The value lists the checked values in option order.
      *
+     * With `counts`, each row ends with a number: how many elements have that
+     * choice (the rule builder shows the count of each category). With
+     * `summary`, a line above the rows says how many are checked ("3 of 12
+     * selected", "All 12 selected") and has the buttons All and None. A change of
+     * the counts patches the rows whose count changed.
+     *
      * @public
      * @fires input - `{ value, key }`
      * @fires change - `{ value, previous, key }`
      * @example
      * <helios-check-list label="Columns" options='["Name","Degree","Community"]' value='["Name"]' all-label="All columns"></helios-check-list>
+     * @example
+     * // Categories with the number of nodes in each, and the line "N of M selected" with All and None.
+     * list.options = ['Physics', 'Biology', 'Chemistry'];
+     * list.counts = [120, 87, 3];
+     * list.summary = true;
      */
     export class HeliosCheckList extends HeliosControl {
         static tag: string;
@@ -4645,6 +4672,14 @@ declare namespace __components_controls_HeliosCheckList {
         /** When set, a first row with this text checks or clears all. */
         allLabel: string;
         /**
+         * A number per option, in option order, shown at the end of its row: how
+         * many elements have that choice. An entry that is not a finite number
+         * shows nothing; `null` shows no counts.
+         */
+        counts: unknown[] | null;
+        /** Shows a line above the rows with "N of M selected" ("All M selected" when all are) and the buttons All and None. */
+        summary: boolean;
+        /**
          * The value after one option is checked or cleared: the checked values in
          * option order, whatever order they were pressed in.
          * @param {unknown} options
@@ -4654,6 +4689,12 @@ declare namespace __components_controls_HeliosCheckList {
          * @returns {unknown[]}
          */
         static toggle(options: unknown, value: unknown[], changed: unknown, checked: boolean): unknown[];
+        /** The button All of the summary line. @returns {HeliosButton} */
+        get selectAllElement(): HeliosButton;
+        /** The button None of the summary line. @returns {HeliosButton} */
+        get selectNoneElement(): HeliosButton;
+        /** The text of the summary line, for example "3 of 12 selected". Empty without `summary`. @returns {string} */
+        get summaryText(): string;
         get focusTarget(): any;
         /** The group carries the name; each box is named by its own text. */
         get nameTarget(): this;
@@ -4662,6 +4703,7 @@ declare namespace __components_controls_HeliosCheckList {
         #private;
     }
     import HeliosControl = __components_controls_HeliosControl.HeliosControl;
+    import HeliosButton = __components_controls_HeliosButton.HeliosButton;
 }
 
 declare namespace __components_controls_HeliosVectorField {
@@ -7435,7 +7477,10 @@ declare namespace __views_HeliosMappingView {
          * `channel`, or `attribute` while an attribute is inspected). Choosing a
          * channel on the board, or connecting an attribute to one, shows it in the
          * editor; "Used by" and "Connect to" of the editor choose it on the board.
-         * The channel is kept under `mapping.<scope>.channel`.
+         * The channel is kept under `mapping.<scope>.channel`. The heading of the
+         * board's channels has a mark over the mappers of the scope
+         * (`mappers.<scope>`, the alias of `behaviors.mappers.<scope>`): it shows
+         * when a channel differs from its default, and restores the channels.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {'node' | 'edge' | 'label'} scope - Whose channels.
          * @param {object} [context] - What the draw was given; its `signal` ends the wiring.
@@ -7756,7 +7801,21 @@ declare namespace __views_HeliosInspectView {
      * Options: `editable` says whether the Inspector grid edits values. It is a
      * property of the view (`ui.panel('inspect').viewInstance.editable = false`)
      * and is also taken from the `params` of `ui.open('inspect', { params: {
-     * editable: false } })`; a change patches the grid.
+     * editable: false } })`; a change patches the grid. While it is `null` (the
+     * grid follows the engine) the Inspector tab shows the switch "Edit
+     * network", bound to `editing.enabled`.
+     *
+     * Inspector picking: while the Inspector tab can be seen (its panel open,
+     * not collapsed, in view, and the interface shown), the view keeps the
+     * engine's inspector picking on (`helios.retainInspectorPicking()`), so that
+     * a click on a node or an edge shows it in the grid whatever the picking
+     * scopes are, without selecting it. A pick shows the picked element until
+     * the selection changes to something not empty; while more than one node is
+     * selected, a click on a node or on nothing shows the selection. "Select"
+     * selects the picked element. When the picked element leaves the network the
+     * grid says so. In the phone layout "Pick on graph" lowers the sheet and asks
+     * for a click on the graph (Escape or "Cancel" end it); the sheet comes back
+     * with the picked element.
      *
      * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
      * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
@@ -7861,9 +7920,11 @@ declare namespace __views_HeliosInspectView {
          */
         renderScopeGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `grid`: the inspector grid, which follows the selection and the
-         * editing state itself (or the view's `editable`), and "Deselect" below it. The group `empty` stands in
-         * the grid's empty area.
+         * The group `grid`: "Edit network" (while `editable` is null), "Pick on
+         * graph" (in the phone layout), the inspector grid, which follows the
+         * selection and the editing state itself (or the view's `editable`) and
+         * shows a picked element, and "Select" and "Deselect" below it. The group
+         * `empty` stands in the grid's empty area.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8006,7 +8067,9 @@ declare namespace __views_HeliosAnalyzeView {
      * part it concerns.
      *
      * Group ids: `method`, `parameters`, `run`, `result`, `recent`. Each is drawn
-     * by a method of its own, `render<Group>Group(ui, context)`.
+     * by a method of its own, `render<Group>Group(ui, context)`. The group
+     * `result` has the heading "Result" and a mark over `metrics.*`: it shows
+     * when `metrics.lastOutput` differs from its default, and restores it.
      *
      * @public
      * @example
@@ -8088,8 +8151,13 @@ declare namespace __views_HeliosAnalyzeView {
          */
         renderRunGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `result`: a region named "Analysis result" with the label of
-         * the method, what its `renderResult` returns, a note, and the map actions.
+         * The group `result`, headed "Result": a region named "Analysis result"
+         * with the label of the method, what its `renderResult` returns, a note,
+         * and the map actions. Its mark covers `metrics.*`, the attributes the
+         * last run wrote (`metrics.lastOutput`); pressing it restores that key to
+         * its default, `null`, and leaves the attributes in the network. With no
+         * result shown, the group shows the attributes `metrics.lastOutput`
+         * names, and is hidden while that key is at its default.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8961,7 +9029,7 @@ declare namespace __components_data_analysis_runner {
      * @param {Record<string, unknown>} options.params - The values of its parameters.
      * @param {(key: string, params?: Record<string, unknown>) => string} [options.t] - The texts of the messages. Default: English.
      * @param {{ has(name: string): boolean, subscribe(listener: Function): () => void } | null} [options.capabilities] - The run is cancelled when the capability `network` goes: the network was parked.
-     * @param {object | null} [options.settings] - The settings store: `analysis.lastRun` is written there after a run with an output, when the key is registered.
+     * @param {object | null} [options.settings] - The settings store: `analysis.lastRun` and `metrics.lastOutput` are written there after a run with an output, each when its key is registered.
      * @returns {Promise<object | null>} The result recorded, or `null` (cancelled, failed, already running, or a network without nodes).
      */
     export function runAnalysis({ helios, book, method, params, t, capabilities, settings }: {
@@ -8980,6 +9048,21 @@ declare namespace __components_data_analysis_runner {
     export const WEIGHT_TYPES: readonly string[];
     /** The state key a finished run with an output writes. */
     export const LAST_RUN_KEY: "analysis.lastRun";
+    /**
+     * The state key of the attributes the last run wrote, as the 0.12 Metrics
+     * panel kept it: `{ metric, attributes, updatedAt }`, of the network's scope
+     * and saved with it. `helios.states.status('metrics')` reads it.
+     */
+    export const LAST_OUTPUT_KEY: "metrics.lastOutput";
+    /** The entry of `metrics.lastOutput`: the one the 0.12 Metrics panel registered. */
+    export const LAST_OUTPUT_ENTRY: Readonly<{
+        type: "object";
+        default: null;
+        scope: "network";
+        ui: Readonly<{
+            debounceMs: 500;
+        }>;
+    }>;
 }
 
 declare namespace __views_builtinViews {
@@ -10616,6 +10699,11 @@ declare namespace __components_editors_HeliosMappingBoard {
      * `connections` and `canConnect`, and an event the host does not cancel
      * changes `connections`.
      *
+     * With `markKeys`, the heading of the channels ends with a setting mark
+     * over those keys: the Mapping view gives it the mapper keys of the scope
+     * (`mappers.node`), so a changed channel shows, and the mark restores the
+     * channels to their defaults.
+     *
      * Extending: `renderSocket(item, side)` builds a row; `cords` is the cable
      * drawer and can be replaced by any object with `update(specs)`,
      * `retract(id, fromSource)` and `dispose()`.
@@ -10657,6 +10745,8 @@ declare namespace __components_editors_HeliosMappingBoard {
         listHeight: number | null;
         /** The search text: attribute rows whose name does not contain it are hidden. */
         query: string;
+        /** The keys or prefixes of the settings store that a mark after the heading of the channels covers, for example `['mappers.node']`. `null`: no mark. */
+        markKeys: unknown[] | null;
         set cords(value: {
             update(specs: object[]): void;
             retract(id: string, fromSource: boolean): void;
@@ -10676,6 +10766,8 @@ declare namespace __components_editors_HeliosMappingBoard {
         } | null;
         /** The search field. @returns {HeliosSearchField} */
         get searchElement(): HeliosSearchField;
+        /** The mark after the heading of the channels, or `null` without `markKeys`. @returns {HeliosSettingMark | null} */
+        get markElement(): HeliosSettingMark | null;
         /** The SVG the cables are drawn into. @returns {SVGSVGElement} */
         get wiresElement(): SVGSVGElement;
         /** The attribute whose port is armed, or `null`. @returns {string | null} */
@@ -10747,6 +10839,7 @@ declare namespace __components_editors_HeliosMappingBoard {
     };
     import HeliosElement = __core_HeliosElement.HeliosElement;
     import HeliosSearchField = __components_controls_HeliosSearchField.HeliosSearchField;
+    import HeliosSettingMark = __components_settings_HeliosSettingMark.HeliosSettingMark;
 }
 
 declare namespace __components_editors_MappingCords {
@@ -13173,7 +13266,7 @@ declare namespace __components_data_HeliosRuleBuilder {
      * | Attribute | Rows | Rule |
      * | --- | --- | --- |
      * | String | Match, Text | `{ scope, attribute, id, type: 'string', operator, value }` |
-     * | Category, MultiCategory | Choose by, Categories | `{ scope, attribute, id, type: 'categorical', values }` |
+     * | Category, MultiCategory | Choose by, Categories (with the number of elements in each, "N of M selected", All and None) | `{ scope, attribute, id, type: 'categorical', values }` |
      * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram behind | `{ scope, attribute, id, type: 'numeric', min, max }` |
      * | Query | Expression | `{ scope, type: 'query', id: scope + '-query', query }` |
      *
@@ -13476,9 +13569,16 @@ declare namespace __components_data_HeliosInspectorGrid {
      *
      * It inspects the selection of the Helios instance of its scope, or the
      * elements a host gives in `ids`. With several elements a value is shown only
-     * when every element has it; otherwise it reads "Multiple values". Above
-     * 2,000 elements the comparison runs in slices and the values read
-     * "Comparing…" until it ends.
+     * when every element has it; otherwise it reads "Multiple values". An
+     * editable vector has a text field per component, named "<attribute> <n>",
+     * each with its own "Multiple values"; writing one component writes, for
+     * each element, its vector with that component changed. Above 2,000 elements
+     * the comparison runs in slices and the values read "Comparing…" until it
+     * ends.
+     *
+     * When the one element that was shown leaves the network, the grid says
+     * "The inspected element was removed." in its status line (`role="status"`)
+     * until it shows an element again.
      *
      * The grid keeps one row per attribute name and patches it when the
      * elements or their values change; a new selection with the same attributes
@@ -13489,7 +13589,7 @@ declare namespace __components_data_HeliosInspectorGrid {
      *
      * @public
      * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.
-     * @fires helios-edit - `{ scope, ids, name, value }`: a value was written to every inspected element. `ids` is an array of the ids, `value` the parsed value.
+     * @fires helios-edit - `{ scope, ids, name, value, component }`: a value was written to every inspected element. `ids` is an array of the ids, `value` the parsed value; for a component of a vector, `value` is that component's value and `component` its index (`null` otherwise).
      * @fires helios-edit-error - `{ name, error }`: a write failed. The error is shown on the control, and no other element was written after it.
      * @example
      * <helios-scope id="app">
@@ -13523,6 +13623,8 @@ declare namespace __components_data_HeliosInspectorGrid {
         get searchElement(): HeliosSearchField;
         /** The area of the empty grid: its text, and the children with `slot="empty"`. @returns {HTMLElement} */
         get emptyElement(): HTMLElement;
+        /** The status line: "The inspected element was removed.", else empty. @returns {HTMLElement} */
+        get statusElement(): HTMLElement;
         /** Whether the values of several elements are still being compared. @returns {boolean} */
         get comparing(): boolean;
         /**
@@ -13567,14 +13669,15 @@ declare namespace __components_data_inspectorValues {
      * What a value cell holds.
      *
      * @public
-     * @param {{ type?: string, editable?: boolean }} attribute - The attribute's descriptor.
+     * @param {{ type?: string, editable?: boolean, dimension?: number }} attribute - The attribute's descriptor.
      * @param {boolean} editable - Whether the grid edits values.
-     * @returns {'select' | 'text' | 'none'} A select for a category and a boolean, a text field for any other editable attribute, and text (`'none'`) when the grid or the attribute does not edit.
+     * @returns {'select' | 'text' | 'vector' | 'none'} A select for a category and a boolean, a text field per component (`'vector'`) for an editable attribute of more than one component, a text field for any other editable attribute, and text (`'none'`) when the grid or the attribute does not edit.
      */
     export function inspectorControlKind(attribute: {
         type?: string;
         editable?: boolean;
-    }, editable: boolean): "select" | "text" | "none";
+        dimension?: number;
+    }, editable: boolean): "select" | "text" | "vector" | "none";
     /**
      * Reads typed text, or the value of a select, as a value of an attribute's
      * type: a number for numeric and category types, a 64-bit integer for the big

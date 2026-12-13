@@ -82,6 +82,11 @@ test.describe('the built-in tools with a Helios instance', () => {
     expect(await pressed(page)).toEqual(['edit.add-node']);
     // The tool the old quick controls show is the same one.
     expect(await page.evaluate(() => document.querySelector('[data-helios-quick-control="add-node"]')?.getAttribute('aria-pressed') ?? null)).toBe('true');
+    // A tool that is hidden now has its 0.12 name too: "Delete selection" shows itself with a selection.
+    expect(await page.evaluate(() => {
+      const remove = document.querySelector('[data-helios-quick-control="delete-selection"]');
+      return remove ? [remove.dataset.itemId, remove.hidden] : null;
+    })).toEqual(['edit.delete', true]);
     // Escape returns to the pointer, and the set follows the instance.
     await page.keyboard.press('Escape');
     expect(await engine(page)).toEqual({ tool: 'pointer', area: 'off', removes: false });

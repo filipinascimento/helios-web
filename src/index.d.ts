@@ -4,7 +4,7 @@ import type HeliosNetwork from "helios-network";
 export * from "./types/public-api.js";
 export { default } from "./types/public-api.js";
 
-export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; SELECTION_CHANGED: "selection:changed"; SELECTION_AREA_TOOL: "selection:area-tool"; SELECTION_AREA_ERROR: "selection:area-error"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; EDITING_CHANGED: "editing:changed"; EDITING_TOOL: "editing:tool"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; }>;
+export const EVENTS: Readonly<{ LAYOUT_START: "layout:start"; LAYOUT_STOP: "layout:stop"; LAYOUT_CHANGED: "layout:changed"; MODE_CHANGED: "mode:changed"; NODE_HOVER: "node:hover"; NODE_HOVER_IN: "node:hover:in"; NODE_HOVER_OUT: "node:hover:out"; EDGE_HOVER: "edge:hover"; EDGE_HOVER_IN: "edge:hover:in"; EDGE_HOVER_OUT: "edge:hover:out"; SELECTION_CHANGED: "selection:changed"; SELECTION_AREA_TOOL: "selection:area-tool"; SELECTION_AREA_ERROR: "selection:area-error"; GRAPH_CLICK: "graph:click"; GRAPH_DBLCLICK: "graph:dblclick"; NODE_CLICK: "node:click"; EDGE_CLICK: "edge:click"; NODE_DBLCLICK: "node:dblclick"; EDGE_DBLCLICK: "edge:dblclick"; BEFORE_RENDER: "render:before"; AFTER_RENDER: "render:after"; RENDERER_WILL_CHANGE: "renderer:will-change"; RENDERER_CHANGED: "renderer:changed"; RESIZE: "resize"; CAMERA_MOVE: "camera:move"; CAMERA_CONTROL_CHANGE: "camera:control-change"; NETWORK_REPLACED: "network:replaced"; EDITING_CHANGED: "editing:changed"; EDITING_TOOL: "editing:tool"; MAPPERS_CHANGED: "mappers:changed"; GRAPH_FILTER_CHANGED: "graph:filter-changed"; INSPECTOR_PICK: "inspector:pick"; }>;
 /** Ordered list of global head shapes: triangle, diamond and bar. */
 export const EDGE_ARROW_HEADS: readonly ("triangle" | "diamond" | "bar")[];
 /** Ordered fixed edge styles for menus. For per-edge styles use EdgeDecoration.StateBits. */
@@ -2879,6 +2879,25 @@ declare module "./types/public-api.js" {
    * @returns {Helios} This Helios instance.
    */
     disableEdgePicking(): Helios;
+/**
+   * Keeps inspector picking on until the returned function is called. While
+   * at least one hold is kept, every click on the canvas is picked, whatever
+   * the picking scopes of nodes and edges are, and emits `inspector:pick`
+   * (`EVENTS.INSPECTOR_PICK`) with `{ x, y, kind, index }`; the selection is
+   * not changed by it. Hover tracking is not turned on. Holds are counted: the
+   * picking stops when the last one is released.
+   * @public
+   * @apiSection Interaction
+   * @fires inspector:pick
+   * @returns {() => void} Releases this hold. Calling it again does nothing.
+   * @example
+   * const release = helios.retainInspectorPicking();
+   * const stop = helios.on(EVENTS.INSPECTOR_PICK, ({ detail }) => console.log(detail.kind, detail.index));
+   * // later
+   * stop();
+   * release();
+   */
+    retainInspectorPicking(): () => void;
 /**
    * Dispose renderer resources, UI bindings, workers, timers, and event listeners owned by this instance.
    *
