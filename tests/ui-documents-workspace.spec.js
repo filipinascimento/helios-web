@@ -1,0 +1,296 @@
+// The documents of an interface: docs/ui/spec/13_shell_and_documents.md, sections 1, 4 and 5. `new HeliosUI({ helios,
+// documents })` makes the controller, opens the document to show before `ready` settles, shows the save state in the
+// rail, and saves with the command `workspace.save`. The catalogue is `MemoryCatalog`.
+import { test, expect } from '@playwright/test';
+import { watchPage } from './ui-helpers.js';
+
+const SIZE = 'behaviors.appearance.nodeSizeScale';
+
+async function create(page, size = { width: 1100, height: 700 }) {
+  await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+  await page.waitForFunction(() => window.__ui?.ready === true);
+  await page.evaluate((size) => window.__ui.create({}, size), size);
+}
+
+test.describe('the documents of an interface', () => {
+  test('shell-ui-02 (documents): the option makes ui.documents, the rail shows the save state, and "Save workspace" saves', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    const start = await page.evaluate(async (key) => {
+      const { lib, helios } = window.__ui;
+      const events = [];
+      const ui = new lib.HeliosUI({
+        helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), draftDelay: 60, confirmLeave: false },
+      });
+      window.__host = { ui, events, key };
+      const before = ui.documents;
+      for (const type of ['helios-document-change', 'helios-save-state']) {
+        ui.addEventListener(type, (event) => events.push([type, 'ui', event.detail.reason ?? event.detail.state]));
+        ui.element.addEventListener(type, (event) => events.push([type, 'element', event.detail.reason ?? event.detail.state]));
+      }
+      await ui.ready;
+      const documents = ui.documents;
+      return {
+        before,
+        controller: documents instanceof lib.DocumentController,
+        context: lib.contextOf(ui.element, 'documents') === documents,
+        name: documents.current()?.name,
+        state: documents.state,
+        listed: (await documents.list()).length,
+        nodes: helios.network.nodeCount,
+        counted: documents.current()?.saved?.nodes,
+        commands: ['workspace.save', 'workspace.open'].map((id) => [ui.commands.has(id), ui.commands.enabled(id)]),
+        shortcut: ui.shortcuts.faceOf('workspace.save') !== '',
+      };
+    }, SIZE);
+    expect(start.before).toBeNull();
+    expect(start.controller).toBe(true);
+    expect(start.context).toBe(true);
+    expect(start.name).toBe('Untitled workspace');
+    expect(start.state).toBe('saved');
+    expect(start.listed).toBe(1);
+    expect(start.counted).toBe(start.nodes);
+    expect(start.commands).toEqual([[true, true], [true, true]]);
+    expect(start.shortcut).toBe(true);
+
+    // The rail shows the state of the document on its save button.
+    const save = page.locator('helios-status-bar .helios-status-bar__save');
+    await expect(save).toBeVisible();
+    await expect(save).toHaveAttribute('data-state', 'saved');
+
+    // An edit of the interface: dirty, then a recovery draft.
+    await page.evaluate(() => { const { ui, key } = window.__host; ui.settings.set(key, 1.7, { source: 'ui' }); });
+    await expect(save).toHaveAttribute('data-state', /dirty|draft/);
+    await expect(save).toHaveAttribute('data-state', 'draft');
+
+    // The button saves, through the command, and a notice says so.
+    await save.click();
+    await expect(save).toHaveAttribute('data-state', 'saved');
+    await expect(page.getByText('Saved workspace')).toBeVisible();
+
+    // The shortcut does the same.
+    await page.evaluate(() => { const { ui, key } = window.__host; ui.settings.set(key, 2.1, { source: 'ui' }); });
+    await expect(save).toHaveAttribute('data-state', /dirty|draft/);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(save).toHaveAttribute('data-state', 'saved');
+
+    const end = await page.evaluate(async () => {
+      const { ui, events, key } = window.__host;
+      const saved = await ui.documents.catalog.read(ui.documents.current().id, 'saved');
+      return {
+        events,
+        size: ui.settings.get(key),
+        hasDraft: ui.documents.current().draft,
+        savedNodes: saved?.nodes ?? null,
+      };
+    });
+    expect(end.size).toBe(2.1);
+    expect(end.hasDraft).toBeNull();
+    expect(end.savedNodes).toBe(start.nodes);
+    // Each event is heard on the interface and on the workspace element.
+    const states = (where) => end.events.filter(([type, at]) => type === 'helios-save-state' && at === where).map(([, , state]) => state);
+    expect(states('ui')).toEqual(states('element'));
+    expect(states('ui').filter((state) => state === 'saved').length).toBeGreaterThanOrEqual(2);
+    expect(states('ui')).toContain('dirty');
+    expect(end.events.some(([type, at]) => type === 'helios-document-change' && at === 'ui')).toBe(true);
+
+    // After destroy the controller is gone and follows nothing.
+    const after = await page.evaluate(async () => {
+      const { ui, key } = window.__host;
+      const { helios } = window.__ui;
+      const controller = ui.documents;
+      ui.destroy();
+      const state = controller.state;
+      helios.states.set(key, 3, { source: 'ui' });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return [ui.documents, state, controller.state, document.querySelectorAll('helios-workspace').length];
+    });
+    expect(after).toEqual([null, 'saved', 'saved', 0]);
+    watch.assertClean();
+  });
+
+  test('a second document is opened and switched to through ui.documents, and the rail follows', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    const result = await page.evaluate(async (key) => {
+      const { lib, helios, AttributeType } = window.__ui;
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false } });
+      window.__host = { ui };
+      await ui.ready;
+      const first = ui.documents.current();
+      const firstNodes = helios.network.nodeCount;
+      ui.settings.set(key, 1.5, { source: 'ui' });
+      await ui.documents.save();
+      const HeliosNetwork = helios.network.constructor;
+      const network = await HeliosNetwork.create({ directed: false, initialNodes: 0 });
+      network.defineNodeAttribute('_helios_visuals_position', AttributeType.Float, 3);
+      const nodes = network.addNodes(5);
+      // Allocate first, view second: the buffer is read only inside the access block.
+      network.withBufferAccess(() => {
+        const position = network.getNodeAttributeBuffer('_helios_visuals_position').view;
+        nodes.forEach((id, index) => { position[id * 3] = index * 20 - 40; position[id * 3 + 1] = 0; position[id * 3 + 2] = 0; });
+      });
+      network.addEdges(Array.from(nodes).slice(1).map((id, index) => [nodes[index], id]));
+      const second = await ui.documents.addNetwork('Path of five', network);
+      const shown = { nodes: helios.network.nodeCount, name: ui.documents.current().name };
+      await ui.documents.open(first.id);
+      const back = { nodes: helios.network.nodeCount, name: ui.documents.current().name, size: ui.settings.get(key) };
+      return { firstNodes, second: second.id !== first.id, shown, back, listed: (await ui.documents.list()).map((entry) => entry.name).sort() };
+    }, SIZE);
+    expect(result.second).toBe(true);
+    expect(result.shown).toEqual({ nodes: 5, name: 'Path of five' });
+    expect(result.back).toEqual({ nodes: result.firstNodes, name: 'Untitled workspace', size: 1.5 });
+    expect(result.listed).toEqual(['Path of five', 'Untitled workspace']);
+    // The wide rail names the counts of the document that is shown.
+    await page.getByRole('button', { name: 'Expand navigation' }).click();
+    await expect.poll(() => page.evaluate(() => window.__host.ui.navigationRail.statusElement.itemElement('counts')?.textContent ?? ''))
+      .toContain(`${result.firstNodes} nodes`);
+    watch.assertClean();
+  });
+
+  test('shell-start-02: a catalogue that fails at start-up rejects ready, shows the reason and leaves the canvas working', async ({ page }) => {
+    await create(page);
+    const result = await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const catalog = new lib.MemoryCatalog();
+      catalog.activeId = async () => { throw new Error('The catalogue could not be read'); };
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog, confirmLeave: false } });
+      window.__host = { ui };
+      let message = null;
+      try { await ui.ready; } catch (error) { message = error.message; }
+      for (let index = 0; index < 3; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      return {
+        message,
+        error: ui.element.hasAttribute('data-error'),
+        ready: ui.element.hasAttribute('data-ready'),
+        rail: Boolean(ui.navigationRail),
+        nodes: helios.network.nodeCount,
+      };
+    });
+    expect(result.message).toBe('The catalogue could not be read');
+    expect(result.error).toBe(true);
+    expect(result.ready).toBe(true);
+    expect(result.rail).toBe(true);
+    expect(result.nodes).toBeGreaterThan(0);
+    await expect(page.getByText('The catalogue could not be read')).toBeVisible();
+    // The canvas still answers: a panel opens.
+    await page.evaluate(() => window.__host.ui.open('scene'));
+    await expect(page.locator('helios-panel[panel-id="scene"]')).toBeVisible();
+  });
+
+  test('documents: true makes the sessions of the storage the documents: a save survives a reload; without sessions there are none', async ({ page }, testInfo) => {
+    const watch = watchPage(page);
+    const tag = `${testInfo.project.name}-${testInfo.testId}-${Date.now().toString(36)}`;
+    const names = { dbName: `helios-ui-workspace-${tag}`, workspaceId: `workspace-${tag}` };
+    const open = async () => {
+      await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+      await page.waitForFunction(() => window.__ui?.ready === true);
+      return page.evaluate(async ([names, key]) => {
+        await window.__ui.create({
+          storage: { type: 'browser', sessions: { dbName: names.dbName } }, workspaceId: names.workspaceId, warnOnUnsavedSessionChanges: false,
+        }, { width: 1100, height: 700 });
+        const { lib, helios } = window.__ui;
+        const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { confirmLeave: false } });
+        window.__host = { ui, key };
+        await ui.ready;
+        const documents = ui.documents;
+        return {
+          sessions: documents.catalog instanceof lib.SessionCatalog,
+          capability: ui.element.capabilities.has('documents'),
+          id: documents.current().id,
+          name: documents.current().name,
+          state: documents.state,
+          size: ui.settings.get(key),
+          listed: (await documents.list()).length,
+        };
+      }, [names, SIZE]);
+    };
+    const first = await open();
+    expect(first.sessions).toBe(true);
+    expect(first.capability).toBe(true);
+    expect(first.state).toBe('saved');
+    expect(first.listed).toBe(1);
+    const save = page.locator('helios-status-bar .helios-status-bar__save');
+    await expect(save).toHaveAttribute('data-state', 'saved');
+    await page.evaluate(async () => {
+      const { ui, key } = window.__host;
+      await ui.documents.rename('Kept work');
+      ui.settings.set(key, 1.9, { source: 'ui' });
+    });
+    await expect(save).toHaveAttribute('data-state', 'dirty');
+    await save.click();
+    await expect(save).toHaveAttribute('data-state', 'saved');
+    // The page is opened again over the same storage: the document, its name and its setting are there.
+    const second = await open();
+    expect(second).toMatchObject({ sessions: true, id: first.id, name: 'Kept work', state: 'saved', size: 1.9, listed: 1 });
+    // An instance whose storage keeps no sessions has no documents, whatever the option says.
+    const none = await page.evaluate(async () => {
+      window.__host.ui.destroy();
+      await window.__ui.create({}, { width: 1100, height: 700 });
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: true });
+      await ui.ready;
+      return [ui.documents, ui.element.capabilities.has('documents'), ui.commands.enabled('workspace.save')];
+    });
+    expect(none).toEqual([null, false, false]);
+    watch.assertClean();
+  });
+
+  test('the commands "New workspace" and "Generate network" open their dialogs; a generated network fills the empty document', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false } });
+      window.__host = { ui };
+      await ui.ready;
+    });
+    expect(await page.evaluate(() => ['workspace.new', 'network.generate', 'network.import-tables'].map((id) => window.__host.ui.commands.enabled(id)))).toEqual([true, true, true]);
+    await page.evaluate(() => { window.__host.ui.commands.run('workspace.new'); });
+    const created = page.getByRole('dialog', { name: 'New workspace' });
+    await expect(created).toBeVisible();
+    await created.getByRole('textbox').fill('Second study');
+    await page.keyboard.press('Enter');
+    await expect(created).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => { const documents = window.__host.ui.documents; return [documents.current().name, documents.empty()]; })).toEqual(['Second study', true]);
+    await page.evaluate(() => { window.__host.ui.commands.run('network.generate'); });
+    const generate = page.getByRole('dialog', { name: 'Generate network' });
+    await expect(generate).toBeVisible();
+    await generate.getByRole('button', { name: 'Generate network' }).click();
+    await expect(generate).toHaveCount(0);
+    const result = await page.evaluate(async () => {
+      const documents = window.__host.ui.documents;
+      return { name: documents.current().name, empty: documents.empty(), nodes: window.__ui.helios.network.nodeCount, listed: (await documents.list()).length };
+    });
+    expect(result.name).toBe('Second study');
+    expect(result.empty).toBe(false);
+    expect(result.nodes).toBeGreaterThan(5);
+    expect(result.listed).toBe(2);
+    // "Import tables" opens too, and Escape closes it.
+    await page.evaluate(() => { window.__host.ui.commands.run('network.import-tables'); });
+    const tables = page.getByRole('dialog', { name: 'Import tables' });
+    await expect(tables).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tables).toHaveCount(0);
+    watch.assertClean();
+  });
+
+  test('without the option the interface keeps no documents; a wrong option says what it takes', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    const result = await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({ helios, preset: 'studio' });
+      await ui.ready;
+      const plain = [ui.documents, lib.contextOf(ui.element, 'documents') ?? null, ui.commands.enabled('workspace.save'), ui.commands.enabled('workspace.open')];
+      ui.destroy();
+      let message = null;
+      try { new lib.HeliosUI({ helios, preset: 'studio', documents: { list() {} } }); } catch (error) { message = error.message; }
+      return { plain, message, left: document.querySelectorAll('helios-workspace').length };
+    });
+    expect(result.plain).toEqual([null, null, false, false]);
+    expect(result.message).toContain('"documents"');
+    expect(result.left).toBe(0);
+    watch.assertClean();
+  });
+});

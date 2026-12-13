@@ -118,8 +118,11 @@ test.describe('the state entries of a Helios instance', () => {
       if (type === 'number' && kind !== 'select') {
         expect(Number.isFinite(ui.min), `${key} has a least value`).toBe(true);
         expect(ui.step > 0, `${key} has a step`).toBe(true);
-        expect(initial, `${key}: the default is inside the limits`).toBeGreaterThanOrEqual(ui.min);
-        if (ui.max !== undefined) expect(initial, `${key}: the default is inside the limits`).toBeLessThanOrEqual(ui.max);
+        // A number that is empty until one is given (the width of a custom figure) has the default `null`.
+        if (initial !== null) {
+          expect(initial, `${key}: the default is inside the limits`).toBeGreaterThanOrEqual(ui.min);
+          if (ui.max !== undefined) expect(initial, `${key}: the default is inside the limits`).toBeLessThanOrEqual(ui.max);
+        }
       }
       if (kind === 'select' || kind === 'segmented') {
         expect(ui.options.length, `${key} lists its options`).toBeGreaterThan(1);
@@ -164,6 +167,8 @@ test.describe('the state entries of a Helios instance', () => {
           case 'value': case 'number': {
             const step = Number.isFinite(meta.step) ? meta.step : 1;
             const high = Math.min(meta.max ?? Infinity, meta.sliderMax ?? Infinity);
+            // An empty number takes a value of its own.
+            if (value === null) return Math.max(meta.min ?? 1, 640);
             const next = value + step > high ? value - step : value + step;
             return Number(next.toFixed(6));
           }
@@ -189,6 +194,8 @@ test.describe('the state entries of a Helios instance', () => {
           const mark = row.markElement;
           const report = { key, kind, problems: [] };
           const fail = (text) => report.problems.push(text);
+          // A key the engine does not keep (the crop frame over the graph) has no "changed": it shows no mark, and the store resets it.
+          const kept = entry.persist !== false;
           try {
             const next = other(kind, entry, settings.get(key));
             if (next === undefined) { fail('no other value to set'); reports.push(report); continue; }
@@ -196,11 +203,12 @@ test.describe('the state entries of a Helios instance', () => {
             await frames();
             if (!same(settings.get(key), next)) fail(`set ${JSON.stringify(next)}, the store holds ${JSON.stringify(settings.get(key))}`);
             if (!same(control.value, settings.get(key))) fail('after the set the control does not show the stored value');
-            if (settings.status(key).state !== 'changed') fail('after the set the key is not changed');
-            if (mark.state !== 'changed') fail('after the set the mark is not shown');
+            if (kept && settings.status(key).state !== 'changed') fail('after the set the key is not changed');
+            if (mark.state !== (kept ? 'changed' : 'default')) fail(kept ? 'after the set the mark is not shown' : 'a key that is not kept shows a mark');
             const name = key.slice(key.lastIndexOf('.') + 1);
             if (key.startsWith('behaviors.appearance.') && typeof helios[name] === 'function' && !COMPONENTS.includes(name) && !same(helios[name](), next)) fail(`the engine holds ${JSON.stringify(helios[name]())}`);
-            if (!(await mark.activate())) fail('the mark did not reset');
+            if (!kept) settings.reset(key, { source: 'ui' });
+            else if (!(await mark.activate())) fail('the mark did not reset');
             await frames();
             if (settings.status(key).state !== 'default') fail('after the reset the key is not default');
             if (mark.state !== 'default') fail('after the reset the mark is still shown');

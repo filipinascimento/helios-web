@@ -92,12 +92,7 @@ test.describe('the canvas toolbar of a workspace over a real graph', () => {
   test('bars-canvas-08: selecting three nodes shows "Inspect 3"; pressing it opens the Inspector; clearing the selection hides it', async ({ page }) => {
     const watch = watchPage(page);
     await open(page);
-    // The Inspector of this page: a panel of the host under the id the chip asks for.
-    await page.evaluate(() => {
-      const { ui } = window.__ui;
-      ui.createPanel({ id: 'inspect', title: 'Inspector', dock: 'right' });
-      ui.close('inspect');
-    });
+    // The chip asks for the panel `inspect`: the built-in Inspector.
     const chip = page.locator('helios-workspace .helios-canvas-toolbar__chip');
     await expect(chip).toBeHidden();
     expect(await page.evaluate(() => window.__ui.ui.isOpen('inspect'))).toBe(false);
@@ -112,7 +107,7 @@ test.describe('the canvas toolbar of a workspace over a real graph', () => {
 
     await chip.click();
     await expect.poll(() => page.evaluate(() => window.__ui.ui.isOpen('inspect'))).toBe(true);
-    await expect(page.locator('helios-panel[data-panel-id="inspect"]')).toBeVisible();
+    await expect(page.locator('helios-panel[panel-id="inspect"]')).toBeVisible();
 
     await page.evaluate(() => { window.__ui.helios.behavior.selection.clearSelection(); });
     await expect(chip).toBeHidden();

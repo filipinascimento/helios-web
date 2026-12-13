@@ -54,16 +54,24 @@ import { HeliosNavigationRail } from './components/bars/HeliosNavigationRail.js'
 import { HeliosSceneView } from './views/HeliosSceneView.js';
 import { HeliosLayoutView } from './views/HeliosLayoutView.js';
 import { HeliosMappingView } from './views/HeliosMappingView.js';
+import { HeliosDataView } from './views/HeliosDataView.js';
+import { HeliosInspectView } from './views/HeliosInspectView.js';
+import { HeliosAnalyzeView } from './views/HeliosAnalyzeView.js';
+import { HeliosExportView } from './views/HeliosExportView.js';
 import { HeliosTrace } from './components/charts/HeliosTrace.js';
 import { HeliosHistogram } from './components/charts/HeliosHistogram.js';
 import { HeliosProfileChart } from './components/charts/HeliosProfileChart.js';
 import { HeliosCommunityChart } from './components/charts/HeliosCommunityChart.js';
 import { HeliosStatList } from './components/charts/HeliosStatList.js';
 import { HeliosLayoutMonitor } from './components/editors/HeliosLayoutMonitor.js';
+import { HeliosChannelEditor } from './components/editors/HeliosChannelEditor.js';
+import { HeliosAssignmentTable } from './components/editors/HeliosAssignmentTable.js';
+import { HeliosMappingBoard } from './components/editors/HeliosMappingBoard.js';
 import { HeliosDataTable } from './components/data/HeliosDataTable.js';
 import { HeliosInspectorGrid } from './components/data/HeliosInspectorGrid.js';
 import { HeliosAttributePicker } from './components/data/HeliosAttributePicker.js';
 import { HeliosAttributeList } from './components/data/HeliosAttributeList.js';
+import { HeliosRuleBuilder } from './components/data/HeliosRuleBuilder.js';
 
 /** Every concrete element class of the library. */
 export const HELIOS_UI_ELEMENTS = Object.freeze([
@@ -126,13 +134,21 @@ export const HELIOS_UI_ELEMENTS = Object.freeze([
   HeliosCommunityChart,
   HeliosStatList,
   HeliosLayoutMonitor,
+  HeliosAssignmentTable,
+  HeliosChannelEditor,
+  HeliosMappingBoard,
   // Data
   HeliosDataTable,
   HeliosInspectorGrid,
   HeliosAttributePicker,
   HeliosAttributeList,
+  HeliosRuleBuilder,
   // The built-in views
   HeliosLayoutView,
   HeliosMappingView,
   HeliosSceneView,
+  HeliosDataView,
+  HeliosInspectView,
+  HeliosAnalyzeView,
+  HeliosExportView,
 ]);

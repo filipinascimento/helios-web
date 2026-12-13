@@ -7,7 +7,7 @@
  */
 
 /** The names of the built-in capabilities. A host may add names of its own. */
-export const CAPABILITIES = Object.freeze(['helios', 'network', 'storage', 'editing', 'selection', 'files', 'sessions', 'sync', 'export', '3d']);
+export const CAPABILITIES = Object.freeze(['helios', 'network', 'storage', 'editing', 'selection', 'files', 'sessions', 'documents', 'sync', 'export', '3d']);
 
 // The events of the instance after which a built-in capability may have changed.
 const INSTANCE_EVENTS = Object.freeze(['editing:changed', 'mode:changed', 'network:replaced']);
@@ -24,6 +24,8 @@ function readInstance(helios) {
     selection: present && helios.behaviors?.has?.('selection') === true,
     files: true,
     sessions: storage,
+    // Decided by the scope, which knows whether it has a document model.
+    documents: false,
     sync: false,
     export: present && helios.behaviors?.has?.('exporter') === true,
     '3d': present && typeof helios.mode === 'function' && helios.mode() === '3d',
@@ -40,6 +42,10 @@ function readInstance(helios) {
  * is attached later, a storage manager that is replaced) is read again by
  * `refresh()`.
  *
+ * `documents` says whether the scope has a document model (a
+ * `DocumentController` in the context `documents`): the scope sets the
+ * property `documents`, and a host can only turn the capability off.
+ *
  * @public
  * @example
  * const capabilities = new Capabilities({ helios, overrides: { files: false } });
@@ -53,13 +59,16 @@ export class Capabilities {
   #values = {};
   #listeners = new Set();
   #stops = [];
+  #documents = false;
 
   /**
    * @param {object} [options]
    * @param {object | null} [options.helios] - The Helios instance.
    * @param {Record<string, boolean> | null} [options.overrides] - Capabilities the host sets: `{ files: false }`.
+   * @param {boolean} [options.documents=false] - Whether the scope has a document model.
    */
-  constructor({ helios = null, overrides = null } = {}) {
+  constructor({ helios = null, overrides = null, documents = false } = {}) {
+    this.#documents = documents === true;
     for (const [name, value] of Object.entries(overrides ?? {})) {
       if (typeof value === 'boolean') this.#overrides.set(name, value);
     }
@@ -85,6 +94,16 @@ export class Capabilities {
    * @param {string} name
    * @returns {boolean} `false` for a name nobody set.
    */
+  /** Whether the scope has a document model: what the capability `documents` reads. @returns {boolean} */
+  get documents() { return this.#documents; }
+
+  set documents(value) {
+    const next = value === true;
+    if (next === this.#documents) return;
+    this.#documents = next;
+    this.refresh();
+  }
+
   has(name) {
     return this.#values[name] === true;
   }
@@ -152,8 +171,10 @@ export class Capabilities {
 
   #read() {
     const values = readInstance(this.#helios);
-    // Sessions need storage, whatever the host allows.
-    for (const [name, value] of this.#overrides) values[name] = name === 'sessions' ? value && values.storage : value;
+    values.documents = this.#documents;
+    // Sessions need storage and documents a document model, whatever the host allows.
+    const needs = { sessions: 'storage', documents: 'documents' };
+    for (const [name, value] of this.#overrides) values[name] = needs[name] ? value && values[needs[name]] : value;
     return values;
   }
 

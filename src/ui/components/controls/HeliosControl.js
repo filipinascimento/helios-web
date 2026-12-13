@@ -33,6 +33,8 @@ const ENTRY_FIELDS = Object.freeze([
   ['throttle', (entry) => entry.ui?.debounceMs],
   ['unit', (entry) => entry.ui?.unit],
   ['mode', (entry) => entry.ui?.mode],
+  // A number whose default is `null` may be empty.
+  ['optional', (entry) => (entry.default === null && entry.type === 'number' ? true : undefined)],
 ]);
 
 /**

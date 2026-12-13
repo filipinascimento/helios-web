@@ -45,6 +45,8 @@ export class HeliosScope extends HeliosElement {
     commands: { type: Object, attribute: false, default: null },
     /** The documents of a workspace (its save state, and `save()`), so that a status bar in the subtree shows whether the work is saved. */
     documents: { type: Object, attribute: false, default: null },
+    /** How the subtree opens and saves files: the host's hooks (`{ open({ accept, purpose }), save(blob, name, { purpose }) }`), or the file service of a workspace. Without it: the browser's file chooser and downloads. */
+    files: { type: Object, attribute: false, default: null },
   };
 
   #contexts = new ScopeContexts(this, { detached: true });
@@ -70,7 +72,7 @@ export class HeliosScope extends HeliosElement {
 
   #sync() {
     if (!this.isConnected) return;
-    const { helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents } = this;
-    this.#contexts.sync({ helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents }, () => this.context('registry'));
+    const { helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents, files } = this;
+    this.#contexts.sync({ helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents, files }, () => this.context('registry'));
   }
 }

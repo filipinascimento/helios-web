@@ -89,7 +89,15 @@ For percentile-based sizing, supply a node attribute containing the precomputed 
 
 - `createColormapScale(nameOrFn, { domain, clamp = true, alpha })` – returns a function mapping numeric values to `[r,g,b,a]` in 0–1 space. Accepts any built-in colormap key (CET, cmasher, helios, d3-scale-chromatic) or a custom interpolator function. `clamp` can be a boolean or `{ min, max }` for one-sided clamping (unclamped values return `undefined`).
 - `colormapToScheme(colormap, count)` – samples a colormap into a categorical palette of `count` colors.
-- `colormaps` – registry of available colormaps, including `colormaps.cmasher`, `colormaps.cet`, `colormaps.helios`, and d3 variants like `colormaps.d3.interpolateTurbo`.
+- `colormaps` – registry of available colormaps, including `colormaps.cmasher`, `colormaps.cet`, `colormaps.helios`, d3 variants like `colormaps.d3.interpolateTurbo`, and `colormaps.custom` for the ones you add.
+- `registerColormap(key, colors, { replace, isScheme })` – adds a colormap under a name of your own, so that a mapper configuration, `helios.density({ colormap })` and the palette pickers of the interface can name it. `colors` is a function from 0–1 to a colour (a ramp, used as it is), a list of colours (a categorical scheme; with `isScheme: false` a ramp blended smoothly through the list), or a descriptor with `colors` or `interpolate`. A name in use throws unless `replace` is true. The call returns a function that removes the colormap again and gives back the one it replaced.
+
+```js
+import { registerColormap } from 'helios-web';
+
+const remove = registerColormap('lab:heat', (t) => `hsl(${(1 - t) * 60}, 90%, ${20 + t * 50}%)`);
+helios.density({ enabled: true, colormap: 'lab:heat' });
+```
 
 Tips:
 - Set `domain` to your data min/max so the scale spans your range; leaving it at `[0,1]` assumes normalized inputs.

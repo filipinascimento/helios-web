@@ -38,10 +38,14 @@ import profileChartEntry from './profile-chart.js';
 import communityChartEntry from './community-chart.js';
 import statListEntry from './stat-list.js';
 import layoutMonitorEntry from './layout-monitor.js';
+import assignmentTableEntry from './assignment-table.js';
+import channelEditorEntry from './channel-editor.js';
+import mappingBoardEntry from './mapping-board.js';
 import dataTableEntry from './data-table.js';
 import inspectorGridEntry from './inspector-grid.js';
 import attributePickerEntry from './attribute-picker.js';
 import attributeListEntry from './attribute-list.js';
+import ruleBuilderEntry from './rule-builder.js';
 import dialogEntry from './dialog.js';
 import scrollAreaEntry from './scroll-area.js';
 import tabBarEntry from './tab-bar.js';
@@ -96,10 +100,14 @@ export const entries = [
   communityChartEntry,
   statListEntry,
   layoutMonitorEntry,
+  assignmentTableEntry,
+  channelEditorEntry,
+  mappingBoardEntry,
   dataTableEntry,
   inspectorGridEntry,
   attributePickerEntry,
   attributeListEntry,
+  ruleBuilderEntry,
   dialogEntry,
   scrollAreaEntry,
   tabBarEntry,

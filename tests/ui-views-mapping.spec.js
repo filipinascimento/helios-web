@@ -1,4 +1,5 @@
 // The Mapping & style view, tabs Labels and Legends: docs/ui/spec/12_views_appearance_and_output.md, sections 2.4 and 2.6.
+// The mapping part, Nodes and Edges: ui-views-mapping-board.spec.js; Density: ui-views-mapping-density.spec.js.
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -9,9 +10,9 @@ const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }, count);
 
-// A Helios instance with the interface over it and the Mapping panel open. The interface is `window.__shell`.
-// `before` runs in the page with the instance, before the interface is made.
-async function openMapping(page, { id = 'mapping', open = {}, labels = null, width = 1000, height = 760 } = {}) {
+// A Helios instance with the interface over it and the Mapping panel open, at the Labels tab unless `open` says
+// otherwise. The interface is `window.__shell`.
+async function openMapping(page, { id = 'mapping', open = { tab: 'labels' }, labels = null, width = 1000, height = 760 } = {}) {
   await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
   await page.waitForFunction(() => window.__ui?.ready === true);
   await page.evaluate(([width, height]) => window.__ui.create({}, { width, height }), [width, height]);
@@ -27,8 +28,9 @@ async function openMapping(page, { id = 'mapping', open = {}, labels = null, wid
   return page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Mapping & style', exact: true }) });
 }
 
-// The rows of a panel: [label, key without its prefix, control].
+// The rows of a panel: [label, key without its prefix, control]. The rows of the channel editor are the editor's own.
 const rows = (page, id = 'mapping') => page.evaluate((id) => [...window.__shell.panel(id).querySelectorAll('.helios-setting-row')]
+  .filter((row) => !row.closest('.helios-channel-editor'))
   .map((row) => [row.labelText ?? row.label, (row.key ?? '').replace(/^behaviors\.(labels|legends)\./, ''), (row.controlElement ?? row.querySelector('.helios-control'))?.localName ?? 'none']), id);
 
 const state = (page, key) => page.evaluate((key) => window.__ui.helios.states.get(key), key);
@@ -49,17 +51,18 @@ test.describe('mapping view: labels and legends', () => {
         spec: [spec.name, spec.shortName, spec.group, spec.icon, spec.width, Object.keys(spec.tabs), Object.keys(spec.sections), spec.requires, spec.view === lib.HeliosMappingView],
         view: [panel.viewInstance.localName, panel.viewInstance instanceof lib.HeliosView],
         open: window.__shell.arrangement.openKeys(),
-        builtin: lib.BUILTIN_VIEWS.map((View) => View.id),
+        builtin: lib.BUILTIN_VIEWS.includes(lib.HeliosMappingView),
         groups: [...panel.querySelectorAll('.helios-setting-group')].map((group) => [group.resolvedGroupId, group.heading]),
       };
     })).toEqual({
-      spec: ['Mapping & style', 'Mapping', 'View', 'mapping', 390, ['labels', 'legends'], ['legends'], ['network'], true],
+      spec: ['Mapping & style', 'Mapping', 'View', 'mapping', 390, ['nodes', 'edges', 'labels', 'density', 'legends'], ['legends'], ['network'], true],
       view: ['helios-mapping-view', true],
       open: ['mapping'],
-      builtin: ['mapping', 'layout', 'scene'],
-      groups: [['display', 'Label display']],
+      builtin: true,
+      // The mapping part of the label channels stands below the label settings, in the same group.
+      groups: [['display', 'Label display'], ['board', ''], ['channel', 'Text color mapping'], ['attribute', '']],
     });
-    await expect(panel.getByRole('tab')).toHaveText(['Labels', 'Legends']);
+    await expect(panel.getByRole('tab')).toHaveText(['Nodes', 'Edges', 'Labels', 'Density', 'Legends']);
     // The labels are shown for the selection by default, so the settings are there.
     expect(await state(page, `${LABELS}mode`)).toBe('selected-only');
     expect(await rows(page)).toEqual([
@@ -105,6 +108,7 @@ test.describe('mapping view: labels and legends', () => {
       ['Bar height', 'continuousHeight', 'helios-value-control'],
       ['Maximum characters', 'maxChars', 'helios-value-control'],
       ['Maximum rows', 'maxRows', 'helios-value-control'],
+      ['On click', 'legendClickAction', 'helios-segmented'],
     ]);
     expect(await page.evaluate(() => [...window.__shell.panel('mapping').querySelectorAll('.helios-setting-group')].map((group) => [group.resolvedGroupId, group.heading, group.section])))
       .toEqual([['legends', 'Legends', 'legends']]);
@@ -136,9 +140,14 @@ test.describe('mapping view: labels and legends', () => {
     expect(await state(page, `${LABELS}maxVisible`)).toBe(37);
     await page.evaluate(() => { window.__row = document.querySelector('.helios-setting[key="behaviors.labels.maxVisible"]'); });
 
+    // The mapping part of the label channels is made with the settings, below them.
+    await expect(panel.getByText('Visuals', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('searchbox', { name: 'Find mapping attribute' })).toBeVisible();
+
     // Off: hidden, and the engine told.
     await panel.getByRole('radio', { name: 'Off' }).click();
     expect(await page.evaluate(() => window.__ui.helios.behavior.labels.mode())).toBe('off');
+    await expect(panel.getByText('Visuals', { exact: true })).toBeHidden();
     await expect(panel.getByText('Maximum labels')).toBeHidden();
     await expect(panel.getByText('Text source')).toBeHidden();
     await expect(panel.getByText('Visibility budget')).toBeHidden();
@@ -147,6 +156,7 @@ test.describe('mapping view: labels and legends', () => {
     await panel.getByRole('radio', { name: 'Selected only' }).click();
     await expect(budget).toBeVisible();
     await expect(budget).toHaveValue('37');
+    await expect(panel.getByText('Visuals', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.__row === document.querySelector('.helios-setting[key="behaviors.labels.maxVisible"]') && window.__row.isConnected)).toBe(true);
 
     // A mode set from code shows and hides the same way.
@@ -361,7 +371,7 @@ test.describe('mapping view: labels and legends', () => {
       const region = document.getElementById(element.getAttribute('aria-controls'));
       return [Boolean(region), region?.hidden, region?.contains(element), region?.querySelectorAll('.helios-setting').length];
     });
-    expect(await region()).toEqual([true, false, false, 11]);
+    expect(await region()).toEqual([true, false, false, 12]);
     await expect(panel.getByRole('switch', { name: 'Node sizes' })).toHaveAttribute('aria-checked', 'false');
     await panel.getByRole('switch', { name: 'Node sizes' }).click();
     expect(await page.evaluate(() => window.__ui.helios.legends().showNodeSize)).toBe(true);
@@ -370,7 +380,7 @@ test.describe('mapping view: labels and legends', () => {
     expect(await page.evaluate(() => window.__ui.helios.legends().enabled)).toBe(false);
     await expect(panel.getByText('Node sizes')).toBeHidden();
     await expect(panel.getByText('Placement & text')).toBeHidden();
-    expect(await region()).toEqual([true, true, false, 11]);
+    expect(await region()).toEqual([true, true, false, 12]);
 
     // As a panel of its own: the same rows, hidden the same way.
     await panel.getByRole('button', { name: 'Open Legends as a separate panel' }).click();
@@ -395,6 +405,20 @@ test.describe('mapping view: labels and legends', () => {
     await page.evaluate(() => { window.__shell.close('legends'); });
     await expect(panel.getByRole('switch', { name: 'Show legends' })).toHaveAttribute('aria-checked', 'true');
     await expect(panel.getByRole('switch', { name: 'Node sizes' })).toHaveAttribute('aria-checked', 'true');
+    watch.assertClean();
+  });
+
+  test('"On click" in "Placement & text" chooses what a click on a legend does, both ways', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { open: { tab: 'legends' } });
+    await panel.getByText('Placement & text').click();
+    const click = panel.getByRole('radiogroup', { name: 'On click' });
+    await expect(click.getByRole('radio')).toHaveText(['Highlight', 'Select']);
+    await expect(click.getByRole('radio', { name: 'Highlight' })).toHaveAttribute('aria-checked', 'true');
+    await click.getByRole('radio', { name: 'Select' }).click();
+    expect(await state(page, `${LEGENDS}legendClickAction`)).toBe('select');
+    await page.evaluate(() => window.__ui.helios.states.set('behaviors.legends.legendClickAction', 'highlight', { source: 'ui' }));
+    await expect(click.getByRole('radio', { name: 'Highlight' })).toHaveAttribute('aria-checked', 'true');
     watch.assertClean();
   });
 

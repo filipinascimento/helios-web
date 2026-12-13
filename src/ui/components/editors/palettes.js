@@ -8,6 +8,7 @@
  * Specification: docs/ui/spec/10_editors.md, section 1.
  */
 import { defaultRegistry } from '../../core/registry.js';
+import { readColor } from '../controls/color.js';
 
 /**
  * @typedef {object} PaletteEntry
@@ -16,6 +17,7 @@ import { defaultRegistry } from '../../core/registry.js';
  * @property {string} family - The group the engine lists it under: `'d3'`, `'CET'`, `'cmasher'`, `'helios'`.
  * @property {'sequential' | 'diverging' | 'categorical'} kind
  * @property {(count?: number) => string[]} colors - CSS colours, for a strip.
+ * @property {(count?: number) => Array<number[] | string>} values - The same colours as a mapper configuration of the engine takes them: `[r, g, b, a]` with parts from 0 to 1.
  */
 
 const DIVERGING_KEYS = Object.freeze([
@@ -65,6 +67,19 @@ export function paletteColorToCss(color) {
 }
 
 /**
+ * One colour as the engine reads it in a mapper configuration: `[r, g, b, a]` with parts from 0 to 1. The
+ * engine's own colours and hexadecimal text are read; any other text is returned as it is, since only a
+ * browser can read it.
+ * @public
+ * @param {string | number[]} color
+ * @returns {number[] | string}
+ */
+export function paletteColorToValue(color) {
+  const read = readColor(color, 'rgb01');
+  return read ? [read.r, read.g, read.b, read.a] : color;
+}
+
+/**
  * Makes the entry of one palette of the engine.
  * @public
  * @param {string} key
@@ -79,6 +94,7 @@ export function paletteEntry(key, descriptor, family = '') {
     label: paletteLabel(key),
     kind: descriptor?.isScheme ? 'categorical' : (isDivergingPalette(key) ? 'diverging' : 'sequential'),
     colors: (count = PALETTE_STRIP_COLORS) => (descriptor?.scheme?.(count) ?? []).map(paletteColorToCss),
+    values: (count = PALETTE_STRIP_COLORS) => (descriptor?.scheme?.(count) ?? []).map(paletteColorToValue),
   });
 }
 
@@ -94,7 +110,8 @@ export function paletteEntry(key, descriptor, family = '') {
  */
 export function colorListPalette(key, label, colors, { family = '', kind = 'categorical' } = {}) {
   const list = (colors ?? []).map(paletteColorToCss);
-  return Object.freeze({ key, label, family, kind, colors: () => list });
+  const values = (colors ?? []).map(paletteColorToValue);
+  return Object.freeze({ key, label, family, kind, colors: () => list, values: () => values.map((value) => (Array.isArray(value) ? [...value] : value)) });
 }
 
 /**

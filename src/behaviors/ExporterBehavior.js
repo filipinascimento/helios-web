@@ -209,8 +209,84 @@ export class ExporterBehavior extends Behavior {
       ...patch,
     };
     this.state = this._computeState();
-    this.emitChange('options');
+    // The state keys `behaviors.exporter.<option>` follow: the event names the options of this update.
+    this.emitChange('options', { stateKeys: Object.keys(patch).map((key) => `exporter.${key}`) });
     return this;
+  }
+
+  /**
+   * The figure options as state entries, `behaviors.exporter.<option>`: the thirteen options a session keeps
+   * (`baseName`, `format`, `svgMode`, `preset`, `width`, `height`, `supersampling`, `includeLabels`,
+   * `includeLegends`, `includeInterface`, `legendScale`, `transparentBackground`, `alphaMode`) and `showFrame`,
+   * which belongs to the page and is not kept.
+   *
+   * A key holds what `update()` keeps of a value. `width` and `height` are `null` until a custom size is given:
+   * the size then follows the preset. `preset` is the preset `getResolvedOptions()` uses, which is the one of the
+   * display until one is chosen.
+   * @returns {Record<string, object>}
+   */
+  stateEntries() {
+    const subscribe = (key) => (notify) => {
+      if (typeof notify !== 'function') return () => {};
+      return this.on('change', (event) => {
+        const detail = event?.detail ?? event ?? {};
+        if (detail.reason === 'options' && detail.stateKeys?.includes(`exporter.${key}`)) notify(undefined, detail);
+      });
+    };
+    const kept = (key, value) => normalizeConfigPatch({ [key]: value })[key];
+    const entry = (key, type, description, ui, extra = {}) => ({
+      description,
+      default: cloneSerializable(this.config[key]),
+      type,
+      scope: 'workspace',
+      ui,
+      getter: () => this.config[key],
+      setter: (value) => this.update({ [key]: value }),
+      deserialize: (value) => kept(key, value),
+      subscribe: subscribe(key),
+      ...extra,
+    });
+    const flag = (key, label, description, extra) => entry(key, 'boolean', description, { label, controller: 'toggle' }, extra);
+    const preset = () => this.config.preset ?? this.getResolvedOptions().preset;
+    return {
+      baseName: entry('baseName', 'string', 'Name of the exported file, without its extension.', { label: 'File name', controller: 'text' }),
+      format: entry('format', 'enum', 'File type of the figure. The exporter also writes `jpeg` and `webp`.', {
+        label: 'File type',
+        controller: 'segmented',
+        options: [{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }],
+      }),
+      svgMode: entry('svgMode', 'enum', 'What an SVG holds: shapes, or an image with shapes over it.', {
+        label: 'SVG content',
+        controller: 'select',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'vector', label: 'Vector' }, { value: 'hybrid', label: 'Hybrid' }],
+      }),
+      preset: entry('preset', 'string', 'Size preset of the figure: one of `getCapabilities().presets`.', { label: 'Size', controller: 'custom' }, {
+        default: preset(),
+        getter: preset,
+        deserialize: (value) => kept('preset', value) ?? this.getResolvedOptions({ preset: null }).preset,
+      }),
+      width: entry('width', 'number', 'Width of a custom size, in pixels. `null` follows the preset.', { label: 'Width (px)', controller: 'number', min: 1, step: 1 }),
+      height: entry('height', 'number', 'Height of a custom size, in pixels. `null` follows the preset.', { label: 'Height (px)', controller: 'number', min: 1, step: 1 }),
+      supersampling: entry('supersampling', 'number', 'How many samples are drawn per pixel along each axis.', {
+        label: 'Supersampling',
+        controller: 'select',
+        options: [{ value: 1, label: '1×' }, { value: 2, label: '2×' }, { value: 4, label: '4×' }],
+      }),
+      includeLabels: flag('includeLabels', 'Labels', 'Whether the figure has the node labels.'),
+      includeLegends: flag('includeLegends', 'Legends', 'Whether the figure has the legends.'),
+      includeInterface: flag('includeInterface', 'Respect panel margins', 'Whether the figure is the area that docked panels leave free.'),
+      // `min` and `max` are the limits the exporter applies; `sliderMin` and `sliderMax` the range of a slider.
+      legendScale: entry('legendScale', 'number', 'Size of the legends in the figure, relative to their size on screen.', {
+        label: 'Legend scale', controller: 'slider', min: 0.25, max: 8, sliderMin: 0.25, sliderMax: 4, step: 0.05,
+      }),
+      transparentBackground: flag('transparentBackground', 'Transparent background', 'Whether the figure has no background.'),
+      alphaMode: entry('alphaMode', 'enum', 'How colour and alpha are stored in a figure with a transparent background.', {
+        label: 'Alpha',
+        controller: 'select',
+        options: [{ value: 'straight', label: 'Straight' }, { value: 'premultiplied', label: 'Premultiplied' }],
+      }),
+      showFrame: flag('showFrame', 'Show crop on graph', 'Whether the frame of the figure is drawn over the graph.', { scope: 'session', persist: false }),
+    };
   }
 
   serialize() {

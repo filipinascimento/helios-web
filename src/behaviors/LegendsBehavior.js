@@ -240,6 +240,21 @@ export class LegendsBehavior extends Behavior {
       maxRows: numberEntry('maxRows', 'Max Rows', { min: 1, max: 8, step: 1, sliderMin: 1, sliderMax: 8 }),
       scale: numberEntry('scale', 'Scale', { min: 0.6, max: 3, step: 0.05, sliderMin: 0.6, sliderMax: 3 }),
       continuousHeight: numberEntry('continuousHeight', 'Bar Height', { min: 72, max: 320, step: 1, sliderMin: 72, sliderMax: 320 }),
+      legendClickAction: {
+        description: 'What a click on a legend entry does to its elements: highlight them or select them.',
+        default: this.state.legendClickAction === 'select' ? 'select' : 'highlight',
+        type: 'enum',
+        scope: 'workspace',
+        aliases: ['legends.legendClickAction'],
+        ui: {
+          label: 'On click',
+          controller: 'segmented',
+          options: [{ value: 'highlight', label: 'Highlight' }, { value: 'select', label: 'Select' }],
+        },
+        getter: () => (this.state.legendClickAction === 'select' ? 'select' : 'highlight'),
+        setter: (value) => this.update({ legendClickAction: value === 'select' ? 'select' : 'highlight' }, { trackOverride: false }),
+        subscribe,
+      },
       titles: {
         description: 'Custom legend titles.',
         default: cloneTitles(this.state.titles),

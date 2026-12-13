@@ -1,0 +1,691 @@
+/**
+ * The Analyze view: runs a measure over the network, shows a summary of the
+ * result, and writes the values to an attribute that the other views can
+ * map, filter and select by.
+ *
+ * Specification: docs/ui/spec/11_views_project_and_data.md, section 5.
+ *
+ * The view keeps no view of the network's memory and no values of the
+ * network: the methods write their values into the network, and return
+ * summaries. The runs and their results belong to the workspace's registry
+ * (`registry.analysis.book(network)`), so a run goes on while the panel is
+ * closed, and the panel shows it when it is opened again.
+ */
+import { HeliosButton } from '../components/controls/HeliosButton.js';
+import { reportState, runAnalysis, weightNames, LAST_RUN_KEY } from '../components/data/analysis/runner.js';
+import { DEFAULT_CATEGORY_PALETTE, applyDraft, connectDraft, draftFromConfig } from '../components/editors/channelDraft.js';
+import { hasString } from '../core/strings.js';
+import { analyzeViewStyles } from './HeliosAnalyzeView.styles.js';
+import { HeliosView } from './HeliosView.js';
+
+/** The state key of the Method select. */
+const METRIC_KEY = 'analysis.metric';
+
+/** The method shown first. */
+const DEFAULT_METHOD = 'degree';
+
+/** The tabs of the mockup that choose a method. */
+const METHOD_TABS = Object.freeze(['dimension', 'community']);
+
+/** How many colours of the default category palette "Map to node color" takes. */
+const CATEGORY_COLORS = 18;
+
+/** The state the view keeps: the method shown, and what the last run with an output wrote. */
+const UI_STATE = Object.freeze({
+  [METRIC_KEY]: Object.freeze({ type: 'string', default: DEFAULT_METHOD, scope: 'workspace', persist: true }),
+  [LAST_RUN_KEY]: Object.freeze({ type: 'object', default: null, scope: 'session', persist: false }),
+});
+
+// The type of a parameter that is a number.
+const NUMBER = 'number';
+
+/**
+ * The Analyze panel. One tab, `metrics` (Analysis): the Method select, one
+ * row per parameter of the method (the advanced ones in the fold
+ * "Calculation settings"), Calculate with its feedback and progress bar, the
+ * result, and buttons for the other results and the running methods.
+ *
+ * The methods are the entries of the registry collection `analysis`; a
+ * method registered or removed at run time is offered or taken away at once.
+ * The tab is built once: another method replaces the parameter rows, a new
+ * result replaces the result region, and every other change patches the
+ * part it concerns.
+ *
+ * Group ids: `method`, `parameters`, `run`, `result`, `recent`. Each is drawn
+ * by a method of its own, `render<Group>Group(ui, context)`.
+ *
+ * @public
+ * @example
+ * // The built-in panel, with a note under the result.
+ * class LabAnalyzeView extends HeliosAnalyzeView {
+ *   static tag = 'lab-analyze-view';
+ *   renderResultGroup(ui, context) {
+ *     const group = super.renderResultGroup(ui, context);
+ *     group.append(ui.note('Values are written to the network.'));
+ *     return group;
+ *   }
+ * }
+ * ui.panels.set(LabAnalyzeView);
+ */
+export class HeliosAnalyzeView extends HeliosView {
+  static tag = 'helios-analyze-view';
+
+  static styles = [analyzeViewStyles];
+
+  static id = 'analyze';
+  static title = 'Analyze';
+  static shortName = 'Analyze';
+  static group = 'Data';
+  static icon = 'analyze';
+  static tabs = { metrics: 'Analysis' };
+  static tabIcons = { metrics: 'analyze' };
+  static openTab = 'metrics';
+  static columns = { metrics: true };
+  static width = 322;
+  static requires = ['network'];
+  static order = 25;
+  // The parameters follow their keys, the result and the button are patched (`refresh`): another network, or what the
+  // scope can do, draws the tab again.
+  static refreshOn = ['network', 'capabilities'];
+  /** The state keys the view shows: its own UI state, `analysis.*`. Read by the parity test. */
+  static keys = ['analysis'];
+
+  /**
+   * Maps the mockup's tabs `dimension` and `community` to `metrics`, and
+   * chooses that method.
+   * @param {string} tab
+   * @param {{ settings?: object | null }} [context]
+   * @returns {string}
+   */
+  static resolveTab(tab, context) {
+    if (!METHOD_TABS.includes(tab)) return tab;
+    const settings = context?.settings ?? null;
+    if (settings && !settings.entry?.(METRIC_KEY) && typeof settings.register === 'function') {
+      settings.register(METRIC_KEY, { ...UI_STATE[METRIC_KEY] });
+    }
+    if (settings?.entry?.(METRIC_KEY)) settings.set(METRIC_KEY, tab, { source: 'ui' });
+    return 'metrics';
+  }
+
+  // The parts of the tab that is shown, which are patched in place; `null` between draws.
+  #shown = null;
+
+  /**
+   * Patches the parts that depend on the network: the result and the map
+   * actions when nodes or edges were added or removed, the edge weights and
+   * the name of the button when attributes were defined or removed. Another
+   * network draws the tab again.
+   * @param {string} [reason]
+   * @param {unknown} [detail]
+   */
+  refresh(reason = '', detail = undefined) {
+    if (this.#shown && (reason === 'topology' || reason === 'attributes')) {
+      if (reason === 'attributes') this.#syncOptions();
+      this.#syncRun();
+      this.#syncResult();
+    }
+    super.refresh(reason, detail);
+  }
+
+  /** The analysis methods of the registry, in the order of the Method select. @returns {object[]} */
+  get methods() {
+    return this.registry?.analysis?.list?.() ?? [];
+  }
+
+  /** The method the Method select shows. @returns {object | null} */
+  get method() {
+    const methods = this.methods;
+    const id = this.settings?.get?.(METRIC_KEY);
+    return methods.find((entry) => entry.id === id) ?? methods[0] ?? null;
+  }
+
+  // --- the tab ---------------------------------------------------------------------
+
+  /**
+   * The tab `metrics`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context - What a draw is given: `{ signal, tab, params, view, panel, helios, settings }`.
+   * @returns {HTMLElement[]}
+   */
+  renderMetricsTab(ui, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const helios = this.helios;
+    const network = helios?.network ?? null;
+    const shown = {
+      ui,
+      signal,
+      network,
+      book: this.registry?.analysis?.book?.(network) ?? null,
+      method: null,
+      editor: null,
+      fields: new Map(),
+      select: null,
+      parameters: null,
+      button: null,
+      hint: '',
+      feedback: null,
+      progress: null,
+      result: null,
+      report: null,
+      note: null,
+      maps: [],
+      recent: null,
+      recentGroup: null,
+      entries: new Map(),
+    };
+    this.#shown = shown;
+    signal.addEventListener('abort', () => {
+      shown.editor?.abort();
+      if (this.#shown === shown) this.#shown = null;
+    }, { once: true });
+    const groups = [
+      this.renderMethodGroup(ui, context),
+      this.renderParametersGroup(ui, context),
+      this.renderRunGroup(ui, context),
+      this.renderResultGroup(ui, context),
+      this.renderRecentGroup(ui, context),
+    ];
+    // The runs of this network tell when they start, move on and end; the methods when one comes or goes.
+    const stopBook = shown.book?.subscribe(() => this.#sync());
+    const stopMethods = this.registry?.analysis?.subscribe?.(() => this.#methodsChanged());
+    signal.addEventListener('abort', () => { stopBook?.(); stopMethods?.(); }, { once: true });
+    // A result depends on two attributes: every other attribute event is dropped before any work.
+    network?.addEventListener?.('attribute:changed', (event) => {
+      const params = shown.book?.shown?.params;
+      if (!params) return;
+      const { scope, name } = event?.detail ?? {};
+      if ((scope === 'edge' && name === params.weight) || (scope === 'node' && name === params.output)) this.#syncResult();
+    }, { signal });
+    this.watch([METRIC_KEY], () => this.#showMethod(), signal);
+    return groups;
+  }
+
+  /**
+   * The group `method`: the Method select, with an option group per method group.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderMethodGroup(ui, context) {
+    const select = ui.select(METRIC_KEY, this.#methodOptions(), DEFAULT_METHOD);
+    if (this.#shown) this.#shown.select = select;
+    return ui.group({ id: 'method', title: '' }, ui.row(this.t('view.analyze.method'), select));
+  }
+
+  /**
+   * The group `parameters`: one row per parameter of the method shown, the
+   * advanced ones in the fold "Calculation settings". Filled when a method
+   * is shown.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderParametersGroup(ui, context) {
+    const group = ui.group({ id: 'parameters', title: '' });
+    if (this.#shown) this.#shown.parameters = group;
+    return group;
+  }
+
+  /**
+   * The group `run`: Calculate (Replace, Cancel), a polite live feedback and
+   * the progress bar.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderRunGroup(ui, context) {
+    const { signal } = context;
+    const button = this.el(HeliosButton, { class: 'helios-analyze-view__calculate', label: this.t('view.analyze.calculate'), variant: 'primary' });
+    const feedback = this.el('output', { class: 'helios-analyze-view__feedback', 'aria-live': 'polite' });
+    const progress = this.el('progress', { class: 'helios-analyze-view__progress', max: 1, hidden: true, 'aria-label': this.t('view.analyze.progress') });
+    this.listen(button, 'click', () => {
+      if (!button.blocked) this.calculate();
+    }, { signal });
+    const release = this.context('tooltips')?.attach?.(button, { text: () => this.#shown?.hint ?? '', kind: 'hint' });
+    if (typeof release === 'function') signal.addEventListener('abort', release, { once: true });
+    if (this.#shown) Object.assign(this.#shown, { button, feedback, progress });
+    return ui.group({ id: 'run', title: '' }, this.el('div', { class: 'helios-analyze-view__actions' }, button), feedback, progress);
+  }
+
+  /**
+   * The group `result`: a region named "Analysis result" with the label of
+   * the method, what its `renderResult` returns, a note, and the map actions.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderResultGroup(ui, context) {
+    const result = this.el('section', { class: 'helios-analyze-view__result', 'aria-label': this.t('view.analyze.result') });
+    if (this.#shown) this.#shown.result = result;
+    return ui.group({ id: 'result', title: '' }, result);
+  }
+
+  /**
+   * The group `recent`: a button for each result that is not shown, and for
+   * each method that runs while another is shown.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderRecentGroup(ui, context) {
+    const recent = this.el('div', { class: 'helios-analyze-view__recent', role: 'group', 'aria-label': this.t('view.analyze.recent') });
+    const group = ui.group({ id: 'recent', title: '' }, recent);
+    group.hidden = true;
+    if (this.#shown) Object.assign(this.#shown, { recent, recentGroup: group });
+    return group;
+  }
+
+  // --- actions ----------------------------------------------------------------------
+
+  /**
+   * What Calculate does: cancels the method shown while it runs, and
+   * otherwise checks the parameters and runs it on the network.
+   * @returns {Promise<object | null>} The result, or `null` when nothing was recorded.
+   */
+  async calculate() {
+    const shown = this.#shown;
+    const method = shown?.method;
+    const helios = this.helios;
+    if (!shown?.book || !method || helios?.network !== shown.network) return null;
+    const run = shown.book.run(method.id);
+    if (run.controller) {
+      run.controller.abort();
+      return null;
+    }
+    const params = this.#values();
+    // The fields are checked before a run: a number that is not one says which.
+    for (const { param, row, control } of shown.fields.values()) {
+      if (row.hidden || param.type !== NUMBER || Number.isFinite(params[param.key])) continue;
+      run.message = this.t('view.analyze.invalidNumber', { label: this.#text(param.labelKey, param.label) });
+      shown.book.notify();
+      control.focus?.();
+      return null;
+    }
+    return runAnalysis({
+      helios,
+      book: shown.book,
+      method,
+      params,
+      t: (key, values) => this.t(key, values),
+      capabilities: this.context('capabilities') ?? null,
+      settings: this.settings,
+    });
+  }
+
+  /**
+   * Connects the output attribute of the result shown to a node channel
+   * through the channel model, and opens Mapping & style at Nodes with that
+   * channel. Nothing happens while the result is not current.
+   * @param {'color' | 'size'} channel
+   * @returns {Promise<boolean>} Whether the engine took the mapping.
+   */
+  async mapResult(channel) {
+    const shown = this.#shown;
+    const helios = this.helios;
+    const report = shown?.book?.shown ?? null;
+    const name = report?.params?.output;
+    if (!helios || !name || reportState(helios, report) !== 'current') {
+      this.#syncResult();
+      return false;
+    }
+    const mappers = helios.behavior?.mappers ?? null;
+    const current = mappers?.getChannelConfig?.('node', channel) ?? null;
+    const from = draftFromConfig(helios, 'node', channel, current) ?? undefined;
+    const palette = channel === 'color' ? this.registry?.palettes?.get?.(DEFAULT_CATEGORY_PALETTE) ?? null : null;
+    const colors = typeof palette?.values === 'function' ? palette.values(CATEGORY_COLORS) : undefined;
+    const draft = await connectDraft(helios, 'node', channel, `attribute:${name}`, { signal: shown.signal, from, colors });
+    if (!draft || shown.signal.aborted) return false;
+    const { applied } = applyDraft(helios, draft);
+    if (!applied) return false;
+    this.#run('panel.open', { id: 'mapping', tab: 'nodes', params: { channel } });
+    return true;
+  }
+
+  // --- inside -------------------------------------------------------------------------
+
+  // The keys of the view's state, registered once, for as long as its panel is registered.
+  #ensureState(ui) {
+    const settings = this.settings;
+    if (!settings || typeof settings.register !== 'function') return;
+    const implicit = ui?.implicit ?? null;
+    for (const [key, entry] of Object.entries(UI_STATE)) {
+      if (settings.entry(key)) continue;
+      const remove = settings.register(key, { ...entry }, implicit ? { owner: implicit.owner } : {});
+      implicit?.add?.(key, entry.default, remove);
+    }
+  }
+
+  // The text of a string key of the scope, or the text a method gave.
+  #text(key, fallback) {
+    return key && hasString(this.context('strings'), key) ? this.t(key) : String(fallback ?? '');
+  }
+
+  #methodLabel(method) {
+    return this.#text(method?.labelKey, method?.label);
+  }
+
+  #methodOptions() {
+    return this.methods.map((method) => ({
+      value: method.id,
+      label: this.#methodLabel(method),
+      group: this.#text(`analysis.group.${String(method.group).toLowerCase()}`, method.group),
+    }));
+  }
+
+  // The choices of a select parameter, with their texts in the language of the scope.
+  #optionsOf(param) {
+    const network = this.#shown?.network ?? null;
+    const raw = typeof param.options === 'function' ? param.options({ weights: weightNames(network), network }) : param.options;
+    return (Array.isArray(raw) ? raw : []).map((entry) => (Array.isArray(entry)
+      ? { value: entry[0], label: this.#text(entry[2], entry[1] ?? String(entry[0])) }
+      : entry));
+  }
+
+  // The values of the parameters of the method shown, as `run` receives them.
+  #values() {
+    const shown = this.#shown;
+    const settings = this.settings;
+    const values = {};
+    for (const [key, { param, name }] of shown?.fields ?? []) {
+      const value = settings?.get?.(name);
+      if (param.type === NUMBER) values[key] = value === '' || value == null ? Number.NaN : Number(value);
+      else if (param.type === 'toggle') values[key] = value === true;
+      else if (param.type === 'text') values[key] = String(value ?? '').trim();
+      else values[key] = value;
+    }
+    return values;
+  }
+
+  // Shows the method of the select: its parameter rows replace the ones before.
+  #showMethod() {
+    const shown = this.#shown;
+    if (!shown) return;
+    const method = this.method;
+    const settings = this.settings;
+    if (method && settings?.get?.(METRIC_KEY) !== method.id && settings?.entry?.(METRIC_KEY)) {
+      // A method that is gone: the select shows the first one, and the store says so.
+      settings.set(METRIC_KEY, method.id, { source: 'ui' });
+      return;
+    }
+    if (method === shown.method) {
+      this.#sync();
+      return;
+    }
+    shown.editor?.abort();
+    shown.method = method;
+    shown.fields = new Map();
+    const editor = new AbortController();
+    shown.editor = editor;
+    shown.signal.addEventListener('abort', () => editor.abort(), { once: true });
+    const rows = method ? this.#buildRows(method) : { primary: [], advanced: [] };
+    const children = [...rows.primary];
+    if (rows.advanced.length) {
+      children.push(shown.ui.more({ name: 'analysis.calculation', title: this.t('view.analyze.calculationSettings') }, ...rows.advanced));
+    }
+    if (shown.parameters) {
+      shown.parameters.contentRoot.replaceChildren(...children);
+      shown.parameters.hidden = !children.length;
+    }
+    // Each change of a parameter hides the rows whose `when` is false, and lowers a number above its `limit`.
+    const keys = [...shown.fields.values()].map((field) => field.name);
+    if (keys.length) this.watch(keys, () => this.#reconcile(), editor.signal);
+    else this.#reconcile();
+  }
+
+  // One row per parameter, bound to `analysis.<method>.<key>`.
+  #buildRows(method) {
+    const shown = this.#shown;
+    const { ui } = shown;
+    const primary = [];
+    const advanced = [];
+    for (const param of method.parameters) {
+      const name = `analysis.${method.id}.${param.key}`;
+      const control = this.#buildControl(ui, param, name);
+      const row = ui.row(this.#text(param.labelKey, param.label), control);
+      shown.fields.set(param.key, { param, name, control, row });
+      (param.advanced ? advanced : primary).push(row);
+    }
+    return { primary, advanced };
+  }
+
+  #buildControl(ui, param, name) {
+    switch (param.type) {
+      case 'select':
+        return ui.select(name, this.#optionsOf(param), param.initial);
+      case NUMBER: {
+        const slider = Number.isFinite(param.sliderMax);
+        const control = ui.number(name, param.initial, {
+          min: param.min,
+          max: slider ? param.max : undefined,
+          step: param.step,
+          sliderMin: slider ? param.min ?? 0 : undefined,
+          sliderMax: slider ? param.sliderMax : undefined,
+        });
+        // Without a slider the greatest value bounds the field only.
+        if (!slider && Number.isFinite(param.max)) control.max = param.max;
+        return control;
+      }
+      case 'text': {
+        const control = ui.text(name, param.initial);
+        // The name of the button follows the output attribute as it is typed.
+        control.commitOn = 'input';
+        return control;
+      }
+      case 'toggle':
+        return ui.toggle(name, param.initial);
+      default:
+        throw new Error(this.t('view.analyze.unknownType', { type: String(param.type) }));
+    }
+  }
+
+  #reconcile() {
+    const shown = this.#shown;
+    if (!shown) return;
+    const params = this.#values();
+    for (const { param, control, row, name } of shown.fields.values()) {
+      const hidden = typeof param.when === 'function' && !param.when(params);
+      if (row.hidden !== hidden) row.hidden = hidden;
+      if (typeof param.limit !== 'function') continue;
+      const limit = Number(param.limit(params));
+      if (!Number.isFinite(limit)) continue;
+      if (control.max !== limit) control.max = limit;
+      if (params[param.key] > limit) this.settings?.set?.(name, limit, { source: 'ui' });
+    }
+    this.#sync();
+  }
+
+  // The edge weights may have changed: the selects whose choices come from a function take them again.
+  #syncOptions() {
+    const shown = this.#shown;
+    if (!shown) return;
+    for (const { param, control } of shown.fields.values()) {
+      if (param.type === 'select' && typeof param.options === 'function') control.options = this.#optionsOf(param);
+    }
+  }
+
+  #methodsChanged() {
+    const shown = this.#shown;
+    if (!shown) return;
+    if (shown.select) shown.select.options = this.#methodOptions();
+    const method = this.method;
+    // The method shown was removed or replaced: the select shows another, or the new one.
+    if (method !== shown.method) this.#showMethod();
+    else this.#syncRecent();
+  }
+
+  #sync() {
+    this.#syncRun();
+    this.#syncResult();
+    this.#syncRecent();
+  }
+
+  // The name of the button, the feedback and the progress bar of the method shown.
+  #syncRun() {
+    const shown = this.#shown;
+    if (!shown?.button) return;
+    const { button, feedback, progress, method, book, network } = shown;
+    const run = method ? book?.runs.get(method.id) ?? null : null;
+    const params = this.#values();
+    const destinations = [params.output, ...(params.saveLevels ? [params.levels || 'dimension_levels'] : [])].filter(Boolean);
+    const current = network && this.helios?.network === network;
+    const existing = current ? destinations.filter((name) => network.hasNodeAttribute(name)) : [];
+    const names = existing.join(', ');
+    const label = run?.controller ? this.t('view.analyze.cancel')
+      : existing.length ? this.t('view.analyze.replace', { attribute: names }) : this.t('view.analyze.calculate');
+    if (button.label !== label) button.label = label;
+    shown.hint = existing.length && !run?.controller ? this.t('view.analyze.replaceHint', { attribute: names }) : '';
+    if (shown.hint) button.setAttribute('aria-description', shown.hint);
+    else button.removeAttribute('aria-description');
+    const message = run?.message ?? '';
+    if (feedback.textContent !== message) feedback.textContent = message;
+    const running = Boolean(run?.controller);
+    if (progress.hidden === running) progress.hidden = !running;
+    if (running && run.fraction != null) {
+      if (progress.value !== run.fraction) progress.value = run.fraction;
+    } else if (progress.hasAttribute('value')) {
+      progress.removeAttribute('value');
+    }
+  }
+
+  // The result region: drawn again for another result, patched when the result stops or starts being current.
+  #syncResult() {
+    const shown = this.#shown;
+    if (!shown?.result) return;
+    const helios = this.helios;
+    const candidate = shown.book?.shown ?? null;
+    const report = candidate && candidate.network === helios?.network ? candidate : null;
+    if (report !== shown.report) {
+      shown.report = report;
+      shown.note = null;
+      shown.maps = [];
+      if (!report) {
+        shown.result.replaceChildren();
+        delete shown.result.dataset.method;
+        return;
+      }
+      this.#drawResult(report);
+    }
+    if (!report) return;
+    const state = reportState(helios, report);
+    const note = state === 'current' ? report.message
+      : state === 'network' ? this.t('view.analyze.networkChanged') : this.t('view.analyze.attributeChanged');
+    if (shown.note && shown.note.textContent !== note) shown.note.textContent = note;
+    for (const map of shown.maps) {
+      const disabled = state !== 'current';
+      if (map.disabled !== disabled) map.disabled = disabled;
+    }
+  }
+
+  #drawResult(report) {
+    const shown = this.#shown;
+    const { method, params } = report;
+    const region = shown.result;
+    region.dataset.method = method.id;
+    let content;
+    try {
+      content = method.renderResult(report.result, { t: (key, values) => this.t(key, values), document: this.ownerDocument });
+    } catch (error) {
+      content = [this.el('p', { class: 'helios-analyze-view__note', text: String(error?.message ?? error) })];
+    }
+    const nodes = (Array.isArray(content) ? content : [content])
+      .filter((node) => node != null && node !== false)
+      .map((node) => (typeof node === 'string' ? this.ownerDocument.createTextNode(node) : node));
+    const note = this.el('small', { class: 'helios-analyze-view__note' });
+    shown.note = note;
+    const parts = [this.el('h3', { class: 'helios-analyze-view__result-title', text: this.#methodLabel(method) }), ...nodes, note];
+    if (params.output) {
+      const actions = this.el('div', { class: 'helios-analyze-view__actions' });
+      for (const channel of method.channels ?? ['color', 'size']) {
+        const key = channel === 'color' ? 'view.analyze.mapColor' : channel === 'size' ? 'view.analyze.mapSize' : '';
+        if (!key) continue;
+        const map = this.el(HeliosButton, { label: this.t(key) });
+        map.dataset.channel = channel;
+        this.listen(map, 'click', () => {
+          if (!map.blocked) this.mapResult(channel);
+        }, { signal: shown.signal });
+        shown.maps.push(map);
+        actions.append(map);
+      }
+      parts.push(actions);
+    }
+    region.replaceChildren(...parts);
+  }
+
+  // The buttons of the results that are not shown and of the methods that run while another is shown, kept by key.
+  #syncRecent() {
+    const shown = this.#shown;
+    if (!shown?.recent || !shown.book) return;
+    const { book, entries } = shown;
+    const methods = this.methods;
+    const settings = this.settings;
+    const active = new Set();
+    const entry = (key, label, status, open) => {
+      active.add(key);
+      let item = entries.get(key);
+      if (!item) {
+        const name = this.el('span', { class: 'helios-analyze-view__recent-label' });
+        const state = this.el('span', { class: 'helios-analyze-view__recent-status' });
+        const button = this.el('button', { class: 'helios-analyze-view__recent-item', type: 'button' }, name, state);
+        item = { button, name, state, open };
+        this.listen(button, 'click', () => item.open(), { signal: shown.signal });
+        entries.set(key, item);
+      }
+      item.open = open;
+      if (item.name.textContent !== label) item.name.textContent = label;
+      if (item.state.textContent !== status) item.state.textContent = status;
+      const accessible = this.t('view.analyze.recentName', { label, status });
+      if (item.button.getAttribute('aria-label') !== accessible) item.button.setAttribute('aria-label', accessible);
+      // In the order they are listed now.
+      shown.recent.append(item.button);
+    };
+    for (const [id, run] of book.runs) {
+      const method = methods.find((candidate) => candidate.id === id);
+      if (!method) continue;
+      const label = this.#methodLabel(method);
+      if (run.controller && id !== shown.method?.id) {
+        const status = run.fraction == null ? this.t('view.analyze.running') : this.t('view.analyze.percent', { value: Math.round(run.fraction * 100) });
+        entry(id, label, status, () => settings?.set?.(METRIC_KEY, id, { source: 'ui' }));
+      }
+      for (const [output, report] of run.reports) {
+        if (report === book.shown) continue;
+        const text = output && output !== id ? this.t('view.analyze.recentLabel', { method: label, attribute: output }) : label;
+        entry(`${id}\u0000${output}`, text, this.t('view.analyze.resultStatus'), () => this.#recall(id, run, report));
+      }
+    }
+    for (const [key, item] of entries) {
+      if (active.has(key)) continue;
+      item.button.remove();
+      entries.delete(key);
+    }
+    if (shown.recentGroup) shown.recentGroup.hidden = entries.size === 0;
+  }
+
+  // Shows a result again and puts its parameters back into the fields, so the user sees what produced it.
+  #recall(id, run, report) {
+    const shown = this.#shown;
+    const settings = this.settings;
+    if (!shown?.book) return;
+    shown.book.shown = report;
+    if (!run.controller && settings) {
+      for (const [key, value] of Object.entries(report.params)) {
+        const name = `analysis.${id}.${key}`;
+        if (settings.entry?.(name)) settings.set(name, value, { source: 'ui' });
+      }
+      run.message = '';
+    }
+    if (settings?.entry?.(METRIC_KEY)) settings.set(METRIC_KEY, id, { source: 'ui' });
+    shown.book.notify();
+  }
+
+  // Runs a command of the workspace. A command that fails tells the listeners of the commands, which log it.
+  #run(id, argument) {
+    const commands = this.context('commands') ?? null;
+    if (typeof commands?.run !== 'function') return;
+    commands.run(id, argument)?.catch?.(() => {});
+  }
+}

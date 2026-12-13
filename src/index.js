@@ -87,6 +87,7 @@ export {
   decodeColormapData,
   base64ToUint8Array,
   DEFAULT_NODE_COLORMAP,
+  registerColormap,
 } from './colors/colormaps.js';
 
 // Figure export and camera helpers that are intentionally documented as reusable.

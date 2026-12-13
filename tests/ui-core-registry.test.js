@@ -4,8 +4,15 @@ import test from 'node:test';
 import { UIRegistry, RegistryCollection, defaultRegistry, SPEC_COLLECTIONS, KEYED_COLLECTIONS } from '../src/ui/index.js';
 
 // An entry that every collection accepts: a panel needs content (05, section 8.1), an arrangement its panels (07, section 9),
-// a tool a group, a label and something to do, a command its function (08, sections 3 and 8).
-const entry = (id, name) => ({ id, name, render() {}, panels: [], group: 'lab', label: name, run() {} });
+// a tool a group, a label and something to do, a command its function (08, sections 3 and 8), an analysis method its
+// parameters and what draws its result (11, section 5.1), a channel method its engine type and its three functions
+// (10, section 6).
+const entry = (id, name) => ({
+  id, name, render() {}, panels: [], group: 'lab', label: name, run() {},
+  parameters: [], renderResult() { return []; },
+  engineType: 'linear', applies() { return false; }, toConfig() { return {}; }, fromConfig() { return null; },
+  generate() { return null; },
+});
 // A tool and a command are named by their label: the copy a registry keeps has the members of its kind only.
 const nameOf = (spec) => spec.name ?? spec.label;
 

@@ -27,6 +27,7 @@ export const MAIN_TAB = 'main';
  * @property {string} [openTab] - The tab shown first. Default: the first.
  * @property {(tab: string, context: object) => string | void} [resolveTab] - Maps an old or virtual tab id to a real one.
  * @property {string[]} [requires] - Capabilities the panel needs.
+ * @property {Record<string, string[]>} [tabRequires] - Tab id to the capabilities that tab needs. A tab the scope cannot use is not listed in the tab bar; a panel keeps a tab, so when none can be used the first stays.
  * @property {number} [order] - The place in the navigation rail.
  * @property {string[]} [keys] - The prefixes of the settings keys the panel owns, when they are not its id.
  * @property {readonly string[]} [hiddenGroups] - Ids of groups that are not drawn. Set by `panels.configure`.
@@ -60,6 +61,7 @@ function fromViewClass(View) {
     openTab: View.openTab,
     resolveTab: typeof View.resolveTab === 'function' ? View.resolveTab.bind(View) : undefined,
     requires: View.requires,
+    tabRequires: View.tabRequires,
     order: View.order,
     keys: View.keys,
     view: View,
@@ -115,6 +117,15 @@ export function normalizePanelSpec(input) {
       sections[section] = Object.freeze({ name: entry.name, tab: entry.tab });
     }
   }
+  const tabRequires = {};
+  if (source.tabRequires != null) {
+    if (!isRecord(source.tabRequires)) fail(`the tab capabilities of the panel "${id}" are an object of tab id to capability names.`);
+    for (const [tab, needs] of Object.entries(source.tabRequires)) {
+      if (!Object.hasOwn(tabs, tab)) fail(`the panel "${id}" names capabilities for the tab ${JSON.stringify(tab)}, which it does not have.`);
+      if (!Array.isArray(needs) || needs.some((name) => typeof name !== 'string' || !name)) fail(`the capabilities of the tab "${tab}" of the panel "${id}" are a list of capability names.`);
+      tabRequires[tab] = Object.freeze([...needs]);
+    }
+  }
   if (source.openTab != null && !Object.hasOwn(tabs, source.openTab)) fail(`the panel "${id}" opens on the tab ${JSON.stringify(source.openTab)}, which it does not have.`);
   if (source.width != null && !(typeof source.width === 'number' && Number.isFinite(source.width) && source.width > 0)) fail(`the width of the panel "${id}" is a positive number of pixels.`);
 
@@ -128,6 +139,7 @@ export function normalizePanelSpec(input) {
     tabIcons: Object.freeze({ ...(isRecord(source.tabIcons) ? source.tabIcons : {}) }),
     sections: Object.freeze(sections),
     requires: Object.freeze(Array.isArray(source.requires) ? [...source.requires] : []),
+    tabRequires: Object.freeze(tabRequires),
   });
 }
 
@@ -142,6 +154,25 @@ export function panelTabs(spec) {
     const icon = spec.tabIcons?.[id];
     return icon ? { id, label, icon } : { id, label };
   });
+}
+
+/**
+ * The tabs of a panel that a scope can use: those of `panelTabs` whose
+ * capabilities (`spec.tabRequires`) the scope has. A panel keeps a tab: when
+ * no tab can be used, the first stays.
+ * @public
+ * @param {PanelSpec} spec - A normalized specification.
+ * @param {{ allows(names: string[]): boolean } | null} [capabilities] - The capabilities of the scope. Without them every tab is listed.
+ * @returns {Array<{ id: string, label: string, icon?: string }>}
+ * @example
+ * usablePanelTabs(spec, workspace.capabilities).map((tab) => tab.id);   // ['figure', 'network']
+ */
+export function usablePanelTabs(spec, capabilities = null) {
+  const tabs = panelTabs(spec);
+  const needs = spec.tabRequires ?? {};
+  if (typeof capabilities?.allows !== 'function') return tabs;
+  const usable = tabs.filter((tab) => !needs[tab.id]?.length || capabilities.allows(needs[tab.id]));
+  return usable.length ? usable : tabs.slice(0, 1);
 }
 
 /**

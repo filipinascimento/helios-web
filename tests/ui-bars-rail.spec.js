@@ -808,8 +808,11 @@ test.describe('navigation rail in a workspace', () => {
     await expect(dialog).toHaveCount(0);
     await page.evaluate(async () => { window.__ws.arrangeable = false; await window.__ws.updateComplete; window.__ws.commands.refresh(); });
     await expect(arrange).toBeDisabled();
-    // The actions of files are not there: this workspace has no commands for them.
-    expect(await page.evaluate(() => [window.__ws.navigationRail.actionButton('network.open'), window.__ws.navigationRail.actionButton('network.save')])).toEqual([null, null]);
+    // The actions of files are there while the scope may use files, and gone when it may not.
+    const fileActions = () => page.evaluate(() => ['network.open', 'network.save'].map((id) => window.__ws.navigationRail.actionButton(id) !== null));
+    expect(await fileActions()).toEqual([true, true]);
+    await page.evaluate(async () => { window.__ws.capabilities.set('files', false); await window.__ws.updateComplete; window.__ws.commands.refresh(); });
+    await expect.poll(fileActions).toEqual([false, false]);
     watch.assertClean();
   });
 
@@ -918,11 +921,11 @@ test.describe('navigation rail over a real graph', () => {
       for (const index of [0, 1, 2]) selection.setNodeSelected(index, true);
     });
     await expect.poll(() => page.evaluate(() => window.__ui.ui.navigationRail.statusElement.itemElement('selection').textContent)).toContain('3 selected');
-    // No document model in this interface: no save button; and no file commands, so no file actions.
+    // No document model in this interface: no save button. The file actions are there, since the scope may use files.
     expect(await page.evaluate(() => {
       const rail = window.__ui.ui.navigationRail;
-      return [rail.statusElement.saveElement.getClientRects().length, rail.actionButton('network.open'), rail.arrangeElement.disabled];
-    })).toEqual([0, null, false]);
+      return [rail.statusElement.saveElement.getClientRects().length, rail.actionButton('network.open') !== null, rail.arrangeElement.disabled];
+    })).toEqual([0, true, false]);
     watch.assertClean();
   });
 

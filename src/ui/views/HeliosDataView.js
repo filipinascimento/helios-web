@@ -1,0 +1,527 @@
+/**
+ * The Network data view: what is in the network. A summary, the tables of
+ * nodes and edges, and the attributes.
+ *
+ * Specification: docs/ui/spec/11_views_project_and_data.md, section 3.
+ *
+ * The view keeps no view of the network's memory: the counts are read from
+ * the network's own properties, and the table and the attribute list read
+ * their values themselves, inside buffer sessions of their own.
+ */
+import { selectionCount } from '../components/bars/canvasActions.js';
+import { HeliosStatList } from '../components/charts/HeliosStatList.js';
+import { HeliosButton } from '../components/controls/HeliosButton.js';
+import { isMappable } from '../components/data/attributes.js';
+import { HeliosAttributeList } from '../components/data/HeliosAttributeList.js';
+import { HeliosDataTable } from '../components/data/HeliosDataTable.js';
+import { dataTableStyles } from '../components/data/HeliosDataTable.styles.js';
+import { DEFAULT_CATEGORY_PALETTE, applyDraft, connectDraft, draftFromConfig } from '../components/editors/channelDraft.js';
+import { dataViewStyles } from './HeliosDataView.styles.js';
+import { HeliosView } from './HeliosView.js';
+
+/** The state key of the "Editable network" switch. */
+const EDITING_KEY = 'editing.enabled';
+
+/** The keys of the Attributes tab. */
+const FIELDS_SCOPE = 'data.fields.scope';
+const FIELDS_ACTIVE = 'data.fields.active';
+const FIELDS_HIDDEN = 'data.fields.hidden';
+
+/** The scopes of the Scope select, in order. */
+const FIELD_SCOPES = Object.freeze(['all', 'node', 'edge', 'network']);
+
+/** The scope of the table of each tab. */
+const TABLE_SCOPES = Object.freeze({ nodes: 'node', edges: 'edge' });
+
+/** The panel and tab that inspect an element. */
+const INSPECT_PANEL = 'inspect';
+const INSPECT_TAB = 'inspect';
+
+/** How many colours of the default category palette a new colour mapping takes. */
+const CATEGORY_COLORS = 18;
+
+const queryKey = (scope) => `data.${scope}.query`;
+const selectedOnlyKey = (scope) => `data.${scope}.selectedOnly`;
+
+/**
+ * The state of the interface the view keeps for the session: the search of
+ * each table, and the scope, the chosen attribute and the internal switch of
+ * the Attributes tab. Registered by the view, owned by its panel.
+ */
+const UI_STATE = Object.freeze({
+  [queryKey('node')]: Object.freeze({ type: 'string', default: '' }),
+  [selectedOnlyKey('node')]: Object.freeze({ type: 'boolean', default: false }),
+  [queryKey('edge')]: Object.freeze({ type: 'string', default: '' }),
+  [selectedOnlyKey('edge')]: Object.freeze({ type: 'boolean', default: false }),
+  [FIELDS_SCOPE]: Object.freeze({ type: 'string', default: 'all' }),
+  [FIELDS_ACTIVE]: Object.freeze({ type: 'string', default: '' }),
+  [FIELDS_HIDDEN]: Object.freeze({ type: 'boolean', default: false }),
+});
+
+/**
+ * The Network data panel. Tabs: `network` (the type, the counts, the mean
+ * degree, and the "Editable network" switch), `nodes` and `edges` (a data
+ * table each, which fills the panel), and `fields` (the attributes, with
+ * the details of one and "Map to node color").
+ *
+ * The counts follow the network in place; the tables and the attribute list
+ * follow it themselves. The search of each table and the state of the
+ * Attributes tab are kept for the session under `data.<scope>.query`,
+ * `data.<scope>.selectedOnly` and `data.fields.*`.
+ *
+ * Opened with `params: { attribute: { scope, name } }` at the tab `fields`
+ * (what `HeliosUI.inspectField(scope, name)` does), the view chooses that
+ * attribute and shows every scope.
+ *
+ * Group ids: `summary`, `details`, `editing` (Network); `attributes`,
+ * `field` (drawn by the attribute list), `internal` (Attributes). Each is
+ * drawn by a method of its own, `render<Group>Group(ui, context)`; the
+ * tables by `renderTable(ui, scope, context)`.
+ *
+ * @public
+ * @example
+ * // The built-in panel, with one more row in the Details fold.
+ * class LabDataView extends HeliosDataView {
+ *   static tag = 'lab-data-view';
+ *   renderDetailsGroup(ui, context) {
+ *     const group = super.renderDetailsGroup(ui, context);
+ *     group.append(ui.setting('lab.data.showDensity'));
+ *     return group;
+ *   }
+ * }
+ * ui.panels.set(LabDataView);
+ */
+export class HeliosDataView extends HeliosView {
+  static tag = 'helios-data-view';
+
+  // The table's own sheet comes first, so that the view's rules about the table's height follow it.
+  static styles = [dataTableStyles, dataViewStyles];
+
+  static id = 'data';
+  static title = 'Network data';
+  static shortName = 'Data';
+  static group = 'Data';
+  static icon = 'data';
+  static tabs = { network: 'Network', nodes: 'Nodes', edges: 'Edges', fields: 'Attributes' };
+  static tabIcons = { network: 'network', nodes: 'nodes', edges: 'edges', fields: 'attributes' };
+  static openTab = 'network';
+  static columns = { fields: true };
+  static width = 390;
+  static requires = ['network'];
+  static order = 20;
+  // The counts are patched (`refresh`), and the tables and the attribute list follow the network themselves:
+  // only what the scope can do draws a tab again.
+  static refreshOn = ['capabilities'];
+  /** The state keys the view shows: its own UI state, and the switch of editing. Read by the parity test. */
+  static keys = ['data', EDITING_KEY];
+
+  // What the tab that is shown patches in place, and ends with its draw.
+  #shown = { summary: null, mean: null, inspect: [], list: null, map: null };
+  // The params whose attribute was chosen: an address is followed once, not at every draw.
+  #addressed = null;
+  #wanted = null;
+
+  /**
+   * Draws a tab. Given `params.attribute` (`{ scope, name }`), the
+   * Attributes tab chooses that attribute and shows every scope.
+   * @param {object} [options] - As for `HeliosView.activate`.
+   * @returns {void | Promise<void>}
+   */
+  activate(options = {}) {
+    const params = options?.params ?? null;
+    const attribute = params?.attribute;
+    if (attribute && typeof attribute.name === 'string' && params !== this.#addressed) {
+      this.#addressed = params;
+      this.#wanted = { scope: String(attribute.scope ?? ''), name: attribute.name };
+    }
+    return super.activate(options);
+  }
+
+  /**
+   * Patches the counts and the mean degree when nodes or edges were added or
+   * removed or another network is shown, the "Inspect selection" buttons when
+   * the selection changed, and the "Map to … color" button when attributes
+   * changed. Every other reason is left to `HeliosView`.
+   * @param {string} [reason]
+   * @param {unknown} [detail]
+   */
+  refresh(reason = '', detail = undefined) {
+    if (reason === 'topology' || reason === 'network') this.#readSummary();
+    if (reason === 'selection' || reason === 'network') this.#syncInspect();
+    if ((reason === 'attributes' || reason === 'network') && this.#shown.list?.isConnected) {
+      this.#shown.list.refresh();
+      this.#syncMap();
+    }
+    super.refresh(reason, detail);
+  }
+
+  /**
+   * Shows one attribute in the Attributes tab: through the workspace's
+   * `panel.open` command when there is one, else in this view.
+   * @param {'node' | 'edge' | 'network'} scope - The attribute's scope.
+   * @param {string} name - The attribute's name.
+   */
+  inspectField(scope, name) {
+    const params = { attribute: { scope, name } };
+    const commands = this.context('commands') ?? null;
+    if (commands?.has?.('panel.open') === true) {
+      this.#run('panel.open', { id: this.constructor.id, tab: 'fields', params });
+      return;
+    }
+    this.#addressed = params;
+    this.#wanted = { scope, name };
+    if (this.tab === 'fields') this.redraw();
+    else this.activate({ tab: 'fields' });
+  }
+
+  // --- Network ---------------------------------------------------------------
+
+  /**
+   * The tab `network`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context - What a draw is given: `{ signal, tab, params, view, panel, helios, settings }`.
+   * @returns {HTMLElement[]}
+   */
+  renderNetworkTab(ui, context) {
+    this.#begin(context);
+    return [this.renderSummaryGroup(ui, context), this.renderDetailsGroup(ui, context), this.renderEditingGroup(ui, context)];
+  }
+
+  /**
+   * The group `summary`: the type of the network and its two counts, on one
+   * line. A count is a button that shows its table.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderSummaryGroup(ui, context) {
+    const summary = this.el(HeliosStatList, { class: 'helios-data-view__summary' });
+    this.#shown.summary = summary;
+    this.#readSummary();
+    context.signal.addEventListener('abort', () => {
+      if (this.#shown.summary === summary) this.#shown.summary = null;
+    }, { once: true });
+    const group = ui.group({ id: 'summary', title: '' }, summary);
+    group.setAttribute('aria-label', this.t('view.data.summary'));
+    return group;
+  }
+
+  /**
+   * The group `details`: a fold with the mean degree.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderDetailsGroup(ui, context) {
+    const mean = this.el('span', { class: 'helios-data-view__value' });
+    this.#shown.mean = mean;
+    this.#readSummary();
+    context.signal.addEventListener('abort', () => {
+      if (this.#shown.mean === mean) this.#shown.mean = null;
+    }, { once: true });
+    return ui.group({ id: 'details', title: '' },
+      ui.more({ name: 'data.details', title: this.t('view.data.details') },
+        ui.row(this.t('view.data.meanDegree'), mean)));
+  }
+
+  /**
+   * The group `editing`: the switch that turns the engine's editing on and off.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderEditingGroup(ui, context) {
+    return ui.group({ id: 'editing', title: '' }, ui.setting(EDITING_KEY, { label: this.t('view.data.editable') }));
+  }
+
+  // --- Nodes and Edges ---------------------------------------------------------
+
+  /**
+   * The tab `nodes`: the table of the nodes.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderNodesTab(ui, context) {
+    this.#begin(context);
+    return this.renderTable(ui, TABLE_SCOPES.nodes, context);
+  }
+
+  /**
+   * The tab `edges`: the table of the edges.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderEdgesTab(ui, context) {
+    this.#begin(context);
+    return this.renderTable(ui, TABLE_SCOPES.edges, context);
+  }
+
+  /**
+   * The table of one scope, which fills the panel. Its search and "Selected
+   * rows" are kept under `data.<scope>.query` and `data.<scope>.selectedOnly`;
+   * a heading shows its attribute in the Attributes tab; a double click or
+   * Enter on a row selects the element and inspects it; "Inspect selection"
+   * in its foot inspects the selection.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {'node' | 'edge'} scope
+   * @param {object} context
+   * @returns {HeliosDataTable}
+   */
+  renderTable(ui, scope, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const settings = this.settings;
+    const inspect = this.el(HeliosButton, { label: this.t('view.data.inspectSelection'), attrs: { slot: 'actions' } });
+    const table = this.el(HeliosDataTable, {
+      class: 'helios-data-view__table',
+      scope,
+      fill: true,
+      query: String(settings?.get?.(queryKey(scope)) ?? ''),
+      selectedOnly: settings?.get?.(selectedOnlyKey(scope)) === true,
+    }, inspect);
+    // The search is kept for the session, and follows the store: a reset clears it.
+    this.listen(table, 'helios-query-change', (event) => {
+      const { text, selectedOnly } = event.detail ?? {};
+      this.#write(queryKey(scope), String(text ?? ''));
+      this.#write(selectedOnlyKey(scope), selectedOnly === true);
+    }, { signal });
+    this.watch([queryKey(scope), selectedOnlyKey(scope)], (get) => {
+      const query = String(get(queryKey(scope)) ?? '');
+      const only = get(selectedOnlyKey(scope)) === true;
+      if (table.query !== query) table.query = query;
+      if (table.selectedOnly !== only) table.selectedOnly = only;
+    }, signal);
+    this.listen(table, 'helios-column-activate', (event) => {
+      const name = event.detail?.attribute;
+      if (typeof name === 'string' && name) this.inspectField(scope, name);
+    }, { signal });
+    this.listen(table, 'helios-row-activate', (event) => this.#inspectElement(scope, event.detail?.id), { signal });
+    this.listen(inspect, 'click', () => {
+      if (!inspect.blocked) this.#openInspector();
+    }, { signal });
+    this.#shown.inspect.push(inspect);
+    this.#syncInspect();
+    return table;
+  }
+
+  // --- Attributes ----------------------------------------------------------------
+
+  /**
+   * The tab `fields`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement[]}
+   */
+  renderFieldsTab(ui, context) {
+    this.#begin(context);
+    this.#ensureState(ui);
+    // An attribute asked for by `inspectField`: chosen, with every scope listed.
+    const wanted = this.#wanted;
+    if (wanted) {
+      this.#wanted = null;
+      this.#write(FIELDS_SCOPE, 'all');
+      this.#write(FIELDS_ACTIVE, `${wanted.scope}.${wanted.name}`);
+    }
+    return [this.renderAttributesGroup(ui, context), this.renderInternalGroup(ui, context)];
+  }
+
+  /**
+   * The group `attributes`: the Scope select and the attribute list, whose
+   * details (the group `field`) end with "Map to node color" or "Map to edge
+   * color".
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderAttributesGroup(ui, context) {
+    const { signal } = context;
+    const settings = this.settings;
+    const scope = ui.setting(FIELDS_SCOPE, {
+      label: this.t('view.data.scope'),
+      control: 'select',
+      props: { options: FIELD_SCOPES.map((value) => ({ value, label: this.t(`view.data.scope.${value}`) })) },
+    });
+    const map = this.el(HeliosButton, { class: 'helios-data-view__map', label: this.t('view.data.mapNode'), attrs: { slot: 'actions' } });
+    const list = this.el(HeliosAttributeList, {
+      key: FIELDS_ACTIVE,
+      scope: this.#fieldScope(settings?.get?.(FIELDS_SCOPE)),
+      internal: settings?.get?.(FIELDS_HIDDEN) === true,
+    }, map);
+    this.#shown.list = list;
+    this.#shown.map = map;
+    signal.addEventListener('abort', () => {
+      if (this.#shown.list === list) {
+        this.#shown.list = null;
+        this.#shown.map = null;
+      }
+    }, { once: true });
+    // The reason a button cannot map is its tooltip.
+    const release = this.context('tooltips')?.attach?.(map, { text: () => map.getAttribute('aria-description') ?? '', kind: 'hint' });
+    if (typeof release === 'function') signal.addEventListener('abort', release, { once: true });
+    this.watch([FIELDS_SCOPE, FIELDS_HIDDEN, FIELDS_ACTIVE], (get) => {
+      const shown = this.#fieldScope(get(FIELDS_SCOPE));
+      const internal = get(FIELDS_HIDDEN) === true;
+      if (list.scope !== shown) list.scope = shown;
+      if (list.internal !== internal) list.internal = internal;
+      this.#syncMap();
+    }, signal);
+    this.listen(list, 'helios-attribute-change', () => this.#syncMap(), { signal });
+    this.listen(map, 'click', () => {
+      const attribute = list.activeAttribute;
+      if (!map.blocked && attribute) this.mapToColor(attribute);
+    }, { signal });
+    return ui.group({ id: 'attributes', title: this.t('view.data.attributes') }, scope, list);
+  }
+
+  /**
+   * The group `internal`: a fold with the switch that lists the attributes
+   * the engine keeps for itself.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderInternalGroup(ui, context) {
+    return ui.group({ id: 'internal', title: '' },
+      ui.more({ name: 'data.internal', title: this.t('view.data.internalFold') },
+        ui.setting(FIELDS_HIDDEN, { label: this.t('view.data.internal') })));
+  }
+
+  /**
+   * Connects an attribute to the colour channel of its scope through the
+   * channel model, and opens Mapping & style at that scope's tab with the
+   * colour channel selected.
+   * @param {{ scope: 'node' | 'edge', name: string }} attribute - A node or edge attribute.
+   * @returns {Promise<boolean>} Whether the engine took the mapping.
+   */
+  async mapToColor(attribute) {
+    const helios = this.helios;
+    const scope = attribute?.scope;
+    if (!helios || (scope !== 'node' && scope !== 'edge') || typeof attribute.name !== 'string') return false;
+    const mappers = helios.behavior?.mappers ?? null;
+    const current = mappers?.getChannelConfig?.(scope, 'color') ?? null;
+    const from = draftFromConfig(helios, scope, 'color', current) ?? undefined;
+    const palette = this.registry?.palettes?.get?.(DEFAULT_CATEGORY_PALETTE) ?? null;
+    // The colours as the engine reads them in a configuration: numbers, not CSS text.
+    const colors = typeof palette?.values === 'function' ? palette.values(CATEGORY_COLORS) : undefined;
+    const draft = await connectDraft(helios, scope, 'color', `attribute:${attribute.name}`, { from, colors });
+    if (!draft || !this.isConnected) return false;
+    const { applied, error } = applyDraft(helios, draft);
+    if (!applied) {
+      // The engine did not take the mapping: the reason is said, not kept silent (a text attribute of nodes or
+      // edges has to be made into categories first).
+      const reason = error ? this.t(`channel.error.${error}`) : '';
+      if (reason) this.context('notices')?.show(reason, { kind: 'warning', id: 'data.map' });
+      return false;
+    }
+    this.#run('panel.open', { id: 'mapping', tab: scope === 'node' ? 'nodes' : 'edges', params: { channel: 'color' } });
+    return true;
+  }
+
+  // --- inside ------------------------------------------------------------------
+
+  // A draw starts: what the tab before patched is forgotten.
+  #begin({ signal }) {
+    const shown = { summary: null, mean: null, inspect: [], list: null, map: null };
+    this.#shown = shown;
+    signal.addEventListener('abort', () => {
+      shown.inspect = [];
+    }, { once: true });
+  }
+
+  // The keys of the view's state, registered once, for as long as its panel is registered.
+  #ensureState(ui) {
+    const settings = this.settings;
+    if (!settings || typeof settings.register !== 'function') return;
+    const implicit = ui?.implicit ?? null;
+    for (const [key, entry] of Object.entries(UI_STATE)) {
+      if (settings.entry(key)) continue;
+      const remove = settings.register(key, { ...entry, scope: 'session', persist: false }, implicit ? { owner: implicit.owner } : {});
+      implicit?.add?.(key, entry.default, remove);
+    }
+  }
+
+  #write(key, value) {
+    const settings = this.settings;
+    if (!settings?.entry?.(key) || settings.get(key) === value) return;
+    settings.set(key, value, { source: 'ui' });
+  }
+
+  #fieldScope(value) {
+    return FIELD_SCOPES.includes(value) ? value : 'all';
+  }
+
+  // The type and the counts of the network, and its mean degree, written into the parts that are shown.
+  #readSummary() {
+    const { summary, mean } = this.#shown;
+    if (!summary && !mean) return;
+    const network = this.helios?.network ?? null;
+    const nodes = Number(network?.nodeCount ?? 0) || 0;
+    const edges = Number(network?.edgeCount ?? 0) || 0;
+    const directed = network?.directed === true;
+    if (summary) {
+      const nodeText = nodes.toLocaleString();
+      const edgeText = edges.toLocaleString();
+      summary.items = [
+        { name: this.t('view.data.type'), value: this.t(directed ? 'view.data.directed' : 'view.data.undirected') },
+        { name: this.t('view.data.nodes'), value: nodeText, label: this.t('view.data.browseNodes', { count: nodes, value: nodeText }), action: () => this.activate({ tab: 'nodes' }) },
+        { name: this.t('view.data.edges'), value: edgeText, label: this.t('view.data.browseEdges', { count: edges, value: edgeText }), action: () => this.activate({ tab: 'edges' }) },
+      ];
+    }
+    if (mean) {
+      const value = nodes ? (edges * (directed ? 1 : 2)) / nodes : 0;
+      const text = value.toFixed(2);
+      if (mean.textContent !== text) mean.textContent = text;
+    }
+  }
+
+  // "Inspect selection" is there to press while something is selected.
+  #syncInspect() {
+    const buttons = this.#shown.inspect;
+    if (!buttons.length) return;
+    const empty = selectionCount(this.helios).total === 0;
+    for (const button of buttons) {
+      if (button.disabled !== empty) button.disabled = empty;
+    }
+  }
+
+  // "Map to node color" names the scope of the chosen attribute, and says why it cannot map one.
+  #syncMap() {
+    const { list, map } = this.#shown;
+    if (!list || !map) return;
+    list.updateComplete.then(() => {
+      if (this.#shown.map !== map) return;
+      const attribute = list.activeAttribute;
+      map.label = this.t(attribute?.scope === 'edge' ? 'view.data.mapEdge' : 'view.data.mapNode');
+      const reason = !attribute ? 'view.data.map.incompatible'
+        : attribute.scope === 'network' ? 'view.data.map.network'
+          : (isMappable(attribute) ? '' : 'view.data.map.incompatible');
+      map.disabled = Boolean(reason);
+      if (reason) map.setAttribute('aria-description', this.t(reason));
+      else map.removeAttribute('aria-description');
+    });
+  }
+
+  // A row was activated: its element is the selection, and the Inspector shows it.
+  #inspectElement(scope, id) {
+    const selection = this.helios?.behavior?.selection ?? null;
+    if (id === undefined || id === null || id === '' || !selection) return;
+    if (scope === 'node') selection.selectNodes([id], { mode: 'replace' });
+    else selection.selectEdges([id], { mode: 'replace' });
+    this.#openInspector();
+  }
+
+  #openInspector() {
+    this.#run('panel.open', { id: INSPECT_PANEL, tab: INSPECT_TAB });
+  }
+
+  // Runs a command of the workspace. A command that fails tells the listeners of the commands, which log it.
+  #run(id, argument) {
+    const commands = this.context('commands') ?? null;
+    if (typeof commands?.run !== 'function') return;
+    commands.run(id, argument).catch(() => {});
+  }
+}

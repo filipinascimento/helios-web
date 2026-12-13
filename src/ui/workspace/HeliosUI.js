@@ -5,6 +5,7 @@
  * docs/ui/spec/14_compatibility.md, sections 4, 5 and 7.
  */
 import { createElement } from '../core/HeliosElement.js';
+import { contextOf } from '../core/context.js';
 import { warnOnce } from '../core/dev.js';
 import { clampPanelWidth, PANEL_DEFAULT_WIDTH, PANEL_WIDTH_RANGE, resolvePanel } from '../core/panelSpec.js';
 import { UIRegistry, defaultRegistry } from '../core/registry.js';
@@ -15,6 +16,9 @@ import { PanelFacade } from '../compat/PanelFacade.js';
 import { deprecate } from '../compat/deprecate.js';
 import { defineHeliosUI } from '../defineHeliosUI.js';
 import { registerBuiltinViews } from '../views/builtinViews.js';
+import { isDocumentCatalog } from './documents/DocumentCatalog.js';
+import { DocumentController } from './documents/DocumentController.js';
+import { SessionCatalog } from './documents/SessionCatalog.js';
 import { HeliosWorkspace } from './HeliosWorkspace.js';
 import { DEFAULT_PRESET, resolvePreset } from './presets.js';
 
@@ -30,6 +34,26 @@ const APPLIED = ['helios', 'container', 'layerName', 'document', 'theme', 'layou
 const ROW_GROUPS = ['edit', 'select'];
 const COLUMN_GROUPS = ['view'];
 // The tools each part of the engine's `quickControls` option turns off (08, section 9.1).
+// What the `documents` option says: the catalogue and the options of the controller, or `null` for none.
+function documentOptions(given, helios) {
+  if (!given) return null;
+  if (isDocumentCatalog(given)) return { catalog: given, drafts: true, confirmLeave: true, draftDelay: undefined };
+  const plain = given === true || (typeof given === 'object' && !Array.isArray(given) && given.catalog == null && Object.keys(given).every((name) => DOCUMENT_OPTIONS.includes(name)));
+  if (!plain && !(typeof given === 'object' && isDocumentCatalog(given.catalog))) {
+    throw new TypeError('Helios UI: the option "documents" is true, a DocumentCatalog, or { catalog, drafts, confirmLeave }.');
+  }
+  // Without a catalogue the sessions of the instance are the documents, where its storage keeps sessions.
+  if (plain && helios.storage?.capabilities?.sessions !== true) return null;
+  const options = given === true ? {} : given;
+  return {
+    catalog: plain ? new SessionCatalog({ helios }) : given.catalog,
+    drafts: options.drafts !== false,
+    confirmLeave: options.confirmLeave !== false,
+    draftDelay: options.draftDelay,
+  };
+}
+const DOCUMENT_OPTIONS = Object.freeze(['catalog', 'drafts', 'confirmLeave', 'draftDelay']);
+
 const QUICK_CONTROL_TOOLS = { autoFit: ['view.fit'], layout: ['view.layout'], zoom: ['view.zoom-in', 'view.zoom-out'] };
 // Options whose given value asks for what happens anyway.
 const SAME_AS_DEFAULT = {
@@ -97,6 +121,8 @@ export class HeliosUI extends EventTarget {
   #theme;
   #records = new Map();       // the 0.12 id of a panel to what the interface keeps for it
   #stopModel = null;
+  #documents = null;
+  #stopDocuments = null;
   #destroyed = false;
   #preset;
   #allowed = null;            // the ids the option `panels` lists; `null` for all
@@ -123,6 +149,9 @@ export class HeliosUI extends EventTarget {
    * @param {object | false} [options.toolbar] - The canvas toolbar: `false` for none, or `{ corner, chip, zoomFactor, reserveLegendSpace, rowTools, columnTools, label }`. `corner` is `false` for no corner button, or `{ label, icon, items }` for the host's own menu. Default: what the `quickControls` option of `helios` asks for, which is a toolbar unless it is `false`; its `autoFit`, `layout` and `zoom` parts remove those tools from the registry the interface made. While the workspace shows its toolbar, the instance shows none of its own; with `false` the instance keeps the one it made (pass `quickControls: false` to the instance for no toolbar at all).
    * @param {{ edit?: boolean, select?: boolean, view?: boolean, links?: boolean }} [options.tools] - Which tool groups the canvas toolbar shows. `false` leaves a group out: `edit` (the tools that change the network), `select` (the pointer and the area tools), `view` (fit, layout, zoom, dimension), `links` (the corner button with its menu of links). Default: all. `rowTools`, `columnTools` and `corner` of `toolbar` say the same in the toolbar's own terms and come first.
    * @param {boolean | object} [options.rail] - The navigation rail: `true`, or `{ brand, panelFilter, actions, showStatus, label }`. `brand` is `{ icon, label }`, or `false` for no mark; `panelFilter` is a function of a panel spec that returns `false` for a panel the rail leaves out. Default: no rail. The rail is a column at the start edge, and a strip along the bottom on a phone.
+   * @param {import('../core/files.js').FileHooks} [options.files] - The file hooks of a host that owns files: `{ open({ accept, purpose }), save(blob, name, { purpose }) }`. `open` gives a `File`, a `Blob` with a `name`, or `null`; `purpose` is `'network'`, `'workspace'`, `'table'` or `'figure'`. With `open` the interface never creates a file input; with `save` it never creates a download link. Default: the browser's file chooser and its downloads.
+   * @param {boolean | import('./documents/DocumentCatalog.js').DocumentCatalog | { catalog?: import('./documents/DocumentCatalog.js').DocumentCatalog, drafts?: boolean, confirmLeave?: boolean, draftDelay?: number }} [options.documents] - The document model. `true`: the sessions of the instance's storage are the documents (`SessionCatalog`), when that storage keeps sessions; when it does not, the interface has no documents. A catalogue (`MemoryCatalog`, `SessionCatalog`, or a host's own) stores the documents itself. `{ catalog, drafts, confirmLeave }` adds options: `drafts: false` writes no recovery draft, `confirmLeave: false` asks nothing when the page is left with unsaved changes; without `catalog` it is as `true`. With documents the interface has `ui.documents`, the save state in the rail and the commands that save and open workspaces. `false` or nothing: the interface shows one network and keeps no documents.
+   * @param {string} [options.storageKey='helios-ui'] - The prefix of what the interface keeps in the browser outside the documents.
    * @throws {Error} When `helios` has a layer named `layerName` already: an instance has one interface.
    */
   constructor(options = {}) {
@@ -176,10 +205,16 @@ export class HeliosUI extends EventTarget {
       panelFactory: (id) => this.#recordOf(id)?.panel ?? null,
       ...this.#parts(preset, given, quick),
     });
-    this.#ready = new Promise((resolve) => {
+    const built = new Promise((resolve) => {
       if (this.#workspace.ready) resolve();
       else this.#workspace.addEventListener('helios-ui-ready', () => resolve(), { once: true });
     });
+    // With documents the interface is ready when the document to show is open.
+    const documents = this.helios ? documentOptions(given.documents, this.helios) : null;
+    this.#ready = documents ? built.then(() => this.#startDocuments(documents, given)) : built;
+    // A start-up that fails is told by the notice; a host that does not await `ready` is not left with an
+    // unhandled rejection.
+    this.#ready.catch(() => {});
     // The events of the workspace that a host hears in one place.
     this.#workspace.addEventListener('helios-ui-ready', (event) => {
       if (event.target === this.#workspace) this.dispatchEvent(new CustomEvent('helios-ui-ready', { detail: {} }));
@@ -271,6 +306,30 @@ export class HeliosUI extends EventTarget {
    * @returns {import('../core/capabilities.js').Capabilities}
    */
   get capabilities() { return this.#workspace.capabilities; }
+
+  /**
+   * How the interface opens and saves files: the hooks of the host, or the
+   * browser's file chooser and downloads. `open({ accept, purpose })` gives a
+   * file or `null`; `save(blob, name, { purpose })` hands one over. `null`
+   * while the interface is not in the page.
+   * @returns {import('../core/files.js').FileService | null}
+   * @example
+   * await ui.files.save(new Blob([csv], { type: 'text/csv' }), 'degrees.csv', { purpose: 'table' });
+   */
+  get files() { return contextOf(this.#workspace, 'files') ?? null; }
+
+  /**
+   * The documents of the interface: the controller that opens, saves and
+   * switches them (`current()`, `state`, `save()`, `open(id)`, `list()`,
+   * `newDocument(name)`, `exportFile()`, `importFile(file)`). `null` for an
+   * interface without the `documents` option, and until `ready` has settled.
+   * @returns {DocumentController | null}
+   * @example
+   * await ui.ready;
+   * ui.documents.addEventListener('helios-save-state', (event) => console.log(event.detail.state));
+   * await ui.documents.save();
+   */
+  get documents() { return this.#documents; }
 
   /** The control classes by the type of a setting, and by name. @returns {import('../core/registry.js').RegistryCollection} */
   get controls() { return this.#registry.controls; }
@@ -488,6 +547,23 @@ export class HeliosUI extends EventTarget {
   /** Whether a panel is open. @param {string} id @returns {boolean} */
   isOpen(id) {
     return this.#workspace.isOpen(id);
+  }
+
+  /**
+   * Shows one attribute in the Attributes tab of the Network data panel: the
+   * panel opens (or shows that tab), the attribute is chosen, and the Scope
+   * select reads "All". What a heading of a data table, the Inspector and
+   * the mapping editor's "View attribute data" call.
+   * @param {'node' | 'edge' | 'network'} scope - The attribute's scope.
+   * @param {string} name - The attribute's name.
+   * @returns {HTMLElement | undefined} The panel element.
+   * @throws {Error} When no panel is registered with the id `data`.
+   * @example
+   * ui.inspectField('node', 'degree');
+   */
+  inspectField(scope, name) {
+    this.#assertAlive();
+    return this.open('data', { tab: 'fields', params: { attribute: { scope, name } } });
   }
 
   /**
@@ -734,6 +810,10 @@ export class HeliosUI extends EventTarget {
     if (this.#destroyed) return;
     for (const record of [...this.#records.values()]) record.facade.destroy();
     this.#destroyed = true;
+    this.#stopDocuments?.();
+    this.#stopDocuments = null;
+    this.#documents?.destroy();
+    this.#documents = null;
     this.#undecided = null;
     this.#stopModel?.();
     this.#stopModel = null;
@@ -743,6 +823,45 @@ export class HeliosUI extends EventTarget {
   }
 
   // --- inside --------------------------------------------------------------------
+
+  // Makes the controller of the documents and opens the document to show. The workspace has its parts and its
+  // start arrangement by now, so the arrangement of the document, when it has one, replaces it.
+  async #startDocuments({ catalog, drafts, confirmLeave, draftDelay }, given) {
+    if (this.#destroyed) return;
+    const workspace = this.#workspace;
+    const controller = new DocumentController({
+      helios: this.helios,
+      catalog,
+      arrangement: workspace.arrangement,
+      settings: this.settings,
+      strings: contextOf(workspace, 'strings') ?? null,
+      storageKey: `${typeof given.storageKey === 'string' && given.storageKey ? given.storageKey : 'helios-ui'}.documents`,
+      drafts,
+      confirmLeave,
+      window: this.#document.defaultView ?? globalThis,
+      ...(draftDelay === undefined ? {} : { draftDelay }),
+    });
+    this.#documents = controller;
+    // The events of the documents, on the interface and, bubbling, on the workspace element.
+    const forward = (event) => {
+      const detail = event.type === 'helios-document-change' ? { ...event.detail, document: controller.current() } : { ...event.detail };
+      this.dispatchEvent(new CustomEvent(event.type, { detail }));
+      workspace.dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true }));
+    };
+    const types = ['helios-document-change', 'helios-save-state', 'helios-document-error'];
+    for (const type of types) controller.addEventListener(type, forward);
+    this.#stopDocuments = () => { for (const type of types) controller.removeEventListener(type, forward); };
+    try {
+      await controller.init();
+    } catch (error) {
+      // The canvas keeps working; the reason stays on the screen until it is dismissed.
+      workspace.setAttribute('data-error', '');
+      contextOf(workspace, 'notices')?.report(error, { duration: 0, id: 'documents.start' });
+      throw error;
+    }
+    if (this.#destroyed) return;
+    workspace.documents = controller;
+  }
 
   // The properties of the workspace that a preset decides, with the options of the host over them.
   #parts(preset, given, quick) {
@@ -770,6 +889,7 @@ export class HeliosUI extends EventTarget {
       defaultArrangement: given.arrangement ?? preset.arrangement ?? null,
       // A panel the host made itself may always open.
       allowedPanels: this.#allowed ? (id) => this.#allows(id) : null,
+      files: given.files && typeof given.files === 'object' ? given.files : null,
       toolbar: given.toolbar === false || !quickToolbar ? (given.toolbar ? { ...chosenTools, ...given.toolbar } : given.toolbar ?? quickToolbar)
         : { ...quickToolbar, ...chosenTools, ...(given.toolbar ?? {}) },
       rail: preset.frame === false ? null : given.rail !== undefined ? given.rail : presetRail,

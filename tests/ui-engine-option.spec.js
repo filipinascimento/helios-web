@@ -16,14 +16,30 @@ async function create(page, options, size = { width: 1100, height: 700 }) {
   await page.evaluate(([options, size]) => window.__ui.create(options, size), [options, size]);
 }
 
+// The labels the rail shows for the panels an interface has: by group (Project, Data, View, Output), in the order they
+// were registered within a group, then the "Arrange" button.
+const expectedRail = (ui) => {
+  const groups = ['Project', 'Data', 'View', 'Output'];
+  return ui.panels.list()
+    .map((spec, index) => ({ spec, index }))
+    .sort((a, b) => (groups.indexOf(a.spec.group) - groups.indexOf(b.spec.group)) || (a.index - b.index))
+    .map(({ spec }) => spec.shortName || spec.name)
+    // The actions come after the panels: opening and saving a network, where the host allows files.
+    .concat(ui.capabilities.allows(['files']) ? ['network.open', 'network.save'].filter((id) => ui.commands.has(id)).map((id) => ui.commands.get(id).label) : [])
+    .concat('Arrange');
+};
+
 // What the instance has as its interface.
-const read = (page) => page.evaluate(() => {
+const read = (page) => page.evaluate((expectedRailSource) => {
   const { lib, helios } = window.__ui;
+  // eslint-disable-next-line no-new-func
+  const expectedRail = new Function(`return (${expectedRailSource})`)();
   const canvas = document.querySelector('#canvas');
   const rail = canvas.querySelector('helios-navigation-rail');
   const workspace = canvas.querySelector('helios-workspace');
   return {
     workspace: helios.ui instanceof lib.HeliosUI,
+    expectedRail: helios.ui instanceof lib.HeliosUI ? expectedRail(helios.ui) : null,
     preset: helios.ui?.preset?.id ?? null,
     theme: helios.ui?.theme ?? null,
     shown: workspace?.getAttribute('theme') ?? null,
@@ -33,7 +49,7 @@ const read = (page) => page.evaluate(() => {
     docks: canvas.querySelectorAll('helios-dock').length,
     dark: helios.states.get('behaviors.appearance.clearColor')?.[0] < 0.5,
   };
-});
+}, expectedRail.toString());
 
 test.describe('the ui option of the engine', () => {
   test('a ui object that names a preset creates the workspace interface, ready when the instance is', async ({ page }) => {
@@ -43,7 +59,8 @@ test.describe('the ui option of the engine', () => {
     expect(studio.workspace).toBe(true);
     expect(studio.preset).toBe('studio');
     // The rail of the preset with every registered panel, one canvas toolbar (the engine's own stands back), the docks.
-    expect(studio.rail).toEqual(['Mapping', 'Layout', 'Scene', 'Arrange']);
+    expect(studio.rail).toEqual(studio.expectedRail);
+    expect(studio.rail).toEqual(expect.arrayContaining(['Mapping', 'Layout', 'Scene', 'Arrange']));
     expect(studio.toolbars).toBe(1);
     expect(studio.docks).toBeGreaterThan(0);
     // The interface shows the theme the instance read from the page, and the key of the theme stays at its default:
@@ -77,7 +94,8 @@ test.describe('the ui option of the engine', () => {
     await create(page, { ui: { preset: 'studio', theme: 'dark', panels: ['scene', 'layout'] } });
     const dark = await read(page);
     expect([dark.workspace, dark.preset, dark.theme, dark.shown, dark.dark]).toEqual([true, 'studio', 'dark', 'dark', true]);
-    expect(dark.rail).toEqual(['Layout', 'Scene', 'Arrange']);
+    // The panels the option names, and the actions that open and save a network.
+    expect(dark.rail).toEqual(['Layout', 'Scene', 'Open network', 'Save network', 'Arrange']);
     expect(dark.themeKey).toBe('default');
 
     await create(page, { ui: { preset: 'studio', theme: 'light' } });
@@ -124,6 +142,47 @@ test.describe('the ui option of the engine', () => {
       try { await window.__ui.create({ ui: { preset: 'nothing' } }); return 'created'; } catch (error) { return `${error.constructor.name}: ${error.message}`; }
     });
     expect(refused).toBe('RangeError: Helios UI: no preset is registered as "nothing". Registered: studio, panels, viewer, none.');
+    watch.assertClean();
+  });
+
+  test('the palettes of the interface are the colormaps of the engine, also those registerColormap adds later', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page, { ui: { preset: 'panels' } });
+    const result = await page.evaluate(() => {
+      const { helios, registerColormap, lib } = window.__ui;
+      const registry = helios.ui.registry;
+      // The registry of this interface has the palettes itself, not only through the registry it inherits from.
+      const own = (key) => registry.palettes.get(key) != null && (registry.palettes.own?.(key) ?? registry.palettes.has(key));
+      const out = { builtin: ['interpolateViridis', 'category18', 'cmasher_fusion'].map(own), before: registry.palettes.get('lab:heat') ?? null };
+
+      const remove = registerColormap('lab:heat', (t) => `rgb(${Math.round(t * 255)}, 0, 0)`);
+      const entry = registry.palettes.get('lab:heat');
+      out.added = [entry?.key, entry?.family, entry?.kind, entry?.colors(3).length, lib.paletteCatalog(registry).some((palette) => palette.key === 'lab:heat')];
+      // The engine draws with it by the same name.
+      helios.density({ enabled: true, colormap: 'lab:heat' });
+      out.density = helios.density().activeColormap ?? helios.density().colormap;
+      helios.density(false);
+
+      remove();
+      out.removed = [registry.palettes.get('lab:heat') ?? null, registry.palettes.get('interpolateViridis') != null];
+
+      // An interface that is gone no longer follows.
+      const second = registerColormap('lab:cold', ['#001133', '#99ccff']);
+      out.second = registry.palettes.get('lab:cold')?.kind;
+      helios.destroy();
+      second();
+      const third = registerColormap('lab:late', ['#000000', '#ffffff']);
+      out.late = registry.palettes.get('lab:late') ?? null;
+      third();
+      return out;
+    });
+    expect(result.builtin).toEqual([true, true, true]);
+    expect(result.before).toBeNull();
+    expect(result.added).toEqual(['lab:heat', 'custom', 'sequential', 3, true]);
+    expect(result.density).toBe('lab:heat');
+    expect(result.removed).toEqual([null, true]);
+    expect(result.second).toBe('categorical');
+    expect(result.late).toBeNull();
     watch.assertClean();
   });
 });

@@ -362,19 +362,103 @@ function primeRegistry() {
 
 primeRegistry();
 
+// The colormaps of `registerColormap`, by the name they were registered with.
+const customDescriptors = {};
+
+// Who is told when a colormap is registered or removed.
+const colormapWatchers = new Set();
+function tellColormapWatchers() {
+  for (const watcher of [...colormapWatchers]) watcher();
+}
+
 /**
- * Built-in color map registry grouped by source collection.
+ * Calls a listener whenever `registerColormap` adds or removes a colormap. For what lists the colormaps: the
+ * interface of an instance keeps its palettes in step with it.
+ * @param {() => void} listener
+ * @returns {() => void} Stops the calls.
+ */
+export function watchColormaps(listener) {
+  if (typeof listener !== 'function') return () => {};
+  colormapWatchers.add(listener);
+  return () => { colormapWatchers.delete(listener); };
+}
+
+/**
+ * Color map registry grouped by source collection. `custom` holds the colormaps added with
+ * {@link registerColormap}.
  *
  * @public
  * @apiSection Colormaps
- * @returns {object} D3, CET, cmasher, and Helios colormap collections.
+ * @returns {object} D3, CET, cmasher, Helios and custom colormap collections.
  */
 export const colormaps = {
   d3: d3Descriptors,
   CET: CETDescriptors,
   cmasher: cmasherDescriptors,
   helios: heliosDescriptors,
+  custom: customDescriptors,
 };
+
+/**
+ * Add a colormap. A mapper configuration, `helios.density()` and every function of this module can then name
+ * it, and it is listed in `colormaps.custom`.
+ *
+ * The colours are a list of colours (a categorical scheme, unless `isScheme` says otherwise), a function from
+ * 0..1 to a colour (a ramp), or a descriptor with `colors` or with `interpolate`. A colour is a CSS colour or
+ * an array of three or four numbers from 0 to 1.
+ *
+ * @public
+ * @apiSection Colormaps
+ * @param {string} key - The name of the colormap. Names are compared without case.
+ * @param {Array<string|number[]>|Function|{ colors?: Array<string|number[]>, interpolate?: Function, scheme?: Function, isScheme?: boolean, source?: string }} descriptor - The colours.
+ * @param {object} [options]
+ * @param {boolean} [options.replace=false] - Take the place of a colormap with this name. Without it a name in use throws.
+ * @param {boolean} [options.isScheme] - Whether the colours are a categorical scheme. Default: what the colours say (a list is a scheme, a function is a ramp, a descriptor says it itself). A list that is not a scheme is a ramp blended smoothly through its colours.
+ * @returns {() => void} Removes the colormap. A colormap it had replaced is back afterwards.
+ * @throws {TypeError} When the name is empty, the colours cannot be read, or the name is in use.
+ * @example
+ * const remove = registerColormap('lab:heat', ['#1b1b3a', '#b5179e', '#ffd166'], { isScheme: false });
+ * helios.density({ colormap: 'lab:heat' });
+ */
+export function registerColormap(key, descriptor, options = {}) {
+  const name = typeof key === 'string' ? key.trim() : '';
+  if (!name) throw new TypeError('registerColormap(key, descriptor): the key is a name.');
+  const id = name.toLowerCase();
+  if (registry.has(id) && options?.replace !== true) {
+    throw new TypeError(`registerColormap: "${name}" is the name of a colormap. Pass { replace: true } to take its place.`);
+  }
+  const resolved = resolveColormap(descriptor);
+  if (!resolved || typeof resolved.interpolate !== 'function') {
+    throw new TypeError(`registerColormap: the colours of "${name}" are a list of colours, a function, or an object with colors or interpolate.`);
+  }
+  const isScheme = options?.isScheme ?? (descriptor && typeof descriptor === 'object' && !Array.isArray(descriptor) && 'isScheme' in descriptor
+    ? descriptor.isScheme === true
+    : resolved.isScheme === true);
+  const entry = {
+    name,
+    source: (descriptor && typeof descriptor === 'object' && !Array.isArray(descriptor) && typeof descriptor.source === 'string' && descriptor.source) || 'custom',
+    isScheme,
+    interpolate: (t) => resolved.interpolate(t),
+    scheme: typeof resolved.scheme === 'function'
+      ? (count) => resolved.scheme(count)
+      : (count) => sampleColorsFromInterpolator((t) => resolved.interpolate(t), count ?? 10),
+  };
+  const previous = registry.get(id) ?? null;
+  const previousCustom = Object.keys(customDescriptors).find((existing) => existing.toLowerCase() === id) ?? null;
+  const previousCustomEntry = previousCustom === null ? null : customDescriptors[previousCustom];
+  if (previousCustom !== null) delete customDescriptors[previousCustom];
+  registry.set(id, entry);
+  customDescriptors[name] = entry;
+  tellColormapWatchers();
+  return () => {
+    if (registry.get(id) !== entry) return;
+    delete customDescriptors[name];
+    if (previous) registry.set(id, previous);
+    else registry.delete(id);
+    if (previousCustom !== null) customDescriptors[previousCustom] = previousCustomEntry;
+    tellColormapWatchers();
+  };
+}
 
 /**
  * Default node colormap used by Helios when no explicit node color mapper is set.

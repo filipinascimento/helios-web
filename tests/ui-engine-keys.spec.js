@@ -1,6 +1,7 @@
 // State keys of the engine that the interface binds: docs/ui/spec/17_phases_and_tasks.md, engine changes C5b
-// (`editing.enabled` and `behaviors.appearance.interactionRenderOrder`) and C5c (`behaviors.hover.*` and the
-// styles of selected, highlighted and hovered elements).
+// (`editing.enabled` and `behaviors.appearance.interactionRenderOrder`), C5c (`behaviors.hover.*` and the
+// styles of selected, highlighted and hovered elements), C5d (`density.*` and the click action of a legend) and
+// C5e (`behaviors.exporter.*`).
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -258,6 +259,211 @@ test.describe('state keys of the engine for the interface', () => {
     expect(result.copied[0]).toEqual(result.copied[1]);
     expect(result.followed).toBe(3);
     expect(result.stored[1]).toEqual(result.stored[0]);
+    watch.assertClean();
+  });
+
+  test('density.* are the options of helios.density(): defaults, limits, both directions, and a saved state in any order', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    const result = await page.evaluate(() => {
+      const { helios } = window.__ui;
+      const states = helios.states;
+      const out = {};
+      const options = ['enabled', 'property', 'bandwidth', 'weightScale', 'colormap', 'divergingColormap', 'logRatioColormap',
+        'compareProperty', 'comparisonMode', 'normalizeVs', 'logRatioRange', 'epsilon', 'logRatioZScore',
+        'logRatioSupportCorrection', 'maskThreshold', 'interactionFilter', 'qualityScale', 'scaleWithZoom', 'topographic'];
+      const config = helios.density();
+      // Every option has a key whose default and value are what the accessor says.
+      out.entries = options.map((option) => {
+        const entry = states.entry(`density.${option}`);
+        return [option, entry?.type, entry?.scope, entry?.default === config[option], states.get(`density.${option}`) === config[option],
+          states.status(`density.${option}`)?.state];
+      });
+      out.labels = ['enabled', 'bandwidth', 'weightScale', 'comparisonMode', 'interactionFilter'].map((option) => {
+        const ui = states.entry(`density.${option}`).ui;
+        return [ui.label, ui.controller, ui.sliderMin ?? null, ui.sliderMax ?? null, ui.step ?? null, ui.scale ?? null,
+          ui.options?.map((choice) => choice.value) ?? null];
+      });
+
+      // The key writes the option, and the accessor's limits hold.
+      states.set('density.enabled', true, { source: 'ui' });
+      states.set('density.bandwidth', 12.5, { source: 'ui' });
+      states.set('density.bandwidth', 5000, { source: 'ui' });
+      out.written = [helios.density().enabled, helios.density().bandwidth, states.get('density.bandwidth'), states.status('density.bandwidth')?.state];
+
+      // The accessor moves the keys of the options it changed, and only those.
+      const heard = [];
+      const stop = [states.subscribe('density.weightScale', (value) => heard.push(['weightScale', value])),
+        states.subscribe('density.topographic', (value) => heard.push(['topographic', value]))];
+      helios.density({ weightScale: 20, bandwidth: 1000 });
+      out.followed = [states.get('density.weightScale'), heard.map(([name]) => name)];
+      helios.density(false);
+      out.off = [states.get('density.enabled'), helios.density().enabled];
+      stop.forEach((off) => off());
+
+      // A comparison equal to the property is None, as the accessor decides.
+      states.set('density.property', 'Degree', { source: 'ui' });
+      states.set('density.compareProperty', 'Uniform', { source: 'ui' });
+      states.set('density.comparisonMode', 'logRatio', { source: 'ui' });
+      out.compared = [helios.density().property, helios.density().compareProperty, helios.density().comparisonMode];
+      states.set('density.property', 'Uniform', { source: 'ui' });
+      out.same = [states.get('density.compareProperty'), states.get('density.comparisonMode')];
+
+      // A reset brings the default back.
+      states.reset('density.bandwidth', { source: 'ui' });
+      out.reset = [helios.density().bandwidth, states.status('density.bandwidth')?.state];
+      return out;
+    });
+    for (const [option, type, scope, sameDefault, sameValue, status] of result.entries) {
+      expect([option, typeof type, scope, sameDefault, sameValue, status]).toEqual([option, 'string', 'workspace', true, true, 'default']);
+    }
+    expect(result.labels).toEqual([
+      ['Show density', 'toggle', null, null, null, null, null],
+      ['Bandwidth', 'slider', 0.05, 100, 0.05, null, null],
+      ['Weight', 'slider', 1, 1000, 0.1, 'log', null],
+      ['Comparison', 'segmented', null, null, null, null, ['difference', 'logRatio']],
+      ['Focus', 'select', null, null, null, null, ['auto', 'off', 'selected', 'highlighted', 'selected-or-highlighted']],
+    ]);
+    expect(result.written).toEqual([true, 1000, 1000, 'changed']);
+    expect(result.followed).toEqual([20, ['weightScale']]);
+    expect(result.off).toEqual([false, false]);
+    expect(result.compared).toEqual(['Degree', 'Uniform', 'logRatio']);
+    expect(result.same).toEqual(['None', 'difference']);
+    expect(result.reset).toEqual([28.1, 'default']);
+
+    // A saved state comes back whatever the order of its keys: the mode before the comparison, and the comparison
+    // before the property it must differ from.
+    const saved = { 'density.comparisonMode': 'logRatio', 'density.compareProperty': 'Uniform', 'density.property': 'Degree', 'density.enabled': true };
+    for (const order of [Object.keys(saved), Object.keys(saved).reverse()]) {
+      await create(page);
+      expect(await page.evaluate(([saved, order]) => {
+        const { helios } = window.__ui;
+        helios.states.restore(Object.fromEntries(order.map((key) => [key, saved[key]])));
+        const config = helios.density();
+        return [config.enabled, config.property, config.compareProperty, config.comparisonMode,
+          helios.states.get('density.compareProperty'), helios.states.get('density.comparisonMode')];
+      }, [saved, order])).toEqual([true, 'Degree', 'Uniform', 'logRatio', 'Uniform', 'logRatio']);
+    }
+
+    // The accessor called with an option forgets what a key had asked for it.
+    await create(page);
+    expect(await page.evaluate(() => {
+      const { helios } = window.__ui;
+      helios.states.set('density.comparisonMode', 'logRatio', { source: 'ui' });
+      helios.density({ comparisonMode: 'difference' });
+      helios.states.set('density.compareProperty', 'Degree', { source: 'ui' });
+      return [helios.density().compareProperty, helios.density().comparisonMode];
+    })).toEqual(['Degree', 'difference']);
+    watch.assertClean();
+  });
+
+  test('behaviors.legends.legendClickAction is the click action of the legends, both ways', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    expect(await page.evaluate(() => {
+      const { helios } = window.__ui;
+      const key = 'behaviors.legends.legendClickAction';
+      const entry = helios.states.entry(key);
+      const out = { entry: [entry?.type, entry?.default, entry?.ui?.label, entry?.ui?.controller, entry?.ui?.options?.map((choice) => choice.value)] };
+      helios.states.set(key, 'select', { source: 'ui' });
+      out.written = [helios.behavior.legends.state.legendClickAction, helios.states.status(key)?.state];
+      helios.behavior.legends.update({ legendClickAction: 'highlight' });
+      out.followed = helios.states.get(key);
+      helios.states.set(key, 'nothing', { source: 'ui' });
+      out.unknown = helios.behavior.legends.state.legendClickAction;
+      return out;
+    })).toEqual({
+      entry: ['enum', 'highlight', 'On click', 'segmented', ['highlight', 'select']],
+      written: ['select', 'changed'],
+      followed: 'highlight',
+      unknown: 'highlight',
+    });
+    watch.assertClean();
+  });
+
+  test('behaviors.exporter.* are the figure options of the exporter: defaults, what the exporter keeps, both ways', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    const result = await page.evaluate(() => {
+      const { helios } = window.__ui;
+      const states = helios.states;
+      const exporter = helios.behavior.exporter;
+      const key = (option) => `behaviors.exporter.${option}`;
+      const out = {};
+      const resolved = exporter.getResolvedOptions();
+      out.entries = ['baseName', 'format', 'svgMode', 'preset', 'width', 'height', 'supersampling', 'includeLabels', 'includeLegends',
+        'includeInterface', 'legendScale', 'transparentBackground', 'alphaMode', 'showFrame'].map((option) => {
+        const entry = states.entry(key(option));
+        return [option, entry?.type, entry?.scope, entry?.persist !== false, entry?.ui?.label, entry?.ui?.controller, states.get(key(option)),
+          states.status(key(option))?.state];
+      });
+      out.preset = [states.get(key('preset')) === resolved.preset, exporter.getCapabilities().presets.some((preset) => preset.id === resolved.preset)];
+      out.options = ['format', 'svgMode', 'supersampling', 'alphaMode'].map((option) => states.entry(key(option)).ui.options.map((choice) => choice.value));
+      out.legendScale = (({ min, max, sliderMin, sliderMax, step }) => [min, max, sliderMin, sliderMax, step])(states.entry(key('legendScale')).ui);
+
+      // A key writes the option, and holds what the exporter kept of the value.
+      states.set(key('format'), 'SVG', { source: 'ui' });
+      states.set(key('baseName'), 'my figure/1', { source: 'ui' });
+      states.set(key('legendScale'), 40, { source: 'ui' });
+      // The exporter rounds a size to whole pixels.
+      states.set(key('width'), 640.7, { source: 'ui' });
+      states.set(key('height'), 360, { source: 'ui' });
+      states.set(key('preset'), 'custom', { source: 'ui' });
+      out.written = [exporter.config.format, states.get(key('format')), exporter.config.baseName === states.get(key('baseName')), states.get(key('baseName')),
+        exporter.config.legendScale, states.get(key('legendScale')), exporter.config.width, states.get(key('width')), states.status(key('width'))?.state];
+      const custom = exporter.getResolvedOptions();
+      out.custom = [custom.preset, custom.width, custom.height, custom.format];
+
+      // The exporter moves the keys of the options it was given, and only those.
+      const heard = [];
+      const stop = [states.subscribe(key('includeLabels'), (value) => heard.push(['includeLabels', value])),
+        states.subscribe(key('includeLegends'), (value) => heard.push(['includeLegends', value]))];
+      exporter.update({ includeLabels: true, supersampling: 2 });
+      out.followed = [states.get(key('includeLabels')), states.get(key('supersampling')), heard];
+      stop.forEach((off) => off());
+
+      // `showFrame` is a key of the page: it is not among the overrides a session keeps.
+      states.set(key('showFrame'), true, { source: 'ui' });
+      const overrides = states.snapshot().overrides;
+      out.frame = [exporter.config.showFrame, key('showFrame') in overrides, key('format') in overrides];
+
+      // A reset: the preset is the display's again, and the size follows it.
+      for (const option of ['preset', 'width', 'height']) states.reset(key(option), { source: 'ui' });
+      const back = exporter.getResolvedOptions();
+      out.reset = [back.preset === resolved.preset, back.width === resolved.width, states.get(key('width'))];
+
+      // What a session keeps comes back.
+      const saved = JSON.parse(JSON.stringify(states.snapshot().overrides));
+      out.saved = Object.keys(saved).filter((name) => name.startsWith('behaviors.exporter.')).sort();
+      return out;
+    });
+    const labels = Object.fromEntries(result.entries.map(([option, , , , label, controller]) => [option, [label, controller]]));
+    expect(labels).toEqual({
+      baseName: ['File name', 'text'], format: ['File type', 'segmented'], svgMode: ['SVG content', 'select'], preset: ['Size', 'custom'],
+      width: ['Width (px)', 'number'], height: ['Height (px)', 'number'], supersampling: ['Supersampling', 'select'],
+      includeLabels: ['Labels', 'toggle'], includeLegends: ['Legends', 'toggle'], includeInterface: ['Respect panel margins', 'toggle'],
+      legendScale: ['Legend scale', 'slider'], transparentBackground: ['Transparent background', 'toggle'], alphaMode: ['Alpha', 'select'],
+      showFrame: ['Show crop on graph', 'toggle'],
+    });
+    const values = Object.fromEntries(result.entries.map(([option, , , , , , value]) => [option, value]));
+    expect({ ...values, preset: null }).toEqual({
+      baseName: 'figure', format: 'png', svgMode: 'auto', preset: null, width: null, height: null, supersampling: 1, includeLabels: false,
+      includeLegends: true, includeInterface: false, legendScale: 1, transparentBackground: false, alphaMode: 'straight', showFrame: false,
+    });
+    for (const [option, type, scope, persisted, , , , status] of result.entries) {
+      expect([option, typeof type, scope, persisted, status]).toEqual([option, 'string', option === 'showFrame' ? 'session' : 'workspace', option !== 'showFrame', 'default']);
+    }
+    expect(result.preset).toEqual([true, true]);
+    expect(result.options).toEqual([['png', 'svg'], ['auto', 'vector', 'hybrid'], [1, 2, 4], ['straight', 'premultiplied']]);
+    expect(result.legendScale).toEqual([0.25, 8, 0.25, 4, 0.05]);
+    expect(result.written.slice(0, 3)).toEqual(['svg', 'svg', true]);
+    expect(result.written[3]).not.toContain('/');
+    expect(result.written.slice(4)).toEqual([8, 8, 641, 641, 'changed']);
+    expect(result.custom).toEqual(['custom', 641, 360, 'svg']);
+    expect(result.followed).toEqual([true, 2, [['includeLabels', true]]]);
+    expect(result.frame).toEqual([true, false, true]);
+    expect(result.reset).toEqual([true, true, null]);
+    expect(result.saved).toEqual(['behaviors.exporter.baseName', 'behaviors.exporter.format', 'behaviors.exporter.legendScale']);
     watch.assertClean();
   });
 });

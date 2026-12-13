@@ -4,6 +4,10 @@
  * Specification: docs/ui/spec/15_extending_and_reuse.md, section 6.
  */
 import { defaultRegistry } from '../core/registry.js';
+import { HeliosAnalyzeView } from './HeliosAnalyzeView.js';
+import { HeliosDataView } from './HeliosDataView.js';
+import { HeliosExportView } from './HeliosExportView.js';
+import { HeliosInspectView } from './HeliosInspectView.js';
 import { HeliosLayoutView } from './HeliosLayoutView.js';
 import { HeliosMappingView } from './HeliosMappingView.js';
 import { HeliosSceneView } from './HeliosSceneView.js';
@@ -16,7 +20,7 @@ import { HeliosSceneView } from './HeliosSceneView.js';
  * `ui.panels.extend(id, contribution)`.
  * @public
  */
-export const BUILTIN_VIEWS = Object.freeze([HeliosMappingView, HeliosLayoutView, HeliosSceneView]);
+export const BUILTIN_VIEWS = Object.freeze([HeliosDataView, HeliosInspectView, HeliosAnalyzeView, HeliosMappingView, HeliosLayoutView, HeliosSceneView, HeliosExportView]);
 
 /**
  * Registers the built-in views as panels in a registry. Panels that are

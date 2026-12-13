@@ -1,0 +1,944 @@
+/**
+ * The Inspect & select view: working with elements. Looking at one,
+ * selecting many, hiding some, and how the canvas shows each state.
+ *
+ * Specification: docs/ui/spec/11_views_project_and_data.md, section 4.
+ *
+ * The view keeps no view of the network's memory: the inspector grid and the
+ * rule builders read their values themselves, inside buffer sessions of
+ * their own, and the selection, the filters and the interaction styles are
+ * read from the engine's behaviors and state keys.
+ */
+import { readColor, writeColor } from '../components/controls/color.js';
+import { listAttributes } from '../components/data/attributes.js';
+import { HeliosInspectorGrid } from '../components/data/HeliosInspectorGrid.js';
+import { HeliosRuleBuilder } from '../components/data/HeliosRuleBuilder.js';
+import { frameThrottle } from '../core/timing.js';
+import { inspectViewStyles } from './HeliosInspectView.styles.js';
+import { HeliosView } from './HeliosView.js';
+
+const SELECTION = 'behaviors.selection.';
+const HOVER = 'behaviors.hover.';
+const FILTERS = 'behaviors.filters.';
+const RENDER_ORDER = 'behaviors.appearance.interactionRenderOrder';
+const SAVED_KEY = `${SELECTION}savedSelectionAttribute`;
+const HOVER_FROM_HIGHLIGHT = `${HOVER}hoverStyleFromHighlight`;
+const LABEL_SOURCE = `${HOVER}hoverLabelSource`;
+const FILTER_RULES = `${FILTERS}rules`;
+
+/** The value of the engine's saved-selection key that names no attribute: the selection as it is. */
+const CURRENT_SELECTION = '__current_selection__';
+
+/** The keys of the view's own state. */
+const INSPECT_SCOPE = 'inspect.scope';
+const EMPHASIS_STATE = 'inspect.emphasis.state';
+const EMPHASIS_KIND = 'inspect.emphasis.kind';
+const SELECTION_AUTO = 'selection.auto';
+const SELECTION_NAME = 'selection.name';
+const FILTER_SCOPE = 'filter.scope';
+
+/** The prefix of the rule builder of "Select matching nodes". */
+const SELECTION_RULE = 'selection.node.rule';
+const filterRuleKey = (scope) => `filter.${scope}.rule`;
+
+const SCOPES = Object.freeze(['node', 'edge']);
+
+/**
+ * The state of the interface the view keeps for the session. Registered by
+ * the view, owned by its panel.
+ */
+const UI_STATE = Object.freeze({
+  [INSPECT_SCOPE]: Object.freeze({ type: 'string', default: 'node' }),
+  [SELECTION_AUTO]: Object.freeze({ type: 'boolean', default: false }),
+  [SELECTION_NAME]: Object.freeze({ type: 'string', default: 'selection' }),
+  [FILTER_SCOPE]: Object.freeze({ type: 'string', default: 'node' }),
+  [EMPHASIS_STATE]: Object.freeze({ type: 'string', default: 'selected' }),
+  [EMPHASIS_KIND]: Object.freeze({ type: 'string', default: 'node' }),
+});
+
+/** The states the Emphasis editor edits, in the order of its State select. */
+const EMPHASIS_STATES = Object.freeze(['selected', 'hover', 'highlighted', 'otherSelected', 'otherHighlighted']);
+
+/**
+ * Where each state's style lives: a state key per kind of element, and for
+ * the two "Other" states the key of the automatic tone.
+ */
+const STYLE_KEYS = Object.freeze({
+  selected: Object.freeze({ node: `${SELECTION}selectedNodeStyle`, edge: `${SELECTION}selectedEdgeStyle` }),
+  hover: Object.freeze({ node: `${HOVER}nodeStyle`, edge: `${HOVER}edgeStyle` }),
+  highlighted: Object.freeze({ node: `${HOVER}highlightedNodeStyle`, edge: `${HOVER}highlightedEdgeStyle` }),
+  otherSelected: Object.freeze({
+    node: `${SELECTION}otherSelectedNodeStyle`,
+    edge: `${SELECTION}otherSelectedEdgeStyle`,
+    tone: Object.freeze({ node: `${SELECTION}otherSelectedNodeTone`, edge: `${SELECTION}otherSelectedEdgeTone` }),
+  }),
+  otherHighlighted: Object.freeze({
+    node: `${HOVER}otherHighlightNodeStyle`,
+    edge: `${HOVER}otherHighlightEdgeStyle`,
+    tone: Object.freeze({ node: `${HOVER}otherHighlightNodeTone`, edge: `${HOVER}otherHighlightEdgeTone` }),
+  }),
+});
+
+/** Every key the Emphasis editor reads. */
+const EMPHASIS_KEYS = Object.freeze(EMPHASIS_STATES.flatMap((state) => {
+  const entry = STYLE_KEYS[state];
+  return [entry.node, entry.edge, ...(entry.tone ? [entry.tone.node, entry.tone.edge] : [])];
+}));
+
+/** The neutral colours of a style that has none of its own: multiply by white, add nothing. */
+const NEUTRAL_MUL = Object.freeze([1, 1, 1, 1]);
+const NEUTRAL_ADD = Object.freeze([0, 0, 0, 0]);
+
+const DIRECTIONS = Object.freeze(['both', 'incoming', 'outgoing']);
+const TARGETS = Object.freeze([['render', 'view.inspect.target.render'], ['render+layout', 'view.inspect.target.renderLayout']]);
+
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const hundredths = (value) => Math.round(value * 100) / 100;
+const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9 : a === b);
+
+/**
+ * The Inspect & select panel. Tabs: `inspect` (the attributes of the
+ * selected elements, with editing), `select` (the selection, a rule that
+ * selects matching nodes, and saved selections), `filter` (the filter rules
+ * of nodes and edges) and `states` (how picking, hovering, highlighting and
+ * selecting look). The group `filters` opens as a panel of its own.
+ *
+ * Built once and patched in place: a change of the selection patches the
+ * count, the buttons and the inspector's scope; a change of the filter rules
+ * patches the list of rules; the Emphasis editor shows another style without
+ * being drawn again. The settings are rows bound to the engine's state keys.
+ *
+ * The mockup's panel id `explore` opens this panel: it is an alias of the
+ * arrangement (`PANEL_ID_ALIASES`).
+ *
+ * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
+ * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
+ * `connected`, `hover` (Interaction styles). Each is drawn by a method of its
+ * own, `render<Group>Group(ui, context)`, which a subclass replaces to change
+ * one group.
+ *
+ * @public
+ * @fires helios-section-detach - From the Filters group, when "Open Filters as a separate panel" is pressed.
+ * @example
+ * // The built-in panel, with one more row among the picking switches.
+ * class LabInspectView extends HeliosInspectView {
+ *   static tag = 'lab-inspect-view';
+ *   renderPickingGroup(ui, context) {
+ *     const group = super.renderPickingGroup(ui, context);
+ *     group.append(ui.setting('lab.picking.lasso'));
+ *     return group;
+ *   }
+ * }
+ * ui.panels.set(LabInspectView);
+ */
+export class HeliosInspectView extends HeliosView {
+  static tag = 'helios-inspect-view';
+
+  static styles = [inspectViewStyles];
+
+  static id = 'inspect';
+  static title = 'Inspect & select';
+  static shortName = 'Inspector';
+  static group = 'Data';
+  static icon = 'inspect';
+  static tabs = { inspect: 'Inspector', select: 'Selection', filter: 'Filters', states: 'Interaction styles' };
+  static tabIcons = { inspect: 'inspector', select: 'selection', filter: 'filters', states: 'interaction' };
+  static openTab = 'inspect';
+  static sections = { filters: { name: 'Filters', tab: 'filter' } };
+  static columns = { filter: true };
+  static width = 322;
+  static requires = ['network'];
+  /** What the Selection tab needs besides what the panel needs. */
+  static tabRequires = { select: ['selection'] };
+  static order = 22;
+  // The grid, the rule builders and the bound rows follow the engine themselves, and the rest is patched
+  // (`refresh`): only what the scope can do draws a tab again.
+  static refreshOn = ['capabilities'];
+  /**
+   * The state keys the view shows: its own UI state, the rule builders'
+   * state, and the keys of the selection, hover and filter behaviors and the
+   * draw order of active items. `behaviors.selection.selectors.node.rules` is
+   * covered and not shown (open question 2). Read by the parity test.
+   */
+  static keys = ['inspect', 'selection', 'filter', 'behaviors.selection', 'behaviors.hover', 'behaviors.filters', RENDER_ORDER];
+
+  // What is patched for a reason: reason to the set of functions of the parts that are shown.
+  #patches = new Map();
+
+  /**
+   * Patches what the shown parts say about the selection (the count, the
+   * buttons, the inspector's scope), the saved selections and the label
+   * sources when attributes changed, and all of it when another network is
+   * shown. Every other reason is left to `HeliosView`.
+   * @param {string} [reason]
+   * @param {unknown} [detail]
+   */
+  refresh(reason = '', detail = undefined) {
+    for (const patch of [...(this.#patches.get(reason) ?? [])]) patch(detail);
+    super.refresh(reason, detail);
+  }
+
+  // --- Inspector -------------------------------------------------------------
+
+  /**
+   * The tab `inspect`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context - What a draw is given: `{ signal, tab, params, view, panel, helios, settings }`.
+   * @returns {HTMLElement[]}
+   */
+  renderInspectTab(ui, context) {
+    this.#ensureState(ui);
+    return [this.renderScopeGroup(ui, context), this.renderGridGroup(ui, context)];
+  }
+
+  /**
+   * The group `scope`: Nodes or Edges, shown while both nodes and edges are
+   * selected. Kept under `inspect.scope`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderScopeGroup(ui, context) {
+    this.#ensureState(ui);
+    const choice = ui.segment(INSPECT_SCOPE, SCOPES.map((scope) => [scope, this.t(`view.inspect.scope.${scope}`)]), 'node');
+    const group = ui.group({ id: 'scope', title: '' }, ui.row(this.t('view.inspect.scope'), choice));
+    const sync = () => {
+      const { nodes, edges } = this.#count();
+      const hidden = !(nodes && edges);
+      if (group.hidden !== hidden) group.hidden = hidden;
+    };
+    this.#patch(['selection', 'network'], sync, context.signal);
+    sync();
+    return group;
+  }
+
+  /**
+   * The group `grid`: the inspector grid, which follows the selection and the
+   * editing state itself, and "Deselect" below it. The group `empty` stands in
+   * the grid's empty area.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderGridGroup(ui, context) {
+    const { signal } = context;
+    const empty = this.renderEmptyGroup(ui, context);
+    empty.setAttribute('slot', 'empty');
+    const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid' }, empty);
+    const deselect = ui.action(this.t('view.inspect.deselect'), () => {
+      if (!deselect.blocked) this.#selection()?.clearSelection();
+    });
+    const actions = this.el('div', { class: 'helios-inspect-view__actions' }, deselect);
+    // An attribute's name opens it in the Attributes tab of Network data.
+    this.listen(grid, 'helios-attribute-activate', (event) => {
+      const { scope, name } = event.detail ?? {};
+      if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', params: { attribute: { scope, name } } });
+    }, { signal });
+    const sync = () => {
+      const { nodes, edges } = this.#count();
+      const scope = nodes && edges ? this.#scope(this.settings?.get?.(INSPECT_SCOPE)) : '';
+      if (grid.scope !== scope) grid.scope = scope;
+      const none = nodes + edges === 0;
+      if (actions.hidden !== none) actions.hidden = none;
+    };
+    this.watch([INSPECT_SCOPE], sync, signal);
+    this.#patch(['selection', 'network'], sync, signal);
+    return ui.group({ id: 'grid', title: '' }, grid, actions);
+  }
+
+  /**
+   * The group `empty`: "Browse nodes" and "Browse edges", under the grid's
+   * text "Select a node or edge to inspect its attributes."
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderEmptyGroup(ui, context) {
+    const browse = (tab, label) => ui.action(this.t(label), () => this.#run('panel.open', { id: 'data', tab }));
+    return ui.group({ id: 'empty', title: '' },
+      this.el('div', { class: 'helios-inspect-view__actions' },
+        browse('nodes', 'view.inspect.browseNodes'),
+        browse('edges', 'view.inspect.browseEdges')));
+  }
+
+  // --- Selection -------------------------------------------------------------
+
+  /**
+   * The tab `select`. Without the capability `selection` it says that the
+   * selection is not available.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement[]}
+   */
+  renderSelectTab(ui, context) {
+    this.#ensureState(ui);
+    const capabilities = this.context('capabilities') ?? null;
+    const needs = this.constructor.tabRequires?.select ?? [];
+    if (capabilities && needs.length && !capabilities.allows(needs)) {
+      return [this.el('p', { class: 'helios-view__note', text: this.t('view.unavailable', { name: this.t('view.inspect.selectionTab') }) })];
+    }
+    return [this.renderCurrentGroup(ui, context), this.renderMatchGroup(ui, context), this.renderSavedGroup(ui, context)];
+  }
+
+  /**
+   * The group `current`: the count of the selection, and Center, Expand
+   * neighbors and Clear. The count and the buttons follow the selection in
+   * place.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderCurrentGroup(ui, context) {
+    const count = this.el('strong', { class: 'helios-inspect-view__count', attrs: { role: 'status' } });
+    const press = (button, run) => () => {
+      if (!button.blocked) run(this.#selection());
+    };
+    const center = ui.action(this.t('view.inspect.center'), () => press(center, (selection) => selection?.centerSelectedNodesOrNetwork())());
+    const expand = ui.action(this.t('view.inspect.expand'), () => press(expand, (selection) => selection?.expandSelectionToNeighbors())());
+    const clear = ui.action(this.t('view.inspect.clear'), () => press(clear, (selection) => selection?.clearSelection())());
+    const sync = () => {
+      const { nodes, edges } = this.#count();
+      const text = this.t('view.inspect.count', {
+        nodes: this.t('selection.nodes', { count: nodes }),
+        edges: this.t('selection.edges', { count: edges }),
+      });
+      if (count.textContent !== text) count.textContent = text;
+      const none = !this.#selection();
+      const empty = nodes + edges === 0;
+      if (center.disabled !== none) center.disabled = none;
+      if (expand.disabled !== (none || nodes === 0)) expand.disabled = none || nodes === 0;
+      if (clear.disabled !== (none || empty)) clear.disabled = none || empty;
+    };
+    this.#patch(['selection', 'network'], sync, context.signal);
+    sync();
+    return ui.group({ id: 'current', title: this.t('view.inspect.current') },
+      count,
+      this.el('div', { class: 'helios-inspect-view__actions' }, center, expand, clear));
+  }
+
+  /**
+   * The group `match`: a rule builder over the node attributes, "Replace" and
+   * "Add matches", and the fold "Selection updates" with "Replace on change".
+   * The builder's state is kept under `selection.node.rule`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderMatchGroup(ui, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const builder = this.el(HeliosRuleBuilder, { class: 'helios-inspect-view__builder', scope: 'node', keyPrefix: SELECTION_RULE });
+    const apply = (mode) => {
+      const rule = builder.read();
+      const selection = this.#selection();
+      if (!rule || !selection) return;
+      selection.applyNodeSelectionQuery([rule], mode);
+    };
+    const replace = ui.action(this.t('view.inspect.replace'), () => { if (!replace.blocked) apply('replace'); });
+    const add = ui.action(this.t('view.inspect.addMatches'), () => { if (!add.blocked) apply('add'); });
+    const sync = (rule) => {
+      const incomplete = !rule || !this.#selection();
+      if (replace.disabled !== incomplete) replace.disabled = incomplete;
+      if (add.disabled !== incomplete) add.disabled = incomplete;
+    };
+    this.listen(builder, 'helios-rule-change', (event) => {
+      const rule = event.detail?.rule ?? null;
+      sync(rule);
+      // Replace on change: a change inside the builder applies the rule as a replacement.
+      if (rule && this.settings?.get?.(SELECTION_AUTO) === true) apply('replace');
+    }, { signal });
+    sync(builder.rule);
+    builder.updateComplete.then(() => { if (!signal.aborted) sync(builder.rule); });
+    return ui.group({ id: 'match', title: this.t('view.inspect.match') },
+      builder,
+      this.el('div', { class: 'helios-inspect-view__actions' }, replace, add),
+      ui.more({ name: 'inspect.selection.updates', title: this.t('view.inspect.updates') },
+        ui.row(this.t('view.inspect.auto'), ui.toggle(SELECTION_AUTO, false))));
+  }
+
+  /**
+   * The group `saved`, a fold: Recall (the selection as it is, then the
+   * saved selections), the name to save under, and "Save selection". A saved
+   * selection is a Boolean node and edge attribute.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderSavedGroup(ui, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const recall = ui.select(null, this.#savedOptions(), CURRENT_SELECTION);
+    this.listen(recall, 'change', (event) => {
+      if (event.target !== recall) return;
+      const value = event.detail?.value ?? recall.value;
+      const selection = this.#selection();
+      if (!selection) return;
+      if (!value || value === CURRENT_SELECTION) this.#write(SAVED_KEY, CURRENT_SELECTION);
+      else selection.restoreSelectionFromAttribute(value);
+    }, { signal });
+    const fill = () => {
+      const options = this.#savedOptions();
+      if (JSON.stringify(recall.options) !== JSON.stringify(options)) recall.options = options;
+      const value = this.#savedValue(options);
+      if (recall.value !== value) recall.value = value;
+    };
+    // The engine sets the binding back to the selection as it is when the selection is changed by hand.
+    this.watch([SAVED_KEY], fill, signal);
+    this.#patch(['attributes', 'network', 'selection'], fill, signal);
+    const save = ui.action(this.t('view.inspect.save'), () => { if (!save.blocked) this.saveSelection(); });
+    const name = ui.text(SELECTION_NAME, 'selection');
+    return ui.group({ id: 'saved', title: '' },
+      ui.more({ name: 'inspect.selection.saved', title: this.t('view.inspect.saved') },
+        ui.row(this.t('view.inspect.recall'), recall),
+        ui.row(this.t('view.inspect.saveName'), name),
+        this.el('div', { class: 'helios-inspect-view__actions' }, save)));
+  }
+
+  /**
+   * Saves the selection to the Boolean attribute named in "Attribute name".
+   * An attribute of that name that exists already is replaced only after the
+   * user agreed. A name the engine refuses (empty, or an attribute that is not
+   * a Boolean) is said in a notice.
+   * @returns {Promise<string | null>} The attribute's name, or `null` when nothing was saved.
+   */
+  async saveSelection() {
+    const selection = this.#selection();
+    const network = this.helios?.network ?? null;
+    if (!selection || !network) return null;
+    const name = String(this.settings?.get?.(SELECTION_NAME) ?? '').trim();
+    const exists = name && SCOPES.some((scope) => listAttributes(network, scope, { internal: true }).some((attribute) => attribute.name === name));
+    if (exists) {
+      const dialogs = this.context('dialogs') ?? null;
+      const agreed = typeof dialogs?.confirm === 'function'
+        ? await dialogs.confirm(this, {
+          heading: this.t('view.inspect.replaceSaved.heading'),
+          message: this.t('view.inspect.replaceSaved.message', { name }),
+          confirmLabel: this.t('view.inspect.replaceSaved.confirm'),
+        })
+        : false;
+      if (!agreed || !this.isConnected) return null;
+    }
+    try {
+      return selection.saveSelectionToAttribute(name);
+    } catch (error) {
+      this.context('notices')?.show(this.t('view.inspect.saveFailed', { message: error?.message ?? String(error) }), { kind: 'warning', id: 'inspect.save' });
+      return null;
+    }
+  }
+
+  // --- Filters ---------------------------------------------------------------
+
+  /**
+   * The tab `filter`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement[]}
+   */
+  renderFilterTab(ui, context) {
+    return [this.renderFiltersGroup(ui, context)];
+  }
+
+  /**
+   * The group `filters`, which is also the section that opens as a panel:
+   * Nodes or Edges and the Enabled switch, the active rules of that scope,
+   * a rule builder and "Add filter", and the fold "Filter scope &
+   * components". Each scope keeps its own builder state, under
+   * `filter.<scope>.rule`; the list follows the filter behavior's rules.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderFiltersGroup(ui, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const settings = this.settings;
+    const scopeOf = () => this.#scope(settings?.get?.(FILTER_SCOPE));
+    const choice = ui.segment(FILTER_SCOPE, SCOPES.map((scope) => [scope, this.t(`view.inspect.scope.${scope}`)]), 'node');
+    const enabled = ui.setting(`${FILTERS}enabled`, { label: this.t('view.inspect.enabled'), layout: 'spread' });
+    const top = this.el('div', { class: 'helios-inspect-view__filter-top' }, ui.row(this.t('view.inspect.filterScope'), choice, { layout: 'bare' }), enabled);
+    const list = this.el('div', { class: 'helios-inspect-view__rules', attrs: { role: 'list' } });
+    const builder = this.el(HeliosRuleBuilder, { class: 'helios-inspect-view__builder', scope: scopeOf(), keyPrefix: filterRuleKey(scopeOf()) });
+    const add = ui.action(this.t('view.inspect.addFilter'), () => {
+      if (add.blocked) return;
+      const rule = builder.read();
+      if (!rule) return;
+      const rules = this.#filterRules().filter((other) => other.id !== rule.id);
+      this.#replaceFilterRules([...rules, rule]);
+    });
+    this.listen(builder, 'helios-rule-change', (event) => {
+      const blocked = !event.detail?.rule || !this.#filters();
+      if (add.disabled !== blocked) add.disabled = blocked;
+    }, { signal });
+    const syncAdd = () => {
+      const blocked = !builder.rule || !this.#filters();
+      if (add.disabled !== blocked) add.disabled = blocked;
+    };
+    syncAdd();
+    builder.updateComplete.then(() => { if (!signal.aborted) syncAdd(); });
+
+    // One row per rule, kept by the rule's id and patched.
+    const rows = new Map();
+    const syncRules = () => {
+      const scope = scopeOf();
+      const rules = this.#filterRules().filter((rule) => (rule?.scope === 'edge' ? 'edge' : 'node') === scope);
+      const ids = new Set(rules.map((rule) => rule.id));
+      for (const [id, row] of rows) {
+        if (!ids.has(id)) {
+          row.element.remove();
+          rows.delete(id);
+        }
+      }
+      rules.forEach((rule, index) => {
+        let row = rows.get(rule.id);
+        if (!row) {
+          const text = this.el('span', { class: 'helios-inspect-view__rule-text' });
+          const remove = ui.action(this.t('view.inspect.remove'), () => {
+            this.#replaceFilterRules(this.#filterRules().filter((other) => other.id !== row.id));
+          });
+          row = { id: rule.id, text, remove, element: this.el('div', { class: 'helios-inspect-view__rule', attrs: { role: 'listitem' } }, text, remove) };
+          rows.set(rule.id, row);
+        }
+        const description = this.describeRule(rule);
+        if (row.text.textContent !== description) row.text.textContent = description;
+        const label = this.t('view.inspect.removeRule', { rule: description });
+        if (row.remove.getAttribute('aria-description') !== label) row.remove.setAttribute('aria-description', label);
+        if (list.children[index] !== row.element) list.insertBefore(row.element, list.children[index] ?? null);
+      });
+      list.hidden = rules.length === 0;
+    };
+    this.watch([FILTER_SCOPE], () => {
+      const scope = scopeOf();
+      if (builder.scope !== scope) builder.scope = scope;
+      const prefix = filterRuleKey(scope);
+      if (builder.keyPrefix !== prefix) builder.keyPrefix = prefix;
+      syncRules();
+    }, signal);
+    this.watch([FILTER_RULES], syncRules, signal);
+    this.#patch(['network'], () => { syncRules(); syncAdd(); }, signal);
+
+    const target = ui.setting(`${FILTERS}scope`, {
+      label: this.t('view.inspect.applyTo'),
+      control: 'select',
+      props: { options: TARGETS.map(([value, label]) => ({ value, label: this.t(label) })) },
+    });
+    const minimum = ui.setting(`${FILTERS}minComponentSize`, { label: this.t('view.inspect.minComponent'), control: 'number', props: { min: 1, step: 1 } });
+    return ui.part('filters', this.t('view.inspect.filters'),
+      top,
+      list,
+      builder,
+      this.el('div', { class: 'helios-inspect-view__actions' }, add),
+      ui.more({ name: 'inspect.filters.scope', title: this.t('view.inspect.filterFold') }, target, minimum));
+  }
+
+  /**
+   * The text of a filter rule: "Degree from 4 to 12", "Group in Networks,
+   * Design", "Name contains ada", or a query's expression.
+   * @param {object} rule - A rule as `HeliosRuleBuilder` builds it.
+   * @returns {string}
+   */
+  describeRule(rule) {
+    const attribute = String(rule?.attribute ?? '');
+    const number = (value) => (isNumber(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 3 }) : String(value ?? ''));
+    if (rule?.type === 'numeric') return this.t('view.inspect.rule.numeric', { attribute, min: number(rule.min), max: number(rule.max) });
+    if (rule?.type === 'categorical') return this.t('view.inspect.rule.categorical', { attribute, values: (rule.values ?? []).join(', ') });
+    if (rule?.type === 'string') {
+      const operator = ['contains', 'starts_with', 'ends_with', 'regex'].includes(rule.operator) ? rule.operator : 'contains';
+      return this.t(`view.inspect.rule.${operator}`, { attribute, value: String(rule.value ?? '') });
+    }
+    if (rule?.type === 'query') return String(rule.query ?? '');
+    return attribute;
+  }
+
+  // --- Interaction styles ------------------------------------------------------
+
+  /**
+   * The tab `states`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement[]}
+   */
+  renderStatesTab(ui, context) {
+    this.#ensureState(ui);
+    return [
+      this.renderPickingGroup(ui, context),
+      this.renderEmphasisGroup(ui, context),
+      this.renderConnectedGroup(ui, context),
+      this.renderHoverGroup(ui, context),
+    ];
+  }
+
+  /**
+   * The group `picking`: what a click selects and what the pointer hovers.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderPickingGroup(ui, context) {
+    const row = (key, label) => ui.setting(key, { label: this.t(label) });
+    return ui.group({ id: 'picking', title: this.t('view.inspect.picking') },
+      row(`${SELECTION}nodeClick`, 'view.inspect.nodeClick'),
+      row(`${SELECTION}edgeClick`, 'view.inspect.edgeClick'),
+      row(`${HOVER}nodeHover`, 'view.inspect.nodeHover'),
+      row(`${HOVER}edgeHover`, 'view.inspect.edgeHover'));
+  }
+
+  /**
+   * The group `emphasis`: one editor for the ten interaction styles. "State"
+   * and "Apply to" choose the style, and are UI state; the rows below edit one
+   * field of that style each, and write the whole style back, at most once
+   * per frame while a slider moves.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderEmphasisGroup(ui, context) {
+    const { signal } = context;
+    this.#ensureState(ui);
+    const settings = this.settings;
+    const state = ui.select(EMPHASIS_STATE, EMPHASIS_STATES.map((value) => [value, this.t(`view.inspect.state.${value}`)]), 'selected');
+    const kind = ui.segment(EMPHASIS_KIND, SCOPES.map((value) => [value, this.t(`view.inspect.kind.${value}`)]), 'node');
+    // The row of a key shows and hides itself by its own rules: it stands in a part the editor hides.
+    const copy = this.el('div', { class: 'helios-inspect-view__part' }, ui.setting(HOVER_FROM_HIGHLIGHT, { label: this.t('view.inspect.useHighlight') }));
+    const note = ui.note(this.t('view.inspect.useHighlightNote'));
+    const magnitude = (max) => ui.number(null, 1, { min: 0, sliderMin: 0, sliderMax: max, step: max > 1 ? 0.05 : 0.01 });
+    const swatch = () => {
+      const control = ui.color(null, '#ffffff');
+      control.hideAlpha = true;
+      return control;
+    };
+    const controls = {
+      size: magnitude(3),
+      opacity: magnitude(3),
+      outline: magnitude(3),
+      boost: ui.toggle(null, false),
+      discard: ui.toggle(null, false),
+      tint: swatch(),
+      tintAlpha: magnitude(1),
+      blend: swatch(),
+      blendAlpha: magnitude(1),
+      autoColor: ui.toggle(null, true),
+      autoMix: magnitude(1),
+    };
+    const labels = {
+      opacity: 'view.inspect.opacity', outline: 'view.inspect.outline', boost: 'view.inspect.boost', discard: 'view.inspect.discard',
+      tint: 'view.inspect.tint', tintAlpha: 'view.inspect.tintAlpha', blend: 'view.inspect.blend', blendAlpha: 'view.inspect.blendAlpha',
+      autoColor: 'view.inspect.autoColor', autoMix: 'view.inspect.autoMix',
+    };
+    const rows = {};
+    for (const [name, control] of Object.entries(controls)) {
+      rows[name] = ui.row(name === 'size' ? this.t('view.inspect.size') : this.t(labels[name]), control);
+      rows[name].dataset.field = name;
+    }
+
+    // What is edited now: the state and the kind, the key of the style, and the key it is read from.
+    const target = () => {
+      const chosen = EMPHASIS_STATES.includes(settings?.get?.(EMPHASIS_STATE)) ? settings.get(EMPHASIS_STATE) : 'selected';
+      const element = this.#scope(settings?.get?.(EMPHASIS_KIND));
+      const entry = STYLE_KEYS[chosen];
+      const copying = chosen === 'hover' && settings?.get?.(HOVER_FROM_HIGHLIGHT) === true;
+      return {
+        state: chosen,
+        kind: element,
+        key: entry[element],
+        source: copying ? STYLE_KEYS.highlighted[element] : entry[element],
+        tone: entry.tone?.[element] ?? null,
+        other: Boolean(entry.tone),
+        copying,
+      };
+    };
+    const read = (key) => {
+      const value = key ? settings?.get?.(key) : null;
+      return value && typeof value === 'object' ? value : {};
+    };
+
+    // A field of the style, as the rows show it.
+    const fieldsOf = (now) => {
+      const style = read(now.source);
+      const tone = read(now.tone);
+      const mul = Array.isArray(style.colorMul) ? style.colorMul : NEUTRAL_MUL;
+      const add = Array.isArray(style.colorAdd) ? style.colorAdd : NEUTRAL_ADD;
+      const rgb = (parts) => writeColor({ r: Number(parts[0]) || 0, g: Number(parts[1]) || 0, b: Number(parts[2]) || 0 }, 'hex');
+      return {
+        size: Number(style[now.kind === 'edge' ? 'widthMul' : 'sizeMul'] ?? 1),
+        opacity: Number(style.opacityMul ?? 1),
+        outline: Number(style.outlineMul ?? 1),
+        boost: style.forceMaxAlpha === true,
+        discard: style.discard === true,
+        tint: rgb(mul),
+        tintAlpha: hundredths(Number(mul[3] ?? 1)),
+        blend: rgb(add),
+        blendAlpha: hundredths(Number(add[3] ?? 0)),
+        autoColor: tone.enabled !== false,
+        autoMix: hundredths(Number(tone.amount ?? 0.5)),
+      };
+    };
+
+    const sync = () => {
+      const now = target();
+      const fields = fieldsOf(now);
+      for (const [name, control] of Object.entries(controls)) {
+        const value = fields[name];
+        if (!sameValue(control.value, value)) control.value = value;
+        if (control.readOnly !== now.copying) control.readOnly = now.copying;
+      }
+      const sizeLabel = this.t(now.kind === 'edge' ? 'view.inspect.width' : 'view.inspect.size');
+      if (rows.size.label !== sizeLabel) rows.size.label = sizeLabel;
+      const shown = {
+        outline: now.kind === 'node',
+        boost: !now.other,
+        autoColor: now.other,
+        autoMix: now.other,
+      };
+      for (const [name, row] of Object.entries(rows)) {
+        const hidden = shown[name] === false;
+        if (row.hidden !== hidden) row.hidden = hidden;
+      }
+      const hover = now.state === 'hover';
+      if (copy.hidden !== !hover) copy.hidden = !hover;
+      const noted = !(hover && now.copying);
+      if (note.hidden !== noted) note.hidden = noted;
+    };
+
+    // The edits of the rows: one field each, gathered and written once per frame.
+    let pending = null;
+    const flush = frameThrottle(() => {
+      const edit = pending;
+      pending = null;
+      if (!edit) return;
+      this.#writeStyle(edit);
+    });
+    signal.addEventListener('abort', () => flush.cancel(), { once: true });
+    const edit = (name, value, commit) => {
+      const now = target();
+      if (now.copying) return;
+      if (!pending || pending.key !== now.key) {
+        if (pending) flush.flush();
+        pending = { key: now.key, tone: now.tone, kind: now.kind, fields: {} };
+      }
+      pending.fields[name] = value;
+      flush();
+      if (commit) flush.flush();
+    };
+    for (const [name, control] of Object.entries(controls)) {
+      const on = (event) => {
+        if (event.target !== control || !event.detail) return;
+        edit(name, event.detail.value, event.type === 'change');
+      };
+      this.listen(control, 'input', on, { signal });
+      this.listen(control, 'change', on, { signal });
+    }
+    this.watch([EMPHASIS_STATE, EMPHASIS_KIND, HOVER_FROM_HIGHLIGHT, ...EMPHASIS_KEYS], sync, signal);
+
+    return ui.group({ id: 'emphasis', title: this.t('view.inspect.emphasis') },
+      ui.row(this.t('view.inspect.state'), state),
+      ui.row(this.t('view.inspect.kind'), kind),
+      copy,
+      note,
+      rows.size,
+      rows.opacity,
+      rows.outline,
+      ui.more({ name: 'inspect.emphasis.color', title: this.t('view.inspect.colorFold') },
+        rows.boost, rows.discard, rows.tint, rows.tintAlpha, rows.blend, rows.blendAlpha, rows.autoColor, rows.autoMix));
+  }
+
+  /**
+   * The group `connected`, a fold: which edges stand out with their nodes, on
+   * hover, on highlight and on selection, and in which direction.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderConnectedGroup(ui, context) {
+    const row = (key, label, options = {}) => ui.setting(key, { label: this.t(label), ...options });
+    return ui.group({ id: 'connected', title: '' },
+      ui.more({ name: 'inspect.connected', title: this.t('view.inspect.connected') },
+        row(`${HOVER}hoverConnectedEdges`, 'view.inspect.onHover'),
+        row(`${HOVER}highlightConnectedEdges`, 'view.inspect.onHighlight'),
+        row(`${SELECTION}selectedConnectedEdges`, 'view.inspect.onSelection'),
+        row(`${SELECTION}selectedEdgeDirection`, 'view.inspect.direction', {
+          control: 'select',
+          props: { options: DIRECTIONS.map((value) => ({ value, label: this.t(`view.inspect.direction.${value}`) })) },
+        })));
+  }
+
+  /**
+   * The group `hover`, a fold: dimming the others on hover, the hover label
+   * and its source, and whether active items are drawn on top.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderHoverGroup(ui, context) {
+    const row = (key, label, options = {}) => ui.setting(key, { label: this.t(label), ...options });
+    const source = row(LABEL_SOURCE, 'view.inspect.labelSource', { control: 'select', props: { options: this.#labelSources() } });
+    this.#patch(['attributes', 'network'], () => {
+      const options = this.#labelSources();
+      if (JSON.stringify(source.props?.options) !== JSON.stringify(options)) source.props = { options };
+    }, context.signal);
+    return ui.group({ id: 'hover', title: '' },
+      ui.more({ name: 'inspect.hover', title: this.t('view.inspect.hoverFold') },
+        row(`${HOVER}hoverAffectsOtherElements`, 'view.inspect.dimOthers'),
+        row(`${HOVER}hoverLabel`, 'view.inspect.hoverLabel'),
+        source,
+        row(RENDER_ORDER, 'view.inspect.onTop')));
+  }
+
+  // --- inside ------------------------------------------------------------------
+
+  // Runs `patch` for each of `reasons` until `signal` aborts.
+  #patch(reasons, patch, signal) {
+    if (signal?.aborted) return;
+    for (const reason of reasons) {
+      if (!this.#patches.has(reason)) this.#patches.set(reason, new Set());
+      this.#patches.get(reason).add(patch);
+    }
+    signal?.addEventListener('abort', () => {
+      for (const reason of reasons) this.#patches.get(reason)?.delete(patch);
+    }, { once: true });
+  }
+
+  // The keys of the view's state, registered once, for as long as its panel is registered.
+  #ensureState(ui) {
+    const settings = this.settings;
+    if (!settings || typeof settings.register !== 'function') return;
+    const implicit = ui?.implicit ?? null;
+    for (const [key, entry] of Object.entries(UI_STATE)) {
+      if (settings.entry(key)) continue;
+      const remove = settings.register(key, { ...entry, scope: 'session', persist: false }, implicit ? { owner: implicit.owner } : {});
+      implicit?.add?.(key, entry.default, remove);
+    }
+  }
+
+  #write(key, value) {
+    const settings = this.settings;
+    if (!settings?.entry?.(key) || settings.get(key) === value) return;
+    settings.set(key, value, { source: 'ui' });
+  }
+
+  #scope(value) {
+    return value === 'edge' ? 'edge' : 'node';
+  }
+
+  #selection() {
+    return this.helios?.behavior?.selection ?? null;
+  }
+
+  #filters() {
+    return this.helios?.behavior?.filters ?? null;
+  }
+
+  #count() {
+    const state = this.#selection()?.state ?? null;
+    return { nodes: state?.selectedNodes?.size ?? 0, edges: state?.selectedEdges?.size ?? 0 };
+  }
+
+  // The rules of the filter behavior, as its state key holds them.
+  #filterRules() {
+    const rules = this.settings?.get?.(FILTER_RULES);
+    return Array.isArray(rules) ? rules : [];
+  }
+
+  #replaceFilterRules(rules) {
+    const filters = this.#filters();
+    if (!filters) return;
+    const current = filters.serialize?.()?.filter ?? {};
+    filters.replaceRules({
+      nodeRules: rules.filter((rule) => rule?.scope !== 'edge'),
+      edgeRules: rules.filter((rule) => rule?.scope === 'edge'),
+      scope: current.scope,
+      minComponentSize: current.minComponentSize,
+    });
+  }
+
+  // "Current selection", then the saved selections the engine finds: the Boolean attributes of nodes or edges.
+  #savedOptions() {
+    const names = (this.#selection()?.collectSavedSelectionAttributes?.() ?? []).map((entry) => entry.name).filter((name) => typeof name === 'string' && name);
+    return [{ value: CURRENT_SELECTION, label: this.t('view.inspect.currentSelection') }, ...names.map((name) => ({ value: name, label: name }))];
+  }
+
+  // The saved selection the engine is bound to. Read from the behavior: saving names no state key when it binds.
+  #savedValue(options) {
+    const value = this.#selection()?.state?.savedSelectionAttribute ?? this.settings?.get?.(SAVED_KEY);
+    return typeof value === 'string' && options.some((option) => option.value === value) ? value : CURRENT_SELECTION;
+  }
+
+  // "Auto", then the String attributes of the nodes. A source set in code that is none of them is kept.
+  #labelSources() {
+    const options = [{ value: 'auto', label: this.t('view.inspect.labelSource.auto') }];
+    for (const attribute of listAttributes(this.helios?.network ?? null, 'node')) {
+      if (attribute.type === 'String' && attribute.dimension === 1) options.push({ value: attribute.name, label: attribute.name });
+    }
+    const current = this.settings?.get?.(LABEL_SOURCE);
+    if (typeof current === 'string' && current && !options.some((option) => option.value === current)) options.push({ value: current, label: current });
+    return options;
+  }
+
+  // Writes the fields edited in a frame into the style they belong to, as one object.
+  #writeStyle({ key, tone, kind, fields }) {
+    const settings = this.settings;
+    if (!settings?.entry?.(key)) return;
+    const style = { ...(settings.get(key) ?? {}) };
+    const toneFields = {};
+    let changed = false;
+    const put = (field, value) => {
+      if (!sameValue(style[field], value)) {
+        style[field] = value;
+        changed = true;
+      }
+    };
+    // A colour edited on a style that takes its colour from the background fixes both colours of the style.
+    const colors = () => {
+      if (!Array.isArray(style.colorMul) || !Array.isArray(style.colorAdd)) {
+        style.colorMul = Array.isArray(style.colorMul) ? [...style.colorMul] : [...NEUTRAL_MUL];
+        style.colorAdd = Array.isArray(style.colorAdd) ? [...style.colorAdd] : [...NEUTRAL_ADD];
+        delete style.autoContrast;
+        changed = true;
+      } else {
+        style.colorMul = [...style.colorMul];
+        style.colorAdd = [...style.colorAdd];
+      }
+    };
+    const setPart = (field, index, value) => {
+      if (!sameValue(style[field][index], value)) {
+        style[field][index] = value;
+        changed = true;
+      }
+    };
+    for (const [name, value] of Object.entries(fields)) {
+      if (name === 'size') put(kind === 'edge' ? 'widthMul' : 'sizeMul', Number(value));
+      else if (name === 'opacity') put('opacityMul', Number(value));
+      else if (name === 'outline') put('outlineMul', Number(value));
+      else if (name === 'boost') put('forceMaxAlpha', value === true);
+      else if (name === 'discard') put('discard', value === true);
+      else if (name === 'tint' || name === 'blend') {
+        const color = readColor(value, 'hex');
+        if (!color) continue;
+        colors();
+        const field = name === 'tint' ? 'colorMul' : 'colorAdd';
+        setPart(field, 0, color.r);
+        setPart(field, 1, color.g);
+        setPart(field, 2, color.b);
+      } else if (name === 'tintAlpha' || name === 'blendAlpha') {
+        colors();
+        setPart(name === 'tintAlpha' ? 'colorMul' : 'colorAdd', 3, Number(value));
+      } else if (name === 'autoColor') toneFields.enabled = value === true;
+      else if (name === 'autoMix') toneFields.amount = Number(value);
+    }
+    if (changed) settings.set(key, style, { source: 'ui' });
+    if (tone && Object.keys(toneFields).length && settings.entry(tone)) {
+      const current = settings.get(tone) ?? {};
+      const next = { ...current, ...toneFields };
+      if (Object.keys(toneFields).some((field) => !sameValue(current[field], next[field]))) settings.set(tone, next, { source: 'ui' });
+    }
+  }
+
+  // Runs a command of the workspace. A command that fails tells the listeners of the commands, which log it.
+  #run(id, argument) {
+    const commands = this.context('commands') ?? null;
+    if (typeof commands?.run !== 'function') return;
+    commands.run(id, argument).catch(() => {});
+  }
+}

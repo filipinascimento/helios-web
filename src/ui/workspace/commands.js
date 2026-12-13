@@ -12,7 +12,9 @@ import {
 import { DEFAULT_ZOOM_FACTOR } from '../components/bars/builtinTools.js';
 import { RAIL_EXPANDED_KEY } from '../components/bars/HeliosNavigationRail.js';
 import { contextOf } from '../core/context.js';
+import { acceptOf } from '../core/files.js';
 import { resolveString } from '../core/strings.js';
+import { openGenerateDialog, openImportTablesDialog, openNewWorkspaceDialog } from './createDialogs.js';
 
 /**
  * @typedef {object} BuiltinCommand
@@ -44,9 +46,75 @@ export const BUILTIN_COMMANDS = Object.freeze([
   { id: 'view.zoom-out', label: 'command.view.zoom-out', group: 'view' },
   { id: 'view.layout-toggle', label: 'command.view.layout-toggle', group: 'view' },
   { id: 'view.dimension', label: 'command.view.dimension', group: 'view' },
+  { id: 'workspace.save', label: 'command.workspace.save', shortcut: 'Mod+S', group: 'workspace' },
+  { id: 'workspace.open', label: 'command.workspace.open', group: 'workspace' },
+  { id: 'workspace.new', label: 'command.workspace.new', group: 'workspace' },
+  { id: 'network.generate', label: 'command.network.generate', group: 'network' },
+  { id: 'network.import-tables', label: 'command.network.importTables', group: 'network' },
+  { id: 'network.open', label: 'command.network.open', shortcut: 'Mod+O', group: 'network' },
+  { id: 'network.save', label: 'command.network.save', group: 'network' },
   { id: 'selection.clear', label: 'command.selection.clear', shortcut: 'Escape', shortcutScope: 'canvas', group: 'selection' },
   { id: 'selection.delete', label: 'selection.delete.heading', shortcut: Object.freeze(['Delete', 'Backspace']), shortcutScope: 'canvas', group: 'selection' },
 ].map((entry) => Object.freeze(entry)));
+
+// The panel that saves a network, and the one that lists what was opened.
+const EXPORT_PANEL = 'export';
+const EXPORT_NETWORK_TAB = 'network';
+const DATA_PANEL = 'data';
+const DATA_NODES_TAB = 'nodes';
+
+const allows = (workspace, capability) => workspace.capabilities.allows([capability]);
+const documentsOf = (workspace) => contextOf(workspace, 'documents') ?? null;
+// The ending of the workspace files of the design preview, which the library reads.
+const STUDIO_WORKSPACE_ENDING = '.helios-workspace';
+
+/**
+ * Asks for a workspace file and opens it as a new document. Used by the command `workspace.open`.
+ * @param {import('./HeliosWorkspace.js').HeliosWorkspace} workspace
+ * @param {{ file?: File | Blob | null }} [argument] - `file`: a file that was chosen already; the chooser is not shown then.
+ * @returns {Promise<boolean>} Whether a document was opened. `false` when the user chose no file.
+ */
+async function openWorkspaceFile(workspace, argument) {
+  const helios = workspace.helios;
+  const formats = typeof helios?.networkFileFormats === 'function' ? helios.networkFileFormats() : [];
+  const accept = [acceptOf(formats), STUDIO_WORKSPACE_ENDING].filter(Boolean).join(',');
+  const file = argument?.file ?? await contextOf(workspace, 'files')?.open({ accept, purpose: 'workspace' }) ?? null;
+  if (!file) return false;
+  await documentsOf(workspace).importFile(file);
+  contextOf(workspace, 'notices')?.show(resolveString(contextOf(workspace, 'strings'), 'command.workspace.open.done'), { kind: 'success' });
+  return true;
+}
+// Whether a panel is registered and may open in this workspace.
+const hasPanel = (workspace, id) => Boolean((workspace.registry ?? contextOf(workspace, 'registry'))?.panels?.has(id)) && workspace.allows(id);
+
+/**
+ * Asks for a network file and shows it. Used by the command `network.open`.
+ * @param {import('./HeliosWorkspace.js').HeliosWorkspace} workspace
+ * @param {{ file?: File | Blob | null }} [argument] - `file`: a file that was chosen already (dropped on a panel, for example); the chooser is not shown then.
+ * @returns {Promise<boolean>} Whether a network was opened. `false` when the user chose no file, or one whose name is not that of a network file (a notice says so).
+ */
+async function openNetworkFile(workspace, argument) {
+  const helios = workspace.helios;
+  const files = contextOf(workspace, 'files');
+  const strings = contextOf(workspace, 'strings');
+  const formats = typeof helios.networkFileFormats === 'function' ? helios.networkFileFormats() : [];
+  const given = argument?.file ?? null;
+  const file = given ?? await files?.open({ accept: acceptOf(formats), purpose: 'network' }) ?? null;
+  if (!file) return false;
+  const name = typeof file.name === 'string' ? file.name : '';
+  const format = (typeof helios.networkFileFormat === 'function' ? helios.networkFileFormat(name) : null) ?? argument?.format ?? null;
+  if (!format) {
+    // The user's choice, not a fault of the program: said in a notice, and nothing changes.
+    contextOf(workspace, 'notices')?.show(resolveString(strings, 'command.network.open.unknown', { name: name || '?' }), { kind: 'warning' });
+    return false;
+  }
+  const documents = contextOf(workspace, 'documents');
+  if (typeof documents?.loadFile === 'function') await documents.loadFile(file, format);
+  else await helios.loadNetwork(file, { format, showLoadingOverlay: true });
+  if (hasPanel(workspace, DATA_PANEL)) workspace.open(DATA_PANEL, { tab: DATA_NODES_TAB });
+  contextOf(workspace, 'notices')?.show(resolveString(strings, 'command.network.open.done', { name: name || format }), { kind: 'success' });
+  return true;
+}
 
 // The zoom factor of a command: the one it is given, the one of the toolbar whose tool ran it, or the default.
 function factorOf(argument) {
@@ -112,6 +180,43 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
         const mode = DIMENSIONS.includes(given) ? given : (helios().mode() === '3d' ? '2d' : '3d');
         return switchDimension(helios(), mode, { state: dimension, settings: workspace.store });
       },
+    },
+    // The document that is shown is saved, and a notice says so. While a save runs the command waits for it.
+    'workspace.save': {
+      enabled: () => typeof documentsOf(workspace)?.save === 'function' && documentsOf(workspace).current() !== null,
+      run: async () => {
+        await documentsOf(workspace).save();
+        contextOf(workspace, 'notices')?.show(resolveString(contextOf(workspace, 'strings'), 'documents.saved'), { kind: 'success', id: 'workspace.save' });
+      },
+    },
+    // A workspace file of the user becomes a new document.
+    'workspace.open': {
+      enabled: () => allows(workspace, 'files') && typeof documentsOf(workspace)?.importFile === 'function',
+      run: async (argument) => { await openWorkspaceFile(workspace, argument); },
+    },
+    // The dialogs that make a network or a document.
+    'workspace.new': {
+      enabled: () => typeof documentsOf(workspace)?.newDocument === 'function',
+      run: async () => { await openNewWorkspaceDialog(workspace); },
+    },
+    'network.generate': {
+      enabled: () => Boolean(workspace.helios) && (contextOf(workspace, 'registry')?.generators?.ids?.().length ?? 0) > 0,
+      run: async () => { await openGenerateDialog(workspace); },
+    },
+    'network.import-tables': {
+      enabled: () => Boolean(workspace.helios) && allows(workspace, 'files'),
+      run: async () => { await openImportTablesDialog(workspace); },
+    },
+    // A network file of the user replaces the shown network: through the documents of the workspace when it
+    // has them, so that the work before it is kept, else straight into the instance.
+    'network.open': {
+      enabled: () => has() && allows(workspace, 'files') && typeof helios().loadNetwork === 'function',
+      run: async (argument) => { await openNetworkFile(workspace, argument); },
+    },
+    // Saving a network is a tab of the Export panel.
+    'network.save': {
+      enabled: () => has() && allows(workspace, 'files') && hasPanel(workspace, EXPORT_PANEL),
+      run: () => { workspace.open(EXPORT_PANEL, { tab: EXPORT_NETWORK_TAB }); },
     },
     'selection.clear': { enabled: () => has() && selectionCount(helios()).total > 0, run: () => { clearSelection(helios()); } },
     'selection.delete': {

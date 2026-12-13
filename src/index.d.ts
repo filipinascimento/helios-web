@@ -911,6 +911,37 @@ export const InteractionPolicy: Readonly<{
     Off: "off";
 }>;
 /**
+ * Add a colormap. A mapper configuration, `helios.density()` and every function of this module can then name
+ * it, and it is listed in `colormaps.custom`.
+ *
+ * The colours are a list of colours (a categorical scheme, unless `isScheme` says otherwise), a function from
+ * 0..1 to a colour (a ramp), or a descriptor with `colors` or with `interpolate`. A colour is a CSS colour or
+ * an array of three or four numbers from 0 to 1.
+ *
+ * @public
+ * @apiSection Colormaps
+ * @param {string} key - The name of the colormap. Names are compared without case.
+ * @param {Array<string|number[]>|Function|{ colors?: Array<string|number[]>, interpolate?: Function, scheme?: Function, isScheme?: boolean, source?: string }} descriptor - The colours.
+ * @param {object} [options]
+ * @param {boolean} [options.replace=false] - Take the place of a colormap with this name. Without it a name in use throws.
+ * @param {boolean} [options.isScheme] - Whether the colours are a categorical scheme. Default: what the colours say (a list is a scheme, a function is a ramp, a descriptor says it itself). A list that is not a scheme is a ramp blended smoothly through its colours.
+ * @returns {() => void} Removes the colormap. A colormap it had replaced is back afterwards.
+ * @throws {TypeError} When the name is empty, the colours cannot be read, or the name is in use.
+ * @example
+ * const remove = registerColormap('lab:heat', ['#1b1b3a', '#b5179e', '#ffd166'], { isScheme: false });
+ * helios.density({ colormap: 'lab:heat' });
+ */
+export function registerColormap(key: string, descriptor: Array<string | number[]> | Function | {
+    colors?: Array<string | number[]>;
+    interpolate?: Function;
+    scheme?: Function;
+    isScheme?: boolean;
+    source?: string;
+}, options?: {
+    replace?: boolean | undefined;
+    isScheme?: boolean | undefined;
+}): () => void;
+/**
  * Apply sparse dotted-path overrides to a visualization state object.
  *
  * @public
@@ -1316,6 +1347,77 @@ declare module "./types/public-api.js" {
    * @returns {Helios} This Helios instance.
    */
     requestFrameNetwork(options?: { maxAttempts?: number | undefined; }): Helios;
+/**
+   * The network file formats this instance reads with `loadNetwork` and
+   * writes with `saveNetwork`, in the order an interface lists them. An
+   * interface builds its file chooser and its format list from this, so
+   * that it names no format itself.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, description: string }>}
+   * One frozen entry per format: `id` is the name `loadNetwork` and
+   * `saveNetwork` take, `extensions` the file endings with their dot (the
+   * first one is what a saved file gets), `binary` whether the file is not
+   * text, `description` one line in English.
+   * @example
+   * const accept = helios.networkFileFormats().flatMap((format) => format.extensions).join(',');
+   */
+    networkFileFormats(): ReadonlyArray<{ id: "bxnet" | "zxnet" | "xnet" | "gml" | "gt"; extensions: ReadonlyArray<string>; binary: boolean; description: string; }>;
+/**
+   * The network file format a file name stands for, by its ending.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {string} name - A file name, such as `'karate.gt.zst'`.
+   * @returns {'bxnet'|'zxnet'|'xnet'|'gml'|'gt'|null} The format, or `null`
+   * for a name with another ending.
+   * @example
+   * helios.networkFileFormat('karate.gt.zst'); // 'gt'
+   */
+    networkFileFormat(name: string): "bxnet" | "zxnet" | "xnet" | "gml" | "gt" | null;
+/**
+   * What the shown network was loaded from: the facts an interface shows as
+   * the network's name and offers as the name of a saved file.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @returns {{ name: string|null, baseName: string|null, format: string|null }}
+   * `name` is the file name given to `loadNetwork` (or the `networkName`
+   * option of the instance), `baseName` the same without its ending, and
+   * `format` the format it was read as. Each is `null` when it is not known,
+   * as for a network that was built in code.
+   * @example
+   * const { baseName, format } = helios.networkFile();
+   */
+    networkFile(): { name: string | null; baseName: string | null; format: string | null; };
+/**
+   * Gives the instance the questions of its host or of its interface: what
+   * to ask before a dropped file replaces the shown network, and before a
+   * session with changes that are not synced is left. The instance asks them
+   * where it would otherwise go on without asking. Only the hooks that are
+   * named change; `null` removes one.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [hooks] - The hooks to set.
+   * @param {((detail: { source: File, sourceName: string, format: string, trigger: 'drop' }) => boolean|Promise<boolean>)|null} [hooks.confirmNetworkLoad]
+   * Asked before a network file dropped on the canvas is loaded. Only `true`
+   * goes on. The `replaceOptions.confirmNetworkLoad` of the `networkFileDrop`
+   * option wins over it.
+   * @param {((detail: object) => boolean|Promise<boolean>)|null} [hooks.confirmUnsyncedSession]
+   * Asked before a dropped file replaces a session whose changes are not
+   * synced. `detail` is what `storage.startNewSession` gives its
+   * `confirmUnsyncedSession` option, with `sourceName` and `trigger` added.
+   * @returns {() => void} Takes back the hooks of this call. Each question is
+   * then asked by the hook of the newest call that has not been taken back,
+   * in whatever order the calls are taken back.
+   * @example
+   * const release = helios.setHostHooks({ confirmNetworkLoad: ({ sourceName }) => confirm(`Open ${sourceName}?`) });
+   * // ... and when the interface goes:
+   * release();
+   */
+    setHostHooks(hooks?: { confirmNetworkLoad?: ((detail: { source: File; sourceName: string; format: string; trigger: "drop"; }) => boolean | Promise<boolean>) | null | undefined; confirmUnsyncedSession?: ((detail: object) => boolean | Promise<boolean>) | null | undefined; }): () => void;
 /**
    * Build a portable visualization-state envelope and await async layout snapshots.
    *

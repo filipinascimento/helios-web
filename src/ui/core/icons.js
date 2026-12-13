@@ -115,6 +115,23 @@ export const ICON_PATHS = Object.freeze({
   play: 'M7 4l13 8-13 8z',
   // A flame: heat for a layout that has cooled.
   reheat: 'M12 3c1 4 5.8 6.5 5.8 11.3a5.8 5.8 0 1 1-11.6 0c0-2.6 1.8-4.8 3.7-6.7-.2 2.8.5 3.7 1.7 4.2 1.4-2.6 1.4-5.7.4-8.8Z',
+  // The kinds of an attribute on the mapping board: text ("Aa"), number ("#"), category and vector.
+  'type-text': 'M2.5 19 7 6l4.5 13M4.2 14h5.6M20.25 12.5V19M20.25 15.75a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0',
+  'type-number': 'M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15M4 15h15',
+  'type-category': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'type-vector': 'M5 19 19 5M11 5h8v8',
+  // The visual channels of the mapping board, `channel-<id>`.
+  'channel-color': Object.freeze(['M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0', Object.freeze({ d: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0', fill: true })]),
+  'channel-size': 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
+  'channel-width': 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
+  'channel-opacity': Object.freeze(['M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0', Object.freeze({ d: 'M12 4a8 8 0 0 1 0 16z', fill: true })]),
+  'channel-shape': 'M12 3l9 9-9 9-9-9z',
+  'channel-outline': 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  'channel-outlineColor': Object.freeze([Object.freeze({ d: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0', dash: '2.5 2.5' })]),
+  'channel-position': 'M12 3v18M3 12h18M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
+  'channel-decoration': 'M3 12h3M9 12h3M15 12h6M17 8l4 4-4 4',
+  'channel-weight': 'M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z',
+  'channel-style': 'M10 4h8M6 20h8M14 4 10 20',
 });
 
 /**

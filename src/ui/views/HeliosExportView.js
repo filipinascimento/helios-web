@@ -1,0 +1,796 @@
+/**
+ * The Export view: getting things out. A picture of the graph, the network
+ * as a file, and the workspace as a portable file.
+ *
+ * Specification: docs/ui/spec/12_views_appearance_and_output.md, section 5.
+ *
+ * The figure options are the exporter's own state keys
+ * (`behaviors.exporter.<option>`): every row is bound to one and follows it,
+ * and a change asks for a new preview. Files leave through the file service
+ * of the scope, so that a host that takes files receives them.
+ */
+import { fileBaseName } from '../core/files.js';
+import { frameThrottle } from '../core/timing.js';
+import { exportViewStyles } from './HeliosExportView.styles.js';
+import { HeliosView } from './HeliosView.js';
+
+const EXPORTER = 'behaviors.exporter.';
+const option = (name) => `${EXPORTER}${name}`;
+const FORMAT = option('format');
+const SVG_MODE = option('svgMode');
+const PRESET = option('preset');
+const WIDTH = option('width');
+const HEIGHT = option('height');
+const BASE_NAME = option('baseName');
+const SUPERSAMPLING = option('supersampling');
+const LABELS = option('includeLabels');
+const LEGENDS = option('includeLegends');
+const LEGEND_SCALE = option('legendScale');
+const INTERFACE = option('includeInterface');
+const TRANSPARENT = option('transparentBackground');
+const ALPHA = option('alphaMode');
+const SHOW_FRAME = option('showFrame');
+
+/** Every figure option: a change of one asks for a new preview. */
+const FIGURE_KEYS = Object.freeze([
+  FORMAT, SVG_MODE, PRESET, WIDTH, HEIGHT, BASE_NAME, SUPERSAMPLING,
+  LABELS, LEGENDS, LEGEND_SCALE, INTERFACE, TRANSPARENT, ALPHA, SHOW_FRAME,
+]);
+
+/** The state key of the Network format select. */
+const NETWORK_FORMAT = 'export.network.format';
+
+/** The state of the interface the view keeps for the session. Registered by the view, owned by its panel. */
+const UI_STATE = Object.freeze({
+  [NETWORK_FORMAT]: Object.freeze({ type: 'string', default: 'bxnet' }),
+});
+
+/** The largest preview the engine is asked for, in pixels. */
+const PREVIEW_SIZE = Object.freeze({ maxWidth: 320, maxHeight: 180 });
+
+/** The ending of a workspace file: the portable file is a network file. */
+const WORKSPACE_EXTENSION = '.zxnet';
+
+/** What each tab needs besides the panel's own `requires`. */
+const TAB_REQUIRES = Object.freeze({
+  figure: Object.freeze(['export']),
+  network: Object.freeze(['files']),
+  workspace: Object.freeze(['files', 'documents']),
+});
+
+// Value of an option to the string key of its name.
+const FORMAT_NAMES = Object.freeze({
+  png: 'view.export.figure.format.png',
+  svg: 'view.export.figure.format.svg',
+  jpeg: 'view.export.figure.format.jpeg',
+  webp: 'view.export.figure.format.webp',
+});
+const SVG_MODE_NAMES = Object.freeze({
+  auto: 'view.export.figure.svgMode.auto',
+  vector: 'view.export.figure.svgMode.vector',
+  hybrid: 'view.export.figure.svgMode.hybrid',
+});
+const ALPHA_NAMES = Object.freeze({
+  straight: 'view.export.figure.alpha.straight',
+  premultiplied: 'view.export.figure.alpha.premultiplied',
+});
+const PRESET_NAMES = Object.freeze({
+  window: 'view.export.figure.preset.window',
+  'window@x2': 'view.export.figure.preset.window2',
+  'window@x4': 'view.export.figure.preset.window4',
+  '1080p': 'view.export.figure.preset.1080p',
+  '4k': 'view.export.figure.preset.4k',
+  '8k': 'view.export.figure.preset.8k',
+  custom: 'view.export.figure.preset.custom',
+});
+// The one line under the Network format select, for the formats the engine writes today.
+const NETWORK_FORMAT_LINES = Object.freeze({
+  bxnet: 'view.export.network.format.bxnet',
+  zxnet: 'view.export.network.format.zxnet',
+  xnet: 'view.export.network.format.xnet',
+  gml: 'view.export.network.format.gml',
+  gt: 'view.export.network.format.gt',
+});
+
+// Whether a tab can be shown with these capabilities and these documents.
+function tabAllowed(tab, capabilities, documents) {
+  const needs = TAB_REQUIRES[tab] ?? [];
+  if (capabilities && typeof capabilities.allows === 'function' && !capabilities.allows(needs)) return false;
+  if (tab === 'workspace') return typeof documents?.exportFile === 'function';
+  return true;
+}
+
+const messageOf = (error) => (error?.message ? String(error.message) : String(error));
+
+/**
+ * The Export panel. Three tabs: `figure` (the figure options, a preview that
+ * follows them, and "Export"), `network` (a network file in one of the
+ * engine's formats) and `workspace` (the portable file of the current
+ * document).
+ *
+ * The figure options are the exporter's state keys
+ * `behaviors.exporter.<option>`; each row is bound to its key, and the rows
+ * that belong to one value of another key ("SVG content", the custom size,
+ * "Alpha") are shown and hidden in place. A change asks for a new preview,
+ * at most one per frame; a newer request discards an older one's result.
+ * "Show crop on graph" draws the frame of the figure over the graph while
+ * it is on, and is turned off when the panel closes.
+ *
+ * Files are given to the file service of the scope (`files.save`), so that a
+ * host with a `save` hook receives figures, networks and workspaces. The
+ * Workspace tab is drawn when the scope can save files and has documents
+ * with `exportFile`.
+ *
+ * Group ids: `figure`, `preview`, `layers`, `quality` (Figure); `network`
+ * (Network); `workspace` (Workspace). Each is drawn by a method of its own,
+ * `render<Group>Group(ui, context)`, which a subclass replaces to change one
+ * group.
+ *
+ * @public
+ * @fires helios-tab-change - From the panel that holds the view, as for every view.
+ * @example
+ * // The built-in panel, offering JPEG as well.
+ * ui.open('export');
+ * ui.panel('export').viewInstance.formats = ['png', 'svg', 'jpeg'];
+ * @example
+ * // A variation: one more row in the Save figure group.
+ * class LabExportView extends HeliosExportView {
+ *   static tag = 'lab-export-view';
+ *   renderFigureGroup(ui, context) {
+ *     const group = super.renderFigureGroup(ui, context);
+ *     group.append(ui.setting('lab.figure.watermark'));
+ *     return group;
+ *   }
+ * }
+ * ui.panels.set(LabExportView);
+ */
+export class HeliosExportView extends HeliosView {
+  static tag = 'helios-export-view';
+
+  static styles = [exportViewStyles];
+
+  static id = 'export';
+  static title = 'Export';
+  static shortName = 'Export';
+  static group = 'Output';
+  static icon = 'export';
+  static tabs = { figure: 'Figure', network: 'Network', workspace: 'Workspace' };
+  static tabIcons = { figure: 'figure', network: 'network', workspace: 'workspace' };
+  static openTab = 'figure';
+  static columns = { figure: true };
+  static width = 322;
+  static requires = ['network'];
+  static order = 80;
+  /**
+   * What each tab needs besides `requires`: `figure` the capability
+   * `export`, `network` `files`, `workspace` `files` and `documents` (a
+   * scope with a document model whose `exportFile` writes the file). A
+   * panel does not list a tab whose capabilities the scope lacks; a view
+   * that stands alone draws a note in place of the groups of such a tab.
+   * @type {Readonly<Record<string, readonly string[]>>}
+   */
+  static tabRequires = TAB_REQUIRES;
+  // Bound rows follow their keys, and the figure tab follows the size of the canvas itself: only what the scope
+  // can do draws a tab again.
+  static refreshOn = ['capabilities'];
+  /** The state keys the view shows: the exporter's figure options and its own UI state. Read by the parity test. */
+  static keys = ['behaviors.exporter', 'export'];
+
+  static properties = {
+    /**
+     * The file types "File type" offers: values (`'png'`, `'svg'`, `'jpeg'`,
+     * `'webp'`) or `{ value, label }` objects. `null` offers the entry's,
+     * which are PNG and SVG; a host adds the others here.
+     */
+    formats: { type: Array, attribute: false, default: null },
+  };
+
+  // What the Figure tab patches in place; `null` between draws.
+  #figure = null;
+  // The button of the Network tab, and of the Workspace tab, with its title.
+  #network = null;
+  #workspace = null;
+  // The settings store the view last stood in: "Show crop on graph" is turned off there when the panel closes.
+  #lastSettings = null;
+
+  connected() {
+    super.connected();
+    this.#lastSettings = this.settings;
+    // The documents decide whether the Workspace tab can be shown: the view follows them.
+    this.context('documents');
+  }
+
+  disconnected() {
+    const settings = this.#lastSettings;
+    super.disconnected();
+    this.#endFigure(this.#figure);
+    // A view that is moved comes back at once; one whose panel closed does not, and its crop goes with it.
+    queueMicrotask(() => {
+      if (this.isConnected || !settings?.entry?.(SHOW_FRAME)) return;
+      if (settings.get(SHOW_FRAME) === true) settings.set(SHOW_FRAME, false, { source: 'ui' });
+    });
+  }
+
+  contextChanged(key, value, previous) {
+    super.contextChanged(key, value, previous);
+    if (key === 'settings') this.#lastSettings = this.settings;
+    if (key === 'documents') this.redraw();
+  }
+
+  update(changed) {
+    super.update(changed);
+    if (changed.has('formats') && this.#figure?.formatRow) this.#figure.formatRow.props = { options: this.#formatOptions() };
+  }
+
+  /**
+   * Patches what follows the network or the document: the preview and the
+   * Output when another network is shown, the document's name when the
+   * document was renamed. Every other reason is left to `HeliosView`.
+   * @param {string} [reason]
+   * @param {unknown} [detail]
+   */
+  refresh(reason = '', detail = undefined) {
+    if (reason === 'network') this.#figure?.soon?.();
+    if (reason === 'document') this.#syncDocumentName();
+    super.refresh(reason, detail);
+  }
+
+  // --- Figure ----------------------------------------------------------------
+
+  /**
+   * The tab `figure`: three columns in a row dock, the options, the preview
+   * and the folds.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context - What a draw is given: `{ signal, tab, params, view, panel, helios, settings }`.
+   * @returns {HTMLElement | HTMLElement[]}
+   */
+  renderFigureTab(ui, context) {
+    if (!this.#allowed('figure')) return this.#unavailable();
+    const figure = this.#beginFigure(context);
+    const nodes = [
+      this.renderFigureGroup(ui, context),
+      this.renderPreviewGroup(ui, context),
+      this.el('div', { class: 'helios-export-view__folds' }, this.renderLayersGroup(ui, context), this.renderQualityGroup(ui, context)),
+    ];
+    this.#startFigure(figure);
+    return nodes;
+  }
+
+  /**
+   * The group `figure`, "Save figure": the file type, the SVG content (for
+   * SVG), the size, the custom width and height (for Custom) and the file name.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderFigureGroup(ui, context) {
+    const figure = this.#figure;
+    const format = ui.setting(FORMAT, { label: this.t('view.export.figure.format'), props: { options: this.#formatOptions() } });
+    // "SVG content" has the warning mark beside its select: a row of its own, which names the select and is shown
+    // for SVG only.
+    const select = ui.select(SVG_MODE, this.#choices(SVG_MODE, SVG_MODE_NAMES), undefined);
+    const mark = this.el('span', { class: 'helios-export-view__warning', role: 'img', text: '!', hidden: true });
+    const svg = ui.row(this.t('view.export.figure.svgMode'), select, { hint: this.t('view.export.figure.svgMode.hint') });
+    svg.for = select;
+    svg.classList.add('helios-export-view__svg-row');
+    svg.append(mark);
+    this.watch([FORMAT], (get) => {
+      const hidden = get(FORMAT) !== 'svg';
+      if (svg.hidden !== hidden) svg.hidden = hidden;
+    }, context.signal);
+    const tooltips = this.context('tooltips') ?? null;
+    const release = tooltips?.attach?.(mark, { text: () => mark.getAttribute('aria-label') ?? '', kind: 'hint' });
+    if (typeof release === 'function') context.signal.addEventListener('abort', release, { once: true });
+    const presets = this.#presetOptions();
+    const preset = ui.setting(PRESET, { label: this.t('view.export.figure.preset'), control: 'select', props: { options: presets } });
+    const custom = (get) => get(PRESET) === 'custom';
+    if (figure) {
+      Object.assign(figure, { formatRow: format, presetRow: preset, presets: JSON.stringify(presets), mark, tooltips: Boolean(tooltips) });
+    }
+    return ui.group({ id: 'figure', title: this.t('view.export.figure.group') },
+      format,
+      svg,
+      preset,
+      ui.setting(WIDTH, { label: this.t('view.export.figure.width'), when: custom }),
+      ui.setting(HEIGHT, { label: this.t('view.export.figure.height'), when: custom }),
+      ui.setting(BASE_NAME, { label: this.t('view.export.figure.baseName') }));
+  }
+
+  /**
+   * The group `preview`: the preview image, the Output size, "Export" and
+   * the status, where a size the renderer cannot produce and a failed
+   * export are said.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderPreviewGroup(ui, context) {
+    const image = this.el('img', { class: 'helios-export-view__preview', alt: this.t('view.export.figure.preview') });
+    const output = this.el('output', { class: 'helios-export-view__output' });
+    const button = ui.action(this.t('view.export.figure.export'), () => { this.exportFigure(); }, 'primary');
+    const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
+    if (this.#figure) Object.assign(this.#figure, { image, output, button, status });
+    return ui.group({ id: 'preview', title: '' },
+      image,
+      ui.row(this.t('view.export.figure.output'), output),
+      this.el('div', { class: 'helios-export-view__actions' }, button),
+      status);
+  }
+
+  /**
+   * The group `layers`: the fold "Layers & background".
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderLayersGroup(ui, context) {
+    return ui.group({ id: 'layers', title: '' },
+      ui.more({ name: 'export.layers', title: this.t('view.export.figure.layers') },
+        ui.setting(LABELS, { label: this.t('view.export.figure.labels') }),
+        ui.setting(LEGENDS, { label: this.t('view.export.figure.legends') }),
+        ui.setting(LEGEND_SCALE, { label: this.t('view.export.figure.legendScale') }),
+        ui.setting(INTERFACE, { label: this.t('view.export.figure.interface') }),
+        ui.setting(TRANSPARENT, { label: this.t('view.export.figure.transparent') }),
+        ui.setting(ALPHA, {
+          label: this.t('view.export.figure.alpha'),
+          props: { options: this.#choices(ALPHA, ALPHA_NAMES) },
+          when: (get) => get(TRANSPARENT) === true,
+        })));
+  }
+
+  /**
+   * The group `quality`: the fold "Resolution & framing".
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  // eslint-disable-next-line no-unused-vars
+  renderQualityGroup(ui, context) {
+    const supersampling = (this.settings?.entry?.(SUPERSAMPLING)?.ui?.options ?? []).map((choice) => {
+      const value = choice && typeof choice === 'object' ? choice.value : choice;
+      return { value, label: this.t('view.export.figure.supersampling.value', { n: value }) };
+    });
+    return ui.group({ id: 'quality', title: '' },
+      ui.more({ name: 'export.quality', title: this.t('view.export.figure.quality') },
+        ui.setting(SUPERSAMPLING, { label: this.t('view.export.figure.supersampling'), props: { options: supersampling } }),
+        ui.setting(SHOW_FRAME, { label: this.t('view.export.figure.frame') })));
+  }
+
+  /**
+   * Exports the figure with the options of the exporter: the engine draws
+   * it (`helios.exportFigureBlob`) and the file service of the scope saves
+   * it under the exporter's file name. "Export" is disabled meanwhile, and a
+   * failure is said in the status.
+   * @returns {Promise<boolean>} Whether the file was given to the file service.
+   */
+  async exportFigure() {
+    const helios = this.helios;
+    const exporter = helios?.behavior?.exporter ?? null;
+    const figure = this.#figure;
+    if (!exporter || figure?.running) return false;
+    const resolved = exporter.getResolvedOptions();
+    if (resolved.fitsCapability !== true) return false;
+    const files = this.context('files') ?? null;
+    if (figure) {
+      figure.running = true;
+      figure.error = '';
+      this.#syncStatus(figure);
+    }
+    try {
+      if (!files) throw new Error(this.t('view.export.noFiles'));
+      const blob = await helios.exportFigureBlob(resolved);
+      await files.save(blob, resolved.filename, { purpose: 'figure' });
+      return true;
+    } catch (error) {
+      if (figure) figure.error = messageOf(error);
+      return false;
+    } finally {
+      if (figure) {
+        figure.running = false;
+        this.#syncStatus(figure);
+      }
+    }
+  }
+
+  // --- Network ---------------------------------------------------------------
+
+  /**
+   * The tab `network`.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement | HTMLElement[]}
+   */
+  renderNetworkTab(ui, context) {
+    if (!this.#allowed('network')) return this.#unavailable();
+    this.#ensureState(ui);
+    return [this.renderNetworkGroup(ui, context)];
+  }
+
+  /**
+   * The group `network`, "Network format": the formats the engine writes, a
+   * line about the chosen one, and "Download network".
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderNetworkGroup(ui, context) {
+    const { signal } = context;
+    const options = this.#networkFormats().map((format) => ({ value: format.id, label: format.id }));
+    const select = ui.setting(NETWORK_FORMAT, { label: this.t('view.export.network.format'), control: 'select', layout: 'bare', props: { options } });
+    const note = ui.note('');
+    const button = ui.action(this.t('view.export.network.download'), () => { this.downloadNetwork(); });
+    const shown = { button };
+    this.#network = shown;
+    signal.addEventListener('abort', () => {
+      if (this.#network === shown) this.#network = null;
+    }, { once: true });
+    this.watch([NETWORK_FORMAT], (get) => {
+      const text = this.#formatLine(get(NETWORK_FORMAT));
+      if (note.text !== text) note.text = text;
+    }, signal);
+    return ui.group({ id: 'network', title: this.t('view.export.network.group') },
+      select, note, this.el('div', { class: 'helios-export-view__actions' }, button));
+  }
+
+  /**
+   * Saves the network in a format and gives the file to the file service, as
+   * "{name}{extension}": the name of the current document, else of the file
+   * the network came from, else "network". The button shows progress and is
+   * disabled meanwhile; a failure is a notice.
+   * @param {string} [format] - A format id of `helios.networkFileFormats()`. Default: the one chosen in the tab.
+   * @returns {Promise<boolean>} Whether the file was given to the file service.
+   */
+  async downloadNetwork(format = undefined) {
+    const helios = this.helios;
+    const formats = this.#networkFormats();
+    const wanted = format ?? this.settings?.get?.(NETWORK_FORMAT) ?? UI_STATE[NETWORK_FORMAT].default;
+    const entry = formats.find((candidate) => candidate.id === wanted) ?? null;
+    const shown = this.#network;
+    if (!helios || !entry || shown?.button.busy) return false;
+    const files = this.context('files') ?? null;
+    const notices = this.context('notices') ?? null;
+    this.#busy(shown?.button, true);
+    try {
+      if (!files) throw new Error(this.t('view.export.noFiles'));
+      const data = await helios.saveNetwork(entry.id, { output: 'blob' });
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      await files.save(blob, `${this.#networkBaseName()}${entry.extensions?.[0] ?? `.${entry.id}`}`, { purpose: 'network' });
+      return true;
+    } catch (error) {
+      notices?.show(this.t('view.export.network.failed', { message: messageOf(error) }), { kind: 'error', id: 'export.network' });
+      return false;
+    } finally {
+      this.#busy(shown?.button, false);
+    }
+  }
+
+  // --- Workspace ---------------------------------------------------------------
+
+  /**
+   * The tab `workspace`. It needs the capabilities `files` and `documents`,
+   * and `exportFile` of the documents in the context.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement | HTMLElement[]}
+   */
+  renderWorkspaceTab(ui, context) {
+    if (!this.#allowed('workspace')) return this.#unavailable();
+    return [this.renderWorkspaceGroup(ui, context)];
+  }
+
+  /**
+   * The group `workspace`, "Portable document": the document's name, what
+   * its file holds, and "Download workspace".
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement}
+   */
+  renderWorkspaceGroup(ui, context) {
+    const title = this.el('p', { class: 'helios-export-view__title' });
+    const text = this.el('p', { class: 'helios-export-view__text', text: this.t('view.export.workspace.description') });
+    const button = ui.action(this.t('view.export.workspace.download'), () => { this.downloadWorkspace(); });
+    const shown = { title, button };
+    this.#workspace = shown;
+    context.signal.addEventListener('abort', () => {
+      if (this.#workspace === shown) this.#workspace = null;
+    }, { once: true });
+    this.#syncDocumentName();
+    return ui.group({ id: 'workspace', title: this.t('view.export.workspace.group') },
+      title, text, this.el('div', { class: 'helios-export-view__actions' }, button));
+  }
+
+  /**
+   * Gives the portable file of the current document to the file service, as
+   * "{document name}.zxnet". The button shows progress and is disabled
+   * meanwhile; a failure is a notice.
+   * @returns {Promise<boolean>} Whether the file was given to the file service.
+   */
+  async downloadWorkspace() {
+    const documents = this.context('documents') ?? null;
+    const shown = this.#workspace;
+    if (typeof documents?.exportFile !== 'function' || shown?.button.busy) return false;
+    const files = this.context('files') ?? null;
+    const notices = this.context('notices') ?? null;
+    const current = documents.current?.() ?? null;
+    this.#busy(shown?.button, true);
+    try {
+      if (!files) throw new Error(this.t('view.export.noFiles'));
+      const blob = await documents.exportFile(current?.id);
+      const name = `${fileBaseName(current?.name, this.t('view.export.workspace.untitled'))}${WORKSPACE_EXTENSION}`;
+      await files.save(blob, name, { purpose: 'workspace' });
+      return true;
+    } catch (error) {
+      notices?.show(this.t('view.export.workspace.failed', { message: messageOf(error) }), { kind: 'error', id: 'export.workspace' });
+      return false;
+    } finally {
+      this.#busy(shown?.button, false);
+    }
+  }
+
+  // --- inside: the figure ------------------------------------------------------
+
+  #beginFigure({ signal }) {
+    this.#endFigure(this.#figure);
+    const figure = {
+      signal,
+      settings: this.settings,
+      soon: null,
+      formatRow: null,
+      presetRow: null,
+      presets: '',
+      mark: null,
+      tooltips: false,
+      image: null,
+      output: null,
+      button: null,
+      status: null,
+      frame: null,
+      url: '',
+      request: 0,
+      running: false,
+      fits: true,
+      error: '',
+      size: null,
+      stops: [],
+    };
+    this.#figure = figure;
+    signal.addEventListener('abort', () => this.#endFigure(figure), { once: true });
+    return figure;
+  }
+
+  // The draw is shown: the tab follows the options and the size of the canvas, and asks for its first preview
+  // one frame later.
+  #startFigure(figure) {
+    if (figure.signal.aborted) return;
+    const settings = figure.settings;
+    figure.soon = frameThrottle(() => this.#syncFigure(figure, true));
+    for (const key of FIGURE_KEYS) {
+      // The exporter's keys tell that they changed, not the value: it is read from the store.
+      const stop = settings?.subscribe?.(key, () => {
+        if (key === PRESET) this.#fillCustomSize(figure, settings.get(PRESET));
+        figure.soon?.();
+      });
+      if (typeof stop === 'function') figure.stops.push(stop);
+    }
+    const helios = this.helios;
+    for (const event of ['resize', 'network:replaced']) {
+      const stop = helios?.on?.(event, () => figure.soon?.());
+      if (typeof stop === 'function') figure.stops.push(stop);
+    }
+    this.#syncFigure(figure, false);
+    figure.soon();
+  }
+
+  #endFigure(figure) {
+    if (!figure) return;
+    if (this.#figure === figure) this.#figure = null;
+    figure.soon?.cancel();
+    figure.soon = null;
+    for (const stop of figure.stops) stop();
+    figure.stops = [];
+    // A request still running finds its figure gone, and draws nothing.
+    figure.request += 1;
+    figure.frame?.remove();
+    figure.frame = null;
+    if (figure.url) URL.revokeObjectURL(figure.url);
+    figure.url = '';
+    figure.image?.removeAttribute('src');
+  }
+
+  // Custom starts from the size that was shown: the two number rows have values to edit.
+  #fillCustomSize(figure, value) {
+    const settings = figure.settings;
+    if (value !== 'custom' || !figure.size || !settings) return;
+    if (settings.get(WIDTH) == null) settings.set(WIDTH, figure.size.width, { source: 'ui' });
+    if (settings.get(HEIGHT) == null) settings.set(HEIGHT, figure.size.height, { source: 'ui' });
+  }
+
+  // Patches what follows the options: the size presets, the Output, the SVG warning, "Export", the status and
+  // the crop; then asks for a preview.
+  #syncFigure(figure, preview) {
+    if (figure.signal.aborted || this.#figure !== figure) return;
+    const exporter = this.helios?.behavior?.exporter ?? null;
+    if (!exporter) return;
+    let resolved;
+    try {
+      resolved = exporter.getResolvedOptions();
+    } catch (error) {
+      figure.error = messageOf(error);
+      this.#syncStatus(figure);
+      return;
+    }
+    figure.size = { width: resolved.width, height: resolved.height };
+    const text = this.t('view.export.figure.outputSize', { width: resolved.width, height: resolved.height });
+    if (figure.output && figure.output.textContent !== text) figure.output.textContent = text;
+    const presets = this.#presetOptions();
+    const signature = JSON.stringify(presets);
+    if (signature !== figure.presets) {
+      figure.presets = signature;
+      if (figure.presetRow) figure.presetRow.props = { options: presets };
+    }
+    this.#syncWarning(figure, resolved.format === 'svg' ? String(resolved.svgWarning ?? '') : '');
+    figure.fits = resolved.fitsCapability === true;
+    figure.error = '';
+    this.#syncStatus(figure);
+    this.#syncFrame(figure, resolved);
+    if (preview && figure.fits) this.#requestPreview(figure, resolved);
+  }
+
+  #syncWarning(figure, message) {
+    const mark = figure.mark;
+    if (!mark) return;
+    mark.hidden = !message;
+    if (message) {
+      mark.setAttribute('aria-label', message);
+      // The tooltip service shows the name; without one the browser's tooltip does.
+      if (!figure.tooltips) mark.setAttribute('title', message);
+    } else {
+      mark.removeAttribute('aria-label');
+      mark.removeAttribute('title');
+    }
+  }
+
+  // "Export" is there to press when the size fits and no export runs; the status says why it is not, or what failed.
+  #syncStatus(figure) {
+    const { button, status } = figure;
+    if (button) {
+      const disabled = figure.running || !figure.fits;
+      if (button.disabled !== disabled) button.disabled = disabled;
+      if (button.busy !== figure.running) button.busy = figure.running;
+    }
+    if (status) {
+      const text = figure.error || (figure.fits ? '' : this.t('view.export.figure.tooLarge'));
+      if (status.textContent !== text) status.textContent = text;
+    }
+  }
+
+  // The crop of the figure over the graph, while "Show crop on graph" is on.
+  #syncFrame(figure, resolved) {
+    const on = figure.settings?.get?.(SHOW_FRAME) === true;
+    const layer = this.helios?.layers?.overlay ?? null;
+    const rect = resolved?.previewRect ?? null;
+    if (!on || !layer || !rect) {
+      figure.frame?.remove();
+      figure.frame = null;
+      return;
+    }
+    figure.frame ??= this.el('div', { class: 'helios-export-view__frame', 'aria-hidden': 'true' });
+    if (figure.frame.parentNode !== layer) layer.append(figure.frame);
+    Object.assign(figure.frame.style, {
+      left: `${rect.x}px`,
+      top: `${rect.y}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+    });
+  }
+
+  // A newer request discards an older one's result, and nothing is drawn after the tab or the view went.
+  async #requestPreview(figure, resolved) {
+    const helios = this.helios;
+    if (typeof helios?.exportFigurePreviewBlob !== 'function') return;
+    figure.request += 1;
+    const id = figure.request;
+    const current = () => id === figure.request && !figure.signal.aborted && this.#figure === figure && Boolean(figure.image?.isConnected);
+    let blob;
+    try {
+      blob = await helios.exportFigurePreviewBlob(resolved, { ...PREVIEW_SIZE });
+    } catch (error) {
+      if (!current()) return;
+      figure.error = messageOf(error);
+      this.#syncStatus(figure);
+      return;
+    }
+    if (!current() || !(blob instanceof Blob)) return;
+    const previous = figure.url;
+    figure.url = URL.createObjectURL(blob);
+    figure.image.src = figure.url;
+    if (previous) URL.revokeObjectURL(previous);
+  }
+
+  // --- inside: options and names ---------------------------------------------------
+
+  #formatOptions() {
+    const given = Array.isArray(this.formats) && this.formats.length ? this.formats : null;
+    const list = given ?? this.settings?.entry?.(FORMAT)?.ui?.options ?? [];
+    return list.map((choice) => {
+      const value = choice && typeof choice === 'object' ? choice.value : choice;
+      const name = FORMAT_NAMES[value];
+      return { value, label: name ? this.t(name) : String(choice?.label ?? value).toUpperCase() };
+    });
+  }
+
+  #presetOptions() {
+    const presets = this.helios?.behavior?.exporter?.getCapabilities?.()?.presets ?? [];
+    return presets.map((preset) => {
+      const name = PRESET_NAMES[preset.id];
+      return { value: preset.id, label: name ? this.t(name) : String(preset.label ?? preset.id) };
+    });
+  }
+
+  // The options of a key as its entry lists them, with the names of this view.
+  #choices(key, names) {
+    const options = this.settings?.entry?.(key)?.ui?.options;
+    if (!Array.isArray(options)) return [];
+    return options.map((choice) => {
+      const value = choice && typeof choice === 'object' ? choice.value : choice;
+      const name = names[value];
+      return { value, label: name ? this.t(name) : String(choice?.label ?? value) };
+    });
+  }
+
+  #networkFormats() {
+    const formats = this.helios?.networkFileFormats?.();
+    return Array.isArray(formats) ? formats : [];
+  }
+
+  // "bxnet: binary, smallest, keeps every attribute": a line of the view's for a known format, the engine's otherwise.
+  #formatLine(id) {
+    const entry = this.#networkFormats().find((format) => format.id === id) ?? null;
+    if (!entry) return '';
+    const key = NETWORK_FORMAT_LINES[entry.id];
+    return key ? this.t(key) : this.t('view.export.network.format.other', { id: entry.id, description: entry.description ?? '' });
+  }
+
+  #networkBaseName() {
+    const current = this.context('documents')?.current?.() ?? null;
+    const name = current?.name || this.helios?.networkFile?.()?.baseName || '';
+    return fileBaseName(name, 'network');
+  }
+
+  #syncDocumentName() {
+    const shown = this.#workspace;
+    if (!shown) return;
+    const name = this.context('documents')?.current?.()?.name || this.t('view.export.workspace.untitled');
+    if (shown.title.textContent !== name) shown.title.textContent = name;
+  }
+
+  // --- inside: the rest ----------------------------------------------------------
+
+  #allowed(tab) {
+    return tabAllowed(tab, this.context('capabilities') ?? null, this.context('documents') ?? null);
+  }
+
+  #unavailable() {
+    return this.el('p', { class: 'helios-view__note', text: this.t('view.export.unavailable') });
+  }
+
+  #busy(button, busy) {
+    if (!button) return;
+    button.busy = busy;
+    button.disabled = busy;
+  }
+
+  // The keys of the view's state, registered once, for as long as its panel is registered.
+  #ensureState(ui) {
+    const settings = this.settings;
+    if (!settings || typeof settings.register !== 'function') return;
+    const implicit = ui?.implicit ?? null;
+    for (const [key, entry] of Object.entries(UI_STATE)) {
+      if (settings.entry(key)) continue;
+      const remove = settings.register(key, { ...entry, scope: 'session', persist: false }, implicit ? { owner: implicit.owner } : {});
+      implicit?.add?.(key, entry.default, remove);
+    }
+  }
+}

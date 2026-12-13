@@ -238,6 +238,45 @@ test.describe('panel', () => {
     expect(await shown()).toEqual([['history', 'history', 'History'], ['summary', 'summary', 'Summary'], ['history', 'history', 'History']]);
   });
 
+  test('a tab whose capabilities the scope lacks is not listed; it returns with the capability, and a shown tab that goes gives way to the first', async ({ page }) => {
+    await mountCustom(page, `({ lib, el }) => {
+      const spec = (${LAB})(el);
+      return window.__record(el(lib.HeliosPanel, { id: 'gated', view: { ...spec, id: 'lab.gated', tabRequires: { parameters: ['lab'], history: ['files'] } } }));
+    }`, { settings: SETTINGS, width: 322 });
+    const panel = page.locator('#gated');
+    // The scope may use files and lacks "lab": that tab is not listed, and asking for it shows the first tab.
+    await page.evaluate(() => { window.__ui.scope.capabilities = { lab: false }; });
+    await expect(panel.getByRole('tab')).toHaveText(['Summary', 'History']);
+    await page.evaluate(() => { document.getElementById('gated').show('parameters'); });
+    await frames(page);
+    expect(await page.evaluate(() => [document.getElementById('gated').tab, document.getElementById('gated').getAttribute('data-tab')])).toEqual(['summary', 'summary']);
+    // With the capability the tab is listed in its place and can be shown.
+    await page.evaluate(() => { window.__ui.scope.capabilities = { lab: true }; });
+    await expect(panel.getByRole('tab')).toHaveText(['Summary', 'Parameters', 'History']);
+    await panel.getByRole('tab', { name: 'Parameters' }).click();
+    await expect(panel.getByRole('tab', { name: 'Parameters' })).toHaveAttribute('aria-selected', 'true');
+    const before = await life(page);
+    // The capability goes while its tab is shown: the first tab is shown, and the lifetime of the tab ends once.
+    await page.evaluate(() => { window.__ui.scope.capabilities = { lab: false }; });
+    await expect(panel.getByRole('tab')).toHaveText(['Summary', 'History']);
+    await expect(panel.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+    const after = await life(page);
+    expect(after.stops.length - before.stops.length).toBe(1);
+    expect(after.stops.at(-1)).toBe('parameters');
+    expect(after.starts.at(-1)).toBe('summary');
+    // A capability that changes nothing of the tabs draws nothing again.
+    await page.evaluate(() => { window.__ui.scope.capabilities = { lab: false, other: true }; });
+    await frames(page);
+    expect((await life(page)).starts.length).toBe(after.starts.length);
+    // When no tab can be used, the first stays.
+    await page.evaluate(() => {
+      const panel = document.getElementById('gated');
+      panel.view = { ...window.__lab, id: 'lab.none', tabRequires: { summary: ['lab'], parameters: ['lab'], history: ['lab'] } };
+    });
+    await frames(page);
+    expect(await page.evaluate(() => [document.getElementById('gated').tab, document.getElementById('gated').querySelectorAll('[role="tab"]').length])).toEqual(['summary', 0]);
+  });
+
   test('panels-panel-07: the width is limited to 240 to 650 pixels', async ({ page }) => {
     await mountCustom(page, lab(), { settings: SETTINGS, width: 322 });
     expect(await page.evaluate(() => {

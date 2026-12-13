@@ -71,7 +71,7 @@ test.describe('commands, shortcuts and capabilities of a workspace', () => {
       values: [false, false, true, false],
       shortcuts: [true, true],
       // The built-in shortcuts, then the host's.
-      bindings: [['panel.next', 'F6'], ['panel.previous', 'Shift+F6'], ['selection.clear', 'Escape'], ['selection.delete', 'Delete'], ['selection.delete', 'Backspace'], ['lab.snapshot', 'Mod+Shift+S']],
+      bindings: [['panel.next', 'F6'], ['panel.previous', 'Shift+F6'], ['workspace.save', 'Mod+S'], ['network.open', 'Mod+O'], ['selection.clear', 'Escape'], ['selection.delete', 'Delete'], ['selection.delete', 'Backspace'], ['lab.snapshot', 'Mod+Shift+S']],
       target: 'element',
       outside: [true, true, false, null],
     });
@@ -169,8 +169,8 @@ test.describe('commands, shortcuts and capabilities of a workspace', () => {
       const ui = window.__interface;
       window.__canDelete = true;
       window.__defaults = [];
-      ui.commands.register({ id: 'workspace.save', label: 'Save workspace', shortcut: 'Mod+S', run: (event) => { window.__ran.push(['save', event?.type ?? null]); } });
       // The host's own, in place of the built-in ones.
+      ui.commands.set({ id: 'workspace.save', label: 'Save workspace', shortcut: 'Mod+S', run: (event) => { window.__ran.push(['save', event?.type ?? null]); } });
       ui.commands.set({ id: 'selection.delete', label: 'Delete selection', shortcut: ['Delete', 'Backspace'], enabled: () => window.__canDelete, run: () => { window.__ran.push(['delete']); } });
       ui.commands.set({ id: 'selection.clear', label: 'Clear selection', shortcut: 'Escape', shortcutScope: 'canvas', run: () => { window.__ran.push(['clear']); } });
       // What the browser would have done with the key, had no command taken it.
@@ -240,7 +240,7 @@ test.describe('commands, shortcuts and capabilities of a workspace', () => {
     await mountInterfaces(page, { count: 2 });
     await page.evaluate(() => {
       window.__interfaces.forEach((ui, index) => {
-        ui.commands.register({ id: 'workspace.save', label: 'Save workspace', shortcut: 'Mod+S', run: () => { window.__ran.push(`save ${index}`); } });
+        ui.commands.set({ id: 'workspace.save', label: 'Save workspace', shortcut: 'Mod+S', run: () => { window.__ran.push(`save ${index}`); } });
       });
       window.addEventListener('keydown', (event) => { if (event.key === 's' && (event.metaKey || event.ctrlKey)) event.preventDefault(); });
     });

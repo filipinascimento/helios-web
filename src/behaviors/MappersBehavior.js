@@ -7,7 +7,7 @@ import {
   serializeChannelConfig,
   serializeMapperCollection,
 } from './mapperBehaviorShared.js';
-import { shallowCloneChannelConfig } from '../ui/utils/channelConfig.js';
+import { shallowCloneChannelConfig } from './channelConfig.js';
 
 function snapshotState(helios) {
   return {

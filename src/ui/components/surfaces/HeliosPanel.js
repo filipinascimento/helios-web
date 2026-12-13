@@ -1,7 +1,7 @@
 import { firstFocusable } from '../../core/focus.js';
 import {
   MAIN_TAB, PANEL_DEFAULT_WIDTH, clampPanelWidth, normalizePanelDock, normalizePanelSpec, normalizePanelState,
-  panelTabHasColumns, panelTabs, resolvePanel,
+  panelTabHasColumns, resolvePanel, usablePanelTabs,
 } from '../../core/panelSpec.js';
 import { isExplicit, setInternal } from '../../core/properties.js';
 import { followReasons } from '../../core/reasons.js';
@@ -212,6 +212,7 @@ export class HeliosPanel extends HeliosSurface {
   #adopted = null;            // in a section's panel: the group that was handed over
 
   #stopRegistry = null;
+  #stopCapabilities = null;
   #heliosWatch = null;
   #pendingRefresh = false;
   #scrollBack = 0;            // where the content was scrolled to before a redraw
@@ -278,6 +279,7 @@ export class HeliosPanel extends HeliosSurface {
     });
     this.#watchRegistry();
     this.#watchHelios();
+    this.#watchCapabilities();
     // The registry may have changed while the panel was out of the document.
     if (typeof this.view === 'string') this.#stale = true;
     // A panel shows itself while it is in the document, unless it was closed.
@@ -289,6 +291,8 @@ export class HeliosPanel extends HeliosSurface {
   disconnected() {
     this.#stopRegistry?.();
     this.#stopRegistry = null;
+    this.#stopCapabilities?.();
+    this.#stopCapabilities = null;
     this.#heliosWatch?.abort();
     this.#heliosWatch = null;
     this.#redrawSoon.cancel();
@@ -306,6 +310,9 @@ export class HeliosPanel extends HeliosSurface {
     } else if (key === 'settings' || key === 'helios') {
       if (key === 'helios') this.#watchHelios();
       this.#needsPaint = true;
+    } else if (key === 'capabilities') {
+      this.#watchCapabilities();
+      return;
     } else {
       return;
     }
@@ -715,6 +722,25 @@ export class HeliosPanel extends HeliosSurface {
     }) ?? null;
   }
 
+  // What the scope can do decides which tabs are listed.
+  #watchCapabilities() {
+    this.#stopCapabilities?.();
+    this.#stopCapabilities = this.context('capabilities')?.subscribe?.(() => this.#syncTabs()) ?? null;
+    this.#syncTabs();
+  }
+
+  // The tabs the scope can use. When the list differs, the tab bar is written again, and a tab that is no longer
+  // listed gives way to the first that is.
+  #syncTabs() {
+    const spec = this.#spec;
+    const next = spec && !this.#section ? usablePanelTabs(spec, this.context('capabilities') ?? null) : NO_TABS;
+    const before = this.#tabList;
+    if (next.length === before.length && next.every((tab, index) => tab.id === before[index].id && tab.label === before[index].label && tab.icon === before[index].icon)) return;
+    this.#tabList = next.length ? Object.freeze(next) : NO_TABS;
+    if (this.#shown && !next.some((tab) => tab.id === this.#shown)) this.#needsPaint = true;
+    this.requestUpdate();
+  }
+
   // What the instance shows has changed: the view is asked to follow.
   #watchHelios() {
     this.#heliosWatch?.abort();
@@ -776,7 +802,7 @@ export class HeliosPanel extends HeliosSurface {
     this.#section = section;
     this.#problem = problem;
     this.#adopted = null;
-    this.#tabList = spec && !section ? Object.freeze(panelTabs(spec)) : NO_TABS;
+    this.#tabList = spec && !section ? Object.freeze(usablePanelTabs(spec, this.context('capabilities') ?? null)) : NO_TABS;
     if (spec || problem || hadView) this.#needsPaint = true;
     if (!spec) return;
     const entry = section ? spec.sections[section] : null;
@@ -799,7 +825,9 @@ export class HeliosPanel extends HeliosSurface {
         panel: this,
       }) ?? remembered;
     }
-    return Object.hasOwn(spec.tabs, resolved) ? resolved : Object.keys(spec.tabs)[0];
+    // A tab the scope cannot use is not shown: the first that it can use is.
+    const listed = this.#tabList;
+    return listed.some((tab) => tab.id === resolved) ? resolved : listed[0]?.id ?? Object.keys(spec.tabs)[0];
   }
 
   // Attributes, the header and the names: cheap, and only what differs is written.

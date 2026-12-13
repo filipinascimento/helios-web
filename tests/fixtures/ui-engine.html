@@ -16,10 +16,11 @@
       // A page that makes Helios instances with the options a test gives:
       // ?renderer=webgl&mode=2d, then `await window.__ui.create({ quickControls: { zoom: false } })`.
       import { lib, createHelios, AttributeType } from '../../docs/ui-gallery/states.js';
+      import { registerColormap } from '../../src/index.js';
 
       const params = new URLSearchParams(location.search);
-      // `AttributeType` is what a test defines an attribute of the network with.
-      const ui = { lib, helios: null, AttributeType };
+      // `AttributeType` is what a test defines an attribute of the network with; `registerColormap` is the engine's.
+      const ui = { lib, helios: null, AttributeType, registerColormap };
       window.__ui = ui;
       // Never returns the instance: a test reads it from `window.__ui.helios`.
       ui.create = async (options = {}, { width = 640, height = 420 } = {}) => {

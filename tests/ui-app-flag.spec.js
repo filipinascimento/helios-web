@@ -2,12 +2,28 @@
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
+// The labels the rail shows for the panels an interface has: by group (Project, Data, View, Output), in the order they
+// were registered within a group, then the "Arrange" button.
+const expectedRail = (ui) => {
+  const groups = ['Project', 'Data', 'View', 'Output'];
+  return ui.panels.list()
+    .map((spec, index) => ({ spec, index }))
+    .sort((a, b) => (groups.indexOf(a.spec.group) - groups.indexOf(b.spec.group)) || (a.index - b.index))
+    .map(({ spec }) => spec.shortName || spec.name)
+    // The actions come after the panels: opening and saving a network, where the host allows files.
+    .concat(ui.capabilities.allows(['files']) ? ['network.open', 'network.save'].filter((id) => ui.commands.has(id)).map((id) => ui.commands.get(id).label) : [])
+    .concat('Arrange');
+};
+
 const ready = (page) => page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready === true || window.__HELIOS_DIAGNOSTICS__?.error);
 
 // What the app shows as its interface.
-const read = (page) => page.evaluate(() => {
+const read = (page) => page.evaluate((expectedRailSource) => {
   const rail = document.querySelector('helios-navigation-rail');
+  // eslint-disable-next-line no-new-func
+  const expectedRail = new Function(`return (${expectedRailSource})`)();
   return {
+    expectedRail: typeof window.__heliosUI?.panels?.list === 'function' ? expectedRail(window.__heliosUI) : null,
     error: window.__HELIOS_DIAGNOSTICS__?.error ?? null,
     workspace: document.querySelectorAll('helios-workspace').length,
     preset: window.__heliosUI?.preset?.id ?? null,
@@ -16,7 +32,7 @@ const read = (page) => page.evaluate(() => {
     factories: typeof window.__heliosUI?.createCameraPanel,
     selectionPanel: Boolean(window.__heliosSelectionPanel),
   };
-});
+}, expectedRail.toString());
 
 test.describe('the app flag for the workspace interface', () => {
   test('?interface=studio boots the app with the workspace interface, and a panel of it changes the instance', async ({ page }) => {
@@ -28,7 +44,9 @@ test.describe('the app flag for the workspace interface', () => {
     const app = await read(page);
     expect(app.error).toBeNull();
     expect([app.workspace, app.preset, app.toolbars, app.selectionPanel]).toEqual([1, 'studio', 1, false]);
-    expect(app.rail).toEqual(['Mapping', 'Layout', 'Scene', 'Arrange']);
+    // Every registered panel is in the rail, in the order of the groups.
+    expect(app.rail).toEqual(app.expectedRail);
+    expect(app.rail).toEqual(expect.arrayContaining(['Mapping', 'Layout', 'Scene', 'Arrange']));
 
     // The rail opens a panel; its control writes the state of the instance.
     await page.locator('helios-navigation-rail').getByRole('button', { name: 'Scene & effects' }).click();

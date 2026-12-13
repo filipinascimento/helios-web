@@ -30,7 +30,7 @@ test('core-capabilities: without an instance only what the host allows is there'
   const capabilities = new Capabilities();
   assert.deepEqual(Object.keys(capabilities.snapshot()), [...CAPABILITIES]);
   assert.deepEqual(capabilities.snapshot(), {
-    helios: false, network: false, storage: false, editing: false, selection: false, files: true, sessions: false, sync: false, export: false, '3d': false,
+    helios: false, network: false, storage: false, editing: false, selection: false, files: true, sessions: false, documents: false, sync: false, export: false, '3d': false,
   });
   assert.equal(capabilities.helios, null);
   assert.equal(capabilities.has('lab.gpu'), false);
@@ -44,7 +44,7 @@ test('core-capabilities: they are read from the instance, and follow its events'
   const helios = instance({ behaviors: ['selection', 'exporter'] });
   const capabilities = new Capabilities({ helios });
   assert.deepEqual(capabilities.snapshot(), {
-    helios: true, network: true, storage: true, editing: false, selection: true, files: true, sessions: true, sync: false, export: true, '3d': false,
+    helios: true, network: true, storage: true, editing: false, selection: true, files: true, sessions: true, documents: false, sync: false, export: true, '3d': false,
   });
   const heard = [];
   const stop = capabilities.subscribe(({ changed }) => heard.push(changed));
@@ -84,6 +84,26 @@ test('core-capabilities: a dummy storage is no storage, and sessions need storag
   assert.deepEqual([real.has('storage'), real.has('sessions')], [true, false]);
   const none = new Capabilities({ helios: instance({ storage: null }) });
   assert.equal(none.has('storage'), false);
+});
+
+test('core-capabilities: documents is what the scope says, and a host can only turn it off', () => {
+  const capabilities = new Capabilities({ helios: instance() });
+  const changes = [];
+  capabilities.subscribe(({ changed }) => changes.push(changed));
+  assert.equal(capabilities.has('documents'), false);
+  // A host cannot claim a document model the scope does not have.
+  capabilities.set('documents', true);
+  assert.equal(capabilities.has('documents'), false);
+  capabilities.documents = true;
+  assert.deepEqual([capabilities.documents, capabilities.has('documents'), capabilities.allows(['files', 'documents'])], [true, true, true]);
+  capabilities.set('documents', false);
+  assert.equal(capabilities.has('documents'), false);
+  capabilities.set('documents', null);
+  assert.equal(capabilities.has('documents'), true);
+  capabilities.documents = false;
+  assert.equal(capabilities.has('documents'), false);
+  assert.deepEqual(changes, [['documents'], ['documents'], ['documents'], ['documents']]);
+  assert.equal(new Capabilities({ documents: true }).has('documents'), true);
 });
 
 test('core-capabilities: the host sets, overrides and adds capabilities', () => {

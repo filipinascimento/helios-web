@@ -1,5 +1,5 @@
 import { Mapper } from '../pipeline/Mapper.js';
-import { shallowCloneChannelConfig } from '../ui/utils/channelConfig.js';
+import { shallowCloneChannelConfig } from './channelConfig.js';
 
 function cloneSerializable(value) {
   if (Array.isArray(value)) return value.map((entry) => cloneSerializable(entry));

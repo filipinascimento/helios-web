@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  UIRegistry, normalizePanelSpec, panelTabs, panelTabHasColumns, resolvePanel, MAIN_TAB,
+  UIRegistry, normalizePanelSpec, panelTabs, usablePanelTabs, panelTabHasColumns, resolvePanel, MAIN_TAB,
   clampPanelWidth, normalizePanelDock, normalizePanelState, PANEL_DOCKS, PANEL_WIDTH_RANGE,
 } from '../src/ui/index.js';
 
@@ -63,6 +63,35 @@ test('section 8.1: an entry that is not valid throws a TypeError that names the 
   // A schema is content too.
   registry.panels.register({ id: 'lab.settings', name: 'Settings', schema: { id: 'lab.settings', sections: [] } });
   assert.equal(registry.panels.get('lab.settings').tabs.main, 'Settings');
+});
+
+test('tabRequires: the capabilities of a tab are checked and kept, and usablePanelTabs lists the tabs a scope can use', () => {
+  const render = () => {};
+  const tabs = { figure: 'Figure', network: 'Network', workspace: 'Workspace' };
+  const spec = normalizePanelSpec({ id: 'lab.export', name: 'Export', tabs, tabIcons: { figure: 'export' }, tabRequires: { network: ['files'], workspace: ['files', 'documents'] }, render });
+  assert.deepEqual(spec.tabRequires, { network: ['files'], workspace: ['files', 'documents'] });
+  assert.ok(Object.isFrozen(spec.tabRequires) && Object.isFrozen(spec.tabRequires.workspace));
+  assert.deepEqual(normalizePanelSpec({ id: 'lab.plain', name: 'Plain', render }).tabRequires, {});
+  const scope = (names) => ({ allows: (needs) => needs.every((name) => names.includes(name)) });
+  assert.deepEqual(usablePanelTabs(spec, scope(['files', 'documents'])).map((tab) => tab.id), ['figure', 'network', 'workspace']);
+  assert.deepEqual(usablePanelTabs(spec, scope(['files'])), [{ id: 'figure', label: 'Figure', icon: 'export' }, { id: 'network', label: 'Network' }]);
+  assert.deepEqual(usablePanelTabs(spec, scope([])).map((tab) => tab.id), ['figure']);
+  // Without capabilities every tab is listed, as panelTabs lists them.
+  assert.deepEqual(usablePanelTabs(spec), panelTabs(spec));
+  // A panel keeps a tab: when none can be used, the first stays.
+  const gated = normalizePanelSpec({ id: 'lab.gated', name: 'Gated', tabs, tabRequires: { figure: ['x'], network: ['x'], workspace: ['x'] }, render });
+  assert.deepEqual(usablePanelTabs(gated, scope([])).map((tab) => tab.id), ['figure']);
+  for (const [tabRequires, message] of [
+    [['files'], /tab capabilities of the panel "lab.bad"/],
+    [{ missing: ['files'] }, /capabilities for the tab "missing"/],
+    [{ figure: 'files' }, /capabilities of the tab "figure"/],
+    [{ figure: [''] }, /capabilities of the tab "figure"/],
+  ]) {
+    assert.throws(() => normalizePanelSpec({ id: 'lab.bad', name: 'Bad', tabs, tabRequires, render }), (error) => error instanceof TypeError && message.test(error.message), JSON.stringify(tabRequires));
+  }
+  // A view class names them with a static member.
+  class Gated { static id = 'lab.view'; static title = 'View'; static tabs = { one: 'One', two: 'Two' }; static tabRequires = { two: ['editing'] }; }
+  assert.deepEqual(normalizePanelSpec(Gated).tabRequires, { two: ['editing'] });
 });
 
 test('a view class registers through its static members', () => {

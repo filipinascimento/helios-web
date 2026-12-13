@@ -10,6 +10,7 @@ import {
   paletteBackground,
   paletteCatalog,
   paletteColorToCss,
+  paletteColorToValue,
   paletteEntries,
   paletteLabel,
   paletteMatches,
@@ -31,6 +32,13 @@ test('the entries of the engine carry key, label, family and kind', () => {
   assert.equal(colors.length, 12);
   for (const color of colors) assert.match(color, /^(rgb|#)/);
   assert.equal(viridis.colors().length, 12, 'a strip samples twelve colours');
+  // The same colours as a mapper configuration takes them: four numbers from 0 to 1.
+  const values = byKey.get('category18').values(18);
+  assert.equal(values.length, 18);
+  for (const value of values) {
+    assert.ok(Array.isArray(value) && value.length === 4 && value.every((part) => part >= 0 && part <= 1));
+  }
+  assert.equal(paletteColorToCss(values[0]), byKey.get('category18').colors(18)[0]);
   assert.ok(Object.isFrozen(viridis));
 });
 
@@ -114,6 +122,13 @@ test('a list of colours is a palette', () => {
   const palette = colorListPalette('current', 'Workspace colors', ['#ef8fa7', [0, 0, 1, 1]]);
   assert.deepEqual({ key: palette.key, label: palette.label, kind: palette.kind }, { key: 'current', label: 'Workspace colors', kind: 'categorical' });
   assert.deepEqual(palette.colors(), ['#ef8fa7', 'rgb(0 0 255 / 1)']);
+  const [pink, blue] = palette.values();
+  assert.deepEqual([pink.map((part) => Math.round(part * 255)), blue], [[239, 143, 167, 255], [0, 0, 1, 1]]);
+  // A copy each time, and text only a browser can read stays as it is.
+  blue[0] = 1;
+  assert.deepEqual(palette.values()[1], [0, 0, 1, 1]);
+  assert.deepEqual(colorListPalette('named', 'Named', ['rebeccapurple']).values(), ['rebeccapurple']);
+  assert.deepEqual(paletteColorToValue('#fff'), [1, 1, 1, 1]);
 });
 
 test('registerPalettes fills the palettes of a registry, and its remover empties them', () => {

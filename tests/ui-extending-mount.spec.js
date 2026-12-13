@@ -77,8 +77,8 @@ test.describe('extending: panels in the layout of the host', () => {
     expect(out.places).toEqual(['scene', 'layout', 'legends']);
     expect(out.over).toBe(0);
     expect(out.drawn).toBe(0);
-    // The section alone: the switch, the six kinds, and the five rows of the disclosure.
-    expect(out.legendRows).toBe(12);
+    // The section alone: the switch, the six kinds, and the six rows of the disclosure.
+    expect(out.legendRows).toBe(13);
 
     // Rule 5 of file 07: no close, pin or arrange button unless the host asks. The header collapses the panel.
     const side = page.locator('#sidebar');

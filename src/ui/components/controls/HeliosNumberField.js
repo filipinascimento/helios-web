@@ -34,6 +34,14 @@ export class HeliosNumberField extends HeliosControl {
     digits: { type: Number, default: 4 },
     /** Shows the value rounded to this many decimals when not editing, instead of `digits` significant digits: 3 shows -113.243 and 0.577. */
     decimals: { type: Number },
+    /**
+     * The field may be empty: its value is then `null`, and clearing the text
+     * commits `null`. A field bound to a key whose default is `null` (a width
+     * that follows something else until one is given) is optional by itself.
+     */
+    optional: { type: Boolean, default: false },
+    /** Shown while an optional field is empty. */
+    placeholder: { type: String, default: '' },
   };
 
   #input;
@@ -90,13 +98,21 @@ export class HeliosNumberField extends HeliosControl {
 
   updateControl() {
     const input = this.#input;
+    const empty = this.optional && optionalNumber(this.value) === undefined;
     const value = optionalNumber(this.value) ?? 0;
     const min = optionalNumber(this.min);
     const max = optionalNumber(this.max);
     input.disabled = this.blocked;
     input.readOnly = this.readOnly || this.busy;
-    input.setAttribute('aria-valuenow', String(value));
-    input.setAttribute('aria-valuetext', this.formatValue(value));
+    input.placeholder = this.placeholder;
+    // An empty field has no value to announce.
+    if (empty) {
+      input.removeAttribute('aria-valuenow');
+      input.removeAttribute('aria-valuetext');
+    } else {
+      input.setAttribute('aria-valuenow', String(value));
+      input.setAttribute('aria-valuetext', this.formatValue(value));
+    }
     if (min === undefined) input.removeAttribute('aria-valuemin');
     else input.setAttribute('aria-valuemin', String(min));
     if (max === undefined) input.removeAttribute('aria-valuemax');
@@ -106,12 +122,14 @@ export class HeliosNumberField extends HeliosControl {
 
   normalizeValue(value) {
     let number = optionalNumber(value);
+    if (number === undefined && this.optional) return null;
     if (number === undefined) number = optionalNumber(this.defaultValue) ?? 0;
     if (this.wholeNumbers) number = Math.round(number);
     return clean(clamp(number, optionalNumber(this.min), optionalNumber(this.max)));
   }
 
   formatValue(value) {
+    if (this.optional && optionalNumber(value) === undefined) return '';
     const number = optionalNumber(value) ?? 0;
     const decimals = optionalNumber(this.decimals);
     const text = decimals === undefined
@@ -153,8 +171,10 @@ export class HeliosNumberField extends HeliosControl {
     if (!this.#editing) return;
     this.#editing = false;
     const parsed = this.parseValue(this.#input.value);
+    // An optional field that was cleared holds nothing.
+    if (parsed === undefined && this.optional && this.#input.value.trim() === '') this.commit(null);
     // Text that is not a number restores the stored value and dispatches nothing.
-    if (parsed === undefined) this.#draft(undefined);
+    else if (parsed === undefined) this.#draft(undefined);
     else this.commit(parsed);
   }
 
@@ -183,7 +203,8 @@ export class HeliosNumberField extends HeliosControl {
     event.preventDefault();
     if (this.blocked || this.readOnly || this.busy) return;
     const typed = this.#editing ? this.parseValue(this.#input.value) : undefined;
-    const base = typed ?? optionalNumber(this.value) ?? 0;
+    // An empty optional field starts from its least value.
+    const base = typed ?? optionalNumber(this.value) ?? optionalNumber(this.min) ?? 0;
     let step = optionalNumber(this.step);
     if (step === undefined || step <= 0) step = this.wholeNumbers ? 1 : lastDigitStep(base, this.digits);
     if (event.shiftKey && Math.abs(count) === 1) step = this.wholeNumbers ? 1 : step / 10;

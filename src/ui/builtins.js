@@ -6,7 +6,10 @@ import { defaultRegistry } from './core/registry.js';
 import { registerBuiltinTools } from './components/bars/builtinTools.js';
 import { HeliosCanvasToolbar } from './components/bars/HeliosCanvasToolbar.js';
 import { registerBuiltinControls } from './components/controls/kinds.js';
+import { registerBuiltinAnalysisMethods } from './components/data/analysis/registration.js';
+import { registerBuiltinGenerators } from './components/data/generators/builtinGenerators.js';
 import { registerBuiltinArrangements } from './components/docks/arrangements.js';
+import { registerBuiltinChannelMethods } from './components/editors/channelMethodRegistry.js';
 import { HeliosDirectionGlobe } from './components/editors/HeliosDirectionGlobe.js';
 import { HeliosPalettePicker } from './components/editors/HeliosPalettePicker.js';
 import { HeliosDialog } from './components/windows/HeliosDialog.js';
@@ -31,7 +34,7 @@ export const BUILTIN_COMPONENTS = Object.freeze({
 });
 
 /**
- * Registers the built-in controls, components, arrangements, tools and presets in a registry. Entries that
+ * Registers the built-in controls, components, arrangements, tools, presets and analysis methods in a registry. Entries that
  * are already there are kept. `defineHeliosUI()` does this for the default
  * registry; a page that defines single classes with `defineElement` calls it
  * when it wants a settings row to find every control kind, or a mark to find
@@ -52,5 +55,8 @@ export function registerBuiltins(registry = defaultRegistry) {
   registerBuiltinArrangements(registry);
   registerBuiltinTools(registry);
   registerBuiltinPresets(registry);
+  registerBuiltinAnalysisMethods(registry);
+  registerBuiltinChannelMethods(registry);
+  registerBuiltinGenerators(registry);
   return registry;
 }

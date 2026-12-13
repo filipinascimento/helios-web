@@ -78,6 +78,7 @@ import {
 import { normalizeAmbientOcclusionMode } from './rendering/engine/AmbientOcclusionMode.js';
 import { normalizeAmbientOcclusionQuality } from './rendering/engine/AmbientOcclusionQuality.js';
 import { renderVectorGraph } from './export/vectorFigure.js';
+import { colormaps as COLORMAPS, watchColormaps } from './colors/colormaps.js';
 import {
   buildFigureExportPresetList,
   getFigureExportCapability,
@@ -404,15 +405,22 @@ function serializeMapperCollectionState(collection) {
   return serializeMapperCollectionSnapshot(collection);
 }
 
+// The network file formats `loadNetwork` reads and `saveNetwork` writes, in the order an interface lists them.
+// The first extension of a format is the one a saved file gets.
+const NETWORK_FILE_FORMATS = Object.freeze([
+  Object.freeze({ id: 'bxnet', extensions: Object.freeze(['.bxnet']), binary: true, description: 'Binary, smallest, keeps every attribute.' }),
+  Object.freeze({ id: 'zxnet', extensions: Object.freeze(['.zxnet']), binary: true, description: 'Compressed, random access to attributes, keeps every attribute.' }),
+  Object.freeze({ id: 'xnet', extensions: Object.freeze(['.xnet']), binary: false, description: 'Text, readable, keeps every attribute.' }),
+  Object.freeze({ id: 'gml', extensions: Object.freeze(['.gml']), binary: false, description: 'Text, read by most network tools.' }),
+  Object.freeze({ id: 'gt', extensions: Object.freeze(['.gt', '.gt.zst']), binary: true, description: 'Binary, the format of graph-tool.' }),
+]);
+
 function inferNetworkFormatFromName(name) {
   if (typeof name !== 'string') return null;
   const lower = name.trim().toLowerCase();
-  if (lower.endsWith('.bxnet')) return 'bxnet';
-  if (lower.endsWith('.zxnet')) return 'zxnet';
-  if (lower.endsWith('.xnet')) return 'xnet';
-  if (lower.endsWith('.gml')) return 'gml';
-  if (lower.endsWith('.gt.zst')) return 'gt';
-  if (lower.endsWith('.gt')) return 'gt';
+  for (const format of NETWORK_FILE_FORMATS) {
+    if (format.extensions.some((extension) => lower.endsWith(extension))) return format.id;
+  }
   return null;
 }
 
@@ -1475,6 +1483,53 @@ const DENSITY_DEFAULTS = Object.freeze({
   logRatioColormap: 'cmasher:prinsenvlag',
   divergingColormap: 'cmasher:prinsenvlag',
   interactionFilter: 'auto',
+});
+
+// The resolutions a control offers for the density texture: shares of the canvas.
+const DENSITY_RESOLUTION_OPTIONS = Object.freeze([
+  [0.05, '1/20'], [0.1, '1/10'], [0.2, '1/5'], [0.25, '1/4'], [1 / 3, '1/3'], [0.5, '1/2'], [1, '1'],
+].map(([value, label]) => Object.freeze({ value, label })));
+
+// What the state registry says about each option of `density()`: the key is `density.<option>`.
+// `min` and `max` are the limits `density()` itself applies; `sliderMin` and `sliderMax` the range of a slider.
+const DENSITY_STATE_UI = Object.freeze({
+  enabled: { type: 'boolean', description: 'Whether the density layer is drawn.', ui: { label: 'Show density', controller: 'toggle' } },
+  property: { type: 'string', description: 'What weighs a node in the density: Uniform, Degree or a numeric node attribute.', ui: { label: 'Property', controller: 'custom' } },
+  bandwidth: { type: 'number', description: 'Width of the kernel around a node.', ui: { label: 'Bandwidth', controller: 'slider', min: 0.05, max: 1000, sliderMin: 0.05, sliderMax: 100, step: 0.05 } },
+  weightScale: { type: 'number', description: 'Factor applied to the density before it is coloured.', ui: { label: 'Weight', controller: 'slider', min: 0, max: 1e8, sliderMin: 1, sliderMax: 1000, step: 0.1, scale: 'log' } },
+  colormap: { type: 'string', description: 'Sequential colormap of the density.', ui: { label: 'Palette', controller: 'custom' } },
+  divergingColormap: { type: 'string', description: 'Diverging colormap of a comparison by difference.', ui: { label: 'Diverging palette', controller: 'custom' } },
+  logRatioColormap: { type: 'string', description: 'Diverging colormap of a comparison by log ratio.', ui: { label: 'Log ratio palette', controller: 'custom' } },
+  compareProperty: { type: 'string', description: 'What the density is compared with: None, or a second property.', ui: { label: 'Compare with', controller: 'custom' } },
+  comparisonMode: {
+    type: 'enum',
+    description: 'How two densities are compared.',
+    ui: { label: 'Comparison', controller: 'segmented', options: [{ value: 'difference', label: 'Difference' }, { value: 'logRatio', label: 'Log ratio' }] },
+  },
+  normalizeVs: { type: 'boolean', description: 'Whether both densities are normalized before their difference is taken.', ui: { label: 'Normalization', controller: 'toggle' } },
+  logRatioRange: { type: 'number', description: 'The log ratio at the ends of the colormap.', ui: { label: 'Range', controller: 'number', min: 1e-3, max: 1e3, step: 0.1 } },
+  epsilon: { type: 'number', description: 'Value added to both densities before their ratio is taken.', ui: { label: 'Epsilon', controller: 'number', min: 1e-12, max: 1, step: 0.0001 } },
+  logRatioZScore: { type: 'boolean', description: 'Whether log ratios are shown as z-scores.', ui: { label: 'Z-score', controller: 'toggle' } },
+  logRatioSupportCorrection: { type: 'boolean', description: 'Whether log ratios fade where the two densities together are small.', ui: { label: 'Support correction', controller: 'toggle' } },
+  maskThreshold: { type: 'number', description: 'Density below which nothing is drawn.', ui: { label: 'Mask threshold', controller: 'slider', min: 0, max: 1, step: 0.01 } },
+  interactionFilter: {
+    type: 'enum',
+    description: 'Which nodes the density counts while some are selected or highlighted.',
+    ui: {
+      label: 'Focus',
+      controller: 'select',
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'off', label: 'All active' },
+        { value: 'selected', label: 'Selected' },
+        { value: 'highlighted', label: 'Highlighted' },
+        { value: 'selected-or-highlighted', label: 'Selected, then highlighted' },
+      ],
+    },
+  },
+  qualityScale: { type: 'number', description: 'Resolution of the density texture, as a share of the canvas.', ui: { label: 'Resolution', controller: 'select', min: 0.03, max: 1, options: DENSITY_RESOLUTION_OPTIONS } },
+  scaleWithZoom: { type: 'boolean', description: 'Whether the bandwidth grows and shrinks with the zoom.', ui: { label: 'Bandwidth on zoom', controller: 'toggle' } },
+  topographic: { type: 'boolean', description: 'Whether the density is drawn as a relief.', ui: { label: 'Surface', controller: 'toggle' } },
 });
 
 const NETWORK_VISUALIZATION_STATE_ATTRIBUTE = '_helios_visualization_state';
@@ -4320,6 +4375,51 @@ export class Helios extends EventTarget {
         }),
       },
     });
+    // The options of `density()`. A write of a key calls `density({ option: value })`, which applies its own
+    // limits; a call of `density()` moves the keys of the options it changed.
+    //
+    // Two options depend on others: the comparison is None while it names the property, and the mode is
+    // `difference` while there is no comparison. Keys are restored in no particular order, so a comparison or a
+    // mode that a key asked for and `density()` could not take yet is asked for again when the key it depends on
+    // is written. `density()` forgets such a wish when it is called with that option.
+    this._densityKeyWishes = {};
+    const writeDensityOption = (option, value) => {
+      const wishes = this._densityKeyWishes;
+      const patch = { [option]: value };
+      if (option === 'property' && wishes.compareProperty !== undefined) patch.compareProperty = wishes.compareProperty;
+      if ((option === 'property' || option === 'compareProperty') && wishes.comparisonMode !== undefined) {
+        patch.comparisonMode = wishes.comparisonMode;
+      }
+      this.density(patch);
+      const config = this._densityConfig ?? DENSITY_DEFAULTS;
+      const comparison = typeof patch.compareProperty === 'string' ? patch.compareProperty.trim() : '';
+      if (comparison && comparison !== 'None' && config.compareProperty !== comparison) wishes.compareProperty = comparison;
+      if (patch.comparisonMode === 'logRatio' && config.comparisonMode !== 'logRatio') wishes.comparisonMode = 'logRatio';
+    };
+    const densityEntries = {};
+    for (const [option, meta] of Object.entries(DENSITY_STATE_UI)) {
+      densityEntries[option] = {
+        description: meta.description,
+        default: (this._densityConfig ?? DENSITY_DEFAULTS)[option],
+        type: meta.type,
+        scope: 'workspace',
+        ui: { ...meta.ui },
+        getter: () => (this._densityConfig ?? DENSITY_DEFAULTS)[option],
+        setter: (value) => { writeDensityOption(option, value); },
+        // The key holds what `density()` keeps of a value: a number within its limits, a trimmed name. The two
+        // options that depend on others hold what was asked.
+        ...(option === 'compareProperty' || option === 'comparisonMode'
+          ? {}
+          : { deserialize: (value) => this._resolveDensityOptions({ [option]: value })[option] }),
+        subscribe: (notify) => this.on('ui:binding-change', (event) => {
+          const detail = event?.detail ?? {};
+          if (detail.name !== 'density' || detail.options?.includes?.(option) !== true) return;
+          // A call of `density()` moves its keys; it does not make them a choice of the user.
+          notify(undefined, { source: 'binding', reason: 'density', trackOverride: false });
+        }),
+      };
+    }
+    states.register(this, 'density', densityEntries);
     const cameraControlEntries = {};
     const initialControls = this._snapshotCameraControlState();
     const cameraControlSubscribe = (notify) => this.on(EVENTS.CAMERA_CONTROL_CHANGE, () => {
@@ -7440,6 +7540,117 @@ export class Helios extends EventTarget {
       this._cancelNetworkLoadStartupGate(loadStartupGate);
       throw error;
     }
+  }
+
+  /**
+   * The network file formats this instance reads with `loadNetwork` and
+   * writes with `saveNetwork`, in the order an interface lists them. An
+   * interface builds its file chooser and its format list from this, so
+   * that it names no format itself.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, description: string }>}
+   * One frozen entry per format: `id` is the name `loadNetwork` and
+   * `saveNetwork` take, `extensions` the file endings with their dot (the
+   * first one is what a saved file gets), `binary` whether the file is not
+   * text, `description` one line in English.
+   * @example
+   * const accept = helios.networkFileFormats().flatMap((format) => format.extensions).join(',');
+   */
+  networkFileFormats() {
+    return NETWORK_FILE_FORMATS;
+  }
+
+  /**
+   * The network file format a file name stands for, by its ending.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {string} name - A file name, such as `'karate.gt.zst'`.
+   * @returns {'bxnet'|'zxnet'|'xnet'|'gml'|'gt'|null} The format, or `null`
+   * for a name with another ending.
+   * @example
+   * helios.networkFileFormat('karate.gt.zst'); // 'gt'
+   */
+  networkFileFormat(name) {
+    return inferNetworkFormatFromName(name);
+  }
+
+  /**
+   * What the shown network was loaded from: the facts an interface shows as
+   * the network's name and offers as the name of a saved file.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @returns {{ name: string|null, baseName: string|null, format: string|null }}
+   * `name` is the file name given to `loadNetwork` (or the `networkName`
+   * option of the instance), `baseName` the same without its ending, and
+   * `format` the format it was read as. Each is `null` when it is not known,
+   * as for a network that was built in code.
+   * @example
+   * const { baseName, format } = helios.networkFile();
+   */
+  networkFile() {
+    return {
+      name: this._lastLoadedNetworkName ?? null,
+      baseName: this._lastLoadedNetworkBase ?? null,
+      format: this._lastLoadedNetworkFormat ?? null,
+    };
+  }
+
+  /**
+   * Gives the instance the questions of its host or of its interface: what
+   * to ask before a dropped file replaces the shown network, and before a
+   * session with changes that are not synced is left. The instance asks them
+   * where it would otherwise go on without asking. Only the hooks that are
+   * named change; `null` removes one.
+   *
+   * @public
+   * @apiSection Network And Persistence
+   * @param {object} [hooks] - The hooks to set.
+   * @param {((detail: { source: File, sourceName: string, format: string, trigger: 'drop' }) => boolean|Promise<boolean>)|null} [hooks.confirmNetworkLoad]
+   * Asked before a network file dropped on the canvas is loaded. Only `true`
+   * goes on. The `replaceOptions.confirmNetworkLoad` of the `networkFileDrop`
+   * option wins over it.
+   * @param {((detail: object) => boolean|Promise<boolean>)|null} [hooks.confirmUnsyncedSession]
+   * Asked before a dropped file replaces a session whose changes are not
+   * synced. `detail` is what `storage.startNewSession` gives its
+   * `confirmUnsyncedSession` option, with `sourceName` and `trigger` added.
+   * @returns {() => void} Takes back the hooks of this call. Each question is
+   * then asked by the hook of the newest call that has not been taken back,
+   * in whatever order the calls are taken back.
+   * @example
+   * const release = helios.setHostHooks({ confirmNetworkLoad: ({ sourceName }) => confirm(`Open ${sourceName}?`) });
+   * // ... and when the interface goes:
+   * release();
+   */
+  setHostHooks(hooks = {}) {
+    const fields = { confirmNetworkLoad: '_confirmNetworkLoadFromUi', confirmUnsyncedSession: '_confirmUnsyncedSessionFromUi' };
+    const given = Object.entries(fields).filter(([name]) => hooks && name in hooks);
+    for (const [name] of given) {
+      if (hooks[name] !== null && typeof hooks[name] !== 'function') throw new TypeError(`Helios: the host hook "${name}" must be a function or null.`);
+    }
+    // The calls that are in force, oldest first, for each question. What was in the field before the first of
+    // them stays below them.
+    const stacks = (this._hostHookStacks ??= {});
+    const added = [];
+    for (const [name, field] of given) {
+      const stack = (stacks[name] ??= { base: null, entries: [] });
+      if (!stack.entries.length) stack.base = this[field] ?? null;
+      const entry = { hook: hooks[name] };
+      stack.entries.push(entry);
+      this[field] = entry.hook;
+      added.push({ field, stack, entry });
+    }
+    return () => {
+      for (const { field, stack, entry } of added) {
+        const index = stack.entries.indexOf(entry);
+        if (index < 0) continue;
+        stack.entries.splice(index, 1);
+        this[field] = stack.entries.length ? stack.entries[stack.entries.length - 1].hook : stack.base;
+      }
+    };
   }
 
   /**
@@ -12118,11 +12329,13 @@ export class Helios extends EventTarget {
     }
 
     if (options == null || options === false) {
+      const wasEnabled = this._densityConfig?.enabled === true;
       this._densityConfig = { ...this._densityConfig, enabled: false };
       this._densityRuntime = { ...this._densityRuntime, valueDomain: null };
       this._legendContentVersion += 1;
       this._applyDensityConfigToLayer();
       this.scheduler?.requestRender?.();
+      if (wasEnabled) this._emitUIBindingChange?.('density', { ...this._densityConfig }, { options: ['enabled'] });
       return this;
     }
 
@@ -12130,6 +12343,13 @@ export class Helios extends EventTarget {
       throw new TypeError('density(options) expects an object, null, or false');
     }
 
+    const wishes = this._densityKeyWishes ?? null;
+    if (wishes) {
+      const has = (name) => Object.prototype.hasOwnProperty.call(options, name);
+      if (has('compareProperty') || has('vsDensityProperty')) delete wishes.compareProperty;
+      if (has('comparisonMode')) delete wishes.comparisonMode;
+    }
+    const previous = this._densityConfig ?? DENSITY_DEFAULTS;
     const next = this._resolveDensityOptions(options);
     this._densityConfig = next;
     if (next.comparisonMode !== 'logRatio') {
@@ -12138,6 +12358,9 @@ export class Helios extends EventTarget {
     this._legendContentVersion += 1;
     this._applyDensityConfigToLayer();
     this.scheduler?.requestRender?.();
+    // The state keys `density.<option>` follow: the event names the options whose value is another one now.
+    const changed = Object.keys(next).filter((option) => next[option] !== previous[option]);
+    if (changed.length) this._emitUIBindingChange?.('density', { ...next }, { options: changed });
     return this;
   }
 
@@ -15958,13 +16181,24 @@ export class Helios extends EventTarget {
    * @returns {Promise<object | null>} The interface, or `null` when the instance was destroyed meanwhile.
    */
   async _initializeWorkspaceUI(uiOptions, themeOption = {}) {
-    const { HeliosUI: WorkspaceUI } = await import('./ui/index.js');
+    const { HeliosUI: WorkspaceUI, registerPalettes } = await import('./ui/index.js');
     if (this._destroyed) return null;
     if (this.ui) return this.ui;
     // `panelOptions` are the options of the 0.12 panel factories: the panels of a workspace are registered views.
     const { panelOptions: _panelOptions, panelsOptions: _panelsOptions, ...options } = uiOptions;
     const ui = new WorkspaceUI({ helios: this, ...themeOption, ...options });
     this.ui = ui;
+    // The palettes of the interface are the colormaps the engine draws with, also those a project adds later
+    // with `registerColormap`.
+    let removePalettes = registerPalettes(COLORMAPS, ui.registry);
+    const stopWatching = watchColormaps(() => {
+      removePalettes();
+      removePalettes = registerPalettes(COLORMAPS, ui.registry);
+    });
+    this._releaseWorkspacePalettes = () => {
+      stopWatching();
+      removePalettes();
+    };
     await ui.ready;
     if (this._destroyed) return null;
     // The interface shows the theme the instance read from the page, unless one was chosen.
@@ -16073,6 +16307,8 @@ export class Helios extends EventTarget {
     this.indexPickingTracker?.destroy?.();
     this.indexPickingTracker = null;
     this.storage?.destroy?.();
+    this._releaseWorkspacePalettes?.();
+    this._releaseWorkspacePalettes = null;
     this.ui?.destroy?.();
     this.ui = null;
     if (this.debugEnabled && typeof window !== 'undefined' && window.__helios === this) {

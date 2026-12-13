@@ -19,7 +19,7 @@ export { css, adoptStyles, adoptSheets, baseStyles, StyleHolder } from './core/s
 export { provide, unprovide, requestContext, providedValue, contextOf, CONTEXT_REQUEST } from './core/context.js';
 export { UIRegistry, RegistryCollection, defaultRegistry, SPEC_COLLECTIONS, KEYED_COLLECTIONS } from './core/registry.js';
 export {
-  normalizePanelSpec, panelTabs, panelTabHasColumns, resolvePanel, MAIN_TAB,
+  normalizePanelSpec, panelTabs, usablePanelTabs, panelTabHasColumns, resolvePanel, MAIN_TAB,
   clampPanelWidth, normalizePanelDock, normalizePanelState, PANEL_WIDTH_RANGE, PANEL_DEFAULT_WIDTH, PANEL_DOCKS,
 } from './core/panelSpec.js';
 export { OverlayLayer, computePlacement, overlayForRoot } from './core/overlay.js';
@@ -88,6 +88,16 @@ export { HeliosView } from './views/HeliosView.js';
 export { HeliosSceneView, ORBIT_FOLD } from './views/HeliosSceneView.js';
 export { HeliosLayoutView, LAYOUT_GROUPS } from './views/HeliosLayoutView.js';
 export { HeliosMappingView } from './views/HeliosMappingView.js';
+export { HeliosDataView } from './views/HeliosDataView.js';
+export { HeliosInspectView } from './views/HeliosInspectView.js';
+export { HeliosAnalyzeView } from './views/HeliosAnalyzeView.js';
+export { HeliosExportView } from './views/HeliosExportView.js';
+export { AnalysisCollection, AnalysisBook, normalizeAnalysisMethod } from './core/analysisCollection.js';
+export { BUILTIN_ANALYSIS_METHODS, ANALYSIS_STEP_BUDGET_MS } from './components/data/analysis/builtinMethods.js';
+export {
+  registerAnalysisMethod, analysisMethods, onAnalysisMethodsChanged, registerBuiltinAnalysisMethods,
+} from './components/data/analysis/registration.js';
+export { runAnalysis, reportState, analysisFingerprint, weightNames, WEIGHT_TYPES, LAST_RUN_KEY } from './components/data/analysis/runner.js';
 export { BUILTIN_VIEWS, registerBuiltinViews } from './views/builtinViews.js';
 export { HeliosTabBar } from './components/bars/HeliosTabBar.js';
 export { HeliosToolbar } from './components/bars/HeliosToolbar.js';
@@ -102,6 +112,24 @@ export {
 export { HeliosPalettePicker } from './components/editors/HeliosPalettePicker.js';
 export { HeliosDirectionGlobe } from './components/editors/HeliosDirectionGlobe.js';
 export { HeliosLayoutMonitor } from './components/editors/HeliosLayoutMonitor.js';
+export { HeliosChannelEditor, CHANNEL_DRAG_WRITES_PER_SECOND } from './components/editors/HeliosChannelEditor.js';
+export { HeliosAssignmentTable } from './components/editors/HeliosAssignmentTable.js';
+export {
+  DEFAULT_CATEGORY_CAP, isSpecialNoneCategoryLabel, nextRangeBoundary, orderCategoricalEntries, spreadOver, suggestRangeBoundary,
+} from './components/editors/assignments.js';
+export {
+  BUILTIN_CHANNEL_METHODS, CHANNEL_ENGINE_TYPES, applicableChannelMethods, createChannelMethods, draftOfConfig, engineDraftOf,
+  listChannelMethods, normalizeChannelMethod, registerBuiltinChannelMethods, registerChannelMethod,
+} from './components/editors/channelMethodRegistry.js';
+export { HeliosMappingBoard } from './components/editors/HeliosMappingBoard.js';
+export {
+  CORD_CLASS, CORD_RATE, CORD_RETRACT_MS, CORD_SEGMENTS, CORD_SETTLE_STEPS, MappingCords, continuationPath, cordPath, cordSag,
+  createMappingCords, relaxCord, restCurve, segmentLength,
+} from './components/editors/MappingCords.js';
+export {
+  ATTRIBUTE_KIND_ICONS, BOARD_HEIGHT_MAX, BOARD_HEIGHT_MIN, BOARD_HEIGHT_STEP, attributeKind, cableEnd, channelColor,
+  clampBoardHeight, clippedSide, connectorColors, edgeOffset, matchesQuery, mixedConnector, nearerEnd, rowStates,
+} from './components/editors/boardModel.js';
 export {
   CHANNEL_SCOPES, EDGE_STATE_ATTRIBUTE, LABEL_AUTO_CONTRAST, NODE_VISUAL_SOURCES, SHAPE_CYCLE, channelInfo, listChannels,
   unassignedSource,
@@ -135,6 +163,7 @@ export {
   ATTRIBUTE_SCOPES, FIELD_COLOR_COUNT, attributeTypeLabel, attributeTypeName, describeAttribute, fieldColor, fieldColorIndex,
   isMappable, isNumericType, listAttributes, markField,
 } from './components/data/attributes.js';
+export { NETWORK_GENERATOR_MODELS, attributeTypeCode, createNetwork, generateNetwork } from './components/data/attributes.js';
 export { CELL_COMPONENT_LIMIT, categoryLabels, cellReader, floatText, objectText } from './components/data/cellText.js';
 export {
   NetworkTableSource, TABLE_ATTRIBUTE_COLUMN_WIDTH, TABLE_DEFAULT_ATTRIBUTES, TABLE_ID_COLUMN_WIDTH, TABLE_SCAN_BUDGET_MS, TABLE_SCAN_CHUNK,
@@ -142,6 +171,13 @@ export {
 export { HeliosDataTable } from './components/data/HeliosDataTable.js';
 export { HeliosAttributePicker } from './components/data/HeliosAttributePicker.js';
 export { HeliosAttributeList } from './components/data/HeliosAttributeList.js';
+export { HeliosRuleBuilder } from './components/data/HeliosRuleBuilder.js';
+export {
+  RULE_CATEGORY_ENTRIES, RULE_QUERY, RULE_STRING_OPERATORS, buildRule, isRuleAttribute, parseCategoryText, regexError, ruleId, ruleKind, sameRule,
+} from './components/data/rules.js';
+export {
+  EXTENT_SCAN_BUDGET_MS, EXTENT_SCAN_CHUNK, EXTENT_SLICED_ABOVE, extentLimits, readExtent, scanExtent,
+} from './components/data/extent.js';
 export { HeliosInspectorGrid, INSPECTOR_SEARCH_THRESHOLD, INSPECTOR_SLICE_THRESHOLD } from './components/data/HeliosInspectorGrid.js';
 export { inspectorControlKind, inspectorValueText, inspectorValuesMatch, parseInspectorValue } from './components/data/inspectorValues.js';
 export { fieldStyles } from './components/data/field.styles.js';
@@ -164,6 +200,7 @@ export {
   paletteBackground,
   paletteCatalog,
   paletteColorToCss,
+  paletteColorToValue,
   paletteEntries,
   paletteEntry,
   paletteLabel,
@@ -202,6 +239,7 @@ export { CommandCollection, normalizeCommandSpec } from './core/commands.js';
 export { PanelCollection } from './core/panelCollection.js';
 export { Shortcuts, parseShortcut, formatShortcut, matchesShortcut, shortcutId, isTypingTarget, isApplePlatform } from './core/shortcuts.js';
 export { Capabilities, CAPABILITIES } from './core/capabilities.js';
+export { FileService, acceptOf, fileBaseName } from './core/files.js';
 export { followReasons, INSTANCE_REASONS } from './core/reasons.js';
 export { normalizeToolSpec, orderTools } from './core/toolSpec.js';
 export { DockDrag, DOCK_PUSH, DOCK_DRAG_THRESHOLD } from './components/docks/DockDrag.js';
@@ -214,6 +252,28 @@ export { HeliosWorkspace } from './workspace/HeliosWorkspace.js';
 export { BUILTIN_PRESETS, DEFAULT_PRESET, registerBuiltinPresets, resolvePreset } from './workspace/presets.js';
 export { BUILTIN_COMMANDS, workspaceCommands } from './workspace/commands.js';
 export { HeliosUI } from './workspace/HeliosUI.js';
+// Documents: the model of the workspaces a user names, saves and switches
+export {
+  DocumentController, DOCUMENT_EDIT_EVENTS, DOCUMENT_DRAFTS_KEY, DOCUMENT_DRAFT_DELAY, DOCUMENT_PORTABLE_FORMAT,
+} from './workspace/documents/DocumentController.js';
+export {
+  SNAPSHOT_KINDS, DOCUMENT_CHANGE_REASONS, snapshotInfo, summaryOf, isDocumentCatalog, newDocumentId,
+} from './workspace/documents/DocumentCatalog.js';
+export { MemoryCatalog } from './workspace/documents/MemoryCatalog.js';
+export { SessionCatalog, SESSION_LIST_REASONS } from './workspace/documents/SessionCatalog.js';
+export { readStudioWorkspace, STUDIO_WORKSPACE_EXTENSION } from './workspace/documents/studioWorkspace.js';
+export { openNewWorkspaceDialog, openGenerateDialog, openImportTablesDialog, TABLE_FILE_ACCEPT } from './workspace/createDialogs.js';
+export { createDialogStyles } from './workspace/createDialogs.styles.js';
+export { normalizeGenerator } from './core/generatorSpec.js';
+export {
+  BUILTIN_GENERATORS, GENERATOR_NODE_RANGE, POSITION_ATTRIBUTE, SPIRAL_ANGLE, SPIRAL_SPACING, placeOnSpiral, registerBuiltinGenerators,
+} from './components/data/generators/builtinGenerators.js';
+export {
+  TABLE_SLICE_BUDGET_MS, TABLE_SLICE_THRESHOLD, TableError, parseTable, parseTableSliced, readTable,
+} from './components/data/tables/parseTable.js';
+export {
+  INTERNAL_COLUMN_PREFIX, SAMPLE_EDGES_TEXT, SAMPLE_NODES_TEXT, columnType, resolveEdges, sampleTables, tableNetwork,
+} from './components/data/tables/tableNetwork.js';
 // Kept from 0.12 until 1.0
 export { PanelFacade } from './compat/PanelFacade.js';
 export { deprecate, MIGRATION_URL } from './compat/deprecate.js';

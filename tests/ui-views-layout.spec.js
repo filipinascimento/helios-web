@@ -59,14 +59,14 @@ test.describe('layout view', () => {
         spec: [spec.name, spec.group, spec.icon, spec.width, Object.keys(spec.tabs ?? {}), spec.requires, spec.view === lib.HeliosLayoutView],
         view: [panel.viewInstance.localName, panel.viewInstance instanceof lib.HeliosView],
         open: window.__shell.arrangement.openKeys(),
-        builtin: lib.BUILTIN_VIEWS.map((View) => View.id),
+        builtin: lib.BUILTIN_VIEWS.includes(lib.HeliosLayoutView),
         groups: lib.LAYOUT_GROUPS,
       };
     })).toEqual({
       spec: ['Layout', 'View', 'layout', 322, ['layout'], ['network'], true],
       view: ['helios-layout-view', true],
       open: ['layout'],
-      builtin: ['mapping', 'layout', 'scene'],
+      builtin: true,
       groups: ['forces', 'temperature', 'solver', 'components'],
     });
     // A static layout: the algorithm, its start positions and the button that starts the force layout.

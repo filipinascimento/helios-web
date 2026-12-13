@@ -157,6 +157,21 @@ export class HeliosWorkspace extends HeliosElement {
      * `(id) => boolean`. A section may open when its panel may.
      */
     allowedPanels: { type: Object, attribute: false, default: null },
+    /**
+     * The file hooks of the host: `{ open({ accept, purpose }), save(blob,
+     * name, { purpose }) }`. With `open` the workspace never creates a file
+     * input, with `save` never a download link. `null`: the browser's file
+     * chooser and its downloads.
+     */
+    files: { type: Object, attribute: false, default: null },
+    /**
+     * The documents of the workspace: a `DocumentController`, which names the
+     * document that is shown, says whether it is saved, and saves it. The
+     * status of the rail, the commands `workspace.save` and `network.open`,
+     * and the views read it from the context `documents`. `null`: the
+     * workspace shows one network and keeps no documents.
+     */
+    documents: { type: Object, attribute: false, default: null },
   };
 
   #contexts = new ScopeContexts(this, { detached: false, themeKey: true });
@@ -812,6 +827,9 @@ export class HeliosWorkspace extends HeliosElement {
 
   #scopeValues() {
     return {
+      // The service of the workspace itself, so that a panel mounted elsewhere opens and saves the same way.
+      files: this.#contexts.files ?? this.files,
+      documents: this.documents,
       helios: this.helios,
       settings: this.store,
       registry: this.registry ?? this.context('registry') ?? null,
@@ -1058,8 +1076,9 @@ export class HeliosWorkspace extends HeliosElement {
     const { helios, settings, registry, strings } = this;
     const capabilities = this.capabilities;
     capabilities.helios = helios;
+    capabilities.documents = Boolean(this.documents);
     this.#syncShortcuts();
-    this.#contexts.sync({ helios, settings, registry, strings, theme: this.theme || 'auto', capabilities, shortcuts: this.#shortcuts, commands: this.commands }, () => this.context('registry'));
+    this.#contexts.sync({ helios, settings, registry, strings, theme: this.theme || 'auto', capabilities, shortcuts: this.#shortcuts, commands: this.commands, files: this.files, documents: this.documents }, () => this.context('registry'));
     // After the contexts: the names of the built-in commands are read from the strings the workspace provides.
     this.#syncCommands();
     this.#watchPanels();

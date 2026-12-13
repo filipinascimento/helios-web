@@ -352,6 +352,51 @@ test.describe('controls: number field', () => {
     await expect(page.getByRole('slider', { name: 'Angle' })).toHaveAttribute('aria-valuetext', '135°');
     await expect(page.getByRole('slider', { name: 'Gap' })).toHaveAttribute('aria-valuetext', '12 px');
   });
+
+  test('an optional number field may be empty: it holds null, and a key whose default is null makes its field optional', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el('div', {},
+      el(lib.HeliosNumberField, { label: 'Free', optional: true, value: null, min: 1, step: 1, placeholder: 'Auto' }),
+      el(lib.HeliosNumberField, { label: 'Bound', key: 'demo.width' }),
+      el(lib.HeliosNumberField, { label: 'Plain', value: 4 })), {
+      width: 240,
+      settings: { 'demo.width': { type: 'number', default: null, ui: { label: 'Width', min: 1, step: 1 } } },
+    });
+    await page.evaluate(() => Promise.all([...window.__ui.element.children].map((child) => child.updateComplete)));
+    const state = () => page.evaluate(() => [...window.__ui.element.children].map((child) => [child.value, child.optional, child.querySelector('input').value, child.querySelector('input').getAttribute('aria-valuenow')]));
+    // Empty: no number, nothing announced as a value, the placeholder in its place.
+    expect(await state()).toEqual([[null, true, '', null], [null, true, '', null], [4, false, '4', '4']]);
+    const free = page.getByRole('spinbutton', { name: 'Free' });
+    await expect(free).toHaveAttribute('placeholder', 'Auto');
+    await page.evaluate(() => {
+      window.changes = [];
+      window.__ui.element.addEventListener('change', (event) => window.changes.push([event.target.label, event.detail.value]));
+    });
+    // The up arrow starts an empty field from its least value.
+    await free.focus();
+    await page.keyboard.press('ArrowUp');
+    expect(await page.evaluate(() => window.__ui.element.children[0].value)).toBe(2);
+    await free.fill('640.4');
+    await page.keyboard.press('Enter');
+    await expect(free).toHaveAttribute('aria-valuenow', '640');
+    // Cleared, it holds nothing again.
+    await free.fill('');
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.changes)).toEqual([['Free', 2], ['Free', 640], ['Free', null]]);
+    // The bound field writes its key and shows the mark of a change; cleared, the key holds nothing (the choice of the user, as any value set is).
+    const bound = page.getByRole('spinbutton', { name: 'Bound' });
+    await bound.fill('800');
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => [window.__ui.settings.get('demo.width'), window.__ui.settings.status('demo.width').state])).toEqual([800, 'changed']);
+    await bound.fill('');
+    await bound.blur();
+    expect(await page.evaluate(() => [window.__ui.settings.get('demo.width'), window.__ui.settings.status('demo.width').state])).toEqual([null, 'changed']);
+    // A field that is not optional restores its number.
+    const plain = page.getByRole('spinbutton', { name: 'Plain' });
+    await plain.fill('');
+    await page.keyboard.press('Enter');
+    await expect(plain).toHaveValue('4');
+    expect(await page.evaluate(() => window.__ui.element.children[2].value)).toBe(4);
+  });
 });
 
 test.describe('controls: value control', () => {

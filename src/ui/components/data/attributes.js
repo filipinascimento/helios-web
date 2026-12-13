@@ -7,7 +7,7 @@
  * reads the codes of the attribute types there, and every other file works
  * with the names this file gives them.
  */
-import { AttributeType } from 'helios-network';
+import HeliosNetwork, { AttributeType } from 'helios-network';
 
 /** The three scopes of an attribute, in the order the interface lists them. */
 export const ATTRIBUTE_SCOPES = Object.freeze(['node', 'edge', 'network']);
@@ -165,4 +165,51 @@ export function markField(element, name) {
   element.classList.add('helios-field');
   element.style.setProperty('--helios-ui-field-color', fieldColor(name));
   return element;
+}
+
+/**
+ * The code of an attribute type, for the few places that define an
+ * attribute: the networks the "Generate network" and "Import tables"
+ * dialogs build.
+ *
+ * @param {string} name - The name of a type: `'Float'`, `'String'`, `'Category'`…
+ * @returns {number} The code of `AttributeType`.
+ * @throws {RangeError} For a name that is no type.
+ */
+export function attributeTypeCode(name) {
+  const code = AttributeType[name];
+  if (typeof code !== 'number') throw new RangeError(`Helios UI: "${name}" is not an attribute type.`);
+  return code;
+}
+
+/**
+ * Creates an empty network with the network library.
+ *
+ * @param {object} [options]
+ * @param {boolean} [options.directed=false] - Whether the edges have a direction.
+ * @returns {Promise<object>} A new `helios-network` instance. The caller owns it and disposes it when it is not used.
+ */
+export function createNetwork({ directed = false } = {}) {
+  return HeliosNetwork.create({ directed: directed === true });
+}
+
+/**
+ * The models of the network library's generators, as `generateNetwork` takes
+ * them: `'WattsStrogatz'` calls `HeliosNetwork.generateWattsStrogatz`, and so on.
+ */
+export const NETWORK_GENERATOR_MODELS = Object.freeze(['WattsStrogatz', 'BarabasiAlbert', 'RandomGeometric', 'Waxman']);
+
+/**
+ * Generates a network with one of the network library's generators.
+ *
+ * @param {'WattsStrogatz' | 'BarabasiAlbert' | 'RandomGeometric' | 'Waxman'} model - Which generator.
+ * @param {Record<string, unknown>} options - The options of that generator: `nodeCount` and `seed`, with
+ * `rewiringProbability` (Watts–Strogatz), `edgesPerNewNode` (Barabási–Albert), `radius` (random geometric) or
+ * `alpha` (Waxman).
+ * @returns {Promise<object>} A new `helios-network` instance. The caller owns it.
+ * @throws {RangeError} For a model that is not in `NETWORK_GENERATOR_MODELS`.
+ */
+export function generateNetwork(model, options) {
+  if (!NETWORK_GENERATOR_MODELS.includes(model)) throw new RangeError(`Helios UI: "${model}" is not a network generator.`);
+  return HeliosNetwork[`generate${model}`]({ ...options });
 }

@@ -61,6 +61,13 @@ test('bars-commands-07: each built-in command is registered with its id, its nam
     ['view.zoom-out', 'Zoom out', null, null, 'view'],
     ['view.layout-toggle', 'Run or pause layout', null, null, 'view'],
     ['view.dimension', 'Switch dimension', null, null, 'view'],
+    ['workspace.save', 'Save workspace', 'Mod+S', null, 'workspace'],
+    ['workspace.open', 'Open workspace', null, null, 'workspace'],
+    ['workspace.new', 'New workspace', null, null, 'workspace'],
+    ['network.generate', 'Generate network', null, null, 'network'],
+    ['network.import-tables', 'Import tables', null, null, 'network'],
+    ['network.open', 'Open network', 'Mod+O', null, 'network'],
+    ['network.save', 'Save network', null, null, 'network'],
     ['selection.clear', 'Clear selection', 'Escape', 'canvas', 'selection'],
     ['selection.delete', 'Delete selection', ['Delete', 'Backspace'], 'canvas', 'selection'],
   ]);
@@ -68,7 +75,7 @@ test('bars-commands-07: each built-in command is registered with its id, its nam
   // The shortcuts, as a help view lists them.
   const shortcuts = new Shortcuts({ commands, apple: false });
   assert.deepEqual(shortcuts.list().map(({ shortcut, command, scope }) => [shortcut, command, scope]), [
-    ['F6', 'panel.next', ''], ['Shift+F6', 'panel.previous', ''], ['Escape', 'selection.clear', 'canvas'],
+    ['F6', 'panel.next', ''], ['Shift+F6', 'panel.previous', ''], ['Mod+S', 'workspace.save', ''], ['Mod+O', 'network.open', ''], ['Escape', 'selection.clear', 'canvas'],
     ['Delete', 'selection.delete', 'canvas'], ['Backspace', 'selection.delete', 'canvas'],
   ]);
   shortcuts.destroy();

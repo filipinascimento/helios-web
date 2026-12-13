@@ -5,6 +5,7 @@
  * Specification: docs/ui/spec/01_architecture.md, sections 6.2 and 6.3.
  */
 import { Capabilities } from './capabilities.js';
+import { FileService } from './files.js';
 import { provide, unprovide } from './context.js';
 import { RegistryCollection } from './registry.js';
 import { OverlayLayer } from './overlay.js';
@@ -21,13 +22,14 @@ import { ThemeManager } from '../theme/Theme.js';
  * @property {Capabilities | Record<string, boolean> | null} [capabilities] - The capabilities of the subtree, or the ones to set over what `helios` says: `{ files: false }`.
  * @property {import('./shortcuts.js').Shortcuts | null} [shortcuts] - The shortcuts of the subtree: a button that runs a command shows the command's shortcut.
  * @property {import('./commands.js').CommandCollection | null} [commands] - The commands of the subtree. By default those of `registry`.
+ * @property {FileService | import('./files.js').FileHooks | null} [files] - How the subtree opens and saves files: a service, or the host's hooks (`{ open, save }`). Without it a scope with a Helios instance uses the browser's file chooser and downloads, and a scope without one leaves files to the surroundings.
  * @property {object | null} [documents] - The documents of a workspace: an event target with `state` (`'saved'`, `'dirty'`, `'draft'`, `'saving'` or `'error'`), `current()` and `save()`, which dispatches `helios-save-state`.
  */
 
 /**
  * Provides the contexts of a scope on one element: `helios`, `settings`,
  * `registry`, `strings`, `commands` (the ones it is given, or those of the registry),
- * `capabilities`, `shortcuts`, and, when the scope has a theme, `theme`,
+ * `capabilities`, `shortcuts`, `files`, and, when the scope has a theme, `theme`,
  * `overlay` and `tooltips`. A scope overrides only what it is given.
  *
  * @public
@@ -54,6 +56,8 @@ export class ScopeContexts {
   #stringsParent = null;
   #capabilities = null;
   #overrides = null;
+  #files = null;
+  #filesGiven = null;
   #provided = new Set();
 
   /**
@@ -82,19 +86,23 @@ export class ScopeContexts {
   /** The capabilities the scope made, when it has a Helios instance or sets capabilities. @returns {Capabilities | null} */
   get capabilities() { return this.#capabilities; }
 
+  /** The file service the scope provides, or `null`. @returns {FileService | null} */
+  get files() { return this.#files; }
+
   /**
    * Makes the contexts follow the values. Called again whenever one changes.
    * @param {ScopeValues} values
    * @param {() => (import('./registry.js').UIRegistry | null | undefined)} [outerRegistry] - Gives the registry of the surroundings, for a scope without one of its own. Called only when it is needed.
    */
-  sync({ helios = null, settings = null, registry = null, strings = null, theme = '', capabilities = null, shortcuts = null, commands = null, documents = null } = {}, outerRegistry = () => null) {
+  sync({ helios = null, settings = null, registry = null, strings = null, theme = '', capabilities = null, shortcuts = null, commands = null, documents = null, files = null } = {}, outerRegistry = () => null) {
     const element = this.#element;
     this.#set('helios', helios);
     this.#set('registry', registry);
     this.#set('commands', commands ?? registry?.commands);
     this.#set('shortcuts', shortcuts);
     this.#set('documents', documents);
-    this.#syncCapabilities(helios, capabilities);
+    this.#syncCapabilities(helios, capabilities, Boolean(documents));
+    this.#syncFiles(helios, files);
 
     let store = settings;
     const states = helios?.states ?? null;
@@ -152,8 +160,11 @@ export class ScopeContexts {
   /** Ends what the scope made. The element provides nothing afterwards. */
   release() {
     this.#releaseTheme();
-    for (const key of ['helios', 'registry', 'settings', 'strings', 'commands', 'shortcuts', 'documents', 'capabilities']) this.#set(key, null);
+    for (const key of ['helios', 'registry', 'settings', 'strings', 'commands', 'shortcuts', 'documents', 'capabilities', 'files']) this.#set(key, null);
     this.#settings = null;
+    if (this.#filesGiven !== this.#files) this.#files?.destroy();
+    this.#files = null;
+    this.#filesGiven = null;
     this.#capabilities?.destroy();
     this.#capabilities = null;
     this.#overrides = null;
@@ -161,7 +172,7 @@ export class ScopeContexts {
 
   // Capabilities that were made elsewhere are passed on; otherwise a scope with an instance, or with
   // capabilities to set, has its own. A scope with neither leaves them to the surroundings.
-  #syncCapabilities(helios, given) {
+  #syncCapabilities(helios, given, documents = false) {
     if (typeof given?.allows === 'function') {
       this.#capabilities?.destroy();
       this.#capabilities = null;
@@ -177,9 +188,10 @@ export class ScopeContexts {
       return;
     }
     if (!this.#capabilities) {
-      this.#capabilities = new Capabilities({ helios, overrides: given });
+      this.#capabilities = new Capabilities({ helios, overrides: given, documents });
     } else {
       this.#capabilities.helios = helios;
+      this.#capabilities.documents = documents;
       if (given !== this.#overrides) {
         for (const name of Object.keys(this.#overrides ?? {})) if (!(name in (given ?? {}))) this.#capabilities.set(name, null);
         for (const [name, value] of Object.entries(given ?? {})) if (typeof value === 'boolean') this.#capabilities.set(name, value);
@@ -187,6 +199,19 @@ export class ScopeContexts {
     }
     this.#overrides = given ?? null;
     this.#set('capabilities', this.#capabilities);
+  }
+
+  // A service that was made elsewhere is passed on. The hooks of a host get a service of their own, and a
+  // scope with an instance and no hooks has the browser's chooser and downloads. A scope with neither leaves
+  // files to the surroundings.
+  #syncFiles(helios, given) {
+    if (given === this.#filesGiven && (given || Boolean(helios) === Boolean(this.#files))) return;
+    if (this.#files && this.#files !== this.#filesGiven) this.#files.destroy();
+    this.#filesGiven = given ?? null;
+    if (given instanceof FileService) this.#files = given;
+    else if (given) this.#files = new FileService({ open: given.open ?? null, save: given.save ?? null, document: this.#element.ownerDocument });
+    else this.#files = helios ? new FileService({ document: this.#element.ownerDocument }) : null;
+    this.#set('files', this.#files);
   }
 
   #releaseTheme() {
