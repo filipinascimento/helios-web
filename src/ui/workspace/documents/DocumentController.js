@@ -135,6 +135,7 @@ function listen(target, type, handler, signal) {
  * @public
  * @fires helios-document-change - `detail: { reason, id }`, `reason` one of `'open'`, `'rename'`, `'save'`, `'revert'`, `'create'`, `'remove'`. A revert to the previous save gives `'revert'`; a network added to or loaded into the current document gives `'save'`.
  * @fires helios-save-state - `detail: { state, previous }` on every change of `state`.
+ * @fires helios-document-edit - `detail: { reason }` for every edit that marks the document changed, also while it is already `dirty`.
  * @fires helios-document-error - `detail: { error, operation }` when a recovery draft written by the timer failed (`operation: 'draft'`); the state stays `dirty`. Errors of the methods are thrown to their callers instead.
  * @example
  * const documents = new DocumentController({ helios, catalog: new MemoryCatalog(), arrangement: ui.arrangement, settings: ui.settings });
@@ -563,12 +564,12 @@ export class DocumentController extends EventTarget {
    * @returns {boolean} Whether the change was recorded.
    */
   markChanged(reason) {
-    void reason;
     if (!this.#current || this.busy || this.#destroyed) return false;
     this.#revision += 1;
     this.#changed = true;
     this.#setState('dirty');
     this.#queueDraft();
+    this.dispatchEvent(new CustomEvent('helios-document-edit', { detail: { reason } }));
     return true;
   }
 

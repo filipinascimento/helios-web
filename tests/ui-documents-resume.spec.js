@@ -110,6 +110,17 @@ test.describe('resuming the work of an earlier visit', () => {
     expect(second.offered).toEqual([first.id]);
     const notice = page.locator('helios-notice');
     await expect(notice).toHaveCount(1);
+    // What the page writes at its start is not the person's answer: a host that styles its network once the
+    // interface is ready leaves the offer standing, changed or not.
+    await page.evaluate(() => {
+      const { ui, key } = window.__host;
+      ui.settings.set(key, 1.5);
+    });
+    await expect.poll(() => page.evaluate(() => window.__host.ui.documents.state)).toBe('dirty');
+    await expect(notice).toHaveCount(1);
+    // An edit after a press or a key in the page is. The key alone edits nothing.
+    await page.keyboard.press('Shift');
+    await expect(notice).toHaveCount(1);
     await page.evaluate(() => {
       const { ui, key } = window.__host;
       ui.settings.set(key, 1.75);

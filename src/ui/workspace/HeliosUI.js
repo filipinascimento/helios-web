@@ -912,13 +912,27 @@ export class HeliosUI extends EventTarget {
         run: () => (several ? workspace.openDocumentList() : controller.open(prompt.sessionId)),
       },
     });
-    const answered = (event) => {
-      if (event.detail?.state !== 'dirty') return;
-      controller.removeEventListener('helios-save-state', answered);
-      if (notices.current === notice) notice.close('api');
+    // An edit is an answer. A page writes at its start too (a host that styles its network once the interface is
+    // ready), so only an edit that follows something the person did counts: a press or a key outside the notice.
+    const watching = new AbortController();
+    const { signal } = watching;
+    const page = workspace.ownerDocument;
+    let touched = false;
+    const touch = (event) => {
+      if (!notice.contains(event.target)) touched = true;
     };
-    controller.addEventListener('helios-save-state', answered);
-    notice.addEventListener('helios-close', () => controller.removeEventListener('helios-save-state', answered), { once: true });
+    page.addEventListener('pointerdown', touch, { capture: true, passive: true, signal });
+    page.addEventListener('keydown', touch, { capture: true, passive: true, signal });
+    controller.addEventListener('helios-document-edit', () => {
+      if (touched && notices.current === notice) notice.close('api');
+    }, { signal });
+    notice.addEventListener('helios-close', () => watching.abort(), { once: true });
+    // The interface may be destroyed with the offer still shown.
+    const stopDocuments = this.#stopDocuments;
+    this.#stopDocuments = () => {
+      watching.abort();
+      stopDocuments?.();
+    };
   }
 
   // The properties of the workspace that a preset decides, with the options of the host over them.
