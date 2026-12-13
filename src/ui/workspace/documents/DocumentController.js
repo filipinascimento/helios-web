@@ -153,6 +153,7 @@ export class DocumentController extends EventTarget {
   #confirmLeave;
   #page;
   #draftDelay;
+  #examples;
 
   #queue = Promise.resolve();
   #current = null;
@@ -180,11 +181,12 @@ export class DocumentController extends EventTarget {
    * @param {boolean} [options.confirmLeave=true] - `false`: leaving the page with the state `dirty` asks nothing.
    * @param {{ addEventListener: Function, removeEventListener: Function } | null} [options.window] - Where the `beforeunload` listener is added. Default: `globalThis`.
    * @param {number} [options.draftDelay=1500] - Milliseconds after the last edit before a recovery draft is written.
-   * @throws {TypeError} Without a Helios instance or a catalogue.
+   * @param {Array<{ id: string, name: string, icon?: string, nodes?: number, edges?: number, load(): Promise<{ network: object, configure?: (helios: object) => void }> }>} [options.examples] - Sample networks a document list offers until each is opened: data of the app. The library ships none.
+   * @throws {TypeError} Without a Helios instance or a catalogue, or with an example that has no `id`, `name` or `load()`.
    */
   constructor({
     helios, catalog, arrangement = null, settings = null, strings = null, storageKey = 'helios.documents',
-    drafts = true, confirmLeave = true, window = globalThis, draftDelay = DOCUMENT_DRAFT_DELAY,
+    drafts = true, confirmLeave = true, window = globalThis, draftDelay = DOCUMENT_DRAFT_DELAY, examples = [],
   } = {}) {
     super();
     if (!helios || typeof helios !== 'object') throw new TypeError('Helios UI: DocumentController needs a Helios instance.');
@@ -199,6 +201,12 @@ export class DocumentController extends EventTarget {
     this.#confirmLeave = confirmLeave !== false;
     this.#page = window ?? null;
     this.#draftDelay = Number.isFinite(draftDelay) && draftDelay >= 0 ? Number(draftDelay) : DOCUMENT_DRAFT_DELAY;
+    this.#examples = Object.freeze((examples ?? []).map((example) => {
+      if (!example || typeof example.id !== 'string' || !example.id || typeof example.name !== 'string' || typeof example.load !== 'function') {
+        throw new TypeError('Helios UI: an example is { id, name, load() }, with icon, nodes and edges when it has them.');
+      }
+      return Object.freeze({ ...example });
+    }));
     this.#registerDraftSetting();
   }
 
@@ -206,6 +214,13 @@ export class DocumentController extends EventTarget {
 
   /** The catalogue the documents are stored in. @returns {import('./DocumentCatalog.js').DocumentCatalog} */
   get catalog() { return this.#catalog; }
+
+  /**
+   * The sample networks the app offers: what a document list shows under
+   * "Examples" until each is opened with `openExample(example)`.
+   * @returns {ReadonlyArray<{ id: string, name: string, icon?: string, nodes?: number, edges?: number, load(): Promise<object> }>}
+   */
+  get examples() { return this.#examples; }
 
   /** What the catalogue keeps. @returns {{ drafts: boolean, previous: boolean, thumbnails: boolean }} */
   get capabilities() { return { ...this.#catalog.capabilities }; }

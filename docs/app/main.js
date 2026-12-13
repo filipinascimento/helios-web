@@ -937,7 +937,11 @@ async function bootstrap() {
     debug: DEBUG_CONFIG,
     // `?interface=studio`: the workspace interface (a rail, docks, a canvas toolbar and the registered views)
     // in place of the panels this page builds below. The engine loads its code only when asked.
-    ui: interfacePreset ? { preset: interfacePreset } : false,
+    // `&documents=1` adds its document model over the sessions of this browser: a save state in the rail,
+    // "Save workspace" and the Workspace tab of the Export panel. Without sessions (`session=0`) it stays off.
+    ui: interfacePreset
+      ? { preset: interfacePreset, ...(appParams.get('documents') === '1' ? { documents: true } : {}) }
+      : false,
     fileDrop: true,
     networkSource: {
       name: datasetInfo?.label ?? datasetInfo?.name ?? 'network',

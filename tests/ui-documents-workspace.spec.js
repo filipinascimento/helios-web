@@ -106,6 +106,8 @@ test.describe('the documents of an interface', () => {
       return [ui.documents, state, controller.state, document.querySelectorAll('helios-workspace').length];
     });
     expect(after).toEqual([null, 'saved', 'saved', 0]);
+    // The option is one the interface applies: it says nothing about it.
+    expect(watch.warnings.filter((text) => text.includes('not applied'))).toEqual([]);
     watch.assertClean();
   });
 

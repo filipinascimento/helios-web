@@ -29,7 +29,7 @@ const LEGACY_PRESET = 'panels';
 const EDGE = 12;
 
 // The options this version applies, and the 0.12 names that are read as one of them.
-const APPLIED = ['helios', 'container', 'layerName', 'document', 'theme', 'layout', 'arrangeable', 'arrangement', 'registry', 'strings', 'preset', 'capabilities', 'shortcuts', 'toolbar', 'tools', 'rail', 'panels'];
+const APPLIED = ['helios', 'container', 'layerName', 'document', 'theme', 'layout', 'arrangeable', 'arrangement', 'registry', 'strings', 'preset', 'capabilities', 'shortcuts', 'toolbar', 'tools', 'rail', 'panels', 'documents', 'files', 'storageKey', 'examples'];
 // The tool groups of the row and of the column of the canvas toolbar, by the name the `tools` option has for them.
 const ROW_GROUPS = ['edit', 'select'];
 const COLUMN_GROUPS = ['view'];
@@ -151,6 +151,7 @@ export class HeliosUI extends EventTarget {
    * @param {boolean | object} [options.rail] - The navigation rail: `true`, or `{ brand, panelFilter, actions, showStatus, label }`. `brand` is `{ icon, label }`, or `false` for no mark; `panelFilter` is a function of a panel spec that returns `false` for a panel the rail leaves out. Default: no rail. The rail is a column at the start edge, and a strip along the bottom on a phone.
    * @param {import('../core/files.js').FileHooks} [options.files] - The file hooks of a host that owns files: `{ open({ accept, purpose }), save(blob, name, { purpose }) }`. `open` gives a `File`, a `Blob` with a `name`, or `null`; `purpose` is `'network'`, `'workspace'`, `'table'` or `'figure'`. With `open` the interface never creates a file input; with `save` it never creates a download link. Default: the browser's file chooser and its downloads.
    * @param {boolean | import('./documents/DocumentCatalog.js').DocumentCatalog | { catalog?: import('./documents/DocumentCatalog.js').DocumentCatalog, drafts?: boolean, confirmLeave?: boolean, draftDelay?: number }} [options.documents] - The document model. `true`: the sessions of the instance's storage are the documents (`SessionCatalog`), when that storage keeps sessions; when it does not, the interface has no documents. A catalogue (`MemoryCatalog`, `SessionCatalog`, or a host's own) stores the documents itself. `{ catalog, drafts, confirmLeave }` adds options: `drafts: false` writes no recovery draft, `confirmLeave: false` asks nothing when the page is left with unsaved changes; without `catalog` it is as `true`. With documents the interface has `ui.documents`, the save state in the rail and the commands that save and open workspaces. `false` or nothing: the interface shows one network and keeps no documents.
+   * @param {Array<{ id: string, name: string, icon?: string, nodes?: number, edges?: number, load(): Promise<{ network: object, configure?: (helios: object) => void }> }>} [options.examples] - Sample networks the document list offers until each is opened (`ui.documents.examples`). They are data of the app; the library ships none. Read only with `documents`.
    * @param {string} [options.storageKey='helios-ui'] - The prefix of what the interface keeps in the browser outside the documents.
    * @throws {Error} When `helios` has a layer named `layerName` already: an instance has one interface.
    */
@@ -840,6 +841,7 @@ export class HeliosUI extends EventTarget {
       confirmLeave,
       window: this.#document.defaultView ?? globalThis,
       ...(draftDelay === undefined ? {} : { draftDelay }),
+      examples: Array.isArray(given.examples) ? given.examples : [],
     });
     this.#documents = controller;
     // The events of the documents, on the interface and, bubbling, on the workspace element.
