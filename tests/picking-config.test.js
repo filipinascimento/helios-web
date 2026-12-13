@@ -643,3 +643,28 @@ test('wheel idle resumes once at rest and pointer leave cancels it', () => {
   assert.equal(timers.size, 0);
   assert.equal(picks, 1);
 });
+
+test('retainInspectorPicking counts holds, releases each once, and names its event', () => {
+  const { helios, calls } = createPickingHarness();
+  let disposed = 0;
+  helios._disposeInspectorTracker = () => { disposed += 1; };
+  helios.indexPickingTracker = null;
+
+  const first = Helios.prototype.retainInspectorPicking.call(helios);
+  const second = Helios.prototype.retainInspectorPicking.call(helios);
+  assert.equal(helios._inspectorPickingUsers, 2);
+  assert.equal(calls.attach, 2);
+
+  first();
+  first();
+  assert.equal(helios._inspectorPickingUsers, 1);
+  assert.equal(calls.detach, 0);
+  assert.equal(disposed, 0);
+
+  second();
+  second();
+  assert.equal(helios._inspectorPickingUsers, 0);
+  assert.equal(calls.detach, 1);
+  assert.equal(disposed, 1);
+  assert.equal(EVENTS.INSPECTOR_PICK, 'inspector:pick');
+});

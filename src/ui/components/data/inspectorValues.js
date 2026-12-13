@@ -63,14 +63,15 @@ export function inspectorValueText(value, attribute = {}) {
  * What a value cell holds.
  *
  * @public
- * @param {{ type?: string, editable?: boolean }} attribute - The attribute's descriptor.
+ * @param {{ type?: string, editable?: boolean, dimension?: number }} attribute - The attribute's descriptor.
  * @param {boolean} editable - Whether the grid edits values.
- * @returns {'select' | 'text' | 'none'} A select for a category and a boolean, a text field for any other editable attribute, and text (`'none'`) when the grid or the attribute does not edit.
+ * @returns {'select' | 'text' | 'vector' | 'none'} A select for a category and a boolean, a text field per component (`'vector'`) for an editable attribute of more than one component, a text field for any other editable attribute, and text (`'none'`) when the grid or the attribute does not edit.
  */
 export function inspectorControlKind(attribute, editable) {
   if (!editable || attribute?.editable !== true) return 'none';
   const type = lower(attribute.type);
-  return type === 'category' || type === 'boolean' ? 'select' : 'text';
+  if (type === 'category' || type === 'boolean') return 'select';
+  return attribute.dimension > 1 ? 'vector' : 'text';
 }
 
 function parseComponent(text, type) {

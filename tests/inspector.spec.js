@@ -17,14 +17,9 @@ async function openInspector(page, editable = true) {
   return page.locator('[panel-id="inspect"]').first();
 }
 
-// The 0.12 inspector's "Edit network" switch. A workspace with only the Inspector has no control that turns editing on
-// (in a full studio it is "Editable network" in Network data): the switch is the engine's editing state.
-function editSwitch(page) {
-  return {
-    async click() {
-      await page.evaluate(() => { window.__helios.editing(!window.__helios.editing()); });
-    },
-  };
+// The 0.12 inspector's "Edit network" switch: the Inspector tab shows it while the view follows the engine's editing.
+function editSwitch(panel) {
+  return panel.getByRole('switch', { name: 'Edit network' });
 }
 
 // The 0.12 "Apply <name>" buttons: the grid writes a value when its field commits.
@@ -33,7 +28,6 @@ async function apply(field) {
 }
 
 test('inspector edits typed fields and observes direct edits and deletion', async ({ page }) => {
-  test.fixme(true, 'The Inspector tab inspects the selection only: it does not retain inspector picking (helios._retainInspectorPicking), so with picking off a click inspects nothing, and the grid has no "The inspected element was removed." status.');
   const panel = await openInspector(page);
   await expect(panel.getByRole('button', { name: 'Inspect', exact: true })).toHaveCount(0);
   await expect(panel.getByLabel('Element ID')).toHaveCount(0);
@@ -53,7 +47,7 @@ test('inspector edits typed fields and observes direct edits and deletion', asyn
   await page.mouse.click(point.x, point.y);
   await expect(panel.getByText('Node 0', { exact: true })).toBeVisible();
   await expect(panel.getByText('A', { exact: true })).toBeVisible();
-  const edit = editSwitch(page);
+  const edit = editSwitch(panel);
   await edit.click();
   const field = panel.getByRole('textbox', { name: 'label', exact: true });
   await field.fill('South');
@@ -76,7 +70,7 @@ async function graphCenter(page) {
 }
 
 test('repeat placement, inspect an edge, delete targeted elements, and preserve unrelated selection', async ({ page }) => {
-  test.fixme(true, 'The Inspector tab does not retain inspector picking, so with the picking scopes off a click inspects nothing, and it has no "Select" button that selects the inspected element.');
+  test.fixme(true, 'Blocked outside the Inspector, in the workspace canvas toolbar: a tool gets data-helios-quick-control only when it is usable at the last refreshItems, so "Delete selection", which appears with the selection, has none; and the workspace tool "Delete selection" asks no confirm below 50 elements, where 0.12 asked before every removal. The picking and "Select" steps pass.');
   test.slow();
   const panel = await openInspector(page);
   await page.evaluate(() => {
@@ -93,7 +87,7 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
     const { selectedNodes, selectedEdges } = window.__helios.behavior.selection.state;
     return [[...selectedNodes], [...selectedEdges]];
   });
-  const edit = editSwitch(page);
+  const edit = editSwitch(panel);
   const nodes = toolbar(page, 'add-node');
   const edges = toolbar(page, 'add-edge');
   const remove = toolbar(page, 'delete-selection');
@@ -166,8 +160,8 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
 });
 
 test('pointer, area selection, and edit modes are exclusive and editing off restores the pointer', async ({ page }) => {
-  await openInspector(page);
-  const edit = editSwitch(page);
+  const panel = await openInspector(page);
+  const edit = editSwitch(panel);
   const pointer = toolbar(page, 'pointer');
   const rectangle = toolbar(page, 'rectangle');
   const lasso = toolbar(page, 'lasso');
@@ -199,7 +193,6 @@ test('pointer, area selection, and edit modes are exclusive and editing off rest
 });
 
 test('a read-only inspector can be removed without enabling hover tracking or leaving tools behind', async ({ page }) => {
-  test.fixme(true, 'The Inspector tab does not retain inspector picking while it is shown (helios._inspectorPickingUsers stays 0); the 0.12 panel retained it and released it when collapsed, hidden or removed.');
   const panel = await openInspector(page, false);
   await expect(panel.getByRole('switch', { name: 'Edit network' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Add node' })).toHaveCount(0);
@@ -224,7 +217,6 @@ test('a read-only inspector can be removed without enabling hover tracking or le
 });
 
 test('fullscreen read-only inspector returns from the graph to the picked edge', async ({ page }) => {
-  test.fixme(true, 'The Inspector tab has no "Pick on graph" button and no prompt that hands the graph back to the picker on a phone layout.');
   const panel = await openInspector(page, false);
   await page.evaluate(() => {
     document.getElementById('app').style.width = '500px';
@@ -279,7 +271,6 @@ test.describe('touch editing', () => {
 });
 
 test('multi-node inspector shows shared and mixed values and edits only the selected rows', async ({ page }) => {
-  test.fixme(true, 'The inspector grid edits a vector attribute as one comma-separated text field; the 0.12 grid had a field per component ("vector 1", "vector 2"), each with its own "Multiple values".');
   const panel = await openInspector(page);
   await page.evaluate(types => {
     const h = window.__helios;
@@ -298,7 +289,7 @@ test('multi-node inspector shows shared and mixed values and edits only the sele
   }, AttributeType);
   await expect(panel.getByText('2 selected nodes', { exact: true })).toBeVisible();
   await expect(panel.getByText('Multiple values', { exact: true }).first()).toBeVisible();
-  await editSwitch(page).click();
+  await editSwitch(panel).click();
   const label = panel.getByRole('textbox', { name: 'label', exact: true });
   // A number is typed in a text field of the grid (09, section 8).
   const visits = panel.getByRole('textbox', { name: 'visits', exact: true });
@@ -319,11 +310,12 @@ test('multi-node inspector shows shared and mixed values and edits only the sele
     const h = window.__helios;
     return h.network.withBufferAccess(() => [...h.network.getNodeAttributeBuffer('visits').view.slice(0, 3)]);
   })).toEqual([42, 42, 4]);
-  const firstComponent = panel.getByRole('spinbutton', { name: 'vector 1' });
+  // A component of a vector is typed in a text field of its own (09, section 8).
+  const firstComponent = panel.getByRole('textbox', { name: 'vector 1' });
   await firstComponent.fill('7');
   await apply(firstComponent);
   await expect(firstComponent).toHaveValue('7');
-  await expect(panel.getByRole('spinbutton', { name: 'vector 2' })).toHaveAttribute('placeholder', 'Multiple values');
+  await expect(panel.getByRole('textbox', { name: 'vector 2' })).toHaveAttribute('placeholder', 'Multiple values');
   expect(await page.evaluate(() => {
     const n = window.__helios.network;
     return n.withBufferAccess(() => [...n.getNodeAttributeBuffer('vector').view.slice(0, 6)]);

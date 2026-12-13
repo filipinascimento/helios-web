@@ -2342,6 +2342,13 @@ export const EVENTS = Object.freeze({
   EDITING_TOOL: 'editing:tool',
   MAPPERS_CHANGED: 'mappers:changed',
   GRAPH_FILTER_CHANGED: 'graph:filter-changed',
+  /**
+   * `{ x, y, kind, index }`: a click on the canvas while inspector picking is
+   * retained (`retainInspectorPicking()`). `kind` is `'node'`, `'edge'` or
+   * `null` (nothing was hit, `index` is then `-1`). Emitted whatever the
+   * picking scopes of nodes and edges are, and without changing the selection.
+   */
+  INSPECTOR_PICK: 'inspector:pick',
 });
 
 /**
@@ -15749,6 +15756,33 @@ export class Helios extends EventTarget {
     }, isDouble, { synthetic: true });
   }
 
+  /**
+   * Keeps inspector picking on until the returned function is called. While
+   * at least one hold is kept, every click on the canvas is picked, whatever
+   * the picking scopes of nodes and edges are, and emits `inspector:pick`
+   * (`EVENTS.INSPECTOR_PICK`) with `{ x, y, kind, index }`; the selection is
+   * not changed by it. Hover tracking is not turned on. Holds are counted: the
+   * picking stops when the last one is released.
+   * @public
+   * @apiSection Interaction
+   * @fires inspector:pick
+   * @returns {() => void} Releases this hold. Calling it again does nothing.
+   * @example
+   * const release = helios.retainInspectorPicking();
+   * const stop = helios.on(EVENTS.INSPECTOR_PICK, ({ detail }) => console.log(detail.kind, detail.index));
+   * // later
+   * stop();
+   * release();
+   */
+  retainInspectorPicking() {
+    let release = this._retainInspectorPicking();
+    return () => {
+      const current = release;
+      release = null;
+      current?.();
+    };
+  }
+
   _retainInspectorPicking() {
     this._inspectorPickingUsers = (this._inspectorPickingUsers ?? 0) + 1;
     this._attachPickingListeners();
@@ -15883,7 +15917,7 @@ export class Helios extends EventTarget {
         (hit?.kind === 'node' && !this._picking.options.trackDepth));
       const inspectorHit = canReuseHit ? hit : await this._pickInspectorTarget(x, y);
       if (sameInteraction() && this._inspectorPickingUsers) {
-        this.emit('inspector:pick', { x, y, kind: inspectorHit?.kind ?? null, index: inspectorHit?.index ?? -1 });
+        this.emit(EVENTS.INSPECTOR_PICK, { x, y, kind: inspectorHit?.kind ?? null, index: inspectorHit?.index ?? -1 });
       }
     }
   }

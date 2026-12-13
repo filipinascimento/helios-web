@@ -6,6 +6,7 @@ const NODES = [
   { Name: 'Myriel', degree: 10, score: 0.25, group: 0, pinned: false, position: [1.5, -2], tags: [{ id: 2, weight: 0.5 }] },
   { Name: 'Napoleon', degree: 10, score: 0.75, group: 0, pinned: true, position: [3, 4], tags: [] },
   { Name: 'Cosette', degree: 4, score: 0.25, group: 1, pinned: false, position: [-1, 0.5], tags: [] },
+  { Name: 'Fantine', degree: 10, score: 0.25, group: 0, pinned: false, position: [1.5, 6], tags: [] },
 ];
 const EXTRA = Array.from({ length: 6 }, (_, index) => `measure ${index + 1}`);
 
@@ -63,6 +64,7 @@ export default {
   states: {
     default: { title: 'One node, editable', build: (context) => grid(context, { nodes: [0] }) },
     several: { title: 'Three nodes: values they do not share read "Multiple values"', build: (context) => grid(context, { nodes: [0, 1, 2] }) },
+    vector: { title: 'Two nodes: a vector has a field per component, "Multiple values" where they differ', build: (context) => grid(context, { nodes: [0, 3] }) },
     readOnly: { title: 'Editing off: every value is text', build: (context) => grid(context, { nodes: [1], editing: false }) },
     edge: { title: 'One edge of a directed network', build: (context) => grid(context, { edges: [40], directed: true }) },
     search: { title: 'More than five attributes: the search field', build: (context) => grid(context, { nodes: [0], wide: true }) },

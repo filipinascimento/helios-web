@@ -71,7 +71,9 @@ test.describe('HeliosInspectorGrid', () => {
     await expect(rowOf(page, 'Pair').locator('.helios-inspector-grid__type')).toHaveText('U. Integer × 2');
     await expect(rowOf(page, 'Name').locator('.helios-inspector-grid__type')).toHaveText('String');
     await expect(rowOf(page, 'kind').locator('.helios-inspector-grid__type')).toHaveText('Category');
-    await expect(rowOf(page, 'Pair').getByRole('textbox', { name: 'Pair' })).toHaveValue('4, 9');
+    // A vector has a field per component, named "<attribute> <n>".
+    await expect(rowOf(page, 'Pair').getByRole('textbox', { name: 'Pair 1' })).toHaveValue('4');
+    await expect(rowOf(page, 'Pair').getByRole('textbox', { name: 'Pair 2' })).toHaveValue('9');
     // Internal attributes are not listed.
     await expect(page.locator('#grid .helios-inspector-grid__row[data-name^="_"]')).toHaveCount(0);
     // Each control is named by its attribute.
@@ -95,7 +97,8 @@ test.describe('HeliosInspectorGrid', () => {
     await expect(name).toHaveValue('');
     await expect(name).toHaveAttribute('placeholder', 'Multiple values');
     await expect(page.getByRole('textbox', { name: 'Sample count' })).toHaveValue('4');
-    await expect(page.getByRole('textbox', { name: 'Pair' })).toHaveValue('4, 9');
+    await expect(page.getByRole('textbox', { name: 'Pair 1' })).toHaveValue('4');
+    await expect(page.getByRole('textbox', { name: 'Pair 2' })).toHaveValue('9');
     // A category the two do not share: the select's empty first option.
     await expect(page.getByRole('combobox', { name: 'kind' })).toHaveValue('');
     // As text, with editing off.
@@ -132,13 +135,13 @@ test.describe('HeliosInspectorGrid', () => {
     watch.assertClean();
   });
 
-  test('data-inspector-05: a vector with too few components is restored and nothing is written', async ({ page }) => {
+  test('data-inspector-05: a component of a vector left empty is restored and nothing is written', async ({ page }) => {
     const watch = watchPage(page);
     await setup(page, { nodes: [0, 1] });
-    const field = page.getByRole('textbox', { name: 'Pair' });
-    await field.fill('5');
+    const field = page.getByRole('textbox', { name: 'Pair 2' });
+    await field.fill('');
     await field.press('Tab');
-    await expect(field).toHaveValue('4, 9');
+    await expect(field).toHaveValue('9');
     expect(await value(page, 0, 'Pair')).toEqual([4, 9]);
     expect(await value(page, 1, 'Pair')).toEqual([4, 9]);
     expect(await page.evaluate(() => window.__heard)).toEqual([]);
@@ -191,7 +194,8 @@ test.describe('HeliosInspectorGrid', () => {
       window.__ui.helios.editing(true);
     });
     await frames(page);
-    await expect(page.getByRole('textbox', { name: 'Pair' })).toHaveValue('4, 9');
+    await expect(page.getByRole('textbox', { name: 'Pair 1' })).toHaveValue('4');
+    await expect(page.getByRole('textbox', { name: 'Pair 2' })).toHaveValue('9');
     expect(await page.evaluate(() => [...document.querySelectorAll('#grid .helios-inspector-grid__row')].every((row) => row.__probe === true))).toBe(true);
     watch.assertClean();
   });
@@ -235,7 +239,7 @@ test.describe('HeliosInspectorGrid', () => {
     expect(await page.evaluate(() => {
       const elements = [...document.querySelectorAll('#grid .helios-inspector-grid__row, #grid .helios-inspector-grid__rows .helios-control')];
       return [elements.length, elements.every((element) => element.__probe === true)];
-    })).toEqual([10, true]);
+    })).toEqual([11, true]);
     watch.assertClean();
   });
 
@@ -317,6 +321,65 @@ test.describe('HeliosInspectorGrid', () => {
     await expect(page.locator('#grid .helios-inspector-grid__heading')).toHaveText('2601 selected nodes');
     // The new nodes have no name and a count of 0: nothing is shared with node 0.
     await expect(page.getByRole('textbox', { name: 'Sample count' })).toHaveAttribute('placeholder', 'Multiple values');
+    watch.assertClean();
+  });
+
+  test('a component written for two nodes keeps each node\'s other component, and a mixed component reads "Multiple values"', async ({ page }) => {
+    const watch = watchPage(page);
+    await setup(page, { nodes: [0, 1] });
+    await page.evaluate(() => { window.__ui.helios.setElementAttribute('node', 1, 'Pair', [4, 11]); });
+    await frames(page);
+    const first = page.getByRole('textbox', { name: 'Pair 1' });
+    const second = page.getByRole('textbox', { name: 'Pair 2' });
+    await expect(first).toHaveValue('4');
+    await expect(second).toHaveValue('');
+    await expect(second).toHaveAttribute('placeholder', 'Multiple values');
+    await first.fill('6');
+    await first.press('Enter');
+    await expect.poll(() => value(page, 0, 'Pair')).toEqual([6, 9]);
+    expect(await value(page, 1, 'Pair')).toEqual([6, 11]);
+    expect(await value(page, 2, 'Pair')).toEqual([4, 9]);
+    expect(await page.evaluate(() => window.__heard)).toEqual([['helios-edit', 'Pair', null]]);
+    await expect(first).toHaveValue('6');
+    await expect(second).toHaveAttribute('placeholder', 'Multiple values');
+    // Read-only, a vector with a mixed component reads "Multiple values".
+    await page.evaluate(() => { window.__ui.helios.editing(false); });
+    await frames(page);
+    await expect(rowOf(page, 'Pair').locator('.helios-inspector-grid__value')).toHaveText('Multiple values');
+    watch.assertClean();
+  });
+
+  test('when the one element shown leaves the network the status says so until another is shown', async ({ page }) => {
+    const watch = watchPage(page);
+    await setup(page, { nodes: [] });
+    await page.evaluate(() => {
+      const grid = document.querySelector('#grid');
+      grid.scope = 'node';
+      grid.ids = [2];
+    });
+    await frames(page);
+    const status = page.locator('#grid').getByRole('status');
+    await expect(page.locator('#grid .helios-inspector-grid__heading')).toHaveText('Node 2');
+    await expect(status).toHaveText('');
+    await page.evaluate(() => { window.__ui.helios.network.removeNodes([2]); });
+    await expect(status).toHaveText('The inspected element was removed.');
+    await expect(page.locator('#grid .helios-inspector-grid__content')).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
+    await page.evaluate(() => { document.querySelector('#grid').ids = [1]; });
+    await expect(page.locator('#grid .helios-inspector-grid__heading')).toHaveText('Node 1');
+    await expect(status).toHaveText('');
+    watch.assertClean();
+  });
+
+  test('text typed for other elements and not written is dropped when the selection changes', async ({ page }) => {
+    const watch = watchPage(page);
+    await setup(page, { nodes: [0] });
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Draft');
+    await page.evaluate(() => { window.__ui.helios.behavior.selection.selectNodes([1], { mode: 'replace' }); });
+    await expect(page.locator('#grid .helios-inspector-grid__heading')).toHaveText('Node 1');
+    await expect(name).toHaveValue('Napoleon');
+    expect(await value(page, 0, 'Name')).toBe('Myriel');
     watch.assertClean();
   });
 });

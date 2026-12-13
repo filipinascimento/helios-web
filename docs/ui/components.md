@@ -176,7 +176,7 @@ The workspace builds these for its frame; a host rarely writes them. `<helios-do
 | Tag | Class | Purpose | Main properties and events |
 | --- | --- | --- | --- |
 | `<helios-data-table>` | `HeliosDataTable` | A table of any number of rows: only the rows in view are drawn. | `source`, `scope`, `columns`, `searchable`, `selectedOnly`, `query`, `fill`; `helios-row-activate`, `helios-column-activate`, `helios-query-change` |
-| `<helios-inspector-grid>` | `HeliosInspectorGrid` | The attribute values of some elements, editable together. | `scope`, `ids`, `editable`; `helios-edit`, `helios-edit-error`, `helios-attribute-activate` |
+| `<helios-inspector-grid>` | `HeliosInspectorGrid` | The attribute values of some elements, editable together. A value shared by every element is shown, otherwise "Multiple values"; an editable vector has a text field per component (`<attribute> 1`, `<attribute> 2`…), each with its own "Multiple values", and writing one component keeps each element's other components. When the one element shown leaves the network, its status line says "The inspected element was removed." | `scope`, `ids`, `editable`; `helios-edit` (with `component` for a vector's component), `helios-edit-error`, `helios-attribute-activate` |
 | `<helios-attribute-picker>` | `HeliosAttributePicker` | A select of the attributes of the network. | `scope`, `accept`, `extra`, `internal`, `key` |
 | `<helios-attribute-list>` | `HeliosAttributeList` | The attributes with their types and samples. | `scope`, `active`, `key`; `helios-attribute-change` |
 | `<helios-rule-builder>` | `HeliosRuleBuilder` | Builds a rule over one attribute (range, categories, text, query). | `scope`, `keyPrefix`, `histogram`; `helios-rule-change` |
