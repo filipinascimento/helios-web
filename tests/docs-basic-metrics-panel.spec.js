@@ -178,7 +178,6 @@ test.describe('docs main app metrics panel', () => {
   });
 
   test('renders new metric interfaces and runs available measurements', async ({ page }, testInfo) => {
-    test.fixme(true, 'The Analyze view writes no metrics.* state: 0.12 wrote metrics.lastOutput ({ attributes }), which helios.states.status("metrics") and the panel mark read; the new view writes analysis.lastRun ({ method, attribute, time }, session, not saved: 11, section 5, rule 12).');
     await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&interface=studio&documents=0');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
@@ -253,7 +252,8 @@ test.describe('docs main app metrics panel', () => {
     await expect.poll(() => page.evaluate(() => (
       window.__helios.states?.status?.('metrics', { mode: 'scope' })?.state ?? 'default'
     )), { timeout: 10000 }).not.toBe('default');
-    await expect(panel.locator('helios-setting-mark[scope="metrics"]').first())
+    // 0.12: the panel's persistence indicator of `metrics`; now the mark of the group "Result", which covers `metrics.*`.
+    await expect(panel.locator('helios-setting-group[data-group="result"] helios-setting-mark').first())
       .not.toHaveAttribute('data-state', 'default');
 
     const snapshot = await page.evaluate(() => {

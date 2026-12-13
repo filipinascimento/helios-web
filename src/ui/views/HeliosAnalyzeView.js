@@ -12,7 +12,7 @@
  * closed, and the panel shows it when it is opened again.
  */
 import { HeliosButton } from '../components/controls/HeliosButton.js';
-import { reportState, runAnalysis, weightNames, LAST_RUN_KEY } from '../components/data/analysis/runner.js';
+import { reportState, runAnalysis, weightNames, LAST_OUTPUT_ENTRY, LAST_OUTPUT_KEY, LAST_RUN_KEY } from '../components/data/analysis/runner.js';
 import { DEFAULT_CATEGORY_PALETTE, applyDraft, connectDraft, draftFromConfig } from '../components/editors/channelDraft.js';
 import { hasString } from '../core/strings.js';
 import { analyzeViewStyles } from './HeliosAnalyzeView.styles.js';
@@ -30,10 +30,18 @@ const METHOD_TABS = Object.freeze(['dimension', 'community']);
 /** How many colours of the default category palette "Map to node color" takes. */
 const CATEGORY_COLORS = 18;
 
-/** The state the view keeps: the method shown, and what the last run with an output wrote. */
+/** The prefix the mark of the group `result` covers: `metrics.lastOutput`, and any key under `metrics` (0.12 marked the prefix). */
+const METRICS_PREFIX = 'metrics';
+
+/**
+ * The state the view keeps: the method shown, what the last run with an
+ * output wrote, and the attributes it wrote as the 0.12 Metrics panel kept
+ * them (`metrics.lastOutput`, saved with the network).
+ */
 const UI_STATE = Object.freeze({
   [METRIC_KEY]: Object.freeze({ type: 'string', default: DEFAULT_METHOD, scope: 'workspace', persist: true }),
   [LAST_RUN_KEY]: Object.freeze({ type: 'object', default: null, scope: 'session', persist: false }),
+  [LAST_OUTPUT_KEY]: LAST_OUTPUT_ENTRY,
 });
 
 // The type of a parameter that is a number.
@@ -52,7 +60,9 @@ const NUMBER = 'number';
  * part it concerns.
  *
  * Group ids: `method`, `parameters`, `run`, `result`, `recent`. Each is drawn
- * by a method of its own, `render<Group>Group(ui, context)`.
+ * by a method of its own, `render<Group>Group(ui, context)`. The group
+ * `result` has the heading "Result" and a mark over `metrics.*`: it shows
+ * when `metrics.lastOutput` differs from its default, and restores it.
  *
  * @public
  * @example
@@ -167,6 +177,8 @@ export class HeliosAnalyzeView extends HeliosView {
       feedback: null,
       progress: null,
       result: null,
+      resultGroup: null,
+      lastOutput: null,
       report: null,
       note: null,
       maps: [],
@@ -198,6 +210,7 @@ export class HeliosAnalyzeView extends HeliosView {
       if ((scope === 'edge' && name === params.weight) || (scope === 'node' && name === params.output)) this.#syncResult();
     }, { signal });
     this.watch([METRIC_KEY], () => this.#showMethod(), signal);
+    this.watch([METRICS_PREFIX], () => this.#syncLastOutput(), signal);
     return groups;
   }
 
@@ -251,8 +264,13 @@ export class HeliosAnalyzeView extends HeliosView {
   }
 
   /**
-   * The group `result`: a region named "Analysis result" with the label of
-   * the method, what its `renderResult` returns, a note, and the map actions.
+   * The group `result`, headed "Result": a region named "Analysis result"
+   * with the label of the method, what its `renderResult` returns, a note,
+   * and the map actions. Its mark covers `metrics.*`, the attributes the
+   * last run wrote (`metrics.lastOutput`); pressing it restores that key to
+   * its default, `null`, and leaves the attributes in the network. With no
+   * result shown, the group shows the attributes `metrics.lastOutput`
+   * names, and is hidden while that key is at its default.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -260,8 +278,12 @@ export class HeliosAnalyzeView extends HeliosView {
   // eslint-disable-next-line no-unused-vars
   renderResultGroup(ui, context) {
     const result = this.el('section', { class: 'helios-analyze-view__result', 'aria-label': this.t('view.analyze.result') });
-    if (this.#shown) this.#shown.result = result;
-    return ui.group({ id: 'result', title: '' }, result);
+    const lastOutput = this.el('p', { class: 'helios-analyze-view__note', hidden: true });
+    const group = ui.group({ id: 'result', title: this.t('view.analyze.resultHeading') }, result, lastOutput);
+    group.keys = [METRICS_PREFIX];
+    group.hidden = true;
+    if (this.#shown) Object.assign(this.#shown, { result, resultGroup: group, lastOutput });
+    return group;
   }
 
   /**
@@ -354,7 +376,8 @@ export class HeliosAnalyzeView extends HeliosView {
     if (!settings || typeof settings.register !== 'function') return;
     const implicit = ui?.implicit ?? null;
     for (const [key, entry] of Object.entries(UI_STATE)) {
-      if (settings.entry(key)) continue;
+      // A key a program wrote before the view registered it has a stand-in entry: the real one replaces it, and the value stays.
+      if (settings.entry(key) && settings.entry(key).inferred !== true) continue;
       const remove = settings.register(key, { ...entry }, implicit ? { owner: implicit.owner } : {});
       implicit?.add?.(key, entry.default, remove);
     }
@@ -566,9 +589,11 @@ export class HeliosAnalyzeView extends HeliosView {
       if (!report) {
         shown.result.replaceChildren();
         delete shown.result.dataset.method;
+        this.#syncLastOutput();
         return;
       }
       this.#drawResult(report);
+      this.#syncLastOutput();
     }
     if (!report) return;
     const state = reportState(helios, report);
@@ -579,6 +604,22 @@ export class HeliosAnalyzeView extends HeliosView {
       const disabled = state !== 'current';
       if (map.disabled !== disabled) map.disabled = disabled;
     }
+  }
+
+  // The group `result` is shown with a result, or while `metrics.lastOutput` differs from its default; without a
+  // result it names the attributes that key holds.
+  #syncLastOutput() {
+    const shown = this.#shown;
+    if (!shown?.resultGroup) return;
+    const settings = this.settings;
+    const changed = (settings?.status?.(METRICS_PREFIX)?.state ?? 'default') !== 'default';
+    const value = settings?.get?.(LAST_OUTPUT_KEY);
+    const names = Array.isArray(value?.attributes) ? value.attributes.filter((name) => typeof name === 'string' && name) : [];
+    const text = !shown.report && names.length ? this.t('view.analyze.lastOutput', { attributes: names.join(', ') }) : '';
+    if (shown.lastOutput.textContent !== text) shown.lastOutput.textContent = text;
+    if (shown.lastOutput.hidden === Boolean(text)) shown.lastOutput.hidden = !text;
+    const hidden = !shown.report && !changed;
+    if (shown.resultGroup.hidden !== hidden) shown.resultGroup.hidden = hidden;
   }
 
   #drawResult(report) {

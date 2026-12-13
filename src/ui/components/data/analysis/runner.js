@@ -10,6 +10,7 @@
  * it reads changes, or when the user presses Cancel.
  *
  * Specification: docs/ui/spec/11_views_project_and_data.md, section 5.3, rules 3 to 7, 9 and 12.
+ * The key `metrics.lastOutput` is the one the 0.12 Metrics panel wrote.
  */
 import { resolveString } from '../../../core/strings.js';
 import { STRINGS_EN } from '../../../core/strings.en.js';
@@ -20,6 +21,16 @@ export const WEIGHT_TYPES = Object.freeze(['Float', 'Double', 'Integer', 'Unsign
 
 /** The state key a finished run with an output writes. */
 export const LAST_RUN_KEY = 'analysis.lastRun';
+
+/**
+ * The state key of the attributes the last run wrote, as the 0.12 Metrics
+ * panel kept it: `{ metric, attributes, updatedAt }`, of the network's scope
+ * and saved with it. `helios.states.status('metrics')` reads it.
+ */
+export const LAST_OUTPUT_KEY = 'metrics.lastOutput';
+
+/** The entry of `metrics.lastOutput`: the one the 0.12 Metrics panel registered. */
+export const LAST_OUTPUT_ENTRY = Object.freeze({ type: 'object', default: null, scope: 'network', ui: Object.freeze({ debounceMs: 500 }) });
 
 const englishT = (key, params) => resolveString(STRINGS_EN, key, params);
 const now = () => globalThis.performance?.now?.() ?? Date.now();
@@ -91,7 +102,7 @@ export function reportState(helios, report) {
  * @param {Record<string, unknown>} options.params - The values of its parameters.
  * @param {(key: string, params?: Record<string, unknown>) => string} [options.t] - The texts of the messages. Default: English.
  * @param {{ has(name: string): boolean, subscribe(listener: Function): () => void } | null} [options.capabilities] - The run is cancelled when the capability `network` goes: the network was parked.
- * @param {object | null} [options.settings] - The settings store: `analysis.lastRun` is written there after a run with an output, when the key is registered.
+ * @param {object | null} [options.settings] - The settings store: `analysis.lastRun` and `metrics.lastOutput` are written there after a run with an output, each when its key is registered.
  * @returns {Promise<object | null>} The result recorded, or `null` (cancelled, failed, already running, or a network without nodes).
  */
 export async function runAnalysis({ helios, book, method, params, t = englishT, capabilities = null, settings = null }) {
@@ -175,6 +186,13 @@ export async function runAnalysis({ helios, book, method, params, t = englishT, 
     book.shown = report;
     if ((output || params.saveLevels) && settings?.entry?.(LAST_RUN_KEY)) {
       settings.set(LAST_RUN_KEY, { method: method.id, attribute: output, time: Date.now() }, { source: 'ui' });
+    }
+    // The attributes the run wrote, as 0.12 kept them; the network has new values to save.
+    const written = [...new Set([output, ...(params.saveLevels ? [params.levels || 'dimension_levels'] : [])].filter(Boolean))];
+    if (written.length && settings?.entry?.(LAST_OUTPUT_KEY)) {
+      const reason = `metrics:${method.id}`;
+      settings.set(LAST_OUTPUT_KEY, { metric: method.id, attributes: written, updatedAt: Date.now() }, { source: 'ui', reason, debounceMs: 500 });
+      helios.storage?.markNetworkDirty?.(reason);
     }
     helios.requestRender?.();
   } catch (error) {

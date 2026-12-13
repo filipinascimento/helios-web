@@ -57,7 +57,7 @@ All controls extend `HeliosControl` and share `value`, `key`, `label`, `hint`, `
 | `<helios-text-field>` | `HeliosTextField` | A line, or lines, of text. | `value`, `placeholder`, `commitOn` (`change`, `input`), `multiline`, `pattern` |
 | `<helios-search-field>` | `HeliosSearchField` | A search box that commits after a pause. | `value`, `delay`, `count` |
 | `<helios-color-field>` | `HeliosColorField` | A colour, with an optional opacity. | `value`, `format`, `alpha`, `hideAlpha`, `swatches` |
-| `<helios-check-list>` | `HeliosCheckList` | Several choices from a list, with "All". | `options`, `value` (an array), `min`, `max`, `allLabel` |
+| `<helios-check-list>` | `HeliosCheckList` | Several choices from a list, with "All"; optionally a count at the end of each row, and a line "N of M selected" with the buttons All and None. | `options`, `value` (an array), `min`, `max`, `allLabel`, `counts` (a number per option, in option order; `null` for none), `summary` |
 | `<helios-vector-field>` | `HeliosVectorField` | A vector of numbers. | `value`, `size`, `labels`, `min`, `max`, `step`, `normalized` |
 
 `options` is a list of values, of `[value, label]` pairs, or of `{ value, label }` objects.
@@ -85,7 +85,7 @@ Composite controls for one kind of value. They extend `HeliosControl` (the first
 | `<helios-layout-monitor>` | `HeliosLayoutMonitor` | The state of a layout (running, paused) with run and reheat buttons and a trace. | `layout`, `quantity` |
 | `<helios-channel-editor>` | `HeliosChannelEditor` | Edits how an attribute drives one visual channel (colour, size, …). | `scope`, `channel`, `attribute`, `methods`; `helios-draft-change`, `helios-apply`, `helios-select` |
 | `<helios-assignment-table>` | `HeliosAssignmentTable` | A value per category, or per range of a number. | `mode`, `entries`, `values`, `bounds`, `palette`, `kind`; `helios-change` |
-| `<helios-mapping-board>` | `HeliosMappingBoard` | Attributes and channels in two columns, joined by cables the user draws. | `scope`, `channels`, `sources`, `connections`, `selected`; `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
+| `<helios-mapping-board>` | `HeliosMappingBoard` | Attributes and channels in two columns, joined by cables the user draws. | `scope`, `channels`, `sources`, `connections`, `selected`, `markKeys` (the keys a setting mark after the heading of the visuals covers); `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
 
 The palette picker offers the palettes of `registry.palettes`. A host that makes its own `HeliosUI` registers the engine's colour maps with `registerPalettes(colormaps, ui.registry)`; the engine does this for an interface it creates.
 

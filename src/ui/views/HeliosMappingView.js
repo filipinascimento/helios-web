@@ -306,7 +306,10 @@ export class HeliosMappingView extends HeliosView {
    * `channel`, or `attribute` while an attribute is inspected). Choosing a
    * channel on the board, or connecting an attribute to one, shows it in the
    * editor; "Used by" and "Connect to" of the editor choose it on the board.
-   * The channel is kept under `mapping.<scope>.channel`.
+   * The channel is kept under `mapping.<scope>.channel`. The heading of the
+   * board's channels has a mark over the mappers of the scope
+   * (`mappers.<scope>`, the alias of `behaviors.mappers.<scope>`): it shows
+   * when a channel differs from its default, and restores the channels.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {'node' | 'edge' | 'label'} scope - Whose channels.
    * @param {object} [context] - What the draw was given; its `signal` ends the wiring.
@@ -327,7 +330,7 @@ export class HeliosMappingView extends HeliosView {
       const value = this.settings?.get?.(key);
       return typeof value === 'string' && channelInfo(scope, value) ? value : 'color';
     };
-    const board = this.el(HeliosMappingBoard, { scope, selected: shown() });
+    const board = this.el(HeliosMappingBoard, { scope, selected: shown(), markKeys: [`mappers.${scope}`] });
     const editor = this.el(HeliosChannelEditor, { scope, channel: shown(), apply: 'live', distributions: this.showDistributions });
     this.#editors.add(editor);
     signal.addEventListener('abort', () => this.#editors.delete(editor), { once: true });

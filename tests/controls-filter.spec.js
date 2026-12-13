@@ -163,7 +163,6 @@ test.describe('filter panel', () => {
   });
 
   test('supports string, categorical, and raw query filters with add/remove controls', async ({ page }) => {
-    test.fixme(true, 'The rule builder\'s Categories list (HeliosCheckList) has no per-category counts, no All and None buttons and no "N of M selected" summary, which the 0.12 checklist had.');
     await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=900&interface=studio&documents=0');
     await waitForHelios(page);
 

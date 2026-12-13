@@ -41,6 +41,11 @@ export default {
   title: 'Mapping board',
   component: HeliosMappingBoard,
   width: 360,
+  // Stand-ins for the mapper keys a board marks (`mappers.node` in the Mapping view).
+  settings: {
+    'demo.mappers.color': { type: 'string', default: '', ui: { label: 'Color' } },
+    'demo.mappers.size': { type: 'string', default: '', ui: { label: 'Size' } },
+  },
   states: {
     default: { title: 'Two cables', build: ({ el }) => board(el, { connections: { color: 'Field', size: 'Degree' } }) },
     shared: {
@@ -50,5 +55,12 @@ export default {
     empty: { title: 'Nothing connected', build: ({ el }) => board(el, { connections: {} }) },
     search: { title: 'A search with no match', build: ({ el }) => board(el, { connections: { color: 'Field' }, query: 'zzz' }) },
     short: { title: 'A chosen height of 72 pixels', build: ({ el }) => board(el, { connections: { color: 'Field', size: 'Score' }, listHeight: 72 }) },
+    marked: {
+      title: 'A mark after the heading of the visuals',
+      build: ({ el, settings }) => {
+        settings.set('demo.mappers.size', 'Degree');
+        return board(el, { connections: { color: 'Field', size: 'Degree' }, markKeys: ['demo.mappers'] });
+      },
+    },
   },
 };
