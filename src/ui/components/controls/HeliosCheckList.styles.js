@@ -39,9 +39,45 @@ export const checkListStyles = css`
     outline-offset: 1px;
   }
   .helios-check-list__text {
+    flex: 1 1 auto;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* The number of elements with the choice, at the end of its row. */
+  .helios-check-list__count {
+    flex: none;
+    margin-inline-start: auto;
+    padding-inline-start: 6px;
+    color: var(--helios-ui-muted);
+    font-size: var(--helios-ui-font-size-small);
+    font-variant-numeric: tabular-nums;
+  }
+  .helios-check-list__count:where([hidden]) {
+    display: none;
+  }
+  /* The summary line: "N of M selected" at the start, All and None at the end. */
+  .helios-check-list__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-inline-size: 0;
+    min-block-size: max(24px, var(--helios-ui-target-min));
+    padding: 0 2px 2px;
+  }
+  .helios-check-list__summary {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--helios-ui-muted);
+    font-size: var(--helios-ui-font-size-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .helios-check-list__actions {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
   }
 `;

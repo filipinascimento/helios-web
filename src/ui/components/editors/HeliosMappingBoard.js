@@ -15,6 +15,7 @@ import { defaultRegistry } from '../../core/registry.js';
 import { debounce, frameThrottle } from '../../core/timing.js';
 import { listAttributes } from '../data/attributes.js';
 import { HeliosSearchField } from '../controls/HeliosSearchField.js';
+import { HeliosSettingMark } from '../settings/HeliosSettingMark.js';
 import { listChannels } from './channels.js';
 import { channelMethods, parseSource, sourceOf } from './channelSources.js';
 import { applyDraft, connectDraft, DEFAULT_CATEGORY_PALETTE, disconnectDraft, draftFromConfig } from './channelDraft.js';
@@ -113,6 +114,11 @@ function setStyle(element, name, value) {
  * `connections` and `canConnect`, and an event the host does not cancel
  * changes `connections`.
  *
+ * With `markKeys`, the heading of the channels ends with a setting mark
+ * over those keys: the Mapping view gives it the mapper keys of the scope
+ * (`mappers.node`), so a changed channel shows, and the mark restores the
+ * channels to their defaults.
+ *
  * Extending: `renderSocket(item, side)` builds a row; `cords` is the cable
  * drawer and can be replaced by any object with `update(specs)`,
  * `retract(id, fromSource)` and `dispose()`.
@@ -156,6 +162,8 @@ export class HeliosMappingBoard extends HeliosElement {
     listHeight: { type: Number, attribute: 'list-height', default: null },
     /** The search text: attribute rows whose name does not contain it are hidden. */
     query: { type: String, default: '' },
+    /** The keys or prefixes of the settings store that a mark after the heading of the channels covers, for example `['mappers.node']`. `null`: no mark. */
+    markKeys: { type: Array, attribute: false, default: null },
   };
 
   #search;
@@ -165,6 +173,8 @@ export class HeliosMappingBoard extends HeliosElement {
   #channelsList;
   #sourcesHead;
   #channelsHead;
+  #channelsTitle;
+  #mark = null;
   #empty;
   #grip;
   #status;
@@ -215,6 +225,9 @@ export class HeliosMappingBoard extends HeliosElement {
   /** The search field. @returns {HeliosSearchField} */
   get searchElement() { return this.#search; }
 
+  /** The mark after the heading of the channels, or `null` without `markKeys`. @returns {HeliosSettingMark | null} */
+  get markElement() { return this.#mark; }
+
   /** The SVG the cables are drawn into. @returns {SVGSVGElement} */
   get wiresElement() { return this.#svg; }
 
@@ -239,7 +252,9 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#svg.setAttribute('class', 'helios-mapping-board__wires');
     this.#svg.setAttribute('aria-hidden', 'true');
     this.#sourcesHead = this.el('div', { class: 'helios-mapping-board__head', id: this.uid('sources') });
-    this.#channelsHead = this.el('div', { class: 'helios-mapping-board__head', id: this.uid('channels') });
+    // The title names the list; the mark beside it is not part of that name.
+    this.#channelsTitle = this.el('span', { id: this.uid('channels') });
+    this.#channelsHead = this.el('div', { class: 'helios-mapping-board__head' }, this.#channelsTitle);
     this.#empty = this.el('span', { class: 'helios-mapping-board__empty' });
     this.#sourcesList = this.el('div', {
       class: 'helios-mapping-board__list helios-mapping-board__sources',
@@ -381,7 +396,24 @@ export class HeliosMappingBoard extends HeliosElement {
       this.#bindStore();
     }
     if (changed.has('listHeight')) this.#applyHeight();
+    if (changed.has('markKeys')) this.#syncMark();
     this.#patch();
+  }
+
+  // The mark after the heading of the channels: made when `markKeys` is given, removed when it is taken away.
+  #syncMark() {
+    const keys = Array.isArray(this.markKeys) ? this.markKeys.filter((key) => typeof key === 'string' && key) : [];
+    if (!keys.length) {
+      this.#mark?.remove();
+      this.#mark = null;
+      return;
+    }
+    if (!this.#mark) {
+      this.#mark = this.el(HeliosSettingMark, { class: 'helios-mapping-board__mark', keys });
+      this.#channelsHead.append(this.#mark);
+    } else if (this.#mark.keys?.join('\n') !== keys.join('\n')) {
+      this.#mark.keys = keys;
+    }
   }
 
   /**
@@ -589,7 +621,9 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#syncRows(this.#attributeList(), this.#sourceRows, this.#sourcesList, 'attribute');
     this.#syncRows(this.#channelList(), this.#channelRows, this.#channelsList, 'channel');
     this.#sourcesHead.textContent = this.t('board.attributes');
-    this.#channelsHead.textContent = this.t('board.visuals');
+    const visuals = this.t('board.visuals');
+    if (this.#channelsTitle.textContent !== visuals) this.#channelsTitle.textContent = visuals;
+    if (this.#mark && this.#mark.name !== visuals) this.#mark.name = visuals;
     this.#empty.textContent = this.t('board.empty');
     this.#search.label = this.t('board.findName');
     this.#search.placeholder = this.t('board.find');

@@ -1045,7 +1045,6 @@ test('built-in panel persistence markers are driven by centralized scope status'
 });
 
 test('mapper and metrics persistence markers are driven by centralized scope status', async ({ page }) => {
-  test.fixme(true, 'The workspace shows no mark for a changed mapper channel (Mapping & style, Nodes: a constant node size set through behavior.mappers) nor for the last metrics output (Analyze); the 0.12 Mappers and Metrics panels had a panel-level persistence indicator.');
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `panel-persistence-markers-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0`);
@@ -1063,12 +1062,28 @@ test('mapper and metrics persistence markers are driven by centralized scope sta
       reason: 'metrics',
     });
   });
-  for (const [path, id, tab, rail] of [['mappers', 'mapping', 'Nodes', 'Mapping & style'], ['metrics', 'analyze', null, 'Analyze']]) {
+  // 0.12 drew one persistence indicator per panel. The workspace draws the mark of the mappers after the heading of the
+  // board's channels (Mapping & style, Nodes), and the mark of `metrics.*` in the heading of the group "Result" (Analyze).
+  const places = [
+    ['mappers', 'mapping', 'Nodes', 'Mapping & style', 'helios-mapping-board helios-setting-mark'],
+    ['metrics', 'analyze', null, 'Analyze', 'helios-setting-group[data-group="result"] helios-setting-mark'],
+  ];
+  for (const [path, id, tab, rail, mark] of places) {
     await expect.poll(() => page.evaluate((target) => window.__helios.states.status(target, { mode: 'scope' }).state, path)).not.toBe('default');
     const scope = await openPanel(page, id, rail);
     if (tab) await scope.getByRole('tab', { name: tab, exact: true }).click();
-    const indicator = scope.locator('helios-setting-mark:not([data-state="default"])').first();
+    // A mark reflects `data-state` only once it leaves its default: a mark without the attribute is at its default.
+    const indicator = scope.locator(mark).first();
+    await expect(indicator, path).toHaveAttribute('data-state', /^(changed|partial)$/);
     await expect(indicator, path).toBeVisible();
+    // As 0.12 checked, and as the test above checks for the other groups: the mark's state is the registry's.
+    const matchesRegistry = await indicator.evaluate((el) => {
+      const keys = el.coveredKeys();
+      const changed = keys.filter((key) => window.__helios.states.status(key)?.state === 'changed').length;
+      const expected = changed === 0 ? 'default' : (changed === keys.length ? 'changed' : 'partial');
+      return keys.length > 0 && el.dataset.state === expected;
+    });
+    expect(matchesRegistry, path).toBe(true);
   }
 });
 

@@ -7,7 +7,8 @@
  * The extent of a numeric attribute is read from the network's memory, which
  * an allocation can move: the values are read inside `withBufferAccess`, and
  * only the two ends and the bins of the histogram are kept. Above 200,000
- * elements the read runs in slices.
+ * elements the read runs in slices. The number of elements in each category
+ * is counted in slices too, and only while the Categories list can be seen.
  */
 import { HeliosElement } from '../../core/HeliosElement.js';
 import { followReasons } from '../../core/reasons.js';
@@ -20,6 +21,7 @@ import { HeliosSelect } from '../controls/HeliosSelect.js';
 import { HeliosTextField } from '../controls/HeliosTextField.js';
 import { HeliosSettingRow } from '../settings/HeliosSettingRow.js';
 import { describeAttribute, listAttributes } from './attributes.js';
+import { countsByLabel, scanCategoryCounts } from './categoryCounts.js';
 import { categoryLabels } from './cellText.js';
 import { EXTENT_SLICED_ABOVE, extentLimits, readExtent, scanExtent } from './extent.js';
 import { HeliosAttributePicker } from './HeliosAttributePicker.js';
@@ -47,7 +49,7 @@ function setOptions(control, options) {
  * | Attribute | Rows | Rule |
  * | --- | --- | --- |
  * | String | Match, Text | `{ scope, attribute, id, type: 'string', operator, value }` |
- * | Category, MultiCategory | Choose by, Categories | `{ scope, attribute, id, type: 'categorical', values }` |
+ * | Category, MultiCategory | Choose by, Categories (with the number of elements in each, "N of M selected", All and None) | `{ scope, attribute, id, type: 'categorical', values }` |
  * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram behind | `{ scope, attribute, id, type: 'numeric', min, max }` |
  * | Query | Expression | `{ scope, type: 'query', id: scope + '-query', query }` |
  *
@@ -103,6 +105,12 @@ export class HeliosRuleBuilder extends HeliosElement {
   #name = '';                 // the chosen attribute, or RULE_QUERY
   #attribute = null;          // its description
   #categories = [];           // the labels of a chosen category attribute
+  #labelsById = null;         // their ids, read with the labels, for the counts
+  #countScan = 0;             // the number of the latest count of the categories: an older one stops
+  #countsStale = false;       // the categories must be counted when the list can be seen
+  #listSeen = false;          // whether the Categories list can be seen
+  #counting = false;          // whether a count is under way
+  #observer = null;
   #limits = null;             // the ends of the range of a chosen numeric attribute, once read
   #scan = 0;                  // the number of the latest read of an extent: an older one stops
   #rule = null;               // the rule told last
@@ -133,11 +141,18 @@ export class HeliosRuleBuilder extends HeliosElement {
     this.listen(this, 'helios-change', onEdit);
     this.#bindStore();
     this.#follow();
+    this.#observeList();
   }
 
   disconnected() {
     this.#reread.cancel();
     this.#scan += 1;
+    this.#countScan += 1;
+    this.#counting = false;
+    this.#countsStale = true;
+    this.#observer?.disconnect();
+    this.#observer = null;
+    this.#listSeen = false;
     this.#stopStore?.();
     this.#stopStore = null;
     this.#settings = null;
@@ -357,7 +372,7 @@ export class HeliosRuleBuilder extends HeliosElement {
       parts = { operator, text, rows: [this.#row('match', operator), this.#row('text', text)] };
     } else if (kind === 'categorical') {
       const entry = this.el(HeliosSegmented, { value: RULE_CATEGORY_ENTRIES[0] });
-      const list = this.el(HeliosCheckList, { class: 'helios-rule-builder__categories', value: [] });
+      const list = this.el(HeliosCheckList, { class: 'helios-rule-builder__categories', value: [], summary: true });
       const text = this.el(HeliosTextField, { commitOn: 'input' });
       const listRow = this.#row('categories', list);
       const textRow = this.#row('values', text);
@@ -375,6 +390,7 @@ export class HeliosRuleBuilder extends HeliosElement {
     }
     this.#kinds.set(kind, parts);
     this.#textsOf(kind, parts);
+    if (kind === 'categorical') this.#observeList();
     return parts;
   }
 
@@ -418,10 +434,66 @@ export class HeliosRuleBuilder extends HeliosElement {
   #readCategories(network, attribute) {
     const parts = this.#kinds.get('categorical');
     // Reading the dictionary allocates: it is read on its own, before and outside any buffer session.
-    const labels = network && attribute ? [...new Set(categoryLabels(network, this.scope, attribute.name).values())] : [];
+    const labelsById = network && attribute ? categoryLabels(network, this.scope, attribute.name) : new Map();
+    const labels = [...new Set(labelsById.values())];
     this.#categories = labels;
+    this.#labelsById = labelsById;
     const shown = Array.isArray(parts.list.options) ? parts.list.options : [];
-    if (shown.length !== labels.length || shown.some((label, index) => label !== labels[index])) parts.list.options = labels;
+    if (shown.length !== labels.length || shown.some((label, index) => label !== labels[index])) {
+      parts.list.options = labels;
+      // The counts of other categories are not shown against these.
+      parts.list.counts = null;
+    }
+    this.#countsStale = true;
+    this.#countCategories();
+  }
+
+  // Watches whether the Categories list can be seen: the categories are counted only then.
+  #observeList() {
+    const list = this.#kinds.get('categorical')?.list;
+    const view = this.ownerDocument.defaultView;
+    if (!list || !this.isConnected || typeof view?.IntersectionObserver !== 'function') return;
+    if (!this.#observer) {
+      this.#observer = new view.IntersectionObserver((entries) => {
+        const seen = entries.at(-1)?.isIntersecting === true;
+        if (seen === this.#listSeen) return;
+        this.#listSeen = seen;
+        if (seen) {
+          this.#countCategories();
+        } else if (this.#counting) {
+          // A count under way stops, and runs again when the list is seen.
+          this.#counting = false;
+          this.#countScan += 1;
+          this.#countsStale = true;
+        }
+      });
+    }
+    this.#observer.observe(list);
+  }
+
+  // Counts the elements of each category of the chosen attribute, in slices, while the list can be seen.
+  #countCategories() {
+    if (!this.#countsStale || !this.#listSeen || this.#kind !== 'categorical' || !this.isConnected) return;
+    const parts = this.#kinds.get('categorical');
+    const network = this.#network();
+    const attribute = this.#attribute;
+    const labelsById = this.#labelsById;
+    const labels = this.#categories;
+    this.#countsStale = false;
+    const token = (this.#countScan += 1);
+    if (!network || !attribute || !labels.length) {
+      parts.list.counts = null;
+      return;
+    }
+    const current = () => token === this.#countScan && this.#listSeen && this.#network() === network && this.isConnected;
+    this.#counting = true;
+    scanCategoryCounts(network, this.scope, attribute, { signal: this.signal, current }).then((counts) => {
+      if (token === this.#countScan) this.#counting = false;
+      if (!counts || !current() || this.#categories !== labels) return;
+      const next = countsByLabel(labelsById, counts, labels);
+      const shown = parts.list.counts;
+      if (!Array.isArray(shown) || shown.length !== next.length || shown.some((count, index) => count !== next[index])) parts.list.counts = next;
+    });
   }
 
   #readRange(network, attribute) {
