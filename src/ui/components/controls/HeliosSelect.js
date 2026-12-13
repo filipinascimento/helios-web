@@ -62,6 +62,8 @@ export class HeliosSelect extends HeliosControl {
   #options = [];
 
   renderControl() {
+    // The 0.12 class name, kept for host style sheets until 1.0 (14, section 10).
+    this.classList.add('helios-ui-select');
     this.#input = this.el('select', { class: 'helios-select__input' });
     this.append(this.#input);
   }

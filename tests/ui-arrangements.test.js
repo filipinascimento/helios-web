@@ -27,6 +27,11 @@ test('docks-arrangements-04: each row of the built-in table is what the registry
     ['explore', 'Explore', 'Workspace contents', [['workspace', 'contents', 'right']]],
     ['inspect-data', 'Inspect data', 'Table and inspector', [['data', 'nodes', 'bottom', 560], ['inspect', 'inspect', 'right']]],
     ['design-figure', 'Design a figure', 'Mapping and figure preview', [['mapping', 'nodes', 'left', 390], ['export', 'figure', 'right']]],
+    // docs/ui/spec/14_compatibility.md, section 2: the standard set of 0.12.
+    ['classic', 'Classic', 'Every setting in two side docks', [
+      ['scene', undefined, 'left'], ['data', undefined, 'left'], ['analyze', undefined, 'left'], ['mapping', undefined, 'left'], ['filters', undefined, 'left'],
+      ['layout', undefined, 'right'], ['legends', undefined, 'right'], ['camera', undefined, 'right'], ['inspect', 'select', 'right'],
+    ]],
   ];
   const registry = registerBuiltins(new UIRegistry());
   assert.deepEqual(registry.arrangements.ids(), table.map(([id]) => id));
@@ -99,7 +104,7 @@ test('what an arrangement is checked for when it is registered, and what arrange
   // An ad hoc arrangement needs neither an id nor a name.
   const adhoc = { panels: [{ key: 'mapping', dock: 'left' }] };
   assert.equal(resolveArrangement(registry, adhoc), adhoc);
-  assert.throws(() => resolveArrangement(registry, 'lab.missing'), (error) => error instanceof RangeError && /Registered: explore, inspect-data, design-figure, lab\.compare\./.test(error.message));
+  assert.throws(() => resolveArrangement(registry, 'lab.missing'), (error) => error instanceof RangeError && /Registered: explore, inspect-data, design-figure, classic, lab\.compare\./.test(error.message));
   assert.throws(() => resolveArrangement(null, 'explore'), (error) => error instanceof RangeError && /Registered: none\./.test(error.message));
   for (const value of [undefined, null, 7, ['explore']]) assert.throws(() => resolveArrangement(registry, value), TypeError);
 });
@@ -117,4 +122,28 @@ test('a panel that opens beside the others: keepOthers leaves the panels that ar
   model.close('filters');
   model.open('mapping');
   assert.deepEqual(model.openKeys(), ['mapping']);
+});
+
+test('classic: the standard set of 0.12 in the two side docks, every panel pinned, the inspector at Selection', async () => {
+  const { registerBuiltinViews } = await import('../src/ui/index.js');
+  const registry = registerBuiltinViews(registerBuiltins(new UIRegistry()));
+  const model = new ArrangementModel({ panels: registry.panels });
+  model.open('workspace');
+  model.apply(resolveArrangement(registry, 'classic'));
+  assert.deepEqual(model.keys('left'), ['scene', 'data', 'analyze', 'mapping', 'filters']);
+  assert.deepEqual(model.keys('right'), ['layout', 'legends', 'camera', 'inspect']);
+  assert.deepEqual([model.keys('top'), model.keys('bottom'), model.keys('float')], [[], [], []]);
+  assert.ok(model.openKeys().every((key) => model.panel(key).pinned), 'every panel is pinned');
+  assert.equal(model.panel('inspect').tab, 'select');
+  assert.equal(model.focus, 'inspect');
+  assert.deepEqual(model.state.pending, []);
+  // The three sections are panels of their own beside the panels they belong to.
+  for (const [section, owner] of [['legends', 'mapping'], ['camera', 'scene'], ['filters', 'inspect']]) {
+    assert.ok(Object.hasOwn(registry.panels.get(owner).sections, section), `${section} is a section of ${owner}`);
+    assert.equal(model.isOpen(section) && model.isOpen(owner), true);
+  }
+  // Applied in a workspace without docks, every panel floats.
+  const unframed = new ArrangementModel({ panels: registry.panels, framed: false });
+  unframed.apply(resolveArrangement(registry, 'classic'));
+  assert.equal(unframed.keys('float').length, 9);
 });

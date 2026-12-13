@@ -24,7 +24,7 @@ function parseScreenshot(buffer) {
 
 test.describe('network load/save', () => {
   test('keeps persistence storage and sessions off for library-style construction by default', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=24&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=24&interface=studio');
     await waitForDiagnostics(page);
 
     const status = await page.evaluate(() => ({
@@ -41,8 +41,8 @@ test.describe('network load/save', () => {
     expect(status.storageType).toBe('dummy');
     expect(status.storageCapabilities?.persistent).toBe(false);
     expect(status.storageCapabilities?.sessions).toBe(false);
-    await expect(page.locator('.helios-ui--storage-disabled')).toHaveCount(1);
-    const visibleDirtyIndicators = await page.locator('.helios-ui-dirty-indicator').evaluateAll((nodes) => (
+    await expect(page.getByRole('button', { name: 'Save workspace' })).toHaveCount(0);
+    const visibleDirtyIndicators = await page.locator('helios-setting-mark').evaluateAll((nodes) => (
       nodes.filter((node) => {
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
@@ -50,18 +50,18 @@ test.describe('network load/save', () => {
       }).length
     ));
     expect(visibleDirtyIndicators).toBe(0);
-    await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
-    await expect(page.locator('.helios-ui-network-persistence')).toHaveCount(0);
+    await expect(page.locator('helios-notice').getByRole('button', { name: 'Resume' })).toBeHidden();
+    await expect(page.locator('helios-document-list')).toHaveCount(0);
   });
 
   test('dummy storage state round-trips through exported snapshots without durable UI chrome', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=48&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=48&interface=studio');
     await waitForDiagnostics(page);
 
-    await expect(page.locator('.helios-ui--storage-disabled')).toHaveCount(1);
-    await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
-    await expect(page.locator('.helios-ui-network-persistence')).toHaveCount(0);
-    const visibleDirtyIndicators = await page.locator('.helios-ui-dirty-indicator').evaluateAll((nodes) => (
+    await expect(page.getByRole('button', { name: 'Save workspace' })).toHaveCount(0);
+    await expect(page.locator('helios-notice').getByRole('button', { name: 'Resume' })).toBeHidden();
+    await expect(page.locator('helios-document-list')).toHaveCount(0);
+    const visibleDirtyIndicators = await page.locator('helios-setting-mark').evaluateAll((nodes) => (
       nodes.filter((node) => {
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
@@ -157,9 +157,9 @@ test.describe('network load/save', () => {
     expect(result.afterSession.stored).toBeCloseTo(2.75, 3);
     expect(result.afterNetwork.value).toBeCloseTo(2.75, 3);
     expect(result.afterNetwork.stored).toBeCloseTo(2.75, 3);
-    await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
-    await expect(page.locator('.helios-ui-network-persistence')).toHaveCount(0);
-    const visibleDirtyIndicatorsAfterRestore = await page.locator('.helios-ui-dirty-indicator').evaluateAll((nodes) => (
+    await expect(page.locator('helios-notice').getByRole('button', { name: 'Resume' })).toBeHidden();
+    await expect(page.locator('helios-document-list')).toHaveCount(0);
+    const visibleDirtyIndicatorsAfterRestore = await page.locator('helios-setting-mark').evaluateAll((nodes) => (
       nodes.filter((node) => {
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
@@ -170,7 +170,7 @@ test.describe('network load/save', () => {
   });
 
   test('storage network snapshots save full state and current positions for reload', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=48&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?layout=none&mode=2d&nodes=48&interface=studio');
     await waitForDiagnostics(page);
 
     const result = await page.evaluate(async () => {
@@ -331,12 +331,16 @@ test.describe('network load/save', () => {
     expect(result.afterOption.format).toBe('xnet');
   });
 
-  test('Data Network filename updates after programmatic named network load', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=32&session=0');
+  // 0.12 had one field for the name: the base name of the file, which "Save network" used. The workspace has two
+  // facts: the name of the network (an attribute, which a file carries) and the name of the file it came from,
+  // which a downloaded file gets when there is no document to name it.
+  test('a file downloaded after a programmatic named network load is named after the loaded file; the network keeps its own name', async ({ page }) => {
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=32&session=0&interface=studio&documents=0');
     await page.waitForFunction(() => window.__helios?.network?.nodeCount > 0);
 
-    const dataPanel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-data"]').first();
-    const nameInput = dataPanel.locator('.helios-ui-network__name input').first();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Workspace', exact: true }).click();
+    const workspacePanel = page.locator('helios-panel[panel-id="workspace"]');
+    const nameInput = workspacePanel.getByRole('textbox', { name: 'Network name' });
     await expect(nameInput).toBeVisible();
     await nameInput.fill('old-title');
     await nameInput.blur();
@@ -353,7 +357,17 @@ test.describe('network load/save', () => {
       });
     });
 
-    await expect(nameInput).toHaveValue('fresh-programmatic-title');
+    // The name of the network is the one its file carries.
+    await expect(nameInput).toHaveValue('old-title');
+    expect(await page.evaluate(() => window.__helios.networkFile().baseName)).toBe('fresh-programmatic-title');
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Save network' }).click();
+    const exportPanel = page.locator('helios-panel[panel-id="export"]');
+    await exportPanel.getByRole('combobox', { name: 'Network format' }).selectOption('xnet');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      exportPanel.getByRole('button', { name: 'Download network' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('fresh-programmatic-title.xnet');
   });
 
   test('imports and exports GML through the public network API', async ({ page }) => {
@@ -434,6 +448,13 @@ test.describe('network load/save', () => {
         base: helios._lastLoadedNetworkBase,
         title: helios.network.getNetworkStringAttribute('title'),
         label: helios.network.getNodeStringAttribute('label', 1),
+        // Allocate first, view second: the attribute metadata of a freshly loaded network is looked up (which may
+        // allocate) before the buffer session.
+        infos: [
+          helios.network.getNodeAttributeInfo('score'),
+          helios.network.getNodeAttributeInfo('coords'),
+          helios.network.getEdgeAttributeInfo('weight'),
+        ].map(Boolean),
         ...helios.network.withBufferAccess(() => ({
           score: helios.network.getNodeAttributeBuffer('score').view[2],
           coords: Array.from(helios.network.getNodeAttributeBuffer('coords').view.slice(4, 6)),
@@ -448,24 +469,31 @@ test.describe('network load/save', () => {
     expect(result.base).toBe('netzschleuder-sample');
     expect(result.title).toBe('gt-zst-demo');
     expect(result.label).toBe('Beta');
+    expect(result.infos).toEqual([true, true, true]);
     expect(result.score).toBeCloseTo(3.75);
     expect(result.coords).toEqual([5, 6]);
     expect(result.weights).toEqual([0.5, 1.5, 2.5]);
   });
 
   test('shows the lossy-export warning only as an icon when interoperability formats are selected', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=48&session=0');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=48&session=0&interface=studio&documents=0');
     await page.waitForFunction(() => window.__helios?.network?.nodeCount > 0);
-    const networkControls = page.locator('.helios-ui-network').first();
-    const formatSelect = networkControls.locator('select').first();
-    const warning = networkControls.locator('.helios-ui-network__format-warning').first();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Save network' }).click();
+    const networkControls = page.locator('helios-panel[panel-id="export"]');
+    const formatSelect = networkControls.getByRole('combobox', { name: 'Network format' });
+    // The mark is named by its text, as the SVG warning of the Figure tab is.
+    const warning = networkControls.getByRole('img', { name: /formats of other tools/ });
 
     await expect(formatSelect).toBeVisible();
     await expect(warning).toBeHidden();
     await formatSelect.selectOption('gml');
     await expect(warning).toBeVisible();
-    await expect(warning.locator('svg')).toHaveCount(1);
-    await expect(warning).toHaveText('');
+    // Only a mark: the sentence is its name and its tooltip, not text of the tab.
+    await expect(warning).toHaveText('!');
+    await expect(networkControls.getByText(/formats of other tools/)).toHaveCount(0);
+    await expect(warning).toHaveAttribute('tabindex', '0');
+    await warning.hover();
+    await expect(page.getByRole('tooltip')).toContainText('formats of other tools');
     await formatSelect.selectOption('gt');
     await expect(warning).toBeVisible();
     await formatSelect.selectOption('bxnet');
@@ -473,7 +501,7 @@ test.describe('network load/save', () => {
   });
 
   test('Data panel save uses full storage network snapshot options', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=32&session=0');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=32&session=0&interface=studio&documents=0');
     await page.waitForFunction(() => window.__helios?.network?.nodeCount > 0);
 
     await page.evaluate(() => {
@@ -490,9 +518,10 @@ test.describe('network load/save', () => {
       };
     });
 
-    const networkControls = page.locator('.helios-ui-network').first();
-    await networkControls.locator('.helios-ui-network__actions select').selectOption('xnet');
-    await networkControls.getByRole('button', { name: 'Save network' }).click();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Save network' }).click();
+    const networkControls = page.locator('helios-panel[panel-id="export"]');
+    await networkControls.getByRole('combobox', { name: 'Network format' }).selectOption('xnet');
+    await networkControls.getByRole('button', { name: 'Download network' }).click();
     await expect.poll(() => page.evaluate(() => window.__saveNetworkSnapshotCalls?.length ?? 0)).toBe(1);
     const [call] = await page.evaluate(() => window.__saveNetworkSnapshotCalls);
     await page.evaluate(() => window.__restoreSaveNetworkSnapshot?.());

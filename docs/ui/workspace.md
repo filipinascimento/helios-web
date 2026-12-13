@@ -16,7 +16,9 @@ ui.open('scene', { tab: 'camera' });
 
 - With a Helios instance and no `container`, the workspace is a layer of the instance, named `layerName` (`'ui'`), over its canvas.
 - With `container`, it fills that element. The element must be positioned (`position: relative`) and have a size; the library warns once when it is not positioned.
-- With neither, nothing is mounted: place `ui.element` yourself.
+- With neither, nothing is mounted: place `ui.element` yourself (with `isolate: true`, place `ui.isolationHost`).
+
+With `isolate: true` the workspace stands in the open shadow root of one host element, `<div class="helios-ui-isolate">`, and the host goes where the workspace would go. See [Embedding in a page with hostile styles](#embedding-in-a-page-with-hostile-styles).
 
 An instance has one interface. A second `HeliosUI` on the same instance with the same layer name throws; destroy the first, or give the second a `container`.
 
@@ -32,7 +34,7 @@ An instance has one interface. A second `HeliosUI` on the same instance with the
 | `theme` | `'auto'` | A theme name, or `'auto'` (follows the system). See [Themes](themes.md). |
 | `layout` | `'auto'` | `'desktop'` or `'phone'` forces a layout mode; `'auto'` follows the size of the workspace. |
 | `arrangeable` | `true` | `false`: the user cannot move or resize panels. |
-| `arrangement` | what the preset says | The arrangement of a workspace that has none yet, and what "Reset arrangement" returns to: an id (`'explore'`, `'inspect-data'`, `'design-figure'`, or one you registered), or `{ panels: [{ key, dock }] }`. |
+| `arrangement` | what the preset says | The arrangement of a workspace that has none yet, and what "Reset arrangement" returns to: an id (`'explore'`, `'inspect-data'`, `'design-figure'`, `'classic'`, or one you registered), or `{ panels: [{ key, dock }] }`. |
 | `panels` | every panel (none for `viewer`) | The panel ids the rail lists and that may open, or `false` for none. A panel made with `createPanel` may always open. |
 | `rail` | what the preset says | `true`, `false`, or `{ brand, panelFilter, actions, showStatus, label }`. See [The navigation rail](#the-navigation-rail). |
 | `toolbar` | what the engine's `quickControls` option says | `false`, or `{ corner, chip, zoomFactor, reserveLegendSpace, rowTools, columnTools, label }`. See [The canvas toolbar](#the-canvas-toolbar). |
@@ -42,9 +44,10 @@ An instance has one interface. A second `HeliosUI` on the same instance with the
 | `registry` | a child of the default registry | A registry to use instead. |
 | `strings` | none | Replacements for built-in strings: `{ 'panel.close': 'Dismiss {name}' }`. |
 | `files` | the browser's file chooser and downloads | `{ open({ accept, purpose }), save(blob, name, { purpose }) }`. See [Documents](documents.md#files-and-host-hooks). |
-| `documents` | none | `true`, a catalogue, or `{ catalog, drafts, confirmLeave, draftDelay }`. See [Documents](documents.md). |
+| `documents` | what the preset says | `true`, a catalogue, or `{ catalog, drafts, confirmLeave, draftDelay }`; `false` for none. Without the option the `studio` has documents when the instance keeps a session of its own, and no other preset has. See [Documents](documents.md). |
 | `examples` | none | Sample networks the document list offers. Read only with `documents`. |
 | `storageKey` | `'helios-ui'` | The prefix of what the interface keeps in the browser outside the documents. |
+| `isolate` | `false` | `true` puts the whole workspace in one open shadow root, on a host element that fills the container or is the engine layer. The page's style sheets do not reach the interface and its sheets do not reach the page. See [Embedding in a page with hostile styles](#embedding-in-a-page-with-hostile-styles). |
 
 An option this version does not apply is named in one console warning, so that a host does not believe it took effect.
 
@@ -55,7 +58,8 @@ An option this version does not apply is named in one console warning, so that a
 | `element` | The `<helios-workspace>` element. |
 | `ready` | A promise that settles when the workspace has built its parts, shown its arrangement and, with documents, opened the document to show. |
 | `preset` | The preset in force, with every part filled in (a copy). |
-| `helios`, `container`, `layerName` | The instance, the element the workspace is mounted in, the layer name. |
+| `helios`, `container`, `layerName` | The instance, the element the workspace is mounted in (with `isolate: true`, the element the isolation host stands in), the layer name. |
+| `isolationHost` | With `isolate: true`, the `<div class="helios-ui-isolate">` whose open shadow root holds the workspace; `null` without the option. |
 | `registry`, `panels`, `tools`, `commands`, `controls`, `components`, `analysis`, `generators`, `arrangements`, `themes`, `strings`, `icons` | The registry and its collections. See [Extending](extending.md#the-registry). |
 | `shortcuts` | The shortcut bindings: `list()` gives every one, for a help view. |
 | `capabilities` | What the instance and the host make possible. See [Capabilities](#capabilities). |
@@ -97,7 +101,7 @@ A preset says which parts the workspace has. Every option of the same name given
 | `viewer` | no | (empty) | yes | none | none | inside the workspace | A figure with its toolbar. Give `panels: [...]` to allow some. |
 | `none` | no | no | no | all, placed by you | none | none | Your layout, with `ui.mount`. An opened panel floats in a window. |
 
-When you name no preset, the interface is `studio`, unless `createPanel` is called in the same task that constructs it, as a page written for 0.12 does: then it is `panels`. A `createPanel` call later, on such a `studio` workspace, opens the panel in that workspace and warns once. Name the preset to avoid the guess.
+When you name no preset, the interface is `studio`, unless `createPanel`, `createTabbedPanel` or a 0.12 `create<Name>Panel` factory is called in the same task that constructs it, as a page written for 0.12 does: then it is `panels`. A `createPanel` call later, on such a `studio` workspace, opens the panel in that workspace and warns once. Name the preset to avoid the guess.
 
 A preset is an object `{ id, frame, rail, docks, toolbar, status, documents, arrangement, panels, shortcuts }`; `frame: false` means no docks, rows or sheet. Pass one directly, or register it (see [Extending](extending.md#a-new-preset)):
 
@@ -105,7 +109,7 @@ A preset is an object `{ id, frame, rail, docks, toolbar, status, documents, arr
 const ui = new HeliosUI({ helios, preset: { id: 'kiosk', rail: true, toolbar: false, panels: ['scene', 'layout'] } });
 ```
 
-The `documents` part of a preset is not read in this version: give the `documents` option to have documents.
+The `documents` part of a preset is read when the `documents` option is not given: a preset with `documents: true` (the `studio`) has documents when the instance keeps a session of its own (its option `session`). Give the `documents` option to decide it yourself.
 
 ## The navigation rail
 
@@ -251,6 +255,7 @@ Capabilities say what the instance and the host make possible. A panel, a tab, a
 | `sync` | The host provides it. False by default. |
 | `export` | The instance has the exporter behavior. |
 | `3d` | The instance is in 3D mode. |
+| `debug` | The host sets it, or the engine for an interface it builds unless its option `debug` is `false`. With storage it shows the Diagnostics fold of the Workspace panel, as `documents` does. False by default. |
 
 ```js
 ui.capabilities.has('editing');
@@ -282,6 +287,8 @@ ui.menus.open(button, [
   { id: 'help', label: 'Help', href: 'https://heliosweb.io' },
 ]);
 ```
+
+Without a document model the workspace asks the engine's questions before a network replaces work that is not synced: it registers `helios.setHostHooks({ confirmNetworkLoad, confirmUnsyncedSession })` when it is built and releases them in `destroy()`, and the command `network.open` asks the same "Open Network" before its file chooser. With a document model nothing is asked: an opened network becomes a new document, and so does a file dropped on the canvas (the hook `openNetworkFile`). The Workspace view then also shows the session's "Auto sync network persistence" switch, its sync status and "Sync now" (see [documents](documents.md)); with documents, "Keep a local recovery draft" turns the engine's own autosave off and on.
 
 One notice is shown at a time; a notice with the `id` of the one shown changes it in place. `kind` is `'info'`, `'success'`, `'warning'` or `'error'`. One modal dialog is shown at a time. Dialogs, menus and notices use the classes registered as `dialog`, `menu` and `notice`; replace one with `ui.components.set(role, Class)`.
 
@@ -321,6 +328,26 @@ await ui.ready;
 
 With documents, `ui.ready` settles when the document to show is open. A start that fails shows the reason as a notice, sets `data-error` on the workspace and rejects `ui.ready`; the canvas keeps working.
 
+## Embedding in a page with hostile styles
+
+A page whose global rules aim at every element (`* { box-sizing: content-box; font: 20px serif }`, `button { all: unset }`) restyles the interface's elements as it restyles its own. `isolate: true` keeps them apart:
+
+```js
+const ui = new HeliosUI({ helios, preset: 'studio', isolate: true });
+await ui.ready;
+ui.isolationHost.shadowRoot.querySelector('helios-navigation-rail');
+```
+
+The workspace is put in the open shadow root of one host, `<div class="helios-ui-isolate">` (`ui.isolationHost`), and the host goes where the workspace would go: in `container`, or as the engine layer. The interface's sheets, the theme sheet among them, are adopted into the shadow root, so they do not reach the page; the one sheet adopted into the document gives the host its box (it fills the container and takes no presses), with one class, so a page rule can still place it. Menus, popovers, tooltips, dialogs, notices and the phone sheet are shown inside the shadow root, above the workspace; focus, Escape, light dismiss, the shortcuts and the drags work as without the option. The engine option `ui: { preset: 'studio', isolate: true }` passes the option on.
+
+What the option costs:
+
+- `document.querySelector` and the page's selectors no longer find the interface's elements. `ui.isolationHost.shadowRoot` reaches them; Playwright's locators and the accessibility tree go through an open shadow root.
+- The page's style sheets do not style the interface, and no `::part` is offered. Custom properties still inherit through the host: a component token set on an ancestor (`#app { --helios-ui-tab-fg: #00d4ff }`) reaches the interface. The theme tokens (`--helios-ui-accent` and the others a theme declares) are set on the workspace by its theme, as without the option; a page rule could reach the workspace before, and cannot now, so change those with a theme (`defineTheme`, `ui.themes.register`).
+- The element a 0.12 `createPanel` hands out as `panel.body`, and the content given to it, move into the shadow root with the panel: they still work, but a page style sheet written for them no longer applies.
+- Panels placed in the page with `ui.mount`, `ui.scope` and `ui.mountTools` stand in the page, outside the shadow root, and adopt their sheets into the document there.
+- The library declares no `@font-face` (its fonts are the system stacks of the theme), so no font is lost inside the shadow root. A host that sets `--helios-ui-font` to a web font declares that font in the document, where `@font-face` applies.
+
 ## Destroying
 
-`ui.destroy()` removes the panels (calling `onDestroy` of each panel made with `createPanel`), the documents controller, the workspace element and its engine layer, and puts back the content of elements bound with `ui.scope`. The engine is told that the interface covers nothing of the canvas.
+`ui.destroy()` removes the panels (calling `onDestroy` of each panel made with `createPanel`), the documents controller, the workspace element and its engine layer (with `isolate: true`, the isolation host), and puts back the content of elements bound with `ui.scope`. The engine is told that the interface covers nothing of the canvas.

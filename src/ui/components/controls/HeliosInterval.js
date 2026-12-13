@@ -114,7 +114,7 @@ export class HeliosInterval extends HeliosControl {
     });
     dragSession(this, this.#track, {
       immediate: (event) => event.pointerType !== 'touch',
-      start: ({ x, event }) => this.#startDrag(x, event),
+      start: ({ x, target }) => this.#startDrag(x, target),
       move: ({ x }) => this.#moveDrag(x, false),
       end: ({ x, reason }) => {
         const drag = this.#drag;
@@ -316,13 +316,13 @@ export class HeliosInterval extends HeliosControl {
     this.commit(next, { final });
   }
 
-  #startDrag(x, event) {
+  #startDrag(x, target) {
     if (this.#refuses()) return false;
     const fraction = this.#fractionAt(x);
     const positions = this.#positions();
     const low = Math.min(...positions);
     const high = Math.max(...positions);
-    const pressed = event.target.closest?.('.helios-interval__thumb');
+    const pressed = target?.closest?.('.helios-interval__thumb');
     // A press on the fill, between the thumbs, moves both ends.
     if (!pressed && this.rangeDrag && fraction > low && fraction < high) {
       this.#drag = { mode: 'range', origin: fraction, values: [...this.value], positions };

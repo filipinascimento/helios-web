@@ -47,7 +47,7 @@ import {
 } from './channelDraft.js';
 import { applicableChannelMethods, draftOfConfig, engineDraftOf, listChannelMethods } from './channelMethodRegistry.js';
 import { HeliosPalettePicker } from './HeliosPalettePicker.js';
-import { paletteCatalog, paletteColorToValue } from './palettes.js';
+import { paletteCatalog, paletteColorToValue, paletteKeyIn } from './palettes.js';
 
 /** The edge channels whose fixed value can differ at the two ends. */
 const SPLIT_CHANNELS = Object.freeze(['color', 'width', 'opacity']);
@@ -75,6 +75,16 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
  * replaced (a source attribute that the new network lacks reads as the
  * channel's unassigned source).
  *
+ * An automatic domain follows a replaced network. A scale's domain is
+ * automatic when, at the moment the network is replaced, it still equals the
+ * extent the editor read for its source from the network before (for the
+ * index, also `[0, count]`, the engine's own default fit of an index), and the
+ * editor has no unapplied edit. Such a domain is refitted to the extent of the
+ * new network and written to the engine as soon as that extent is read. A
+ * domain the person typed (one that differs from the extent) is left as it
+ * is. This holds while the editor is in the page: the channel it shows, as the
+ * 0.12 panel did for the channel of its editor.
+ *
  * With `apply="live"` every committed edit is written at most once per
  * animation frame, and while a slider is dragged at most ten times a second
  * and once on release. With `apply="manual"` nothing is written until
@@ -85,7 +95,8 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
  * method are built when the source kind or the method changes and kept while
  * only values change; folds keep their open state when the rows are built
  * again. The attribute's extent and histogram are read in slices and never
- * kept as values.
+ * kept as values. The histogram is drawn behind the interval of a scale;
+ * `distributions = false` leaves it out (it is then not read).
  *
  * With `attribute` set it shows the attribute's details instead: its type,
  * the channels it drives ("Used by"), the channels it can drive ("Connect
@@ -126,6 +137,16 @@ export class HeliosChannelEditor extends HeliosElement {
     apply: { type: String, default: 'live', values: ['live', 'manual'] },
     /** A collection of channel methods (`createChannelMethods`). Default: the `channelMethods` collection of the scope's registry (`registry.channelMethods.register(method)` adds one for a workspace); the built-in methods when that collection is empty. */
     methods: { type: Object, attribute: false, default: null },
+    /**
+     * Whether the distribution of the source attribute (a histogram) is drawn
+     * behind the interval of a scale. With `false` the histogram is not read
+     * and the backdrop stays hidden; a change is applied in place, the rows
+     * are not built again. Turned on again, the histogram of the attribute
+     * shown is read then.
+     * @example
+     * editor.distributions = false; // no histogram behind "Data domain"
+     */
+    distributions: { type: Boolean, default: true },
   };
 
   // The parts built once.
@@ -173,6 +194,7 @@ export class HeliosChannelEditor extends HeliosElement {
   #creating = null;           // the AbortController of a draft being made for a new source or method
   #extent = null;             // { key, controller, extent, summary }
   #categories = null;         // { key, controller, list }
+  #refit = null;              // { key, domain }: an automatic domain to refit once the new network's extent is read
 
   #writer = frameThrottle(() => this.#write());
   #dragWriter = createFpsThrottle(() => this.#writer(), CHANNEL_DRAG_WRITES_PER_SECOND);
@@ -355,10 +377,16 @@ export class HeliosChannelEditor extends HeliosElement {
   #onReason(reason) {
     if (!this.rendered) return;
     if (reason === 'network') {
+      // Whether the domain is automatic is decided with the extent of the network shown until now.
+      const fitted = this.#fittedDomain();
       this.#followNetwork();
       this.#dropData();
       this.#remembered.clear();
       this.#read();
+      const draft = this.#draft;
+      this.#refit = fitted && draft && !this.#dirty && this.#dataKey(draft) === fitted.key && same(draft.scale?.domain, fitted.domain)
+        ? fitted
+        : null;
     } else if (reason === 'attributes') {
       this.#dropData();
       if (this.#draft && this.#missingSource(this.#draft) && !this.#dirty) this.#read();
@@ -374,6 +402,28 @@ export class HeliosChannelEditor extends HeliosElement {
     if (source.name !== name) return;
     this.#dropData();
     this.#sync();
+  }
+
+  // The domain of the draft when it is automatic (see the class documentation), with the key of its source; else null.
+  #fittedDomain() {
+    const draft = this.#draft;
+    if (!draft || this.#dirty || (draft.method !== 'scale' && draft.method !== 'color-scale')) return null;
+    const extent = this.#extentOf(draft)?.extent;
+    const domain = draft.scale?.domain;
+    if (!finitePair(extent) || !finitePair(domain)) return null;
+    const index = parseSource(draft.source).kind === 'index';
+    const fits = same(domain, extent) || (index && domain[0] === extent[0] && domain[1] === extent[1] + 1);
+    return fits ? { key: this.#dataKey(draft), domain: [...domain] } : null;
+  }
+
+  // Refits an automatic domain to the extent read from the new network, and writes it.
+  #refitDomain(refit, extent) {
+    const draft = this.#draft;
+    if (!draft || this.#dirty || this.#dataKey(draft) !== refit.key || !same(draft.scale?.domain, refit.domain)) return;
+    if (!finitePair(extent) || same(extent, refit.domain)) return;
+    this.#draft = { ...clone(draft), scale: { ...(draft.scale ?? {}), domain: [...extent] } };
+    this.#remember();
+    this.#write();
   }
 
   #dropData() {
@@ -399,6 +449,7 @@ export class HeliosChannelEditor extends HeliosElement {
 
   #read() {
     if (!this.rendered || !this.isConnected) return;
+    this.#refit = null;
     this.#writer.cancel();
     this.#dragWriter.cancel();
     this.#creating?.abort();
@@ -1010,7 +1061,7 @@ export class HeliosChannelEditor extends HeliosElement {
       this.#show(domain, shown);
       const summary = read?.summary ?? null;
       if (backdrop.summary !== summary) backdrop.summary = summary;
-      backdrop.hidden = !(summary?.count > 0);
+      backdrop.hidden = !(this.distributions && summary?.count > 0);
     });
 
     // The fold: transform, limits and overrides.
@@ -1151,9 +1202,11 @@ export class HeliosChannelEditor extends HeliosElement {
     return this.#valueOrFallback(categories.other);
   }
 
-  // The colours of a palette as the engine reads them.
+  // The colours of a palette as the engine reads them. A nickname of the engine finds the palette it names.
   #paletteValues(key, count) {
-    const entry = paletteCatalog(this.context('registry') ?? undefined).find((item) => item.key === key);
+    const catalog = paletteCatalog(this.context('registry') ?? undefined);
+    const found = paletteKeyIn(key, catalog);
+    const entry = found ? catalog.find((item) => item.key === found) : null;
     if (!entry) return [];
     if (typeof entry.values === 'function') return entry.values(count);
     return entry.colors(count).map(paletteColorToValue);
@@ -1261,16 +1314,35 @@ export class HeliosChannelEditor extends HeliosElement {
     const { kind } = parseSource(draft.source);
     if (!['attribute', 'visual', 'index'].includes(kind)) return;
     const method = draft.method;
-    if ((method === 'scale' || method === 'color-scale' || method === 'ranges') && this.#extent?.key !== key) {
+    // The histogram is read only for a scale, and only while the distributions are drawn.
+    const bins = method !== 'ranges' && this.distributions !== false;
+    const scaled = method === 'scale' || method === 'color-scale' || method === 'ranges';
+    const read = this.#extent;
+    if (scaled && read?.key === key && bins && !read.binned) {
+      // The distributions were turned on: only the histogram is read, the extent is kept.
+      read.binned = true;
+      this.#histogram(network, draft.source, read.controller.signal).then((summary) => {
+        if (this.#extent !== read || read.controller.signal.aborted || !this.isConnected) return;
+        read.summary = summary;
+        if (this.#draft) this.#section?.patch(this.#draft);
+      }, () => {});
+    }
+    if (scaled && read?.key !== key) {
       this.#extent?.controller.abort();
       const controller = new AbortController();
-      const record = { key, controller, extent: null, summary: null };
+      const record = { key, controller, extent: null, summary: null, binned: bins };
       this.#extent = record;
-      const histogram = method === 'ranges' ? Promise.resolve(null) : this.#histogram(network, draft.source, controller.signal);
+      const histogram = bins ? this.#histogram(network, draft.source, controller.signal) : Promise.resolve(null);
       Promise.all([attributeExtent(network, this.scope, draft.source, { signal: controller.signal }), histogram]).then(([extent, summary]) => {
         if (this.#extent !== record || controller.signal.aborted || !this.isConnected) return;
         record.extent = extent;
-        record.summary = summary;
+        // A histogram read since (the distributions turned on meanwhile) is kept.
+        record.summary = summary ?? record.summary;
+        const refit = this.#refit;
+        if (refit?.key === key) {
+          this.#refit = null;
+          this.#refitDomain(refit, extent);
+        }
         if (this.#draft) this.#section?.patch(this.#draft);
       }, () => {});
     }

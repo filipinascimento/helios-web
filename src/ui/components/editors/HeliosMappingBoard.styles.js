@@ -16,8 +16,8 @@ export const mappingBoardStyles = css`
     font-size: var(--helios-ui-font-size);
     line-height: var(--helios-ui-line-height);
   }
+  /* The field keeps its own display: it is a row of the icon, the input and the clear button. */
   .helios-mapping-board__search {
-    display: block;
     margin-block-end: 6px;
   }
   /* The board reads from the attributes to the visuals, in either direction of the text. */

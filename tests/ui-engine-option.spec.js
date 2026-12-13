@@ -1,5 +1,5 @@
-// The `ui` option of the engine: a `ui` object that names a preset creates the workspace interface.
-// docs/ui/spec/17_phases_and_tasks.md, task P6.7; docs/ui/spec/14_compatibility.md, section 2.
+// The `ui` option of the engine: it creates the workspace interface, with the studio preset unless one is named.
+// docs/ui/spec/17_phases_and_tasks.md, tasks P6.7 and P11.1; docs/ui/spec/14_compatibility.md, section 2.
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -125,23 +125,194 @@ test.describe('the ui option of the engine', () => {
     watch.assertClean();
   });
 
-  test('without a preset the 0.12 interface is created, and a preset nobody registered is an error that names the registered ones', async ({ page }) => {
+  test('shell-ui-01: new HeliosUI({ helios }) gives the studio preset over the canvas, and Helios({ ui: true }) does the same', async ({ page }) => {
     const watch = watchPage(page);
-    for (const ui of [true, { panels: ['camera'] }]) {
-      await create(page, { ui });
-      expect(await page.evaluate(() => {
-        const { lib, helios } = window.__ui;
-        return [Boolean(helios.ui), helios.ui instanceof lib.HeliosUI, typeof helios.ui.createPanel, document.querySelectorAll('#canvas helios-workspace').length];
-      })).toEqual([true, false, 'function', 0]);
-    }
-    // `ui: false`, and no `ui` at all: no interface.
+    // The engine builds it.
+    await create(page, { ui: true });
+    const built = await read(page);
+    expect([built.workspace, built.preset, built.toolbars]).toEqual([true, 'studio', 1]);
+    expect(built.rail).toEqual(built.expectedRail);
+    // The workspace is over the canvas: the same box.
+    const over = () => page.evaluate(() => {
+      const canvas = document.querySelector('#canvas').getBoundingClientRect();
+      const workspace = document.querySelector('#canvas helios-workspace').getBoundingClientRect();
+      return [workspace.left - canvas.left, workspace.top - canvas.top, workspace.width - canvas.width, workspace.height - canvas.height].map(Math.round);
+    });
+    expect(await over()).toEqual([0, 0, 0, 0]);
+
+    // A host builds it over an instance that has none.
     await create(page, { ui: false });
+    expect(await page.evaluate(() => window.__ui.helios.ui)).toBeNull();
+    const made = await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({ helios });
+      window.__made = ui;
+      await ui.ready;
+      const rail = ui.element.querySelector('helios-navigation-rail');
+      return { preset: ui.preset.id, rail: Boolean(rail), panels: ui.panels.list().length, inCanvas: document.querySelector('#canvas').contains(ui.element) };
+    });
+    expect(made.preset).toBe('studio');
+    expect([made.rail, made.inCanvas]).toEqual([true, true]);
+    expect(made.panels).toBeGreaterThan(5);
+    expect(await over()).toEqual([0, 0, 0, 0]);
+    await page.evaluate(() => { window.__made.destroy(); window.__made = null; });
+    watch.assertClean();
+  });
+
+  test('compat-page-02: new Helios(network, { ui: true }) shows the studio preset; ui: { panels: [...] } shows a rail with exactly those panels', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page, { ui: true });
+    const all = await read(page);
+    expect([all.workspace, all.preset]).toEqual([true, 'studio']);
+    expect(all.rail).toEqual(all.expectedRail);
+    expect(all.rail).toEqual(expect.arrayContaining(['Overview', 'Data', 'Mapping', 'Layout', 'Scene', 'Export']));
+
+    // The names of 0.12 are accepted and mapped (14, section 6.2): `mappers` is Mapping & style, `layout` is Layout.
+    await page.evaluate(() => { window.__ui.lib.HeliosUI.deprecations = 'silent'; });
+    await create(page, { ui: { panels: ['mappers', 'layout'] } });
+    const listed = await read(page);
+    expect([listed.workspace, listed.preset]).toEqual([true, 'studio']);
+    // After the panels come the actions of the rail, which are not panels: the two file actions and "Arrange".
+    expect(listed.rail).toEqual(['Mapping', 'Layout', 'Open network', 'Save network', 'Arrange']);
+    // The new ids are listed the same way.
+    await create(page, { ui: { panels: ['scene', 'export'] } });
+    expect((await read(page)).rail).toEqual(['Scene', 'Export', 'Open network', 'Save network', 'Arrange']);
+    await page.evaluate(() => { window.__ui.lib.HeliosUI.deprecations = 'warn'; });
+    watch.assertClean();
+  });
+
+  test('shell-preset-03: a 0.12 page with ui: true and no further code shows the studio preset; one that called createLayoutPanel() shows that panel', async ({ page }) => {
+    const watch = watchPage(page);
+    // A 0.12 page that only passes `ui: true`.
+    await create(page, { ui: true });
+    expect((await read(page)).preset).toBe('studio');
+
+    // A 0.12 page that builds its interface itself: construct, then create panels in the same task. It gets
+    // exactly its panels, with no rail (the `panels` preset).
+    await create(page, { ui: false });
+    const own = await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      lib.HeliosUI.deprecations = 'silent';
+      const ui = new lib.HeliosUI({ helios });
+      window.__made = ui;
+      ui.createLayoutPanel();
+      await ui.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return {
+        preset: ui.preset.id,
+        rail: ui.element.querySelector('helios-navigation-rail') !== null,
+        shown: [...ui.element.querySelectorAll('helios-panel')].filter((panel) => panel.getBoundingClientRect().width > 0).map((panel) => panel.getAttribute('panel-id')),
+      };
+    });
+    expect(own).toEqual({ preset: 'panels', rail: false, shown: ['layout'] });
+    await page.evaluate(() => { window.__made.destroy(); window.__made = null; });
+
+    // The same call on the interface the engine built for `ui: true` opens the panel in the studio.
+    await create(page, { ui: true });
+    const inStudio = await page.evaluate(async () => {
+      const { helios } = window.__ui;
+      helios.ui.createLayoutPanel();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return { preset: helios.ui.preset.id, open: helios.ui.arrangement.isOpen('layout') };
+    });
+    expect(inStudio).toEqual({ preset: 'studio', open: true });
+    await page.evaluate(() => { window.__ui.lib.HeliosUI.deprecations = 'warn'; });
+    watch.assertClean();
+  });
+
+  test('ui: false builds no interface, the option left out builds the studio unless debug is false, and a preset nobody registered is an error that names the registered ones', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page, { ui: false });
+    expect(await page.evaluate(() => [window.__ui.helios.ui, document.querySelectorAll('#canvas helios-workspace').length])).toEqual([null, 0]);
+    // As in 0.12, an instance that says nothing about `ui` has the interface unless `debug` is `false`.
+    await create(page, { ui: undefined });
+    expect((await read(page)).preset).toBe('studio');
+    await create(page, { ui: undefined, debug: false });
     expect(await page.evaluate(() => window.__ui.helios.ui)).toBeNull();
 
     const refused = await page.evaluate(async () => {
       try { await window.__ui.create({ ui: { preset: 'nothing' } }); return 'created'; } catch (error) { return `${error.constructor.name}: ${error.message}`; }
     });
     expect(refused).toBe('RangeError: Helios UI: no preset is registered as "nothing". Registered: studio, panels, viewer, none.');
+    watch.assertClean();
+  });
+
+  test('0.12 shapes of the option on a workspace: panelOptions reach the factory of each listed panel, the panels preset shows the classic arrangement, and debug is a capability', async ({ page }) => {
+    const watch = watchPage(page);
+    // Options for a listed panel go to its 0.12 factory; a name that is not listed gets nothing, as in 0.12.
+    await create(page, {
+      ui: {
+        preset: 'studio',
+        panels: ['camera', 'layout'],
+        panelOptions: { camera: { dock: 'left', collapsed: true }, layout: {}, mappers: { dock: 'left' } },
+      },
+    });
+    expect(await page.evaluate(() => {
+      const ui = window.__ui.helios.ui;
+      const model = ui.arrangement;
+      return {
+        camera: [model.isOpen('camera'), model.dockOf('camera'), model.panel('camera')?.collapsed === true],
+        // The empty options of `layout` call no factory: the arrangement of the preset decides where it is.
+        legacyIds: [...document.querySelectorAll('#canvas helios-panel[data-panel-id^="helios-ui-"]')].map((panel) => panel.dataset.panelId),
+        mapping: model.isOpen('mapping'),
+      };
+    })).toEqual({ camera: [true, 'left', true], legacyIds: ['helios-ui-camera'], mapping: false });
+    const notices = watch.warnings.filter((text) => text.startsWith('[helios-web] '));
+    expect(notices.find((text) => text.includes('ui.panelOptions')))
+      .toBe('[helios-web] The option ui.panelOptions is deprecated and will be removed in 1.0. Use ui.open(id, { params }) and ui.panels.configure(id, options). See https://heliosweb.io/docs/ui/migrating');
+    expect(notices.some((text) => text.includes('createCameraPanel'))).toBe(true);
+    expect(notices.some((text) => text.includes('createLayoutPanel') || text.includes('createMappersPanel'))).toBe(false);
+
+    // The `panels` preset of an interface the engine builds: the standard set of 0.12 in the two side docks.
+    await create(page, { ui: { preset: 'panels' } });
+    expect(await page.evaluate(() => {
+      const model = window.__ui.helios.ui.arrangement;
+      return { left: model.keys('left'), right: model.keys('right'), rails: document.querySelectorAll('#canvas helios-navigation-rail').length };
+    })).toEqual({
+      left: ['scene', 'data', 'analyze', 'mapping', 'filters'],
+      right: ['layout', 'legends', 'camera', 'inspect'],
+      rails: 0,
+    });
+    // An arrangement the host names is the one shown.
+    await create(page, { ui: { preset: 'panels', arrangement: 'inspect-data' } });
+    expect(await page.evaluate(() => window.__ui.helios.ui.arrangement.isOpen('camera'))).toBe(false);
+
+    // The engine option `debug` is on unless it is `false`, and added the Debug panel to the panels of 0.12: it is
+    // the capability that shows Diagnostics. What the host says about the capability comes first.
+    await create(page, { ui: { preset: 'studio' } });
+    expect(await page.evaluate(() => window.__ui.helios.ui.capabilities.allows(['debug']))).toBe(true);
+    await create(page, { debug: false, ui: { preset: 'studio' } });
+    expect(await page.evaluate(() => window.__ui.helios.ui.capabilities.allows(['debug']))).toBe(false);
+    await create(page, { ui: { preset: 'studio', capabilities: { debug: false } } });
+    expect(await page.evaluate(() => window.__ui.helios.ui.capabilities.allows(['debug']))).toBe(false);
+    watch.assertClean();
+  });
+
+  test('an instance is destroyed at once with every panel open: no view attaches a behavior again while the behaviors are detached', async ({ page }) => {
+    const watch = watchPage(page);
+    // The Layout view reads `helios.behavior.layout` when a state changes; the teardown of the behaviors announces
+    // changes. The engine used to detach its behaviors with the interface still listening, and never finished.
+    await create(page, { ui: { preset: 'panels' } });
+    const result = await page.evaluate(async () => {
+      const { helios } = window.__ui;
+      const ui = helios.ui;
+      const open = ui.arrangement.openKeys().length;
+      const started = performance.now();
+      helios.destroy();
+      const took = performance.now() - started;
+      return {
+        open,
+        quick: took < 2000,
+        ui: helios.ui,
+        workspaces: document.querySelectorAll('#canvas helios-workspace').length,
+        // A destroyed instance creates no behavior for whoever still asks.
+        behavior: helios.getBehavior('layout'),
+      };
+    });
+    expect(result).toEqual({ open: 9, quick: true, ui: null, workspaces: 0, behavior: null });
+    // The page is alive, and the next instance starts.
+    await create(page, { ui: { preset: 'studio' } });
+    expect(await page.evaluate(() => window.__ui.helios.ui.preset.id)).toBe('studio');
     watch.assertClean();
   });
 

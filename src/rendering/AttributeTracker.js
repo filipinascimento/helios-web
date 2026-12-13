@@ -1110,9 +1110,11 @@ export class WebGLAttributeRenderer {
   destroy() {
     const { gl } = this;
     if (!gl) return;
-    Object.values(this.programs).forEach((program) => {
-      if (program) gl.deleteProgram(program);
-    });
+    // A program that is current stays current after it is deleted. Code that saves the binding and puts it back
+    // (the GPU layouts do, around their own passes) would then use a deleted program, which is an error.
+    const programs = Object.values(this.programs).filter(Boolean);
+    if (programs.length > 0 && programs.includes(gl.getParameter(gl.CURRENT_PROGRAM))) gl.useProgram(null);
+    programs.forEach((program) => gl.deleteProgram(program));
     if (this.nodeVao) gl.deleteVertexArray(this.nodeVao);
     if (this.edgeVao) gl.deleteVertexArray(this.edgeVao);
     if (this.edgeQuadVao) gl.deleteVertexArray(this.edgeQuadVao);

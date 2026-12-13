@@ -105,13 +105,28 @@ const sameColor = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length >= 
  * "Map to node color" of the Network data view does), the tab shows that
  * channel.
  *
+ * Options: `defaultNodeChannel` and `defaultEdgeChannel` name the channel the
+ * Nodes and the Edges tab show until one is chosen (default: `'color'`).
+ * They are properties of the view (`ui.panel('mapping').viewInstance`) and
+ * are also taken from the `params` of `ui.open('mapping', { params: {
+ * defaultNodeChannel: 'size' } })`, which is how they are given before the
+ * first draw. Given then, the option is the default of the key
+ * `mapping.<scope>.channel` (what a reset of the key returns to); given after
+ * the key was made, it is shown while the user has not chosen a channel.
+ * `showDistributions` (default `true`; also from `params.showDistributions`)
+ * says whether the channel editors draw the histogram of the source
+ * attribute behind the interval of a scale.
+ *
  * Every other row is bound to a state key, so the rows follow the engine and
  * are never drawn again; what depends on another setting (the rows of a
  * density comparison, the settings of a layer that is off) is shown and
  * hidden in place. The settings of the labels are made the first time they
  * are shown. "Background: Match" keeps the scene's background at the colour
- * of the density palette where the density is zero, while the view is on
- * the page.
+ * of the density palette where the density is zero, while the density is
+ * shown and the view is on the page. It remembers the background from before
+ * it applied; "Manual", and turning the density off, put that background
+ * back, as the 0.12 panel did (also when the background was changed in the
+ * meantime: 0.12 restored the one it remembered).
  *
  * Group ids: `board`, `channel`, `scale` (Nodes); `board`, `channel`,
  * `geometry` (Edges); `display`, `board`, `channel` (Labels); `density`,
@@ -124,6 +139,9 @@ const sameColor = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length >= 
  * `renderLabelSettings` gives what stands below the Visibility row.
  *
  * @public
+ * @example
+ * // The Nodes tab shows the size channel until the user chooses another.
+ * ui.open('mapping', { tab: 'nodes', params: { defaultNodeChannel: 'size' } });
  * @example
  * // The built-in panel, with one more row among the legends.
  * class LabMappingView extends HeliosMappingView {
@@ -177,24 +195,69 @@ export class HeliosMappingView extends HeliosView {
       'edgeEndpointTrim', 'edgeDecoration'].map((name) => `${APPEARANCE}${name}`),
   ];
 
+  static properties = {
+    /**
+     * The channel the Nodes tab shows until the user chooses one: a channel
+     * id of the nodes (`'color'`, `'size'`…). Empty, or an id the nodes do
+     * not have, is `'color'`. Also taken from `params.defaultNodeChannel`
+     * of `ui.open`.
+     */
+    defaultNodeChannel: { type: String, attribute: false, default: '' },
+    /**
+     * The channel the Edges tab shows until the user chooses one: a channel
+     * id of the edges (`'color'`, `'width'`…). Empty, or an id the edges do
+     * not have, is `'color'`. Also taken from `params.defaultEdgeChannel`
+     * of `ui.open`.
+     */
+    defaultEdgeChannel: { type: String, attribute: false, default: '' },
+    /**
+     * Whether the channel editors draw the distribution of the source
+     * attribute (a histogram) behind the interval of a scale. `false` hides
+     * it in every editor of the view, those that exist and those made later;
+     * a change is applied to the editors in place, the tab is not drawn
+     * again. Also taken from `params.showDistributions` of `ui.open`.
+     * @example
+     * ui.open('mapping', { tab: 'nodes', params: { showDistributions: false } });
+     * // later
+     * ui.panel('mapping').viewInstance.showDistributions = true;
+     */
+    showDistributions: { type: Boolean, attribute: false, default: true },
+  };
+
   // The rows whose options depend on the network: the same elements for as long as the view lives.
   #sourceRow = null;
   #propertyRow = null;
   #compareRow = null;
+  // The channel editors of the tabs drawn now: they follow `showDistributions`.
+  #editors = new Set();
   // The params whose channel was chosen: an address is followed once, not at every draw.
   #addressed = null;
   #wanted = null;
+  // The params whose options were taken: options are read from one params object once, not at every draw.
+  #optionsFrom = null;
   // The lifetime the background follows the density palette for: the view's, while "Match" can be chosen.
   #matching = null;
+  // The background from before "Match" applied, and the colour "Match" set last (`null` while it applies none).
+  #backgroundBefore = undefined;
+  #backgroundApplied = null;
 
   /**
    * Draws a tab. Given `params.channel` (`'color'`, `'size'`…), the mapping
-   * part of the tab shows that channel.
+   * part of the tab shows that channel. `params.defaultNodeChannel` and
+   * `params.defaultEdgeChannel` and `params.showDistributions`, when given,
+   * set the properties of those names.
    * @param {object} [options] - As for `HeliosView.activate`.
    * @returns {void | Promise<void>}
    */
   activate(options = {}) {
     const params = options?.params ?? null;
+    if (params && params !== this.#optionsFrom) {
+      this.#optionsFrom = params;
+      for (const name of ['defaultNodeChannel', 'defaultEdgeChannel']) {
+        if (typeof params[name] === 'string') this[name] = params[name];
+      }
+      if (typeof params.showDistributions === 'boolean') this.showDistributions = params.showDistributions;
+    }
     const channel = params?.channel;
     if (typeof channel === 'string' && channel && params !== this.#addressed) {
       this.#addressed = params;
@@ -224,6 +287,17 @@ export class HeliosMappingView extends HeliosView {
     this.#followBackground();
   }
 
+  update(changed) {
+    super.update(changed);
+    // A default given after the key was made: shown while the user has not chosen a channel.
+    if (changed.has('defaultNodeChannel')) this.#showDefaultChannel('node');
+    if (changed.has('defaultEdgeChannel')) this.#showDefaultChannel('edge');
+    // The editors that exist follow in place.
+    if (changed.has('showDistributions')) {
+      for (const editor of this.#editors) editor.distributions = this.showDistributions;
+    }
+  }
+
   // --- the mapping part ----------------------------------------------------------
 
   /**
@@ -242,6 +316,7 @@ export class HeliosMappingView extends HeliosView {
     const signal = context?.signal ?? this.tabSignal;
     const key = channelKey(scope);
     this.#ensureChannelKey(scope);
+    this.#showDefaultChannel(scope);
     // A channel asked for by `open` is chosen before the part is drawn.
     const wanted = this.#wanted;
     if (wanted) {
@@ -253,7 +328,9 @@ export class HeliosMappingView extends HeliosView {
       return typeof value === 'string' && channelInfo(scope, value) ? value : 'color';
     };
     const board = this.el(HeliosMappingBoard, { scope, selected: shown() });
-    const editor = this.el(HeliosChannelEditor, { scope, channel: shown(), apply: 'live' });
+    const editor = this.el(HeliosChannelEditor, { scope, channel: shown(), apply: 'live', distributions: this.showDistributions });
+    this.#editors.add(editor);
+    signal.addEventListener('abort', () => this.#editors.delete(editor), { once: true });
     // The editor's groups exist before the tab is placed, so that a contribution can name them.
     editor.prepare();
     board.addEventListener('helios-select', (event) => {
@@ -634,13 +711,30 @@ export class HeliosMappingView extends HeliosView {
     settings.set(key, value, { source: 'ui' });
   }
 
-  // The key of a scope's channel is the board's; it is registered here when the view writes it first.
+  // The key of a scope's channel is the board's; it is registered here when the view writes it first, with the
+  // view's default channel of the scope as its default.
   #ensureChannelKey(scope) {
     const settings = this.settings;
     const key = channelKey(scope);
     const entry = settings?.entry?.(key);
     if ((entry && entry.inferred !== true) || typeof settings?.register !== 'function') return;
-    settings.register(key, { type: 'string', default: 'color', scope: 'workspace', description: 'Presentation of the mapping board.' });
+    settings.register(key, { type: 'string', default: this.#defaultChannel(scope), scope: 'workspace', description: 'Presentation of the mapping board.' });
+  }
+
+  // The channel a scope shows until one is chosen: the option of the view, when the scope has that channel.
+  #defaultChannel(scope) {
+    const given = scope === 'node' ? this.defaultNodeChannel : scope === 'edge' ? this.defaultEdgeChannel : '';
+    return typeof given === 'string' && given && channelInfo(scope, given) ? given : 'color';
+  }
+
+  // A key made before the default was given holds another default: while the user has chosen no channel (the
+  // key is at its default), the default of the view is shown. The board and the editor follow the key.
+  #showDefaultChannel(scope) {
+    const settings = this.settings;
+    const key = channelKey(scope);
+    if (!settings?.entry?.(key) || settings.status?.(key)?.state !== 'default') return;
+    const wanted = this.#defaultChannel(scope);
+    if (settings.get(key) !== wanted) settings.set(key, wanted, { source: 'ui' });
   }
 
   // The keys of the view's state, registered once, for as long as its panel is registered. Saved with the document.
@@ -700,7 +794,8 @@ export class HeliosMappingView extends HeliosView {
   }
 
   // "Background: Match": the scene's background follows the colour of the density palette where the density is
-  // zero, while the layer is on and the view is on the page. As in 0.12, nothing follows it while the view is away.
+  // zero, while the layer is on and the view is on the page. As in 0.12, nothing follows it while the view is away;
+  // "Manual" or the layer turned off puts back the background from before.
   #followBackground() {
     const signal = this.signal;
     if (signal.aborted || this.#matching === signal || !this.settings?.entry?.(MATCH_BACKGROUND)) return;
@@ -710,11 +805,29 @@ export class HeliosMappingView extends HeliosView {
 
   #matchBackground() {
     const settings = this.settings;
-    if (settings?.get?.(MATCH_BACKGROUND) !== 'match' || settings.get(DENSITY_ENABLED) !== true) return;
+    if (!settings?.entry?.(BACKGROUND)) return;
+    if (settings.get(MATCH_BACKGROUND) !== 'match' || settings.get(DENSITY_ENABLED) !== true) {
+      this.#restoreBackground();
+      return;
+    }
     const option = densityPaletteOption(this.helios?.density?.() ?? null, settings.get(DIVERGING) === true);
     const color = zeroColor(findPalette(this.registry, settings.get(densityKey(option))), option !== 'colormap');
-    if (!color || !settings.entry?.(BACKGROUND) || sameColor(settings.get(BACKGROUND), color)) return;
-    settings.set(BACKGROUND, color, { source: 'ui' });
+    if (!color) return;
+    // The background from before is taken when "Match" starts to apply, not while it follows the palette.
+    if (this.#backgroundApplied === null) this.#backgroundBefore = settings.get(BACKGROUND);
+    this.#backgroundApplied = color;
+    if (!sameColor(settings.get(BACKGROUND), color)) settings.set(BACKGROUND, color, { source: 'ui' });
+  }
+
+  // Puts back the background from before "Match" applied.
+  #restoreBackground() {
+    if (this.#backgroundApplied === null) return;
+    const before = this.#backgroundBefore;
+    this.#backgroundApplied = null;
+    this.#backgroundBefore = undefined;
+    const settings = this.settings;
+    if (before === undefined || sameColor(settings.get(BACKGROUND), before)) return;
+    settings.set(BACKGROUND, before, { source: 'ui' });
   }
 
   // What a label can show: what the engine finds by itself, the id of the node, then the attributes of the nodes.

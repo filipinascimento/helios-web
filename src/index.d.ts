@@ -820,8 +820,10 @@ export const StringFilterOperator: Readonly<{
 }>;
 export type HeliosUIPanelName = (typeof HeliosUIPanelName)[keyof typeof HeliosUIPanelName];
 /**
- * Built-in panel name accepted by the UI’s panels option.
+ * The panel names of 0.12, still accepted by the `panels` option of the interface and by `ui.open(name)`:
+ * each maps to a panel, a tab or a section of the new interface (`docs/ui/migrating.md`).
  * @public
+ * @deprecated Use the ids of `PanelId`, exported by `helios-web/ui`. Removed in 1.0.
  * @apiSection Constants
  * @remarks
  * - `HeliosUIPanelName.Camera` = `'camera'`
@@ -967,137 +969,8 @@ export function diffOverrideMaps(base?: object, current?: object): object;
  * @returns {object} Dotted-path override map.
  */
 export function flattenVisualizationOverrides(source: object): object;
-/**
- * Limit how often a control calls its handler while retaining the latest pending arguments.
- * @public
- * @apiSection Interface
- * @template {any[]} Args
- * @param {(...args: Args) => void} callback - Handler to throttle.
- * @param {number|{fps?: number, maxFps?: number, scheduler?: object}} [fps] - Maximum updates per second or scheduling options. Zero disables throttling.
- * @param {{scheduler?: object}} [options] - Scheduling options when fps is a number.
- * @returns {((...args: Args) => void) & {flush: () => void, cancel: () => void}} Flush invokes the pending handler immediately. Cancel discards it.
- */
-export function createFpsThrottle<Args extends any[]>(callback: (...args: Args) => void, fps?: number | {
-    fps?: number;
-    maxFps?: number;
-    scheduler?: object;
-}, options?: {
-    scheduler?: object;
-}): ((...args: Args) => void) & {
-    flush: () => void;
-    cancel: () => void;
-};
-/**
- * A logarithmic slider paired with a numeric input. Append `element` to a panel and call `destroy()` when removing the control.
- * @public
- * @apiSection Interface
- */
-export class LogSliderControls {
-    /**
-     * @param {object} options - Slider, input and formatting options.
-     * @param {number} options.value - Initial value in ordinary units.
-     * @param {number} options.minExp - Lower exponent for the slider.
-     * @param {number} options.maxExp - Upper exponent for the slider.
-     * @param {number} [options.stepExp] - Step in exponent space.
-     * @param {number|null} [options.minValue] - Smallest slider value.
-     * @param {number|null} [options.maxValue] - Largest slider value.
-     * @param {number|null} [options.inputMin] - Smallest value allowed in the numeric input.
-     * @param {number|null} [options.inputMax] - Largest value allowed in the numeric input.
-     * @param {number} [options.digits] - Decimal precision for the default formatter.
-     * @param {((value: number) => string)|null} [options.format] - Custom display formatter.
-     * @param {((value: number) => void)|null} [options.onCommit] - Receives the committed value.
-     * @param {object|null} [options.scheduler] - Optional timer scheduler.
-     */
-    constructor({ value, minExp, maxExp, stepExp, minValue, maxValue, inputMin, inputMax, digits, format, onCommit, scheduler, }: {
-        value: number;
-        minExp: number;
-        maxExp: number;
-        stepExp?: number | undefined;
-        minValue?: number | null | undefined;
-        maxValue?: number | null | undefined;
-        inputMin?: number | null | undefined;
-        inputMax?: number | null | undefined;
-        digits?: number | undefined;
-        format?: ((value: number) => string) | null | undefined;
-        onCommit?: ((value: number) => void) | null | undefined;
-        scheduler?: object | null;
-    });
-    minExp: number;
-    maxExp: number;
-    minValue: number;
-    maxValue: number;
-    inputMin: number;
-    inputMax: number;
-    format: (value: number) => string;
-    onCommit: ((value: number) => void) | null;
-    element: HTMLDivElement;
-    slider: HTMLInputElement;
-    input: HTMLInputElement;
-    _commitSliderValue: ((nextValue: any) => void) & {
-        flush: () => void;
-        cancel: () => void;
-    };
-    _syncInputFromSlider: () => number;
-    _onSliderInput: () => void;
-    _onSliderChange: () => void;
-    _onInputCommit: () => void;
-    _onInputKeyDown: (event: any) => void;
-    clampExp(exp: any): number;
-    expFromValue(value: any): number;
-    valueFromExp(exp: any): number;
-    setValue(nextValue: any): void;
-    destroy(): void;
-}
-/**
- * A slider with separate lower and upper bounds. Drag either handle, or drag the selected interval when range dragging is enabled.
- * @public
- * @apiSection Interface
- */
-export class TwoHandleRange {
-    /**
-     * @param {object} options - Range, step and change handlers.
-     * @param {number} options.min - Smallest allowed value.
-     * @param {number} options.max - Largest allowed value.
-     * @param {[number,number]} [options.value] - Initial lower and upper bounds.
-     * @param {number} options.step - Increment between adjacent values.
-     * @param {((range: [number, number]) => void)} [options.onChange] - Receives the range while dragging.
-     * @param {((range: [number, number]) => void)} [options.onCommit] - Receives the final range.
-     * @param {boolean} [options.allowRangeDrag] - Allow dragging both handles together.
-     * @param {object|null} [options.scheduler] - Optional timer scheduler.
-     */
-    constructor({ min, max, value, step, onChange, onCommit, allowRangeDrag, scheduler }: {
-        min: number;
-        max: number;
-        value?: [number, number] | undefined;
-        step: number;
-        onChange?: ((range: [number, number]) => void) | undefined;
-        onCommit?: ((range: [number, number]) => void) | undefined;
-        allowRangeDrag?: boolean | undefined;
-        scheduler?: object | null;
-    });
-    element: HTMLDivElement;
-    setVisual: (lo: any, hi: any) => void;
-    _destroy: () => void;
-    aInput: HTMLInputElement;
-    bInput: HTMLInputElement;
-    destroy(): void;
-}
-/**
- * Attach text tooltips to controls. The returned manager owns their event listeners.
- * @public
- * @apiSection Interface
- * @param {object} [options] - Tooltip configuration.
- * @param {boolean} [options.compact=false] - Use a close-fitting, opaque tooltip for short icon names.
- * @param {object} [options.scheduler] - Optional timer scheduler for delayed hiding.
- * @returns {{attachTooltip: (element: HTMLElement, hint: string) => (() => void), destroy: () => void}} Attaching a tooltip returns its cleanup function. Destroy removes all tooltips.
- */
-export function createTooltipManager(options?: {
-    compact?: boolean | undefined;
-    scheduler?: object;
-}): {
-    attachTooltip: (element: HTMLElement, hint: string) => (() => void);
-    destroy: () => void;
-};
+/** The interface names 0.12 exported from this entry. Import them from `helios-web/ui`: `docs/ui/migrating.md`. */
+export { FILTERS_PANEL_SCHEMA, HeliosUI, LABELS_PANEL_SCHEMA, LAYOUT_PANEL_SCHEMA, LEGENDS_PANEL_SCHEMA, LogSliderControls, MAPPERS_PANEL_SCHEMA, PanelId, PanelStack, SCENE_PANEL_SCHEMA, SELECTION_PANEL_SCHEMA, TabbedPanel, TwoHandleRange, UIAttribute, createFpsThrottle, createPanelSchemaIndicator, createTooltipManager, defineHeliosWebComponents, ensureDefaultStyles, humanizeControlLabel, normalizePanelSchema, panelSchemaKeys, panelSchemaSectionKeys, panelSchemaSectionStatus, panelSchemaStatus, resolvePanelItemLabel } from "./ui/index.js";
 export type LabelStyleOverride = {
     /**
      * Additive typographic points (1pt = 96/72 CSS px).
@@ -1355,15 +1228,18 @@ declare module "./types/public-api.js" {
    *
    * @public
    * @apiSection Network And Persistence
-   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, description: string }>}
+   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, complete: boolean, description: string }>}
    * One frozen entry per format: `id` is the name `loadNetwork` and
    * `saveNetwork` take, `extensions` the file endings with their dot (the
    * first one is what a saved file gets), `binary` whether the file is not
-   * text, `description` one line in English.
+   * text, `complete` whether a file keeps every attribute and the state of
+   * the view (`false` for the formats of other tools, whose files may leave
+   * out, rename or stringify what the format has no place for),
+   * `description` one line in English.
    * @example
    * const accept = helios.networkFileFormats().flatMap((format) => format.extensions).join(',');
    */
-    networkFileFormats(): ReadonlyArray<{ id: "bxnet" | "zxnet" | "xnet" | "gml" | "gt"; extensions: ReadonlyArray<string>; binary: boolean; description: string; }>;
+    networkFileFormats(): ReadonlyArray<{ id: "bxnet" | "zxnet" | "xnet" | "gml" | "gt"; extensions: ReadonlyArray<string>; binary: boolean; complete: boolean; description: string; }>;
 /**
    * The network file format a file name stands for, by its ending.
    *
@@ -1395,8 +1271,9 @@ declare module "./types/public-api.js" {
    * Gives the instance the questions of its host or of its interface: what
    * to ask before a dropped file replaces the shown network, and before a
    * session with changes that are not synced is left. The instance asks them
-   * where it would otherwise go on without asking. Only the hooks that are
-   * named change; `null` removes one.
+   * where it would otherwise go on without asking. A host can also take the
+   * dropped file itself (`openNetworkFile`). Only the hooks that are named
+   * change; `null` removes one.
    *
    * @public
    * @apiSection Network And Persistence
@@ -1409,6 +1286,13 @@ declare module "./types/public-api.js" {
    * Asked before a dropped file replaces a session whose changes are not
    * synced. `detail` is what `storage.startNewSession` gives its
    * `confirmUnsyncedSession` option, with `sourceName` and `trigger` added.
+   * @param {((detail: { source: File, sourceName: string, format: string, trigger: 'drop' }) => unknown)|null} [hooks.openNetworkFile]
+   * Takes a network file dropped on the canvas in place of the instance.
+   * While it is set, a dropped file of a supported format is given to it and
+   * the instance asks neither question and loads nothing: the hook opens
+   * the file, for example as a new saved workspace beside the one that was
+   * shown. What it returns (or the promise it returns) is the result of the
+   * drop.
    * @returns {() => void} Takes back the hooks of this call. Each question is
    * then asked by the hook of the newest call that has not been taken back,
    * in whatever order the calls are taken back.
@@ -1417,7 +1301,7 @@ declare module "./types/public-api.js" {
    * // ... and when the interface goes:
    * release();
    */
-    setHostHooks(hooks?: { confirmNetworkLoad?: ((detail: { source: File; sourceName: string; format: string; trigger: "drop"; }) => boolean | Promise<boolean>) | null | undefined; confirmUnsyncedSession?: ((detail: object) => boolean | Promise<boolean>) | null | undefined; }): () => void;
+    setHostHooks(hooks?: { confirmNetworkLoad?: ((detail: { source: File; sourceName: string; format: string; trigger: "drop"; }) => boolean | Promise<boolean>) | null | undefined; confirmUnsyncedSession?: ((detail: object) => boolean | Promise<boolean>) | null | undefined; openNetworkFile?: ((detail: { source: File; sourceName: string; format: string; trigger: "drop"; }) => unknown) | null | undefined; }): () => void;
 /**
    * Build a portable visualization-state envelope and await async layout snapshots.
    *
@@ -2221,10 +2105,10 @@ declare module "./types/public-api.js" {
    *
    * @public
    * @apiSection Appearance
-   * @param {'auto'|'on'|'off'|boolean} [value] - Supersampling preset or legacy boolean.
-   * @returns {string|Helios} Current preset when omitted; otherwise this Helios instance.
+   * @param {'auto'|'2x'|'on'|'off'|boolean|number} [value] - Supersampling preset (`'on'` is `'2x'`), legacy boolean, or scale factor.
+   * @returns {string|Helios} Current preset (`'off'`, `'auto'` or `'2x'`) when omitted; otherwise this Helios instance.
    */
-    supersampling(value?: "auto" | "on" | "off" | boolean, ...args: any[]): string | Helios;
+    supersampling(value?: "auto" | "2x" | "on" | "off" | boolean | number, ...args: any[]): string | Helios;
 /**
    * Read the camera's basis: the world-space directions of the screen's
    * right, the screen's up, and the view direction (into the screen). Each is

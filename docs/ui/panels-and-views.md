@@ -19,7 +19,7 @@ A panel is an entry of the `panels` collection of a registry: an id, a name, tab
 
 What each shows:
 
-- **Workspace**: the name of the current document, the counts of the network and the actions on it; importing a network file or a workspace file, or creating a network ("Import tables", "Generate"); the saves of the document and a Diagnostics fold.
+- **Workspace**: the name of the current document, the counts of the network and the actions on it; importing a network file or a workspace file, or creating a network ("Import tables", "Generate"); the saves of the document; a Diagnostics fold where the instance has storage and the workspace has documents or the capability `debug` (at the end of Overview when History is not available).
 - **Network data**: a summary of the network and the switch "Editable network"; tables of the nodes and the edges with search and "selected only"; the list of attributes with their types and samples. `ui.inspectField(scope, name)` opens it with one attribute chosen.
 - **Inspect & select**: the values of the selected elements, editable; the current selection, rules that select, saved selections; filters; the hover and selection styles.
 - **Analyze**: the analysis methods (degree, clustering, communities and more, plus the ones you register), their parameters, a run with progress, the result, and "Map to node colour or size".
@@ -30,7 +30,7 @@ What each shows:
 
 A section is a group of a tab that can also open as a panel of its own: `ui.open('legends')` shows the Legends group of Mapping & style alone. While both panels are open, the group lives in the section's panel and the owner shows a placeholder.
 
-Earlier names are accepted wherever a panel id is: `explore` is `inspect`, `style` is `mapping`, `motion` is `layout`, `output` is `export`, and `home`, `documents` and `debug` are `workspace` (`debug` opens the History tab with Diagnostics open).
+Earlier names are accepted wherever a panel id is, with one deprecation notice per name: `explore` is `inspect`, `style` is `mapping`, `motion` is `layout`, `output` is `export`, and `home` and `documents` are `workspace`. The 0.12 names are read too: `demo` is `scene`, `mappers` is `mapping`, `filter` is the section `filters`, `metrics` is `analyze`, `selection` and `inspector` are `inspect` at its tabs `select` and `inspect`, and `debug` opens `workspace` with Diagnostics open. See [Migrating from 0.12](migrating.md#panel-factories-and-panel-names).
 
 ## Opening panels, tabs and sections
 
@@ -124,7 +124,7 @@ A view element also draws on its own, in a scope, with no panel around it:
 
 Main properties of `<helios-panel>`: `view`, `section`, `tab`, `params`, `collapsed`, `collapsible`, `closable`, `pinnable`, `pinned`, `header` (`full`, `tabs`, `none`), `heading`, `icon`, `material`, `width`. Methods `open()`, `close()`, `show(tab)`. Events `helios-tab-change`, `helios-collapse-change`, `helios-close`, `helios-state-change`. A panel follows the network of its instance by itself.
 
-In a page that also defined the 0.12 `helios-panel` element, the new class is registered as `helios-panel-2`, with a warning about a second copy.
+In a page where another class already holds the tag `helios-panel` (a second copy of the library, for example), the new class is registered as `helios-panel-2`, with a warning about a second copy.
 
 ## Writing a panel
 

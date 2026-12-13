@@ -281,7 +281,7 @@ test.describe('the built-in tools with a Helios instance', () => {
     // workspace has, as tools mounted outside it do.
     await page.evaluate(async () => {
       const { lib, helios, tools } = window.__ui;
-      // (The fixture's instance has a layer named "ui" already.)
+      // The only interface of the page: the fixture's instance is made without one, so no other hears the keys.
       const ui = new lib.HeliosUI({ preset: 'panels', helios, layerName: 'workspace', shortcuts: 'document', theme: 'dark' });
       const seen = [];
       for (const id of ['view.fit', 'view.zoom-in', 'view.layout-toggle', 'view.dimension', 'selection.delete', 'selection.clear']) {

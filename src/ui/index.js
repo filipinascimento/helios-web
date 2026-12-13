@@ -17,7 +17,7 @@ export { defineHeliosUI } from './defineHeliosUI.js';
 export { HELIOS_UI_ELEMENTS } from './elements.js';
 export { css, adoptStyles, adoptSheets, baseStyles, StyleHolder } from './core/styles.js';
 export { provide, unprovide, requestContext, providedValue, contextOf, CONTEXT_REQUEST } from './core/context.js';
-export { UIRegistry, RegistryCollection, defaultRegistry, SPEC_COLLECTIONS, KEYED_COLLECTIONS } from './core/registry.js';
+export { UIRegistry, RegistryCollection, defaultRegistry, registerPanel, SPEC_COLLECTIONS, KEYED_COLLECTIONS } from './core/registry.js';
 export {
   normalizePanelSpec, panelTabs, usablePanelTabs, panelTabHasColumns, resolvePanel, MAIN_TAB,
   clampPanelWidth, normalizePanelDock, normalizePanelState, PANEL_WIDTH_RANGE, PANEL_DEFAULT_WIDTH, PANEL_DOCKS,
@@ -26,7 +26,7 @@ export { OverlayLayer, computePlacement, overlayForRoot } from './core/overlay.j
 export { TooltipService } from './core/tooltips.js';
 export { PopoverStack } from './core/popovers.js';
 export { dragSession } from './core/pointer.js';
-export { rovingFocus, returnFocus, firstFocusable } from './core/focus.js';
+export { rovingFocus, returnFocus, firstFocusable, activeElementOf } from './core/focus.js';
 export { computeLayoutMode, observeLayoutMode } from './core/layoutMode.js';
 export { resolveString, formatString, hasString } from './core/strings.js';
 export { STRINGS_EN } from './core/strings.en.js';
@@ -99,7 +99,7 @@ export {
   registerAnalysisMethod, analysisMethods, onAnalysisMethodsChanged, registerBuiltinAnalysisMethods,
 } from './components/data/analysis/registration.js';
 export { runAnalysis, reportState, analysisFingerprint, weightNames, WEIGHT_TYPES, LAST_RUN_KEY } from './components/data/analysis/runner.js';
-export { BUILTIN_VIEWS, registerBuiltinViews } from './views/builtinViews.js';
+export { BUILTIN_VIEWS, PanelId, registerBuiltinViews } from './views/builtinViews.js';
 export { NOT_SHOWN_KEYS } from './views/not-shown.js';
 export { HeliosTabBar } from './components/bars/HeliosTabBar.js';
 export { HeliosToolbar } from './components/bars/HeliosToolbar.js';
@@ -206,6 +206,8 @@ export {
   paletteColorToValue,
   paletteEntries,
   paletteEntry,
+  paletteKey,
+  paletteKeyIn,
   paletteLabel,
   paletteMatches,
   palettesOfKind,
@@ -282,9 +284,22 @@ export {
 export {
   INTERNAL_COLUMN_PREFIX, SAMPLE_EDGES_TEXT, SAMPLE_NODES_TEXT, columnType, resolveEdges, sampleTables, tableNetwork,
 } from './components/data/tables/tableNetwork.js';
-// Kept from 0.12 until 1.0
+// The state schemas of the panels 0.12 built: data, kept.
+export {
+  FILTERS_PANEL_SCHEMA, LABELS_PANEL_SCHEMA, LAYOUT_PANEL_SCHEMA, LEGENDS_PANEL_SCHEMA, MAPPERS_PANEL_SCHEMA,
+  SCENE_PANEL_SCHEMA, SELECTION_PANEL_SCHEMA,
+} from './compat/panelSchemas.js';
+
+// Kept from 0.12 until 1.0: the deprecated layer (docs/ui/migrating.md). Each logs one notice on first use.
 export { PanelFacade } from './compat/PanelFacade.js';
 export { deprecate, MIGRATION_URL } from './compat/deprecate.js';
+export { UIAttribute } from './compat/UIAttribute.js';
+export { TabbedPanel } from './compat/TabbedPanel.js';
+export { PanelStack } from './compat/PanelStack.js';
+export { LogSliderControls } from './compat/LogSliderControls.js';
+export { TwoHandleRange, createTooltipManager } from './compat/controls.js';
+export { defineHeliosWebComponents, ensureDefaultStyles } from './compat/setup.js';
+export { createPanelSchemaIndicator } from './compat/schema.js';
 
 // Settings
 export { MemorySettings, normalizeSettingEntry } from './core/settings/MemorySettings.js';
@@ -297,6 +312,7 @@ export {
   defineTheme, resolveTheme, compileTheme, themeNames, hasTheme, themeCss, themeSheetFor,
   ThemeManager, defaultThemeManager, BUILT_IN_THEMES,
 } from './theme/Theme.js';
+export { DEPRECATED_TOKENS, deprecatedTokensSet } from './theme/Theme.js';
 export { SurfaceManager } from './theme/surface.js';
 export { TOKENS, REQUIRED_TOKENS, DERIVED_TOKENS, TOKEN_PREFIX, tokenProperty } from './theme/tokens.js';
 export { darkTheme } from './theme/dark.js';

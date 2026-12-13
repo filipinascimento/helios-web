@@ -110,8 +110,8 @@ test.describe('drawer', () => {
     now = await boxes(page);
     expect(now.placed).toBe('end');
     expect(now.drawer.left - now.trigger.right).toBe(7);
-    // The placement can be fixed, whatever the layout.
-    await page.evaluate(async () => { window.__drawer.placement = 'above'; await window.__drawer.updateComplete; });
+    // The side can be fixed, whatever the layout.
+    await page.evaluate(async () => { window.__drawer.side = 'above'; await window.__drawer.updateComplete; });
     await frames(page);
     now = await boxes(page);
     expect(now.placed).toBe('above');
@@ -238,7 +238,7 @@ test.describe('drawer', () => {
     await frames(page, 3);
     now = await boxes(page);
     expect(now.desk.right - now.drawer.right).toBe(6);
-    await page.evaluate(async () => { window.__drawer.placement = 'end'; await window.__drawer.updateComplete; });
+    await page.evaluate(async () => { window.__drawer.side = 'end'; await window.__drawer.updateComplete; });
     await frames(page, 3);
     now = await boxes(page);
     // Beside the trigger is before it, from right to left; kept inside the scope.
@@ -310,7 +310,7 @@ test.describe('drawer', () => {
         focusTargetOnOpen() { return this.querySelector('.helios-drawer__close'); }
       }
       lib.defineElement(LabDrawer);
-      const drawer = LabDrawer.open(document.getElementById('other'), 'Content', { heading: 'Lab', placement: 'above' });
+      const drawer = LabDrawer.open(document.getElementById('other'), 'Content', { heading: 'Lab', side: 'above' });
       await frame();
       const out = [drawer instanceof lib.HeliosPopover, drawer.classList.contains('helios-drawer'), drawer.classList.contains('helios-popover'), drawer.placed, document.activeElement === drawer.querySelector('.helios-drawer__close'), drawer.contentRoot.textContent];
       drawer.close();

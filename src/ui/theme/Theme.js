@@ -133,6 +133,44 @@ export function resolveTheme(name, lookup = globalLookup) {
 const ALIASES = Object.freeze({ fg: 'text' });
 
 /**
+ * The token names of 0.12 that still work as aliases and are deprecated,
+ * each with what replaces it (empty when nothing public does). They are
+ * removed in 1.0.
+ * @public
+ * @type {Readonly<Record<string, string>>}
+ */
+export const DEPRECATED_TOKENS = Object.freeze({
+  '--helios-ui-text': '--helios-ui-fg',
+  '--helios-ui-range2-thumb': '',
+  '--helios-ui-range2-marker-w': '',
+  '--helios-inspector-pressed-bg': '--helios-ui-selected-bg',
+  '--helios-inspector-pressed-fg': '--helios-ui-selected-fg',
+});
+
+/**
+ * The deprecated token names (`DEPRECATED_TOKENS`) that have a value on an
+ * element: set on it or inherited from an ancestor, such as the root of the
+ * page. It reads the computed style once; call it once when an interface
+ * starts, never per update. The deprecated layer warns once per name it
+ * returns.
+ * @public
+ * @param {Element | null} element - The root of an interface: a workspace.
+ * @returns {Array<{ name: string, instead: string }>} One entry per name that is set; empty when none is, or where styles cannot be computed (Node).
+ * @example
+ * for (const { name, instead } of deprecatedTokensSet(workspace)) console.warn(`${name} is deprecated. Use ${instead}.`);
+ */
+export function deprecatedTokensSet(element) {
+  const view = element?.ownerDocument?.defaultView;
+  if (!element || typeof view?.getComputedStyle !== 'function') return [];
+  const style = view.getComputedStyle(element);
+  const found = [];
+  for (const [name, instead] of Object.entries(DEPRECATED_TOKENS)) {
+    if (style.getPropertyValue(name).trim()) found.push({ name, instead });
+  }
+  return found;
+}
+
+/**
  * Compiles a resolved theme to one CSS rule.
  * @param {ResolvedTheme} theme
  * @param {string} selector
@@ -148,11 +186,21 @@ export function compileTheme(theme, selector) {
 }
 
 function buildCss() {
+  // The root of the tree: the document's root element, or the host of a shadow root the sheet is adopted into
+  // (an interface made with `isolate: true`), where `:root` matches nothing. `:host` is not put inside `:where`:
+  // not every browser matches the host through it.
+  const root = ':where(:root), :host';
   const parts = [
-    compileTheme(resolveTheme('dark'), ':where(:root)'),
-    `@media (prefers-color-scheme: light) {\n${compileTheme(resolveTheme('light'), ':where(:root)')}\n}`,
-    `@media (prefers-contrast: more) {\n${compileTheme(resolveTheme('high-contrast'), ':where(:root)')}\n}`,
+    compileTheme(resolveTheme('dark'), root),
+    `@media (prefers-color-scheme: light) {\n${compileTheme(resolveTheme('light'), root)}\n}`,
+    `@media (prefers-contrast: more) {\n${compileTheme(resolveTheme('high-contrast'), root)}\n}`,
   ];
+  // The 0.12 root a host writes itself, `<div class="helios-ui" data-theme="light">`: what the library draws
+  // inside it, outside any scope, takes that theme (14, section 7 and 10). Before the scopes' rules, which win
+  // at the same specificity; the workspace and the scope, which carry both names, are themed by their manager.
+  for (const name of globalThemes.keys()) {
+    parts.push(compileTheme(resolveTheme(name), `:where(.helios-ui[data-theme="${name}"]:not(.helios-workspace, .helios-scope))`));
+  }
   for (const name of globalThemes.keys()) {
     parts.push(compileTheme(resolveTheme(name), `:where([data-helios-theme="${name}"])`));
   }
@@ -366,7 +414,7 @@ export class ThemeManager {
   /**
    * Chooses a theme.
    * @param {string} name - A defined theme name or `'auto'`.
-   * @param {{ source?: string, persist?: boolean }} [options] - `source` is passed to the settings store (default `'ui'`). `persist: false` leaves the settings key alone.
+   * @param {{ source?: string, persist?: boolean }} [options] - `source` is passed to the settings store (default `'ui'`). `persist: false` leaves the settings key alone. Otherwise the key is written when the name changes, and also when the name is the one shown but the key is at its default: a theme that was only shown (the one read from the page) becomes a choice. The write is marked as a choice (`trackOverride: true`) whatever the source, so a store that does not count a `'restore'` as one (the state registry of Helios) keeps it.
    * @throws {RangeError} For an unknown name.
    */
   set(name, { source = 'ui', persist = true } = {}) {
@@ -374,8 +422,9 @@ export class ThemeManager {
     const changed = name !== this.#name;
     this.#name = name;
     this.#apply();
-    if (changed && persist && this.#settings?.entry?.(this.#settingsKey)) {
-      this.#settings.set(this.#settingsKey, name, { source, reason: 'theme' });
+    const settings = persist && this.#settings?.entry?.(this.#settingsKey) ? this.#settings : null;
+    if (settings && (changed || settings.status?.(this.#settingsKey)?.state === 'default')) {
+      settings.set(this.#settingsKey, name, { source, reason: 'theme', trackOverride: true });
     }
   }
 

@@ -24,6 +24,36 @@ import { HeliosWorkspaceView } from './HeliosWorkspaceView.js';
 export const BUILTIN_VIEWS = Object.freeze([HeliosWorkspaceView, HeliosDataView, HeliosInspectView, HeliosAnalyzeView, HeliosMappingView, HeliosLayoutView, HeliosSceneView, HeliosExportView]);
 
 /**
+ * The ids of the built-in panels, for `ui.open(id)`, `ui.panels`, an
+ * arrangement and the `panels` option. They replace the names of
+ * `HeliosUIPanelName`, which 0.12 used and which are still read. A panel a
+ * host registers has an id of its own: any string.
+ * @public
+ * @remarks
+ * - `PanelId.Workspace` = `'workspace'`
+ * - `PanelId.Data` = `'data'`
+ * - `PanelId.Inspect` = `'inspect'`
+ * - `PanelId.Analyze` = `'analyze'`
+ * - `PanelId.Mapping` = `'mapping'`
+ * - `PanelId.Layout` = `'layout'`
+ * - `PanelId.Scene` = `'scene'`
+ * - `PanelId.Export` = `'export'`
+ * @example
+ * import { PanelId } from 'helios-web/ui';
+ * helios.ui.open(PanelId.Mapping);
+ */
+export const PanelId = Object.freeze({
+  Workspace: 'workspace',
+  Data: 'data',
+  Inspect: 'inspect',
+  Analyze: 'analyze',
+  Mapping: 'mapping',
+  Layout: 'layout',
+  Scene: 'scene',
+  Export: 'export',
+});
+
+/**
  * Registers the built-in views as panels in a registry. Panels that are
  * already there are kept. `new HeliosUI()` does this for the default
  * registry; a page that places views itself calls it, or registers the single

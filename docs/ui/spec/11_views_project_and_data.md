@@ -164,6 +164,9 @@ The document as a whole: its names, its size, how to bring data in, and its save
 | Measures (`measures`) | Nodes, Edges, Network type, Mean degree | [stat list](09_data_and_charts.md#106-heliosstatlist) | read from the network | | | Bound |
 | Actions (`actions`) | Keep a local recovery draft | check box | `preferences.autosave` | `false` (mockup: on) | `localStorage` `helios-studio.autodraft` | Bound |
 | Actions | Arrange panels… | button | command `arrange.open` | | | Bound |
+| Session (`session`) | Auto sync network persistence | switch | `network.persistence.autosave` | `false` | | Bound |
+| Session | the sync status: "Unsynced positions", "Not synced yet." or "Last synced {time}.", and the reason when auto sync was turned off for size | text, `role="status"` | read from `helios.storage.persistenceStatus()` | | | Current only |
+| Session | Sync now | button | `helios.storage.sync(...)` | | | Current only |
 
 Rules:
 
@@ -172,6 +175,7 @@ Rules:
 3. **Measures** follow `topology:changed`. "Mean degree" is `2m / n` for an undirected network; for a directed one the label is "Mean out-degree" and the value `m / n`. Numbers use the locale's grouping and at most two decimals. **Mockup:** lines 46 to 61.
 4. With no network: "No network loaded." and the Import tab's actions below it. **Mockup:** line 63; the actions are **New** (the mockup shows only the sentence).
 5. The Workspace name row needs the `sessions` capability; without it (a host with no storage) the group shows the network name only.
+6. **The group Session** is drawn only without a document model (`documents: false`, or a storage that gives none) and with an engine storage that keeps sessions: the sync row of the 0.12 Data panel. The switch is disabled, with the engine's reason as its tooltip, while the engine turned auto sync off for size. With a document model the save state, "Save workspace" and the drafts switch are its counterpart.
 
 ### Tab: Import (`import`)
 

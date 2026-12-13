@@ -1,3 +1,4 @@
+import { activeElementOf } from '../../core/focus.js';
 import { HeliosControl } from './HeliosControl.js';
 import { numberFieldStyles } from './HeliosNumberField.styles.js';
 import { clamp, clean, formatNumber, isInteger, lastDigitStep, optionalNumber, parseNumber } from './numeric.js';
@@ -48,6 +49,8 @@ export class HeliosNumberField extends HeliosControl {
   #editing = false;
 
   renderControl() {
+    // The 0.12 class name, kept for host style sheets until 1.0 (14, section 10).
+    this.classList.add('helios-ui-number');
     this.#input = this.el('input', {
       class: 'helios-number-field__input',
       attrs: { type: 'text', inputmode: 'decimal', role: 'spinbutton', autocomplete: 'off', spellcheck: 'false' },
@@ -152,7 +155,7 @@ export class HeliosNumberField extends HeliosControl {
   // The text: what is being typed while editing, the full value with focus, the formatted value otherwise.
   #show() {
     if (this.#editing) return;
-    const focused = this.ownerDocument.activeElement === this.#input || this.getRootNode().activeElement === this.#input;
+    const focused = activeElementOf(this) === this.#input;
     const text = focused ? this.#fullText() : this.formatValue(this.value);
     const input = this.#input;
     if (input.value === text) return;

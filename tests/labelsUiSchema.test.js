@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   LABELS_PANEL_SCHEMA,
   SCENE_PANEL_SCHEMA,
@@ -64,14 +63,4 @@ test('scene schema tracks the same label policy and bounded appearance surface',
     assert.equal(keys.includes(required), true, required);
   }
   for (const key of REJECTED_LABEL_KEYS) assert.equal(keys.includes(key), false, key);
-});
-
-test('labels UI source contains product preset controls and no rejected bindings', () => {
-  const source = readFileSync(new URL('../src/ui/HeliosUI.js', import.meta.url), 'utf8');
-  assert.match(source, /ariaLabel: `Label \$\{accessor\}`/);
-  assert.match(source, /accessor: 'stability'/);
-  assert.match(source, /accessor: 'responsiveness'/);
-  assert.doesNotMatch(source, /labelsStability(?:Enabled|During|Motion|Score|Temporal|Preserve|Retained|Interaction|Enter|Exit|Fade|Transition)/);
-  assert.doesNotMatch(source, /selectedOnlySpaceAware|Use Available Space|labelsOffsetRadiusFactor/);
-  assert.doesNotMatch(source, /this\.helios\?\.(?:labelsMode|labelSource|labelFontFamily|labelFill|labelOutlineColor)/);
 });

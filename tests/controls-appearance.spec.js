@@ -6,24 +6,37 @@ async function waitForHelios(page) {
   await page.waitForFunction(() => Boolean(window.__heliosUI));
 }
 
+// A panel of the workspace by its heading: "Scene & effects", "Mapping & style", "Layout", "Legends", "Camera"…
 function panelByTitle(page, title) {
-  return page.locator('.helios-ui-panel', {
-    has: page.locator('.helios-ui-panel__title', { hasText: title }),
+  return page.locator('helios-panel').filter({
+    has: page.getByRole('heading', { name: title, exact: true }),
   }).first();
 }
 
-function rowByTitle(scope, title) {
-  return scope.locator(
-    `xpath=.//*[contains(@class,"helios-ui-row")][.//*[contains(@class,"helios-ui-label__title") and normalize-space()="${title}"]]`,
-  ).first();
+// Opens a panel (or a section as a panel) of the workspace, with `options` as `ui.open` takes them, and returns it.
+// A name of the design preview (`debug`) opens a panel of another id (`workspace`): the panel opened is returned.
+async function openPanel(page, id, options = {}) {
+  const panelId = await page.evaluate(([id, options]) => {
+    window.__heliosUI.open(id, options);
+    return window.__heliosUI.panel(id)?.getAttribute('panel-id') ?? id;
+  }, [id, options]);
+  const panel = page.locator(`helios-panel[panel-id="${panelId}"]`).first();
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
+// The settings row whose label is `title`.
+function rowByTitle(scope, title) {
+  return scope.locator(`:is(helios-setting, helios-setting-row)[label="${title}"]`).first();
+}
+
+// The setting mark of a state key.
 function indicatorByPath(scope, path) {
-  return scope.locator(`.helios-ui-dirty-indicator[data-path="${path}"]`).first();
+  return scope.locator(`helios-setting-mark[key="${path}"]`).first();
 }
 
 async function visibleDirtyMarkers(scope) {
-  return scope.locator('.helios-ui-dirty-indicator').evaluateAll((els) => (
+  return scope.locator('helios-setting-mark').evaluateAll((els) => (
     els
       .filter((el) => {
         const rect = el.getBoundingClientRect();
@@ -33,14 +46,20 @@ async function visibleDirtyMarkers(scope) {
           && style.display !== 'none'
           && style.visibility !== 'hidden'
           && Number(style.opacity) !== 0
-          && el.dataset.state !== 'default';
+          && el.state !== 'default';
       })
       .map((el) => ({
-        path: el.dataset.path ?? null,
-        state: el.dataset.state ?? null,
-        row: el.closest('.helios-ui-row,.helios-ui-subpanel,.helios-ui-panel')?.textContent?.trim() ?? '',
+        path: el.key || null,
+        state: el.state ?? null,
+        row: el.closest('helios-setting-row,helios-setting-group,helios-panel')?.textContent?.trim() ?? '',
       }))
   ));
+}
+
+// The Dimension switch of the Scene & effects panel ("Dimension, 3D"): on is 3D. 0.12 had two radios, 2D and 3D.
+async function chooseDimension(dimensionControl, mode) {
+  const on = mode === '3d';
+  if (((await dimensionControl.getAttribute('aria-checked')) === 'true') !== on) await dimensionControl.click();
 }
 
 async function enableToggle(locator) {
@@ -105,7 +124,7 @@ async function countCanvasBrightPixels(page, threshold = 20) {
 async function hideOverlayChrome(page) {
   await page.evaluate(() => {
     document
-      .querySelectorAll('.helios-ui-root, .helios-ui-panel, .helios-quick-controls, .helios-quick-controls-root, .helios-quick-control')
+      .querySelectorAll('helios-navigation-rail, helios-dock, helios-panel, helios-canvas-toolbar, helios-status-bar, helios-notice, .helios-quick-controls')
       .forEach((el) => {
         el.style.display = 'none';
       });
@@ -115,40 +134,47 @@ async function hideOverlayChrome(page) {
 test.describe('scene panel: tabs and appearance controls', () => {
   test('persistence markers track exact setting defaults and reset without marking sibling rows', async ({ page }) => {
     const workspaceId = `marker-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}`);
+    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&interface=studio&documents=0`);
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     await expect(scenePanel).toBeVisible();
-    await expect(scenePanel.locator('.helios-ui-tab .helios-ui-dirty-indicator')).toHaveCount(0);
+    await expect(scenePanel.getByRole('tab').locator('helios-setting-mark')).toHaveCount(0);
     const dimensionRow = rowByTitle(scenePanel, 'Dimension');
     const dimensionIndicator = indicatorByPath(scenePanel, 'scene.dimension');
     const themeIndicator = indicatorByPath(scenePanel, 'ui.theme');
-    const backgroundIndicator = indicatorByPath(scenePanel, 'appearance.background');
+    const backgroundIndicator = indicatorByPath(scenePanel, 'behaviors.appearance.background');
 
-    await expect(themeIndicator).toHaveAttribute('data-state', 'default');
+    await expect(themeIndicator).toHaveJSProperty('state', 'default');
     await expect(themeIndicator).toBeHidden();
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'default');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'default');
     await expect(dimensionIndicator).toBeHidden();
-    await expect(backgroundIndicator).toHaveAttribute('data-state', 'default');
+    await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
     await expect(backgroundIndicator).toBeHidden();
-    await expect(indicatorByPath(scenePanel, 'appearance.edgeStyle.widthScale')).toHaveAttribute('data-state', 'default');
-    await expect(indicatorByPath(scenePanel, 'appearance.edgeStyle.opacityScale')).toHaveAttribute('data-state', 'default');
+    // Node and edge scale are in Mapping & style: Nodes and Edges.
+    const mappingPanel = await openPanel(page, 'mapping', { tab: 'edges' });
+    await expect(indicatorByPath(mappingPanel, 'behaviors.appearance.edgeWidthScale')).toHaveJSProperty('state', 'default');
+    await expect(indicatorByPath(mappingPanel, 'behaviors.appearance.edgeOpacityScale')).toHaveJSProperty('state', 'default');
 
-    for (const title of ['Node Size Scale', 'Node Opacity Scale', 'Outline Width Scale', 'Edge Width Scale', 'Edge Opacity Scale']) {
-      await expect(rowByTitle(scenePanel, title).locator('input[type="number"]').first()).not.toHaveValue('');
+    for (const [tab, title] of [['Nodes', 'Size'], ['Nodes', 'Opacity'], ['Nodes', 'Outline scale'], ['Edges', 'Width scale'], ['Edges', 'Opacity scale']]) {
+      await mappingPanel.getByRole('tab', { name: tab, exact: true }).click();
+      // The outline scale and the edge scales are in folds that start closed.
+      if (title === 'Outline scale') await mappingPanel.getByText('Outline & base values', { exact: true }).click();
+      if (title === 'Width scale') await mappingPanel.getByText('Arrowheads & stroke', { exact: true }).click();
+      await expect(rowByTitle(mappingPanel, title).getByRole('spinbutton').first()).not.toHaveValue('');
     }
+    await openPanel(page, 'scene');
 
-    const mismatchedMarkers = await scenePanel.locator('.helios-ui-dirty-indicator[data-path]').evaluateAll((els) => (
+    const mismatchedMarkers = await scenePanel.locator('helios-setting-mark[key]').evaluateAll((els) => (
       els
         .filter((el) => {
           const rect = el.getBoundingClientRect();
           return rect.width > 0 && rect.height > 0;
         })
         .map((el) => ({
-          path: el.dataset.path,
-          state: el.dataset.state,
-          expected: window.__helios?.states?.status?.(el.dataset.path, {
+          path: el.key,
+          state: el.state,
+          expected: window.__helios?.states?.status?.(el.key, {
             scope: el.dataset.scope,
             mode: el.dataset.mode,
           })?.state ?? 'default',
@@ -157,23 +183,23 @@ test.describe('scene panel: tabs and appearance controls', () => {
     ));
     expect(mismatchedMarkers).toEqual([]);
 
-    const dimensionControl = dimensionRow.locator('[role="radiogroup"][aria-label="Scene dimension"]').first();
-    await dimensionControl.getByRole('radio', { name: '3D' }).click();
+    const dimensionControl = dimensionRow.getByRole('switch', { name: /^Dimension/ });
+    await chooseDimension(dimensionControl, '3d');
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('3d');
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'changed');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'changed');
     await expect(dimensionIndicator).toBeVisible();
-    await expect(backgroundIndicator).toHaveAttribute('data-state', 'default');
+    await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
 
-    await dimensionControl.getByRole('radio', { name: '2D' }).click();
+    await chooseDimension(dimensionControl, '2d');
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('2d');
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'changed');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'changed');
     await expect(dimensionIndicator).toBeVisible();
-    await expect(backgroundIndicator).toHaveAttribute('data-state', 'default');
+    await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
 
-    await dimensionControl.getByRole('radio', { name: '3D' }).click();
+    await chooseDimension(dimensionControl, '3d');
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('3d');
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'changed');
-    await expect(backgroundIndicator).toHaveAttribute('data-state', 'default');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'changed');
+    await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
 
     const colors = await dimensionIndicator.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -185,37 +211,16 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(colors.backgroundColor).not.toContain('22, 163, 74');
     expect(colors.borderColor).not.toContain('245, 158, 11');
 
+    // A press on the mark restores the default (0.12 opened a menu with "Reset to default").
     await dimensionIndicator.click();
-    await page.getByRole('button', { name: 'Reset to default' }).click();
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('2d');
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'default');
-    await expect(backgroundIndicator).toHaveAttribute('data-state', 'default');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'default');
+    await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
 
-    const dataPanel = panelByTitle(page, 'Data');
-    const nameBar = dataPanel.locator('.helios-ui-network__name').first();
-    const syncRow = dataPanel.locator('.helios-ui-network__sync-row').first();
-    await expect(syncRow.locator('.helios-ui-network-persistence__status')).toHaveCount(1);
-    await expect(syncRow.locator('.helios-ui-network-persistence__sync')).toBeVisible();
-    await expect(syncRow.locator('.helios-ui-network-persistence__status')).toHaveText(/^(|Synced|Sync pending|Local saved|Remote failed|Network too large)/);
-    await expect(nameBar.locator('.helios-ui-network-persistence__status')).toHaveCount(0);
-    const nameOrder = await nameBar.evaluate((el) => Array.from(el.children).map((child) => ({
-      tag: child.tagName.toLowerCase(),
-      className: child.className,
-    })));
-    const syncOrder = await syncRow.evaluate((el) => Array.from(el.children).map((child) => ({
-      tag: child.tagName.toLowerCase(),
-      className: child.className,
-    })));
-    const inputIndex = nameOrder.findIndex((entry) => entry.tag === 'input');
-    expect(inputIndex).toBeGreaterThanOrEqual(0);
-    expect(syncOrder.some((entry) => String(entry.className).includes('helios-ui-network-persistence'))).toBe(true);
-    expect(syncOrder.some((entry) => String(entry.className).includes('helios-ui-network-autosync'))).toBe(false);
-    const persistenceOrder = await syncRow.locator('.helios-ui-network-persistence').first().evaluate((el) => (
-      Array.from(el.children).map((child) => child.className)
-    ));
-    expect(String(persistenceOrder[0])).toContain('helios-ui-network-persistence__controls');
-    expect(String(persistenceOrder[1])).toContain('helios-ui-network-persistence__status');
-    await expect(syncRow.locator('.helios-ui-network-persistence__controls .helios-ui-network-autosync')).toHaveCount(1);
+    // 0.12 checked the markup of its Data panel's sync row here (the order and classes of its children). Without a
+    // document model the switch is in the group Session of the Workspace view.
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    const syncRow = page.locator('helios-workspace');
     const autoSyncToggle = syncRow.getByRole('switch', { name: 'Auto sync network persistence' });
     await expect(autoSyncToggle).toHaveAttribute('aria-checked', 'true');
     await autoSyncToggle.click();
@@ -228,10 +233,11 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
   test('network autosync URL flag initializes the Data sync row toggle', async ({ page }) => {
     const workspaceId = `autosync-off-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&networkAutosave=0`);
+    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&networkAutosave=0&interface=studio&documents=0`);
     await waitForHelios(page);
-    const dataPanel = panelByTitle(page, 'Data');
-    const autoSyncToggle = dataPanel.locator('.helios-ui-network__sync-row').getByRole('switch', {
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    const dataPanel = page.locator('helios-workspace');
+    const autoSyncToggle = dataPanel.getByRole('switch', {
       name: 'Auto sync network persistence',
     });
     await expect(autoSyncToggle).toHaveAttribute('aria-checked', 'false');
@@ -240,11 +246,12 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
   test('oversized position autosync disables the Data auto sync toggle and reports unsynced positions', async ({ page }) => {
     const workspaceId = `autosync-size-limit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&restoreNetwork=0`);
+    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&restoreNetwork=0&interface=studio&documents=0`);
     await waitForHelios(page);
-    const dataPanel = panelByTitle(page, 'Data');
-    const syncRow = dataPanel.locator('.helios-ui-network__sync-row').first();
-    const status = syncRow.locator('.helios-ui-network-persistence__status');
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    const dataPanel = page.locator('helios-workspace');
+    const syncRow = dataPanel;
+    const status = syncRow.getByRole('status').filter({ hasText: 'Unsynced positions' });
     const autoSyncToggle = syncRow.getByRole('switch', {
       name: 'Auto sync network persistence',
     });
@@ -283,7 +290,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
   });
 
   test('node size scale zero renders nodes with zero radius instead of a hidden size floor', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=120&session=0&restoreNetwork=0');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=120&session=0&restoreNetwork=0&interface=studio');
     await waitForHelios(page);
     await hideOverlayChrome(page);
 
@@ -325,17 +332,17 @@ test.describe('scene panel: tabs and appearance controls', () => {
   test('restored persisted dimension remains marked as changed from defaults', async ({ page }) => {
     const sessionId = `dimension-restore-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const workspaceId = `dimension-restore-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const url = `/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&sessionId=${sessionId}&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0`;
+    const url = `/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&sessionId=${sessionId}&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0&interface=studio`;
     await page.goto(url);
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     const dimensionRow = rowByTitle(scenePanel, 'Dimension');
     const dimensionIndicator = indicatorByPath(scenePanel, 'scene.dimension');
-    const dimensionControl = dimensionRow.locator('[role="radiogroup"][aria-label="Scene dimension"]').first();
-    await dimensionControl.getByRole('radio', { name: '3D' }).click();
+    const dimensionControl = dimensionRow.getByRole('switch', { name: /^Dimension/ });
+    await chooseDimension(dimensionControl, '3d');
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('3d');
-    await expect(dimensionIndicator).toHaveAttribute('data-state', 'changed');
+    await expect(dimensionIndicator).toHaveJSProperty('state', 'changed');
     await page.evaluate(async () => {
       await window.__helios.storage.flush({
         includeNetwork: true,
@@ -348,10 +355,10 @@ test.describe('scene panel: tabs and appearance controls', () => {
     await page.goto(url);
     await waitForHelios(page);
 
-    const restoredScenePanel = panelByTitle(page, 'Scene');
+    const restoredScenePanel = await openPanel(page, 'scene');
     const restoredIndicator = indicatorByPath(restoredScenePanel, 'scene.dimension');
     await expect.poll(() => page.evaluate(() => window.__helios.mode()), { timeout: 15000 }).toBe('3d');
-    await expect(restoredIndicator).toHaveAttribute('data-state', 'changed');
+    await expect(restoredIndicator).toHaveJSProperty('state', 'changed');
     await expect.poll(() => page.evaluate(() => window.__helios.states.status('scene.dimension').state))
       .toBe('changed');
   });
@@ -359,7 +366,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
   test('restoring node size does not create unrelated layout position markers', async ({ page }) => {
     const sessionId = `node-size-layout-clean-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const workspaceId = `node-size-layout-clean-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const url = `/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&sessionId=${sessionId}&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0`;
+    const url = `/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&sessionId=${sessionId}&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0&interface=studio`;
     await page.goto(url);
     await waitForHelios(page);
 
@@ -378,39 +385,55 @@ test.describe('scene panel: tabs and appearance controls', () => {
     await page.goto(url);
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
-    const layoutPanel = panelByTitle(page, 'Layout');
-    await expect(indicatorByPath(scenePanel, 'appearance.nodeStyle.sizeScale')).toHaveAttribute('data-state', 'changed');
-    await expect(layoutPanel.locator('.helios-ui-dirty-indicator[data-path="layout.positionAttribute"]')).toHaveCount(0);
+    // Node size is in Mapping & style: Nodes.
+    const scenePanel = await openPanel(page, 'mapping', { tab: 'nodes' });
+    await expect(indicatorByPath(scenePanel, 'behaviors.appearance.nodeSizeScale')).toHaveJSProperty('state', 'changed');
+    const layoutPanel = await openPanel(page, 'layout');
+    await expect(layoutPanel.locator('helios-setting-mark[key="layout.positionAttribute"]')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.__helios.states.entry('layout.positionAttribute') == null))
       .toBe(true);
   });
 
-  test('node size default-value override stays marked until explicit reset', async ({ page }) => {
+  // 0.12 recorded an override when the value the field already showed was typed again. A control of the new
+  // interface writes a value only when it differs from the one it shows, so the default is pinned by setting the
+  // value and putting it back: the key then has an override, and the mark stays until it is pressed (18, "What a
+  // mark shows").
+  test('node size put back at its default by hand stays marked until explicit reset', async ({ page }) => {
     const workspaceId = `node-size-default-reset-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&restoreNetwork=1&maxSessionBytes=0`);
+    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&restoreNetwork=1&maxSessionBytes=0&interface=studio`);
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
-    const nodeSizeRow = rowByTitle(scenePanel, 'Node Size Scale');
-    const nodeSizeInput = nodeSizeRow.locator('input[type="number"]').first();
-    const nodeSizeIndicator = indicatorByPath(scenePanel, 'appearance.nodeStyle.sizeScale');
-    await expect(nodeSizeIndicator).toHaveAttribute('data-state', 'default');
+    // Node size is in Mapping & style: Nodes.
+    const scenePanel = await openPanel(page, 'mapping', { tab: 'nodes' });
+    const nodeSizeRow = rowByTitle(scenePanel, 'Size');
+    const nodeSizeInput = nodeSizeRow.getByRole('spinbutton', { name: 'Size', exact: true });
+    const nodeSizeIndicator = indicatorByPath(scenePanel, 'behaviors.appearance.nodeSizeScale');
+    await expect(nodeSizeIndicator).toHaveJSProperty('state', 'default');
 
+    // Typing the value the field shows writes nothing: no override, no mark.
+    await nodeSizeInput.fill('1');
+    await nodeSizeInput.press('Enter');
+    await expect(nodeSizeInput).toHaveValue('1');
+    await expect(nodeSizeIndicator).toHaveJSProperty('state', 'default');
+
+    await nodeSizeInput.fill('2');
+    await nodeSizeInput.press('Enter');
+    await expect(nodeSizeIndicator).toHaveJSProperty('state', 'changed');
     await nodeSizeInput.fill('1');
     await nodeSizeInput.press('Enter');
 
-    await expect(nodeSizeInput).toHaveValue('1.000');
-    await expect(nodeSizeIndicator).toHaveAttribute('data-state', 'changed');
+    // The field shows the value as typed, without the 0.12 field's three decimals ('1.000').
+    await expect(nodeSizeInput).toHaveValue('1');
+    await expect(nodeSizeIndicator).toHaveJSProperty('state', 'changed');
     await expect.poll(() => page.evaluate(() => (
       window.__helios.states.status('appearance.nodeStyle.sizeScale').state
     ))).toBe('changed');
 
+    // A press on the mark restores the default (0.12 opened a menu with "Reset to default").
     await nodeSizeIndicator.click();
-    await page.locator('.helios-ui-dirty-menu .helios-ui-dirty-menu__item', { hasText: 'Reset to default' }).click();
 
-    await expect(nodeSizeInput).toHaveValue('1.000');
-    await expect(nodeSizeIndicator).toHaveAttribute('data-state', 'default');
+    await expect(nodeSizeInput).toHaveValue('1');
+    await expect(nodeSizeIndicator).toHaveJSProperty('state', 'default');
     await expect(nodeSizeIndicator).toBeHidden();
     await expect.poll(() => page.evaluate(() => (
       window.__helios.states.status('appearance.nodeStyle.sizeScale').state
@@ -420,11 +443,11 @@ test.describe('scene panel: tabs and appearance controls', () => {
   test('fresh URL session starts without appearance markers', async ({ page }) => {
     const workspaceId = `fresh-url-marker-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const sessionId = `fresh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    await page.goto(`/?renderer=webgl&nodes=10000&workspaceId=${workspaceId}&sessionId=${encodeURIComponent(sessionId)}`);
+    await page.goto(`/?renderer=webgl&nodes=10000&workspaceId=${workspaceId}&sessionId=${encodeURIComponent(sessionId)}&interface=studio`);
     await waitForHelios(page);
     await page.waitForTimeout(1000);
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     await expect(scenePanel).toBeVisible();
     const visibleAppearanceMarkers = await visibleDirtyMarkers(scenePanel);
     expect(visibleAppearanceMarkers).toEqual([]);
@@ -434,13 +457,14 @@ test.describe('scene panel: tabs and appearance controls', () => {
   test('debug panel is available on request and layout stop/start does not mark appearance', async ({ page }) => {
     const workspaceId = `debug-layout-marker-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const sessionId = `debug-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    await page.goto(`/app/?renderer=webgl&nodes=1000&debugPanel=1&workspaceId=${workspaceId}&sessionId=${encodeURIComponent(sessionId)}`);
+    await page.goto(`/app/?renderer=webgl&nodes=1000&debugPanel=1&workspaceId=${workspaceId}&sessionId=${encodeURIComponent(sessionId)}&interface=studio`);
     await waitForHelios(page);
 
-    const debugPanel = panelByTitle(page, 'Debug');
+    // The 0.12 Debug panel is the History tab of Workspace, with Diagnostics open: `ui.open('debug')`.
+    const debugPanel = await openPanel(page, 'debug');
     await expect(debugPanel).toBeVisible();
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     await expect(scenePanel).toBeVisible();
     await expect.poll(() => visibleDirtyMarkers(scenePanel)).toEqual([]);
 
@@ -460,29 +484,29 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
   test('layout parameter persistence markers are registry-driven', async ({ page }) => {
     const workspaceId = `layout-marker-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=gpuforce&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}`);
+    await page.goto(`/?renderer=webgl&layout=gpuforce&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&interface=studio`);
     await waitForHelios(page);
 
-    const layoutPanel = panelByTitle(page, 'Layout');
+    const layoutPanel = await openPanel(page, 'layout');
     await expect(layoutPanel).toBeVisible();
-    const gravityIndicator = indicatorByPath(layoutPanel, 'layout.parameters.kGravity');
-    await expect(gravityIndicator).toHaveAttribute('data-state', 'default');
+    const gravityIndicator = rowByTitle(layoutPanel, 'Gravity').locator('helios-setting-mark');
+    await expect(gravityIndicator).toHaveJSProperty('state', 'default');
     await expect.poll(() => page.evaluate(() => (
       window.__helios.states.status('layout.parameters.kGravity')?.defaultValue
     ))).toBeGreaterThan(0);
 
     const gravityRow = rowByTitle(layoutPanel, 'Gravity');
-    const gravityInput = gravityRow.locator('input[type="number"]').first();
+    const gravityInput = gravityRow.getByRole('spinbutton', { name: 'Gravity', exact: true });
     await expect(gravityInput).toBeVisible();
     await gravityInput.fill('0.002');
-    await gravityInput.dispatchEvent('change');
+    await gravityInput.press('Enter');
 
     await expect.poll(() => page.evaluate(() => (
       window.__helios.states.get('layout.parameters.kGravity')
     ))).toBeCloseTo(0.002, 6);
-    await expect(gravityIndicator).toHaveAttribute('data-state', 'changed');
+    await expect(gravityIndicator).toHaveJSProperty('state', 'changed');
     const markerMatchesRegistry = await gravityIndicator.evaluate((el) => (
-      el.dataset.state === window.__helios.states.status(el.dataset.path, {
+      el.state === window.__helios.states.status(el.key, {
         scope: el.dataset.scope,
         mode: el.dataset.mode,
       })?.state
@@ -492,14 +516,16 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
   test('layout panel exposes pause-on-input setting', async ({ page }) => {
     const workspaceId = `layout-pause-input-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await page.goto(`/?renderer=webgl&layout=gpuforce&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}`);
+    await page.goto(`/?renderer=webgl&layout=gpuforce&mode=2d&nodes=120&session=1&workspaceId=${workspaceId}&interface=studio`);
     await waitForHelios(page);
 
-    const layoutPanel = panelByTitle(page, 'Layout');
+    const layoutPanel = await openPanel(page, 'layout');
     await expect(layoutPanel).toBeVisible();
+    // The row is in the fold "While interacting".
+    await layoutPanel.getByText('While interacting', { exact: true }).click();
     const pauseRow = rowByTitle(layoutPanel, 'Pause on input');
     await expect(pauseRow).toBeVisible();
-    const pauseToggle = pauseRow.locator('[role="switch"]').first();
+    const pauseToggle = pauseRow.getByRole('switch', { name: 'Pause on input' });
     await expect(pauseToggle).toBeVisible();
     await expect(pauseToggle).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => page.evaluate(() => (
@@ -514,82 +540,40 @@ test.describe('scene panel: tabs and appearance controls', () => {
   });
 
   test('groups controls into Scene tabs and keeps renderer bindings working', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=500');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=500&interface=studio&documents=0');
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
-    await expect(scenePanel).toBeVisible();
-
-    const dataPanel = panelByTitle(page, 'Data');
+    // The 0.12 Data panel is Network data (`data`); opening and saving a network are actions of the rail.
+    const dataPanel = await openPanel(page, 'data');
     await expect(dataPanel).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-stat__label', { hasText: 'Nodes' })).toBeVisible();
-    await expect(dataPanel.getByRole('button', { name: /Load network/ })).toBeVisible();
-    await expect(dataPanel.getByRole('button', { name: 'Save network' })).toBeVisible();
+    await expect(dataPanel.getByText('Nodes', { exact: true }).first()).toBeVisible();
+    const rail = page.locator('helios-navigation-rail');
+    await expect(rail.getByRole('button', { name: /Open network/ })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Save network' })).toBeVisible();
 
-    const metricsPanel = panelByTitle(page, 'Metrics');
+    // The 0.12 Metrics panel is Analyze.
+    const metricsPanel = await openPanel(page, 'analyze');
     await expect(metricsPanel).toBeVisible();
 
-    const stackGaps = await page.evaluate(() => {
-      const ids = ['helios-ui-data', 'helios-ui-demo', 'helios-ui-metrics'];
-      const rects = ids
-        .map((id) => document.querySelector(`.helios-ui-panel[data-panel-id="${id}"]`))
-        .filter(Boolean)
-        .map((el) => {
-          const rect = el.getBoundingClientRect();
-          return {
-            id: el.dataset.panelId,
-            top: rect.top,
-            bottom: rect.bottom,
-          };
-        })
-        .sort((a, b) => a.top - b.top);
-      if (rects.length < 3) return null;
-      return [
-        rects[1].top - rects[0].bottom,
-        rects[2].top - rects[1].bottom,
-      ];
-    });
-    expect(stackGaps).not.toBeNull();
-    expect(Math.abs(stackGaps[0])).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(stackGaps[1])).toBeLessThanOrEqual(1.5);
+    const scenePanel = await openPanel(page, 'scene');
+    await expect(scenePanel).toBeVisible();
 
-    const resizeHandle = dataPanel.locator('.helios-ui-resize-handle[data-edge="right"]').first();
-    await expect(resizeHandle).toBeVisible();
-    const handleBox = await resizeHandle.boundingBox();
-    expect(handleBox).not.toBeNull();
-    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(handleBox.x + handleBox.width / 2 + 64, handleBox.y + handleBox.height / 2, { steps: 8 });
-    await page.mouse.up();
+    // 0.12 checked here that its Data, Scene and Metrics panels were stacked without gaps in one dock and that
+    // dragging the width handle of one resized all three: the 0.12 dock layout, which the workspace does not have.
 
-    const dockWidths = await page.evaluate(() => {
-      const readWidth = (id) => {
-        const el = document.querySelector(`.helios-ui-panel[data-panel-id="${id}"]`);
-        return el ? el.getBoundingClientRect().width : null;
-      };
-      return {
-        data: readWidth('helios-ui-data'),
-        scene: readWidth('helios-ui-demo'),
-        metrics: readWidth('helios-ui-metrics'),
-      };
-    });
-    expect(dockWidths.data).not.toBeNull();
-    expect(dockWidths.scene).not.toBeNull();
-    expect(dockWidths.metrics).not.toBeNull();
-    expect(Math.abs(dockWidths.data - dockWidths.scene)).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(dockWidths.data - dockWidths.metrics)).toBeLessThanOrEqual(1.5);
+    // Scene: Appearance is Scene & effects: Scene; Scene: Labels is Mapping & style: Labels; Scene: Advanced is
+    // Scene & effects: Rendering.
+    await expect(scenePanel.getByRole('tab', { name: 'Scene', exact: true })).toBeVisible();
+    await expect(scenePanel.getByRole('tab', { name: 'Rendering', exact: true })).toBeVisible();
 
-    await expect(scenePanel.getByRole('button', { name: 'Appearance' }).first()).toBeVisible();
-    await expect(scenePanel.getByRole('button', { name: 'Labels' }).first()).toBeVisible();
-    await expect(scenePanel.getByRole('button', { name: 'Advanced' }).first()).toBeVisible();
-
-    const appearanceTab = scenePanel.getByRole('button', { name: 'Appearance' }).first();
+    const appearanceTab = scenePanel.getByRole('tab', { name: 'Scene', exact: true });
     await appearanceTab.click();
 
+    // 0.12 compared the appearance behavior its panel had bound with the engine's; the workspace is bound to the engine.
     const appearanceBindingState = await page.evaluate(() => ({
-      sameInstance: window.__heliosUI?._lastAppearanceBehavior === window.__helios?.behavior?.appearance,
-      blendMode: window.__heliosUI?._lastAppearanceBehavior?.edgeTransparencyMode?.(),
-      shadedEnabled: window.__heliosUI?._lastAppearanceBehavior?.shadedEnabled?.(),
+      sameInstance: window.__heliosUI?.helios === window.__helios,
+      blendMode: window.__helios?.behavior?.appearance?.edgeTransparencyMode?.(),
+      shadedEnabled: window.__helios?.behavior?.appearance?.shadedEnabled?.(),
     }));
     expect(appearanceBindingState).toEqual({
       sameInstance: true,
@@ -597,49 +581,32 @@ test.describe('scene panel: tabs and appearance controls', () => {
       shadedEnabled: false,
     });
 
-    const labels = await scenePanel.locator('.helios-ui-tabpanel[data-active="true"] .helios-ui-subpanel__label').evaluateAll((els) =>
-      els.map((el) => (el.textContent ?? '').trim()).filter(Boolean),
-    );
+    // 0.12 checked here that its Appearance tab had the groups Nodes, Edges and Shaded in that order. Node and edge
+    // scale are in Mapping & style now; the groups of the Scene tab are Canvas, Shading and Ambient occlusion.
 
-    // Appearance tab should expose collapsible Nodes/Edges groups.
-    expect(labels).toContain('Nodes');
-    expect(labels).toContain('Edges');
-    expect(labels).toContain('Shaded');
-    const iNodes = labels.indexOf('Nodes');
-    const iEdges = labels.indexOf('Edges');
-    const iShaded = labels.indexOf('Shaded');
-    expect(iNodes).toBeGreaterThanOrEqual(0);
-    expect(iEdges).toBeGreaterThanOrEqual(0);
-    expect(iShaded).toBeGreaterThanOrEqual(0);
-    expect(iNodes).toBeLessThan(iEdges);
-    expect(iEdges).toBeLessThan(iShaded);
+    // The theme row is in the Canvas group's fold "Background & theme".
+    await scenePanel.getByText('Background & theme', { exact: true }).click();
+    await expect(scenePanel.getByText('Interface theme', { exact: true }).first()).toBeVisible();
 
-    // Theme row is directly visible in Appearance (not in a subpanel).
-    await expect(scenePanel.locator('.helios-ui-label__title', { hasText: 'Theme' }).first()).toBeVisible();
-
-    const shadedHeader = scenePanel.getByRole('button', { name: 'Shaded' }).first();
+    const shadedHeader = scenePanel.getByRole('heading', { name: /^Shading/ });
     await expect(shadedHeader).toBeVisible();
 
-    const shadedToggle = scenePanel.locator('[role="switch"][aria-label="Shaded"]').first();
+    const shadedToggle = scenePanel.getByRole('switch', { name: 'Enable shading' });
     await expect(shadedToggle).toBeVisible();
     await expect(shadedToggle).toHaveAttribute('aria-checked', 'false');
 
-    if ((await shadedHeader.getAttribute('aria-expanded')) === 'false') {
-      await shadedHeader.click();
-    }
+    await shadedToggle.click();
+    await expect(shadedToggle).toHaveAttribute('aria-checked', 'true');
 
-    const shadedSubpanel = scenePanel
-      .locator('.helios-ui-subpanel:has(.helios-ui-subpanel__label:has-text("Shaded"))')
-      .first();
-    const shadedNodesToggle = shadedSubpanel.locator('[role="switch"][aria-label="Nodes"]').first();
-    const shadedEdgesToggle = shadedSubpanel.locator('[role="switch"][aria-label="Edges"]').first();
+    // The rows of the effect are shown while it is on; Shade nodes and Shade edges are in the fold "Material & targets".
+    const shadedSubpanel = scenePanel.getByRole('group', { name: 'Shading' });
+    await shadedSubpanel.getByText('Material & targets', { exact: true }).click();
+    const shadedNodesToggle = shadedSubpanel.getByRole('switch', { name: 'Shade nodes' });
+    const shadedEdgesToggle = shadedSubpanel.getByRole('switch', { name: 'Shade edges' });
     await expect(shadedNodesToggle).toBeVisible();
     await expect(shadedEdgesToggle).toBeVisible();
     await expect(shadedNodesToggle).toHaveAttribute('aria-checked', 'true');
     await expect(shadedEdgesToggle).toHaveAttribute('aria-checked', 'false');
-
-    await shadedToggle.click();
-    await expect(shadedToggle).toHaveAttribute('aria-checked', 'true');
 
     const shadedState = await page.evaluate(() => ({
       enabled: window.__helios.shadedEnabled(),
@@ -656,16 +623,16 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     const shadedLightDirectionBefore = await page.evaluate(() => window.__helios.shadedLightDirection());
 
-    const shadedLightDirectionPad = shadedSubpanel.locator('[data-testid="controls-shaded-light-direction"]').first();
-    const shadedLightX = shadedSubpanel.locator('[data-testid="controls-shaded-light-direction-x"]').first();
-    const shadedLightY = shadedSubpanel.locator('[data-testid="controls-shaded-light-direction-y"]').first();
-    const shadedLightZ = shadedSubpanel.locator('[data-testid="controls-shaded-light-direction-z"]').first();
+    const shadedLightDirectionPad = shadedSubpanel.getByRole('button', { name: 'Set light source direction' });
+    const shadedLightX = shadedSubpanel.getByRole('spinbutton', { name: 'Light X' });
+    const shadedLightY = shadedSubpanel.getByRole('spinbutton', { name: 'Light Y' });
+    const shadedLightZ = shadedSubpanel.getByRole('spinbutton', { name: 'Light Z' });
     await expect(shadedLightDirectionPad).toBeVisible();
     await expect(shadedLightX).toBeVisible();
     await expect(shadedLightY).toBeVisible();
     await expect(shadedLightZ).toBeVisible();
     await shadedLightX.fill('0.25');
-    await shadedLightX.dispatchEvent('change');
+    await shadedLightX.press('Enter');
 
     const shadedLightDirection = await page.evaluate(() => window.__helios.shadedLightDirection());
     expect(shadedLightDirection[0]).not.toBeCloseTo(shadedLightDirectionBefore[0], 3);
@@ -691,61 +658,51 @@ test.describe('scene panel: tabs and appearance controls', () => {
     await expect.poll(async () => Number(await shadedLightY.inputValue())).toBeCloseTo(draggedLightDirection[1], 2);
     await expect.poll(async () => Number(await shadedLightZ.inputValue())).toBeCloseTo(draggedLightDirection[2], 2);
 
-    const shadedDiffuse = shadedSubpanel.locator(
-      'xpath=.//*[contains(@class,"helios-ui-row")][.//*[contains(@class,"helios-ui-label__title") and normalize-space()="Diffuse"]]//input[@type="number"]',
-    ).first();
+    const shadedDiffuse = shadedSubpanel.getByRole('spinbutton', { name: 'Diffuse intensity' });
     await shadedDiffuse.fill('0.4');
-    await shadedDiffuse.dispatchEvent('change');
+    await shadedDiffuse.press('Enter');
     await expect.poll(async () => page.evaluate(() => window.__helios.shadedDiffuseStrength())).toBeCloseTo(0.4, 3);
 
-    const shadedAmbient = shadedSubpanel.locator(
-      'xpath=.//*[contains(@class,"helios-ui-row")][.//*[contains(@class,"helios-ui-label__title") and normalize-space()="Ambient"]]//input[@type="number"]',
-    ).first();
+    const shadedAmbient = shadedSubpanel.getByRole('spinbutton', { name: 'Ambient intensity' });
     await shadedAmbient.fill('1.6');
-    await shadedAmbient.dispatchEvent('change');
+    await shadedAmbient.press('Enter');
     await expect.poll(async () => page.evaluate(() => window.__helios.shadedAmbientStrength())).toBeCloseTo(1.6, 3);
 
-    await expect(scenePanel.getByRole('button', { name: 'Ambient Occlusion' }).first()).toBeVisible();
-    await expect(scenePanel.locator('[role="switch"][aria-label="Ambient Occlusion"]').first()).toBeVisible();
+    await expect(scenePanel.getByRole('heading', { name: /^Ambient occlusion/ })).toBeVisible();
+    await expect(scenePanel.getByRole('switch', { name: 'Enable ambient occlusion' })).toBeVisible();
 
-    const dimensionControl = scenePanel.locator('[role="radiogroup"][aria-label="Scene dimension"]').first();
-    const to3DOption = dimensionControl.getByRole('radio', { name: '3D' }).first();
-    const to2DOption = dimensionControl.getByRole('radio', { name: '2D' }).first();
+    // One switch, "Dimension, 3D", in place of the 0.12 radios 2D and 3D: unchecked is 2D.
+    const dimensionControl = scenePanel.getByRole('switch', { name: /^Dimension/ });
+    const to3DOption = dimensionControl;
     await expect(dimensionControl).toBeVisible();
-    await expect(to2DOption).toHaveAttribute('aria-checked', 'true');
-    await to3DOption.click();
+    await expect(dimensionControl).toHaveAttribute('aria-checked', 'false');
+    await chooseDimension(dimensionControl, '3d');
     await expect(to3DOption).toHaveAttribute('aria-checked', 'true');
     const sceneMode3D = await page.evaluate(() => window.__helios.mode());
     expect(sceneMode3D).toBe('3d');
 
     await page.evaluate(() => window.__helios.setMode('2d'));
-    await expect(to2DOption).toHaveAttribute('aria-checked', 'true');
+    await expect(dimensionControl).toHaveAttribute('aria-checked', 'false');
 
-    const nodesHeader = scenePanel.getByRole('button', { name: 'Nodes' }).first();
-    if ((await nodesHeader.getAttribute('aria-expanded')) === 'false') {
-      await nodesHeader.click();
-    }
+    // 0.12 checked here that its Nodes group no longer held the Theme row; the Scene tab has no Nodes group.
 
-    // Ensure Theme is not inside Nodes anymore.
-    const nodesSubpanel = scenePanel
-      .locator('.helios-ui-subpanel:has(.helios-ui-subpanel__label:has-text("Nodes"))')
-      .first();
-    const nodesTheme = nodesSubpanel.locator('.helios-ui-label__title', { hasText: 'Theme' });
-    await expect(nodesTheme).toHaveCount(0);
+    // Background color + alpha should update helios renderer clearColor. The colour field's swatch holds a native
+    // colour input; the alpha is the row "Background alpha" of the fold "Background & theme".
+    const bgSwatch = scenePanel.getByRole('button', { name: /^Background/ }).first();
+    const bgColor = bgSwatch.locator('input[type="color"]');
+    const bgAlpha = scenePanel.getByRole('spinbutton', { name: 'Background alpha' });
 
-    // Background color + alpha should update helios renderer clearColor.
-    const bgColor = scenePanel.locator('input[type="color"][aria-label="Background color"]').first();
-    const bgAlpha = scenePanel.locator('input[type="number"][aria-label="Background color alpha"]').first();
-
-    await expect(bgColor).toBeVisible();
+    await expect(bgSwatch).toBeVisible();
     await expect(bgAlpha).toBeVisible();
 
     await bgAlpha.fill('0.5');
-    await bgAlpha.dispatchEvent('change');
+    await bgAlpha.press('Enter');
 
     await bgColor.evaluate((el, value) => {
       el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      // The colour field writes the setting when the native picker closes ('change'); 'input' is a preview.
+      el.dispatchEvent(new Event('change', { bubbles: true }));
     }, '#ff0000');
 
     const clearColor = await page.evaluate(() => window.__helios.clearColor());
@@ -755,54 +712,53 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(clearColor[3]).toBeCloseTo(0.5, 2);
 
     // Edge transparency mode selector should update graph layer.
-    const edgeMode = scenePanel.locator('select[aria-label="Edge transparency mode"]').first();
+    // The row "Blending"; its options are named (`weighted` is "Smooth").
+    const edgeMode = scenePanel.getByRole('combobox', { name: 'Blending' });
     await expect(edgeMode).toBeVisible();
     const initialEdgeMode = await page.evaluate(() => window.__helios.renderer?.graphLayer?.edgeTransparencyMode ?? null);
     expect(['weighted', 'alpha']).toContain(initialEdgeMode);
-    await expect(edgeMode).toHaveValue(initialEdgeMode);
-    await edgeMode.selectOption({ value: 'additive' });
+    await expect(edgeMode).toHaveValue({ weighted: 'Smooth', alpha: 'Alpha' }[initialEdgeMode]);
+    await edgeMode.selectOption({ label: 'Additive' });
 
     const mode = await page.evaluate(() => window.__helios.renderer?.graphLayer?.edgeTransparencyMode ?? null);
     expect(mode).toBe('additive');
 
     // Regression: 'screen' should not throw on selection.
-    await edgeMode.selectOption({ value: 'screen' });
+    await edgeMode.selectOption({ label: 'Screen' });
     const screenMode = await page.evaluate(() => window.__helios.renderer?.graphLayer?.edgeTransparencyMode ?? null);
     expect(screenMode).toBe('screen');
 
-    const adaptiveHeader = scenePanel.getByRole('button', { name: 'Adaptive' }).first();
+    // Adaptive edges are in Scene & effects: Rendering, group "Edge performance".
+    await scenePanel.getByRole('tab', { name: 'Rendering', exact: true }).click();
+    const adaptiveHeader = scenePanel.getByRole('heading', { name: 'Edge performance' });
     await expect(adaptiveHeader).toBeVisible();
-    if ((await adaptiveHeader.getAttribute('aria-expanded')) === 'false') {
-      await adaptiveHeader.click();
-    }
 
-    const adaptiveEnabled = scenePanel.locator('[role="switch"][aria-label="Adaptive Edges"]').first();
+    const adaptiveEnabled = scenePanel.getByRole('switch', { name: 'Adaptive edges' });
     await expect(adaptiveEnabled).toBeVisible();
     await expect(adaptiveEnabled).toHaveAttribute('aria-checked', 'false');
 
-    const adaptiveThresholdRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Slow Frame"))')
-      .first();
-    await adaptiveThresholdRow.locator('input[type="number"]').fill('28');
-    await adaptiveThresholdRow.locator('input[type="number"]').dispatchEvent('change');
+    // The fold "Timing & interaction" is shown while adaptive edges are on: turned on to reach it, off again below.
+    await adaptiveEnabled.click();
+    await scenePanel.getByText('Timing & interaction', { exact: true }).click();
 
-    const adaptiveFramesRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Averaging Frames"))')
-      .first();
-    await adaptiveFramesRow.locator('input[type="number"]').fill('4');
-    await adaptiveFramesRow.locator('input[type="number"]').dispatchEvent('change');
+    const adaptiveThresholdRow = scenePanel.getByRole('spinbutton', { name: 'Slow frame threshold (ms)' });
+    await adaptiveThresholdRow.fill('28');
+    await adaptiveThresholdRow.press('Enter');
 
-    const adaptiveRetryRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Probe Interval"))')
-      .first();
-    await adaptiveRetryRow.locator('input[type="number"]').fill('1400');
-    await adaptiveRetryRow.locator('input[type="number"]').dispatchEvent('change');
+    const adaptiveFramesRow = scenePanel.getByRole('spinbutton', { name: 'Consecutive slow frames' });
+    await adaptiveFramesRow.fill('4');
+    await adaptiveFramesRow.press('Enter');
 
-    const adaptiveIdleRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Interaction Hold"))')
-      .first();
-    await adaptiveIdleRow.locator('input[type="number"]').fill('180');
-    await adaptiveIdleRow.locator('input[type="number"]').dispatchEvent('change');
+    const adaptiveRetryRow = scenePanel.getByRole('spinbutton', { name: 'Probe interval (ms)' });
+    await adaptiveRetryRow.fill('1400');
+    await adaptiveRetryRow.press('Enter');
+
+    const adaptiveIdleRow = scenePanel.getByRole('spinbutton', { name: 'Interaction hold (ms)' });
+    await adaptiveIdleRow.fill('180');
+    await adaptiveIdleRow.press('Enter');
+
+    await adaptiveEnabled.click();
+    await expect(adaptiveEnabled).toHaveAttribute('aria-checked', 'false');
 
     const adaptiveConfig = await page.evaluate(() => window.__helios.edgeAdaptiveQuality());
     expect(adaptiveConfig.enabled).toBe(false);
@@ -811,11 +767,14 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(adaptiveConfig.probeIntervalMs).toBe(1400);
     expect(adaptiveConfig.interactionHoldMs).toBe(180);
 
-    const labelsTab = scenePanel.getByRole('button', { name: 'Labels' }).first();
+    // Scene: Labels is Mapping & style: Labels.
+    const labelsPanel = await openPanel(page, 'mapping');
+    const labelsTab = labelsPanel.getByRole('tab', { name: 'Labels', exact: true });
     await labelsTab.click();
 
-    const labelModeSelect = scenePanel.locator('select[aria-label="Label Mode"]').first();
-    await labelModeSelect.selectOption('auto');
+    // The 0.12 select "Label Mode" is the segmented control "Visibility".
+    const labelModeSelect = labelsPanel.getByRole('radiogroup', { name: 'Visibility' });
+    await labelModeSelect.getByRole('radio', { name: 'Auto labels' }).click();
     const labelsAuto = await page.evaluate(() => {
       const labels = window.__helios.behavior.labels;
       return {
@@ -826,125 +785,125 @@ test.describe('scene panel: tabs and appearance controls', () => {
       mode: 'auto',
     });
 
-    await labelModeSelect.selectOption('selected-only');
+    await labelModeSelect.getByRole('radio', { name: 'Selected only' }).click();
     expect(await page.evaluate(() => window.__helios.behavior.labels.mode())).toBe('selected-only');
-    await expect(scenePanel.getByText('Use Available Space', { exact: true })).toHaveCount(0);
+    await expect(labelsPanel.getByText('Use Available Space', { exact: true })).toHaveCount(0);
 
-    const maxLabelsRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Max Visible"))')
-      .first();
-    const maxLabelsInput = maxLabelsRow.locator('input[type="number"]').first();
+    // The budget rows are in the fold "Visibility budget".
+    await labelsPanel.getByText('Visibility budget', { exact: true }).click();
+    const maxLabelsRow = rowByTitle(labelsPanel, 'Maximum labels');
+    const maxLabelsInput = maxLabelsRow.getByRole('spinbutton', { name: 'Maximum labels' });
     await maxLabelsInput.fill('18');
-    await maxLabelsInput.dispatchEvent('change');
+    await maxLabelsInput.press('Enter');
     const maxLabels = await page.evaluate(() => window.__helios.behavior.labels.maxVisible());
     expect(maxLabels).toBe(18);
 
-    const minScreenRadiusRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Min Screen Radius"))')
-      .first();
+    const minScreenRadiusRow = rowByTitle(labelsPanel, 'Minimum screen radius');
     await expect(minScreenRadiusRow).toBeVisible();
-    const minScreenRadiusInput = minScreenRadiusRow.locator('input[type="number"]').first();
+    const minScreenRadiusInput = minScreenRadiusRow.getByRole('spinbutton', { name: 'Minimum screen radius' });
     await minScreenRadiusInput.fill('3.5');
-    await minScreenRadiusInput.dispatchEvent('change');
+    await minScreenRadiusInput.press('Enter');
     expect(await page.evaluate(() => window.__helios.behavior.labels.minScreenRadius())).toBe(3.5);
 
-    const labelStability = scenePanel.locator('select[aria-label="Label stability"]').first();
-    const labelResponsiveness = scenePanel.locator('select[aria-label="Label responsiveness"]').first();
-    await labelStability.selectOption('stable');
-    await labelResponsiveness.selectOption('responsive');
+    const labelStability = labelsPanel.getByRole('combobox', { name: 'Stability' });
+    const labelResponsiveness = labelsPanel.getByRole('combobox', { name: 'Responsiveness' });
+    await labelStability.selectOption({ label: 'Stable' });
+    await labelResponsiveness.selectOption({ label: 'Responsive' });
     const labelPolicy = await page.evaluate(() => ({
       stability: window.__helios.behavior.labels.stability(),
       responsiveness: window.__helios.behavior.labels.responsiveness(),
     }));
     expect(labelPolicy).toEqual({ stability: 'stable', responsiveness: 'responsive' });
 
-    const labelPixelOffsetRow = rowByTitle(scenePanel, 'Offset');
+    // The text rows are in the fold "Typography & placement".
+    await labelsPanel.getByText('Typography & placement', { exact: true }).click();
+    const labelPixelOffsetRow = rowByTitle(labelsPanel, 'Offset');
     await expect(labelPixelOffsetRow).toBeVisible();
-    const labelPixelOffsetInput = labelPixelOffsetRow.locator('input[type="number"]').first();
+    const labelPixelOffsetInput = labelPixelOffsetRow.getByRole('spinbutton', { name: 'Offset' });
     await labelPixelOffsetInput.fill('9');
-    await labelPixelOffsetInput.dispatchEvent('change');
+    await labelPixelOffsetInput.press('Enter');
     const labelPixelOffset = await page.evaluate(() => window.__helios.behavior.labels.offsetPx());
     expect(labelPixelOffset).toBe(9);
 
-    const labelMaxCharsRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Max Chars"))')
-      .first();
+    const labelMaxCharsRow = rowByTitle(labelsPanel, 'Maximum characters');
     await expect(labelMaxCharsRow).toBeVisible();
-    const labelMaxCharsInput = labelMaxCharsRow.locator('input[type="number"]').first();
+    const labelMaxCharsInput = labelMaxCharsRow.getByRole('spinbutton', { name: 'Maximum characters' });
     await labelMaxCharsInput.fill('12');
-    await labelMaxCharsInput.dispatchEvent('change');
+    await labelMaxCharsInput.press('Enter');
     const labelMaxChars = await page.evaluate(() => window.__helios.behavior.labels.maxChars());
     expect(labelMaxChars).toBe(12);
 
-    const labelMaxRowsRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Max Rows"))')
-      .first();
+    const labelMaxRowsRow = rowByTitle(labelsPanel, 'Maximum lines');
     await expect(labelMaxRowsRow).toBeVisible();
-    const labelMaxRowsInput = labelMaxRowsRow.locator('input[type="number"]').first();
+    const labelMaxRowsInput = labelMaxRowsRow.getByRole('spinbutton', { name: 'Maximum lines' });
     await labelMaxRowsInput.fill('3');
-    await labelMaxRowsInput.dispatchEvent('change');
+    await labelMaxRowsInput.press('Enter');
     const labelMaxRows = await page.evaluate(() => window.__helios.behavior.labels.maxRows());
     expect(labelMaxRows).toBe(3);
 
-    const labelSource = scenePanel.locator('select[aria-label="Label source attribute"]').first();
+    // The select "Text source": "Auto" (no source) and "Node ID" (0.12: the values '' and '$index').
+    const labelSource = labelsPanel.getByRole('combobox', { name: 'Text source' });
     await expect(labelSource).toBeVisible();
-    const sourceValues = await labelSource.locator('option').evaluateAll((opts) => opts.map((opt) => opt.value));
-    expect(sourceValues).toContain('');
-    expect(sourceValues).toContain('$index');
-    await labelSource.selectOption('$index');
+    const sourceValues = await labelSource.locator('option').evaluateAll((opts) => opts.map((opt) => opt.textContent));
+    expect(sourceValues).toContain('Auto');
+    expect(sourceValues).toContain('Node ID');
+    await labelSource.selectOption({ label: 'Node ID' });
     const labelSourceValue = await page.evaluate(() => window.__helios.behavior.labels.source());
     expect(labelSourceValue).toBe('$id');
 
-    const labelFontFamily = scenePanel.locator('input[aria-label="Label font family"]').first();
+    const labelFontFamily = labelsPanel.getByRole('textbox', { name: 'Font family' });
     await expect(labelFontFamily).toBeVisible();
     await labelFontFamily.fill('Menlo, monospace');
-    await labelFontFamily.dispatchEvent('change');
+    await labelFontFamily.press('Enter');
     const fontFamily = await page.evaluate(() => window.__helios.behavior.labels.fontFamily());
     expect(fontFamily).toContain('Menlo');
 
-    const labelFill = scenePanel.locator('input[type="color"][aria-label="Label fill color"]').first();
-    const labelFillAlpha = scenePanel.locator('input[type="number"][aria-label="Label fill color alpha"]').first();
-    await expect(labelFill).toBeVisible();
+    // The colour field's swatch holds a native colour input; the alpha is the row "Text alpha".
+    const labelFillSwatch = labelsPanel.getByRole('button', { name: /^Text color/ }).first();
+    const labelFill = labelFillSwatch.locator('input[type="color"]');
+    const labelFillAlpha = labelsPanel.getByRole('spinbutton', { name: 'Text alpha' });
+    await expect(labelFillSwatch).toBeVisible();
     await expect(labelFillAlpha).toBeVisible();
     await labelFillAlpha.fill('0.75');
-    await labelFillAlpha.dispatchEvent('change');
+    await labelFillAlpha.press('Enter');
     await labelFill.evaluate((el, value) => {
       el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
     }, '#00ff00');
     const labelFillValue = await page.evaluate(() => String(window.__helios.behavior.labels.fill()));
     expect(labelFillValue.toLowerCase()).toContain('#00ff00');
 
-    const advancedTab = scenePanel.getByRole('button', { name: 'Advanced' }).first();
+    // Scene: Advanced is Scene & effects: Rendering.
+    await openPanel(page, 'scene');
+    const advancedTab = scenePanel.getByRole('tab', { name: 'Rendering', exact: true });
     await advancedTab.click();
 
-    const nodeBlendToggle = scenePanel.locator('[aria-label="Blend Nodes"][role="switch"], input[type="checkbox"][aria-label="Blend Nodes"]');
+    const nodeBlendToggle = scenePanel.getByRole('switch', { name: 'Blend nodes' });
     await enableToggle(nodeBlendToggle);
     const nodeBlendValue = await page.evaluate(() => window.__helios.renderer?.graphLayer?.nodeBlendWithEdges ?? null);
     expect(nodeBlendValue).toBe(true);
 
-    const edgeDepthToggle = scenePanel.locator('[aria-label="Edge Depth Write"][role="switch"], input[type="checkbox"][aria-label="Edge Depth Write"]');
+    const edgeDepthToggle = scenePanel.getByRole('switch', { name: 'Edge depth write' });
     await enableToggle(edgeDepthToggle);
     const edgeDepthValue = await page.evaluate(() => window.__helios.renderer?.graphLayer?.edgeDepthWrite ?? null);
     expect(edgeDepthValue).toBe(true);
 
-    const edgeWidthClampToggle = scenePanel.locator('[aria-label="Clamp Edge Widths"][role="switch"], input[type="checkbox"][aria-label="Clamp Edge Widths"]');
+    const edgeWidthClampToggle = scenePanel.getByRole('switch', { name: 'Clamp edge widths' });
     await expect(edgeWidthClampToggle).toHaveAttribute('aria-checked', 'true');
     await disableToggle(edgeWidthClampToggle);
     const edgeWidthClampValue = await page.evaluate(() => window.__helios.renderer?.graphLayer?.edgeWidthClampToNodeDiameter ?? null);
     expect(edgeWidthClampValue).toBe(false);
 
-    const semanticZoomRow = scenePanel
-      .locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Semantic Zoom Exp."))')
-      .first();
+    const semanticZoomRow = rowByTitle(scenePanel, 'Semantic zoom exponent');
     await expect(semanticZoomRow).toBeVisible();
-    const semanticZoomInput = semanticZoomRow.locator('input[type="number"]').first();
+    const semanticZoomInput = semanticZoomRow.getByRole('spinbutton', { name: 'Semantic zoom exponent' });
     await semanticZoomInput.fill('0.65');
-    await semanticZoomInput.dispatchEvent('change');
+    await semanticZoomInput.press('Enter');
     const semanticZoomExponent = await page.evaluate(() => window.__helios.renderer?.graphLayer?.semanticZoomExponent ?? null);
     expect(semanticZoomExponent).toBeCloseTo(0.65, 3);
 
-    const supersamplingSelect = scenePanel.locator('select[aria-label="Supersampling"]').first();
+    const supersamplingSelect = scenePanel.getByRole('combobox', { name: 'Supersampling' });
     await expect(supersamplingSelect).toBeVisible();
 
     const initialSampling = await page.evaluate(() => {
@@ -962,7 +921,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
       3,
     );
 
-    await supersamplingSelect.selectOption('off');
+    await supersamplingSelect.selectOption({ label: 'Off' });
     await page.waitForFunction(() => {
       const base = window.devicePixelRatio || 1;
       return Math.abs((window.__helios?.size?.devicePixelRatio ?? 0) - base) < 1e-6;
@@ -974,7 +933,8 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(supersamplingOff.value).toBe('off');
     expect(supersamplingOff.sizeDpr).toBeCloseTo(initialSampling.windowDpr, 3);
 
-    await supersamplingSelect.selectOption('2x');
+    // `2x` is named "2×".
+    await supersamplingSelect.selectOption({ label: '2×' });
     await page.waitForFunction(() => {
       const base = window.devicePixelRatio || 1;
       return Math.abs((window.__helios?.size?.devicePixelRatio ?? 0) - (base * 2)) < 1e-6;
@@ -987,11 +947,13 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(supersampling2x.sizeDpr).toBeCloseTo(initialSampling.windowDpr * 2, 3);
   });
 
-  test('legends panel forwards typed values without panel-side clamping', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=400');
+  // 0.12 forwarded a typed 5 and let the legends behavior clamp it. The field of the new interface has the range of
+  // its key (0.25 to 3) and writes a value inside it, so the behavior is handed the maximum.
+  test('legends panel writes a typed value over the maximum as the maximum', async ({ page }) => {
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=400&interface=studio&documents=0');
     await waitForHelios(page);
 
-    const legendsPanel = panelByTitle(page, 'Legends');
+    const legendsPanel = await openPanel(page, 'legends');
     await expect(legendsPanel).toBeVisible();
 
     await page.evaluate(() => {
@@ -1004,33 +966,37 @@ test.describe('scene panel: tabs and appearance controls', () => {
       };
     });
 
-    const scaleRow = legendsPanel.locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Scale"))').first();
-    const scaleInput = scaleRow.locator('input[type="number"]').first();
-    await expect(scaleInput).toHaveAttribute('max', '3');
+    // The row is in the fold "Placement & text".
+    await legendsPanel.getByText('Placement & text', { exact: true }).click();
+    const scaleRow = rowByTitle(legendsPanel, 'Scale');
+    const scaleInput = scaleRow.getByRole('spinbutton', { name: 'Scale', exact: true });
+    // The field is a text input with the role spinbutton: its maximum is aria-valuemax (0.12: the max of a number input).
+    await expect(scaleInput).toHaveAttribute('aria-valuemax', '3');
     await scaleInput.fill('5');
-    await scaleInput.dispatchEvent('change');
+    await scaleInput.press('Enter');
 
-    await expect.poll(async () => page.evaluate(() => window.__legendPatches.at(-1)?.scale ?? null)).toBe(5);
+    await expect(scaleInput).toHaveValue('3');
+    await expect.poll(async () => page.evaluate(() => window.__legendPatches.at(-1)?.scale ?? null)).toBe(3);
     await expect.poll(async () => page.evaluate(() => window.__helios.behavior?.legends?.state?.scale ?? null)).toBe(3);
   });
 
   test('dimension toggle animates into 3D and keeps layout=none scenes visible', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=400');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=400&interface=studio&documents=0');
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     await expect(scenePanel).toBeVisible();
-    await scenePanel.getByRole('button', { name: 'Appearance' }).first().click();
+    await scenePanel.getByRole('tab', { name: 'Scene', exact: true }).click();
 
-    const dimensionControl = scenePanel.locator('[role="radiogroup"][aria-label="Scene dimension"]').first();
-    const to3DOption = dimensionControl.getByRole('radio', { name: '3D' }).first();
-    const to2DOption = dimensionControl.getByRole('radio', { name: '2D' }).first();
-    await expect(to2DOption).toHaveAttribute('aria-checked', 'true');
+    // One switch, "Dimension, 3D", in place of the 0.12 radios 2D and 3D: unchecked is 2D.
+    const dimensionControl = scenePanel.getByRole('switch', { name: /^Dimension/ });
+    const to3DOption = dimensionControl;
+    await expect(dimensionControl).toHaveAttribute('aria-checked', 'false');
 
     const beforePixels = await countNonBackgroundPixels(page);
     expect(beforePixels).toBeGreaterThan(500);
 
-    await to3DOption.click();
+    await chooseDimension(dimensionControl, '3d');
     await expect(to3DOption).toHaveAttribute('aria-checked', 'true');
     await page.waitForTimeout(80);
 
@@ -1052,37 +1018,35 @@ test.describe('scene panel: tabs and appearance controls', () => {
   });
 
   test('camera orbit uses axis selector control', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=3d&nodes=400');
+    await page.goto('/?renderer=webgl&layout=none&mode=3d&nodes=400&interface=studio&documents=0');
     await waitForHelios(page);
 
-    const cameraPanel = panelByTitle(page, 'Camera');
+    // The Camera section of Scene & effects, as a panel, with its fold "3D orbit" open.
+    const cameraPanel = await openPanel(page, 'camera', { params: { focus: 'orbit-axis' } });
     await expect(cameraPanel).toBeVisible();
-    if (await cameraPanel.getAttribute('data-collapsed') === 'true') {
-      await cameraPanel.locator('.helios-ui-panel__actions button').first().click();
-    }
 
-    const orbitHeader = cameraPanel.getByRole('button', { name: 'Orbit' }).first();
+    const orbitHeader = cameraPanel.getByText('3D orbit', { exact: true });
     await expect(orbitHeader).toBeVisible();
-    if ((await orbitHeader.getAttribute('aria-expanded')) === 'false') {
+    if (!(await cameraPanel.getByRole('switch', { name: 'Orbit', exact: true }).isVisible())) {
       await orbitHeader.click();
     }
 
-    await expect(cameraPanel.locator('.helios-ui-label__title', { hasText: 'Orbit Tilt' })).toHaveCount(0);
-    const orbitAxisPad = cameraPanel.locator('[data-testid="controls-camera-orbit-axis"]').first();
-    const orbitAxisX = cameraPanel.locator('[data-testid="controls-camera-orbit-axis-x"]').first();
-    const orbitAxisY = cameraPanel.locator('[data-testid="controls-camera-orbit-axis-y"]').first();
-    const orbitAxisZ = cameraPanel.locator('[data-testid="controls-camera-orbit-axis-z"]').first();
+    await expect(cameraPanel.getByText('Orbit Tilt')).toHaveCount(0);
+    const orbitAxisPad = cameraPanel.getByRole('button', { name: 'Set orbit axis' });
+    const orbitAxisX = cameraPanel.getByRole('spinbutton', { name: 'Orbit axis X' });
+    const orbitAxisY = cameraPanel.getByRole('spinbutton', { name: 'Orbit axis Y' });
+    const orbitAxisZ = cameraPanel.getByRole('spinbutton', { name: 'Orbit axis Z' });
     await expect(orbitAxisPad).toBeVisible();
     await expect(orbitAxisX).toBeVisible();
     await expect(orbitAxisY).toBeVisible();
     await expect(orbitAxisZ).toBeVisible();
 
     await orbitAxisX.fill('0');
-    await orbitAxisX.dispatchEvent('change');
+    await orbitAxisX.press('Enter');
     await orbitAxisY.fill('1');
-    await orbitAxisY.dispatchEvent('change');
+    await orbitAxisY.press('Enter');
     await orbitAxisZ.fill('0');
-    await orbitAxisZ.dispatchEvent('change');
+    await orbitAxisZ.press('Enter');
 
     const verticalAxisAlignment = await page.evaluate(() => {
       const camera = window.__helios.renderer.camera;
@@ -1093,7 +1057,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
     });
     expect(verticalAxisAlignment).toBeGreaterThan(0.98);
 
-    const orbitToggle = cameraPanel.locator('[role="switch"][aria-label="Orbit target"]').first();
+    const orbitToggle = cameraPanel.getByRole('switch', { name: 'Orbit', exact: true });
     await page.evaluate(() => {
       window.__helios.cameraControls({ orbitSpeed: 1 });
     });
@@ -1118,11 +1082,11 @@ test.describe('scene panel: tabs and appearance controls', () => {
     await expect.poll(async () => Number(await orbitAxisY.inputValue())).toBeCloseTo(1, 2);
 
     await orbitAxisX.fill('1');
-    await orbitAxisX.dispatchEvent('change');
+    await orbitAxisX.press('Enter');
     await orbitAxisY.fill('0');
-    await orbitAxisY.dispatchEvent('change');
+    await orbitAxisY.press('Enter');
     await orbitAxisZ.fill('0');
-    await orbitAxisZ.dispatchEvent('change');
+    await orbitAxisZ.press('Enter');
 
     const activeOrbitAxisAlignment = await page.evaluate(() => {
       const camera = window.__helios.renderer.camera;
@@ -1134,11 +1098,11 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(activeOrbitAxisAlignment).toBeGreaterThan(0.98);
 
     await orbitAxisX.fill('0');
-    await orbitAxisX.dispatchEvent('change');
+    await orbitAxisX.press('Enter');
     await orbitAxisY.fill('1');
-    await orbitAxisY.dispatchEvent('change');
+    await orbitAxisY.press('Enter');
     await orbitAxisZ.fill('0');
-    await orbitAxisZ.dispatchEvent('change');
+    await orbitAxisZ.press('Enter');
 
     await orbitToggle.click();
     await expect(orbitToggle).toHaveAttribute('aria-checked', 'false');
@@ -1168,20 +1132,20 @@ test.describe('scene panel: tabs and appearance controls', () => {
   });
 
   test('dimension toggle keeps layout=none scenes visible when going from 3D to 2D', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=3d&nodes=400');
+    await page.goto('/?renderer=webgl&layout=none&mode=3d&nodes=400&interface=studio&documents=0');
     await waitForHelios(page);
 
-    const scenePanel = panelByTitle(page, 'Scene');
+    const scenePanel = await openPanel(page, 'scene');
     await expect(scenePanel).toBeVisible();
-    await scenePanel.getByRole('button', { name: 'Appearance' }).first().click();
+    await scenePanel.getByRole('tab', { name: 'Scene', exact: true }).click();
 
-    const dimensionControl = scenePanel.locator('[role="radiogroup"][aria-label="Scene dimension"]').first();
-    const to3DOption = dimensionControl.getByRole('radio', { name: '3D' }).first();
-    const to2DOption = dimensionControl.getByRole('radio', { name: '2D' }).first();
+    // One switch, "Dimension, 3D", in place of the 0.12 radios 2D and 3D: unchecked is 2D.
+    const dimensionControl = scenePanel.getByRole('switch', { name: /^Dimension/ });
+    const to3DOption = dimensionControl;
     await expect(to3DOption).toHaveAttribute('aria-checked', 'true');
 
-    await to2DOption.click();
-    await expect(to2DOption).toHaveAttribute('aria-checked', 'true');
+    await chooseDimension(dimensionControl, '2d');
+    await expect(dimensionControl).toHaveAttribute('aria-checked', 'false');
     await page.waitForFunction(() => window.__helios?.renderer?.camera?.mode === '2d');
 
     const cameraState = await page.evaluate(() => {

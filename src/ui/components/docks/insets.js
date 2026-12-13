@@ -78,7 +78,7 @@ export function computeInsets({ area, surface, left = 0, right = 0, tools = 0, b
  *
  * @param {object} options
  * @param {HTMLElement} options.area - The canvas area of the frame.
- * @param {{ left: HTMLElement, right: HTMLElement }} options.docks - The two side docks. A dock that is not displayed has no width.
+ * @param {{ left: HTMLElement, right: HTMLElement, top?: HTMLElement, bottom?: HTMLElement }} options.docks - The two side docks, whose widths are measured (a dock that is not displayed has no width), and the two rows when the frame has them: a row is only watched, since a panel that moves from one row to the other moves the area without changing its size.
  * @param {() => (Element | null)} options.surface - Gives the element the graph is drawn in. Called at each measurement, so it may change.
  * @param {() => ({ tools?: number, bottomLimit?: number | null, extra?: Partial<Insets> | null })} [options.read] - What cannot be measured from the parts. Called at each measurement.
  * @param {(insets: Insets, previous: Insets | null) => void} options.report - Called with insets that changed. The first measurement is always reported.
@@ -131,7 +131,9 @@ export function watchInsets({ area, docks, surface, read = null, report }) {
     });
   };
   const sizes = new view.ResizeObserver(refresh);
-  for (const element of [area, docks.left, docks.right]) sizes.observe(element);
+  for (const element of [area, docks.left, docks.right, docks.top, docks.bottom]) {
+    if (element) sizes.observe(element);
+  }
 
   return {
     get insets() { return last; },

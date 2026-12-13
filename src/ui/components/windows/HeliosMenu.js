@@ -1,3 +1,4 @@
+import { activeElementOf } from '../../core/focus.js';
 import { HeliosMenuItem } from './HeliosMenuItem.js';
 import { HeliosPopover } from './HeliosPopover.js';
 import { menuStyles } from './HeliosMenu.styles.js';
@@ -30,7 +31,8 @@ const DEFAULTS = Object.freeze({ label: '', icon: '', hint: '', checked: false, 
  * it is placed against its anchor, a press outside and Escape close it, and
  * focus returns to the anchor.
  *
- * The items come from `items`, or are `<helios-menu-item>` children. Choosing
+ * The items come from `items`, or are `<helios-menu-item>` children (written
+ * in the page, or given to `HeliosMenu.open` as its content). Choosing
  * one closes the menu (and the menus it was opened from), announces
  * `helios-select` and calls the item's `run`. While a `run` that returns a
  * promise is at work, the anchor has `aria-busy`. An item with `command`
@@ -70,14 +72,32 @@ export class HeliosMenu extends HeliosPopover {
   };
 
   /**
-   * Creates a menu for an anchor and opens it. The menu leaves the page when it closes.
-   * @param {Element} anchor
-   * @param {MenuItemSpec[]} [items]
+   * Creates a menu for an anchor from a list of items and opens it. The menu leaves the page when it closes.
+   * @overload
+   * @param {Element} anchor - The element the menu belongs to.
+   * @param {MenuItemSpec[]} [items] - The items. Default: none.
    * @param {object} [options] - Properties of the menu: `label`, `orientation`, `placement`, `offset`.
    * @returns {HeliosMenu} The menu, of the class this is called on.
    */
+  /**
+   * Creates a menu for an anchor from content, as a popover is made, and opens it: the
+   * `<helios-menu-item>` elements of the content are its items. The menu leaves the page when it closes.
+   * @overload
+   * @param {Element} anchor - The element the menu belongs to.
+   * @param {Node | string | Array<Node | string> | null} [content] - What the list holds: `HeliosMenuItem` elements, and anything else, which is shown as it is and is not an item.
+   * @param {object} [options] - Properties of the menu: `label`, `orientation`, `placement`, `offset`.
+   * @returns {HeliosMenu} The menu, of the class this is called on.
+   */
+  /**
+   * @param {Element} anchor
+   * @param {MenuItemSpec[] | Node | string | Array<Node | string> | null} [items] - A list of `MenuItemSpec`, or content: a node, a text or a list that holds one.
+   * @param {object} [options]
+   * @returns {HeliosMenu}
+   */
   static open(anchor, items = [], options = {}) {
-    return super.open(anchor, null, { ...options, items });
+    // Content goes into the list as children, which are then the items; a list of specs becomes `items`.
+    const content = !Array.isArray(items) || items.some((entry) => typeof entry === 'string' || typeof entry?.nodeType === 'number');
+    return /** @type {HeliosMenu} */ (content ? super.open(anchor, items, options) : super.open(anchor, null, { ...options, items }));
   }
 
   #list = null;
@@ -99,7 +119,7 @@ export class HeliosMenu extends HeliosPopover {
     this.listen(this.#list, 'pointermove', (event) => {
       if (event.pointerType === 'touch') return;
       const target = this.#itemOf(event.target)?.focusTarget;
-      if (target && target.getAttribute('aria-disabled') !== 'true' && target.ownerDocument.activeElement !== target) target.focus({ preventScroll: true });
+      if (target && target.getAttribute('aria-disabled') !== 'true' && activeElementOf(target) !== target) target.focus({ preventScroll: true });
     });
   }
 
@@ -156,6 +176,11 @@ export class HeliosMenu extends HeliosPopover {
     return targets.find((target) => target.getAttribute('aria-checked') === 'true' && target.getAttribute('role') === 'menuitemradio') ?? targets[0] ?? this;
   }
 
+  /**
+   * Hides the surface: called when it closes.
+   * @param {string} reason - Why it closes.
+   * @param {boolean} [wasShown] - `false` when the surface was still waiting to be shown.
+   */
   hideSurface(reason, wasShown) {
     this.#submenu = null;
     super.hideSurface(reason, wasShown);

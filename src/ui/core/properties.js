@@ -6,6 +6,22 @@
  * Specification: docs/ui/spec/01_architecture.md, section 3.
  */
 
+/**
+ * The declaration of one reactive property, an entry of a class's `static properties` table.
+ * @typedef {object} PropertyDeclaration
+ * @property {Function} [type] - `String` (the default), `Number`, `Boolean`, `Object`, `Array` or `Function`.
+ * @property {string | boolean} [attribute] - The attribute it is read from: a name, `true` for the kebab-case name, `false` for none. Default: the kebab-case name for `String`, `Number` and `Boolean`, none otherwise.
+ * @property {boolean} [reflect] - Whether a change is written back to the attribute.
+ * @property {unknown} [default] - The value of a new element.
+ * @property {readonly string[]} [values] - The values a `String` property accepts; another value sets the default.
+ * @property {(a: unknown, b: unknown) => boolean} [equals] - Whether two values are the same, so that setting one does not update. Default: `Object.is`.
+ * @property {(value: unknown, instance: object) => unknown} [convert] - Brings a value into its range as it is set.
+ */
+/**
+ * A `static properties` table: the declarations of a class's reactive properties, by name.
+ * @typedef {Readonly<Record<string, PropertyDeclaration>>} PropertyDeclarations
+ */
+
 const DECLARATIONS = Symbol('helios.properties');
 const ACCESSORS = Symbol('helios.accessors');
 const VALUES = Symbol('helios.values');

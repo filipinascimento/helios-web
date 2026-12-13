@@ -313,13 +313,32 @@ test.describe('export view', () => {
     // Each format has its line.
     const select = panel.getByRole('combobox', { name: 'Network format' });
     await expect(select.locator('option')).toHaveText(['bxnet', 'zxnet', 'xnet', 'gml', 'gt']);
+    // A format of other tools has a warning mark beside the select; a format that keeps everything has none.
+    const mark = panel.getByRole('img', { name: /formats of other tools/ });
+    await expect(mark).toBeHidden();
     await select.selectOption('gml');
     await expect(panel.getByText('gml: text, read by most network tools')).toBeVisible();
+    await expect(mark).toBeVisible();
     await select.selectOption('bxnet');
+    await expect(mark).toBeHidden();
+    // The file of a complete format is the snapshot of the storage: it carries the state of the view.
+    await page.evaluate(() => {
+      const { helios } = window.__ui;
+      const snapshot = helios.storage.saveNetworkSnapshot.bind(helios.storage);
+      window.__snapshots = [];
+      helios.storage.saveNetworkSnapshot = (format, options) => {
+        window.__snapshots.push({ format, options: JSON.parse(JSON.stringify(options)) });
+        return snapshot(format, options);
+      };
+    });
     const counts = await page.evaluate(() => [window.__ui.helios.network.nodeCount, window.__ui.helios.network.edgeCount]);
     const button = panel.getByRole('button', { name: 'Download network' });
     const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
     expect(download.suggestedFilename()).toMatch(/^.+\.bxnet$/);
+    expect(await page.evaluate(() => window.__snapshots)).toEqual([{
+      format: 'bxnet',
+      options: { output: 'blob', includeVisualization: true, includeCurrentPositions: true, fullVisualizationState: true, layoutRuntime: { preferDelegate: true }, storage: { includeJournal: false } },
+    }]);
     const path = await download.path();
     const { readFile } = await import('node:fs/promises');
     const bytes = [...await readFile(path)];
@@ -344,6 +363,19 @@ test.describe('export view', () => {
       { name: `${base || 'network'}.zxnet`, purpose: 'network', big: true },
     ]);
     // A failure is a notice; the button is there again.
+    // A format of other tools is written by `saveNetwork`, after the positions of a running layout were written.
+    await page.evaluate(() => {
+      const { helios } = window.__ui;
+      const sync = helios.syncDelegatePositionsToNetwork.bind(helios);
+      const save = helios.saveNetwork.bind(helios);
+      window.__order = [];
+      helios.syncDelegatePositionsToNetwork = async (...given) => { window.__order.push('sync'); await sync(...given); };
+      helios.saveNetwork = async (format, options) => { window.__order.push(`save:${format}`); return save(format, options); };
+    });
+    await panel.getByRole('combobox', { name: 'Network format' }).selectOption('gml');
+    await panel.getByRole('button', { name: 'Download network' }).click();
+    await expect.poll(() => page.evaluate(() => window.__saved.length)).toBe(2);
+    expect(await page.evaluate(() => [window.__order, window.__saved[1].name.endsWith('.gml')])).toEqual([['sync', 'save:gml'], true]);
     await page.evaluate(() => { window.__ui.helios.saveNetwork = async () => { throw new Error('No memory left.'); }; });
     await panel.getByRole('button', { name: 'Download network' }).click();
     await expect(page.getByText('The network could not be saved: No memory left.')).toBeVisible();
@@ -473,6 +505,81 @@ test.describe('export view', () => {
       return { same: window.__ui.helios.network.nodeCount === nodes, listed: (await documents.list()).length, current: documents.current().id === summary.id };
     });
     expect(again).toEqual({ same: true, listed: 2, current: true });
+    watch.assertClean();
+  });
+
+  test('the preview follows the graph: a frame asks for one, a press on the graph holds them, and an idle graph asks for none', async ({ page }) => {
+    const watch = watchPage(page);
+    await openExport(page);
+    await expect.poll(() => previewSize(page)).not.toBeNull();
+    // The engine's own frame after a preview is not a change: an idle graph asks for no more previews.
+    await page.waitForTimeout(1500);
+    const idle = await page.evaluate(() => window.__previews.length);
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => window.__previews.length)).toBe(idle);
+    // A frame drawn for another reason asks for one preview, within a second of the last.
+    await page.evaluate(() => { window.__ui.helios.requestRender(); });
+    await expect.poll(() => page.evaluate(() => window.__previews.length), { timeout: 3000 }).toBe(idle + 1);
+    // A press on the graph holds the previews until it ends, then asks for one.
+    await page.waitForTimeout(1200);
+    const held = await page.evaluate(() => {
+      const { helios } = window.__ui;
+      helios.layers.root.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, bubbles: true }));
+      helios.requestRender();
+      return window.__previews.length;
+    });
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__previews.length)).toBe(held);
+    await page.evaluate(() => { window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 })); });
+    await expect.poll(() => page.evaluate(() => window.__previews.length), { timeout: 3000 }).toBe(held + 1);
+    // Previews and "Export" go through the exporter behavior.
+    const routed = await page.evaluate(async () => {
+      const exporter = window.__ui.helios.behavior.exporter;
+      const calls = [];
+      for (const name of ['exportBlob', 'exportPreviewBlob']) {
+        const original = exporter[name].bind(exporter);
+        exporter[name] = (...args) => { calls.push(name); return original(...args); };
+      }
+      window.__ui.helios.states.set('behaviors.exporter.includeLegends', false, { source: 'ui' });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await window.__shell.panel('export').viewInstance.exportFigure();
+      return calls;
+    });
+    expect(routed).toEqual(['exportPreviewBlob', 'exportBlob']);
+    watch.assertClean();
+  });
+
+  test('the SVG warning follows the effects of the graph; the mark takes the focus and an open tooltip shows the new text; Output is named', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openExport(page);
+    await expect(panel.getByRole('status', { name: 'Output' })).toHaveText(/^\d+×\d+$/);
+    await setState(page, 'format', 'svg');
+    await setState(page, 'svgMode', 'vector');
+    await page.evaluate(() => {
+      const { helios } = window.__ui;
+      helios.edgeTransparencyMode('alpha');
+      helios.shadedEnabled(false);
+      helios.densityEnabled(false);
+    });
+    const warning = panel.getByRole('img', { name: /preserve these effects/ });
+    await expect(warning).toBeHidden();
+    // An effect turned on through the engine, with no option changed, is named by the mark.
+    await page.evaluate(() => { window.__ui.helios.densityEnabled(true); });
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveAccessibleName(/density field/);
+    await expect(warning).toHaveAttribute('tabindex', '0');
+    const tooltip = page.getByRole('tooltip');
+    await warning.hover();
+    await expect(tooltip).toContainText('density field');
+    await page.evaluate(() => { window.__ui.helios.shadedEnabled(true); });
+    await expect(warning).toHaveAccessibleName(/node lighting/);
+    await expect(tooltip).toContainText('node lighting');
+    await page.evaluate(() => {
+      window.__ui.helios.densityEnabled(false);
+      window.__ui.helios.shadedEnabled(false);
+    });
+    await expect(warning).toBeHidden();
+    await expect(tooltip.filter({ hasText: /node lighting/ })).toBeHidden();
     watch.assertClean();
   });
 

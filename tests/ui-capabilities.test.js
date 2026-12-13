@@ -30,7 +30,7 @@ test('core-capabilities: without an instance only what the host allows is there'
   const capabilities = new Capabilities();
   assert.deepEqual(Object.keys(capabilities.snapshot()), [...CAPABILITIES]);
   assert.deepEqual(capabilities.snapshot(), {
-    helios: false, network: false, storage: false, editing: false, selection: false, files: true, sessions: false, documents: false, sync: false, export: false, '3d': false,
+    helios: false, network: false, storage: false, editing: false, selection: false, files: true, sessions: false, documents: false, sync: false, export: false, '3d': false, debug: false,
   });
   assert.equal(capabilities.helios, null);
   assert.equal(capabilities.has('lab.gpu'), false);
@@ -44,7 +44,7 @@ test('core-capabilities: they are read from the instance, and follow its events'
   const helios = instance({ behaviors: ['selection', 'exporter'] });
   const capabilities = new Capabilities({ helios });
   assert.deepEqual(capabilities.snapshot(), {
-    helios: true, network: true, storage: true, editing: false, selection: true, files: true, sessions: true, documents: false, sync: false, export: true, '3d': false,
+    helios: true, network: true, storage: true, editing: false, selection: true, files: true, sessions: true, documents: false, sync: false, export: true, '3d': false, debug: false,
   });
   const heard = [];
   const stop = capabilities.subscribe(({ changed }) => heard.push(changed));
@@ -172,4 +172,23 @@ test('core-capabilities: an empty document turns network off, whatever the insta
   capabilities.empty = false;
   assert.equal(capabilities.has('network'), true);
   assert.deepEqual(heard, [['network']]);
+});
+
+test('core-capabilities: debug is off until the host sets it, and is told like any other', () => {
+  assert.ok(CAPABILITIES.includes('debug'));
+  const helios = instance();
+  const capabilities = new Capabilities({ helios });
+  assert.equal(capabilities.has('debug'), false);
+  // No event of the instance turns it on.
+  for (const type of ['editing:changed', 'mode:changed', 'network:replaced']) helios.fire(type);
+  assert.equal(capabilities.has('debug'), false);
+  const heard = [];
+  capabilities.subscribe(({ changed }) => heard.push(changed));
+  capabilities.set('debug', true);
+  assert.deepEqual([capabilities.has('debug'), capabilities.allows(['debug', 'storage'])], [true, true]);
+  capabilities.set('debug', null);
+  assert.equal(capabilities.has('debug'), false);
+  assert.deepEqual(heard, [['debug'], ['debug']]);
+  // Given with the overrides of the scope, as the engine option will give it.
+  assert.equal(new Capabilities({ helios, overrides: { debug: true } }).has('debug'), true);
 });

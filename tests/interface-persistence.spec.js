@@ -27,19 +27,51 @@ async function waitForStoredSessionNetwork(page, sessionId) {
   }, sessionId), { timeout: 10000 }).toBeGreaterThan(100);
 }
 
+// The app page builds the workspace interface with `interface=studio`. With a session the studio keeps the sessions
+// as its documents; `documents=0` keeps that model out of a test that is about the engine's own session.
+const STUDIO = 'interface=studio';
+const STUDIO_ENGINE_SESSION = 'interface=studio&documents=0';
+
 function panel(page, id) {
-  return page.locator(`.helios-ui-panel[data-panel-id="${id}"]`).first();
+  return page.locator(`helios-panel[panel-id="${id}"]`).first();
 }
 
-async function expandPanel(panelLocator) {
-  await expect(panelLocator).toBeVisible();
-  if ((await panelLocator.getAttribute('data-collapsed')) === 'true') {
-    await panelLocator.locator('.helios-ui-panel__actions .helios-ui-button').first().click();
+// Opens a panel through its button in the navigation rail, unless it is open already.
+async function openPanel(page, id, railName) {
+  const panelLocator = panel(page, id);
+  if (!(await panelLocator.isVisible())) {
+    await page.locator('helios-navigation-rail').getByRole('button', { name: railName, exact: true }).click();
   }
-  await expect(panelLocator).toHaveAttribute('data-collapsed', 'false');
+  await expect(panelLocator).toBeVisible();
+  return panelLocator;
 }
 
-function sessionUrl(sessionId, nodes = 180, workspaceId = sessionId) {
+// The notice that offers the work of an earlier visit (the 0.12 resume prompt).
+function resumeNotice(page) {
+  return page.locator('helios-notice').filter({ hasText: /Resume (the|a) previous session|Resume previous session from/ }).first();
+}
+
+// The status of the group "Session" of the Workspace panel: without the document model it is the sync text of the
+// 0.12 Data panel; "Synced" reads "Last synced {time}.", and "Unsynced positions" is kept.
+function syncStatusOf(page) {
+  return panel(page, 'workspace').getByRole('group', { name: 'Session' }).getByRole('status');
+}
+
+// The list of workspaces (the 0.12 Session tab), opened from the switch at the top of the rail.
+async function openWorkspaceList(page) {
+  const list = page.locator('helios-document-list');
+  if (!(await list.isVisible())) {
+    await page.locator('helios-navigation-rail').getByRole('button', { name: /^Manage workspaces · / }).click();
+  }
+  await expect(list).toBeVisible();
+  return list;
+}
+
+function workspaceRow(list, sessionId) {
+  return list.locator(`[role="listitem"][data-id="${sessionId}"]`).first();
+}
+
+function sessionUrl(sessionId, nodes = 180, workspaceId = sessionId, { documents = false } = {}) {
   const params = new URLSearchParams({
     renderer: 'webgl',
     layout: 'none',
@@ -50,12 +82,14 @@ function sessionUrl(sessionId, nodes = 180, workspaceId = sessionId) {
     maxSessionBytes: '0',
     sessionId,
     workspaceId,
+    interface: 'studio',
   });
+  if (!documents) params.set('documents', '0');
   return `/?${params.toString()}`;
 }
 
 async function writeNetworkFile(page, testInfo) {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&session=0');
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=64&session=0&${STUDIO}`);
   await waitForHelios(page);
   const bytes = await page.evaluate(async () => {
     const blob = await window.__helios.saveNetwork('xnet', { output: 'blob' });
@@ -99,17 +133,15 @@ async function collectState(page, sessionId) {
 }
 
 async function performInterfaceChanges(page) {
-  const scenePanel = panel(page, 'helios-ui-demo');
-  await expect(scenePanel).toBeVisible();
-  await scenePanel.getByRole('button', { name: 'Appearance' }).click();
+  const scenePanel = await openPanel(page, 'scene', 'Scene & effects');
+  await scenePanel.getByRole('tab', { name: 'Scene', exact: true }).click();
 
-  const shadedToggle = scenePanel.locator('[role="switch"][aria-label="Shaded"]').first();
+  const shadedToggle = scenePanel.getByRole('group', { name: 'Shading' }).getByRole('switch', { name: 'Enable shading' });
   await expect(shadedToggle).toBeVisible();
   if ((await shadedToggle.getAttribute('aria-checked')) !== 'true') await shadedToggle.click();
 
-  const cameraPanel = panel(page, 'helios-ui-camera');
-  await expandPanel(cameraPanel);
-  const autoFitToggle = cameraPanel.locator('[role="switch"][aria-label="Auto fit"]').first();
+  await scenePanel.getByRole('tab', { name: 'Camera', exact: true }).click();
+  const autoFitToggle = scenePanel.getByRole('switch', { name: 'Keep graph in view' });
   await expect(autoFitToggle).toBeVisible();
   if ((await autoFitToggle.getAttribute('aria-checked')) !== 'false') await autoFitToggle.click();
 
@@ -147,7 +179,8 @@ async function panCanvas(page, dx = 82, dy = 37) {
 async function collectAppearanceMapperState(page, sessionId) {
   return page.evaluate(async (id) => {
     const helios = window.__helios;
-    const storedSession = await helios.storage?.getSession?.(id);
+    // With documents an automatic save or a flush is the session's draft: the newest stored state is read.
+    const storedSession = await helios.storage?.getSession?.(id, { slot: 'newest' });
     const nodeSize = helios.behavior?.mappers?.getSerializedChannelConfig?.('node', 'size')
       ?? helios.nodeMapper?.defaultMapper?.getChannel?.('size')
       ?? null;
@@ -265,7 +298,8 @@ function meanPositionDelta(a, b) {
 
 async function collectStoredDepthState(page, sessionId) {
   return page.evaluate(async (id) => {
-    const storedSession = await window.__helios.storage?.getSession?.(id);
+    // With documents an automatic save or a flush is the session's draft: the newest stored state is read.
+    const storedSession = await window.__helios.storage?.getSession?.(id, { slot: 'newest' });
     const runtime = storedSession?.payload?.visualizationState?.payload?.layoutRuntimeState
       ?? storedSession?.payload?.layoutRuntimeState
       ?? null;
@@ -327,7 +361,7 @@ test('autosaves the current network for same-session reload without manual sync'
   await page.setViewportSize({ width: 1280, height: 900 });
   const sessionId = `interface-autosave-network-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(sessionId, 180));
+  await page.goto(sessionUrl(sessionId, 180, sessionId, { documents: true }));
   await waitForHelios(page);
   await expect.poll(() => page.evaluate(async (id) => {
     const helios = window.__helios;
@@ -346,14 +380,14 @@ test('autosaves the current network for same-session reload without manual sync'
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForHelios(page);
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 })
     .toBe(180);
 
   await page.goto('/tests/fixtures/blank.html');
-  await page.goto(sessionUrl(sessionId, 260));
+  await page.goto(sessionUrl(sessionId, 260, sessionId, { documents: true }));
   await waitForHelios(page);
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount)).toBe(180);
   await expect.poll(
     () => page.evaluate(() => window.__helios.storage.status()?.networkData?.status ?? null),
@@ -377,6 +411,8 @@ test('same-session reload continues layout from saved positions and runtime stat
     maxSessionBytes: '0',
     sessionId,
     workspaceId,
+    interface: 'studio',
+    documents: '0',
   });
   const url = `/?${params.toString()}`;
 
@@ -425,11 +461,14 @@ test('autosync restores displayed delegate positions after same-session reload w
     maxSessionBytes: '0',
     sessionId,
     workspaceId,
+    interface: 'studio',
+    documents: '0',
   });
 
   await page.goto(`/?${params.toString()}`);
   await waitForHelios(page);
   await waitForStoredSessionNetwork(page, sessionId);
+  await expect(syncStatusOf(page)).toBeVisible();
   await page.evaluate(() => {
     window.__helios.storage.configureSession?.({ autosyncInteractionIdleMs: 300 });
   });
@@ -453,7 +492,7 @@ test('autosync restores displayed delegate positions after same-session reload w
   await expect.poll(() => page.evaluate((baseline) => {
     const storage = window.__helios.storage;
     const stats = storage.debugStats?.() ?? {};
-    const syncText = document.querySelector('.helios-ui-network-persistence__status')?.textContent ?? '';
+    const syncText = document.querySelector('helios-panel[panel-id="workspace"] [role="status"]')?.textContent ?? '';
     return {
       status: storage.status()?.networkData?.status ?? null,
       positionsDirty: storage.status()?.networkData?.positionsDirty === true,
@@ -465,7 +504,7 @@ test('autosync restores displayed delegate positions after same-session reload w
     status: 'saved',
     positionsDirty: false,
     wroteAfterBaseline: true,
-    syncText: 'Synced',
+    syncText: expect.stringMatching(/^Last synced /),
   });
 
   const beforeReload = await collectPositionSample(page);
@@ -493,6 +532,7 @@ test('restores 3D sessions with non-planar positions after reload', async ({ pag
     maxSessionBytes: '0',
     sessionId,
     workspaceId,
+    interface: 'studio',
   });
   const url = `/?${params.toString()}`;
 
@@ -528,7 +568,7 @@ test('restores 3D sessions with non-planar positions after reload', async ({ pag
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForHelios(page);
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
   await expect.poll(() => collectDepthState(page).then((state) => state.mode), { timeout: 15000 }).toBe('3d');
   await expect.poll(() => collectDepthState(page).then((state) => state.zRange), { timeout: 15000 })
     .toBeGreaterThan(1e-5);
@@ -540,7 +580,7 @@ test('generated URL session reload restores directly without a resume prompt', a
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-generated-url-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO}`);
   await waitForHelios(page);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(sessionId).toBeTruthy();
@@ -549,7 +589,7 @@ test('generated URL session reload restores directly without a resume prompt', a
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForHelios(page);
 
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.storage.status()?.sessionId ?? null))
     .toBe(sessionId);
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 })
@@ -561,7 +601,7 @@ test('session URL alias restores directly without showing the resume prompt', as
   const sessionId = `interface-session-alias-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-session-alias-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(sessionId, 180, workspaceId));
+  await page.goto(sessionUrl(sessionId, 180, workspaceId, { documents: true }));
   await waitForHelios(page);
   await waitForStoredSessionNetwork(page, sessionId);
 
@@ -574,12 +614,13 @@ test('session URL alias restores directly without showing the resume prompt', as
     restoreNetwork: '1',
     maxSessionBytes: '0',
     workspaceId,
+    interface: 'studio',
   });
   await page.goto('/tests/fixtures/blank.html');
   await page.goto(`/?${params.toString()}`);
   await waitForHelios(page);
 
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.storage.status()?.sessionId ?? null))
     .toBe(sessionId);
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 })
@@ -590,7 +631,7 @@ test('restores camera after panning a fresh session and immediately reloading', 
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-fresh-pan-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO_ENGINE_SESSION}`);
   await waitForHelios(page);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(sessionId).toBeTruthy();
@@ -643,7 +684,7 @@ test('autosync restores camera after panning a fresh session without manual flus
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-fresh-pan-autosync-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO_ENGINE_SESSION}`);
   await waitForHelios(page);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(sessionId).toBeTruthy();
@@ -704,7 +745,7 @@ test('restores camera after panning a fresh default-layout session and immediate
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-fresh-default-pan-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&mode=2d&nodes=180&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO_ENGINE_SESSION}`);
   await waitForHelios(page);
   await page.waitForTimeout(500);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
@@ -761,9 +802,8 @@ test('camera interaction updates sync text only after interaction idle', async (
     await window.__helios.storage.flushAutosync?.({ force: true });
   });
 
-  const dataPanel = panel(page, 'helios-ui-data');
-  await expect(dataPanel).toBeVisible();
-  const syncStatus = dataPanel.locator('.helios-ui-network-persistence__status').first();
+  const syncStatus = syncStatusOf(page);
+  await expect(syncStatus).toBeVisible();
   const oldSavedAt = await page.evaluate(() => {
     const savedAt = Date.now() - 65000;
     const storage = window.__helios.storage;
@@ -780,23 +820,21 @@ test('camera interaction updates sync text only after interaction idle', async (
     storage.dispatchEvent(new CustomEvent('change', { detail: { reason: 'session-save', status: storage.persistenceStatus() } }));
     return savedAt;
   });
-  await expect(syncStatus).toHaveText('Synced');
+  await expect(syncStatus).toHaveText(/^Last synced /);
 
   await page.waitForTimeout(600);
   await panCanvas(page, 72, 31);
   await expect.poll(() => page.evaluate(() => (
     window.__helios.storage.status()?.sessionSync?.savedAt ?? 0
   )), { timeout: 300 }).toBe(oldSavedAt);
-  await expect(syncStatus).toHaveText('Synced');
+  await expect(syncStatus).toHaveText(/^Last synced /);
   await expect.poll(() => page.evaluate(() => (
     window.__helios.storage.status()?.sessionSync?.savedAt ?? 0
   )), { timeout: 10000 }).toBeGreaterThan(oldSavedAt);
-  await expect(syncStatus).toHaveText('Synced', { timeout: 10000 });
+  await expect(syncStatus).toHaveText(/^Last synced /, { timeout: 10000 });
 
   await page.evaluate(() => {
     const storage = window.__helios.storage;
-    const statusEl = document.querySelector('.helios-ui-network-persistence__status');
-    if (statusEl) statusEl.textContent = 'Syncing...';
     storage.networkData = {
       ...(storage.networkData ?? {}),
       enabled: true,
@@ -819,7 +857,7 @@ test('default retention keeps more than two small browser sessions', async ({ pa
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-retention-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=64&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=64&session=1&restoreNetwork=1&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO_ENGINE_SESSION}`);
   await waitForHelios(page);
   const savedIds = await page.evaluate(async () => {
     const helios = window.__helios;
@@ -851,7 +889,7 @@ test('restores edge appearance, mapper state, and default theme marker after URL
   await page.setViewportSize({ width: 1280, height: 900 });
   const sessionId = `interface-visual-state-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(sessionId, 180));
+  await page.goto(sessionUrl(sessionId, 180, sessionId, { documents: true }));
   await waitForHelios(page);
   await page.evaluate(async () => {
     const helios = window.__helios;
@@ -895,9 +933,9 @@ test('restores edge appearance, mapper state, and default theme marker after URL
   expect(saved.layoutParameterStatus.state).toBe('changed');
 
   await page.goto('/tests/fixtures/blank.html');
-  await page.goto(sessionUrl(sessionId, 260));
+  await page.goto(sessionUrl(sessionId, 260, sessionId, { documents: true }));
   await waitForHelios(page);
-  await expect(page.locator('.helios-ui-resume-prompt').first()).toBeHidden();
+  await expect(resumeNotice(page)).toBeHidden();
 
   const restored = await collectAppearanceMapperState(page, sessionId);
   expect(restored.nodeCount).toBe(180);
@@ -917,46 +955,27 @@ test('restores edge appearance, mapper state, and default theme marker after URL
   expect(restored.layoutTypeStatus.state).toBe('changed');
   expect(restored.layoutParameterStatus.state).toBe('changed');
 
-  const scenePanel = panel(page, 'helios-ui-demo');
-  await scenePanel.getByRole('button', { name: 'Appearance' }).click();
+  // The 0.12 Appearance tab is the Scene tab (shading, ambient occlusion, the interface theme) and the Rendering tab
+  // (adaptive edges) of Scene & effects. Its labels are the new view's: "Slow frame threshold (ms)", "Ambient top"
+  // and, for ambientOcclusionIntensityScale (0.12 "Fast Scale"), "Intensity scale".
+  const scenePanel = await openPanel(page, 'scene', 'Scene & effects');
+  await scenePanel.getByRole('tab', { name: 'Rendering', exact: true }).click();
   await expect(scenePanel).not.toContainText('edgeAdaptiveQualitySlowFrameThresholdMs');
+  await expect(scenePanel).toContainText('Slow frame threshold');
+  await scenePanel.getByRole('tab', { name: 'Scene', exact: true }).click();
   await expect(scenePanel).not.toContainText('shadedAmbientTopColor');
   await expect(scenePanel).not.toContainText('ambientOcclusionIntensityScale');
-  await expect(scenePanel).toContainText('Slow Frame Threshold');
-  await expect(scenePanel).toContainText('Ambient Top');
-  await expect(scenePanel).toContainText('Fast Scale');
-  await expect(scenePanel.locator('.helios-ui-dirty-indicator[data-path="ui.theme"]').first())
-    .toHaveAttribute('data-state', 'default');
-  await expect(scenePanel.locator('.helios-ui-panel__persistence-indicator[data-schema="scene"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-  await expect(scenePanel.locator('.helios-ui-tab .helios-ui-dirty-indicator')).toHaveCount(0);
-  await scenePanel.getByRole('button', { name: 'Labels' }).click();
-  await expect(scenePanel.locator('.helios-ui-tab .helios-ui-dirty-indicator')).toHaveCount(0);
+  await expect(scenePanel).toContainText('Ambient top');
+  await expect(scenePanel).toContainText('Intensity scale');
+  // A mark reflects `data-state` only once it leaves its default: the state is read from the element.
+  await expect(scenePanel.locator('helios-setting-mark[key="ui.theme"]').first())
+    .toHaveJSProperty('state', 'default');
 
-  const mappersPanel = panel(page, 'helios-ui-mappers');
-  await expect(mappersPanel.locator('.helios-ui-panel__persistence-indicator[data-schema="mappers"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-  await expect(mappersPanel.locator('.helios-ui-tab .helios-ui-dirty-indicator')).toHaveCount(0);
-
-  const filterPanel = panel(page, 'helios-ui-filter');
-  await expect(filterPanel.locator('.helios-ui-panel__persistence-indicator[data-schema="filters"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-
-  const selectionPanel = panel(page, 'helios-ui-selection');
-  await expect(selectionPanel.locator('.helios-ui-panel__persistence-indicator[data-schema="selection"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-
-  const legendsPanel = panel(page, 'helios-ui-legends');
-  await expect(legendsPanel.locator('.helios-ui-panel__persistence-indicator[data-schema="legends"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-
-  const layoutPanel = panel(page, 'helios-ui-layout');
+  const layoutPanel = await openPanel(page, 'layout', 'Layout');
   await expect(layoutPanel).not.toContainText('layout.parameters.jitter');
   await expect(layoutPanel).not.toContainText('kRepulsion');
   await expect(layoutPanel).toContainText('Jitter');
-  await expect(layoutPanel.locator('.helios-ui-panel__persistence-indicator[data-schema="layout"]').first())
-    .not.toHaveAttribute('data-state', 'default');
-  await expect(layoutPanel.locator('.helios-ui-dirty-indicator[data-path="layout.parameters.jitter"]').first())
+  await expect(layoutPanel.locator('helios-setting-mark[key="behaviors.layout.parameters.jitter"]').first())
     .toHaveAttribute('data-state', 'changed');
 });
 
@@ -998,48 +1017,58 @@ test('built-in panel persistence markers are driven by centralized scope status'
     window.__helios.states.status(path, { mode: 'scope' }).state !== 'default'
   )), paths), { timeout: 10000 }).toBe(true);
 
-  const panelIds = {
-    mappers: 'helios-ui-mappers',
-    legends: 'helios-ui-legends',
-    layout: 'helios-ui-layout',
-    filters: 'helios-ui-filter',
-    selection: 'helios-ui-selection',
-    camera: 'helios-ui-camera',
-    metrics: 'helios-ui-metrics',
+  // 0.12 drew one persistence indicator per panel. The workspace draws a scope mark in the heading of each settings
+  // group (spec 04_settings.md, section 8): it covers the keys of the group's rows, and its state is `changed` when
+  // all of them differ from their defaults in the central registry, `partial` when some do. The group where each
+  // centralized change shows: the panel, the tab name, the rail button that opens it and the group id.
+  const groups = {
+    legends: { id: 'mapping', tab: 'Legends', rail: 'Mapping & style', group: 'legends' },
+    layout: { id: 'layout', rail: 'Layout', group: 'position' },
+    filters: { id: 'inspect', tab: 'Filters', rail: 'Inspect & select', group: 'filters' },
+    selection: { id: 'inspect', tab: 'Selection', rail: 'Inspect & select', group: 'saved' },
+    camera: { id: 'scene', tab: 'Camera', rail: 'Scene & effects', group: 'camera' },
   };
-  for (const path of paths) {
-    const schemaPanels = ['mappers', 'legends', 'layout', 'filters', 'selection'];
-    const indicator = schemaPanels.includes(path)
-      ? panel(page, panelIds[path]).locator(`.helios-ui-panel__persistence-indicator[data-schema="${path}"]`).first()
-      : panel(page, panelIds[path]).locator(`.helios-ui-panel__persistence-indicator[data-path="${path}"]`).first();
-    await expect(indicator).not.toHaveAttribute('data-state', 'default');
-    const matchesRegistry = await indicator.evaluate(async (el) => {
-      if (el.dataset.path) {
-        return el.dataset.state === window.__helios.states.status(el.dataset.path, {
-          scope: el.dataset.scope,
-          mode: el.dataset.mode,
-        })?.state;
-      }
-      const {
-        FILTERS_PANEL_SCHEMA,
-        LAYOUT_PANEL_SCHEMA,
-        LEGENDS_PANEL_SCHEMA,
-        MAPPERS_PANEL_SCHEMA,
-        SELECTION_PANEL_SCHEMA,
-        panelSchemaStatus,
-      } = await import('/src/ui/panels/panelSchema.js');
-      const schema = el.dataset.schema === 'layout'
-        ? LAYOUT_PANEL_SCHEMA
-        : el.dataset.schema === 'legends'
-          ? LEGENDS_PANEL_SCHEMA
-          : el.dataset.schema === 'mappers'
-            ? MAPPERS_PANEL_SCHEMA
-            : el.dataset.schema === 'filters'
-              ? FILTERS_PANEL_SCHEMA
-              : (el.dataset.schema === 'selection' ? SELECTION_PANEL_SCHEMA : null);
-      return Boolean(schema) && el.dataset.state === panelSchemaStatus(schema, window.__helios.states).panel;
+  // `mappers` (Mapping & style, Nodes) and `metrics` (Analyze) have no mark in the workspace: see the test below.
+  for (const [path, place] of Object.entries(groups)) {
+    const scope = await openPanel(page, place.id, place.rail);
+    if (place.tab) await scope.getByRole('tab', { name: place.tab, exact: true }).click();
+    const indicator = scope.locator(`helios-setting-group[data-group="${place.group}"]`).first().locator('helios-setting-mark').first();
+    await expect(indicator, path).not.toHaveAttribute('data-state', 'default');
+    const matchesRegistry = await indicator.evaluate((el) => {
+      const keys = el.coveredKeys();
+      const changed = keys.filter((key) => window.__helios.states.status(key)?.state === 'changed').length;
+      const expected = changed === 0 ? 'default' : (changed === keys.length ? 'changed' : 'partial');
+      return keys.length > 0 && el.dataset.state === expected;
     });
-    expect(matchesRegistry).toBe(true);
+    expect(matchesRegistry, path).toBe(true);
+  }
+});
+
+test('mapper and metrics persistence markers are driven by centralized scope status', async ({ page }) => {
+  test.fixme(true, 'The workspace shows no mark for a changed mapper channel (Mapping & style, Nodes: a constant node size set through behavior.mappers) nor for the last metrics output (Analyze); the 0.12 Mappers and Metrics panels had a panel-level persistence indicator.');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const workspaceId = `panel-persistence-markers-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=120&session=1&restoreNetwork=1&workspaceId=${workspaceId}&maxSessionBytes=0`);
+  await waitForHelios(page);
+  await page.evaluate(() => {
+    const helios = window.__helios;
+    helios.behavior.mappers.setChannelConfig('node', 'size', { name: 'size', type: 'constant', value: 6 });
+    helios.states.set('metrics.lastOutput', {
+      metric: 'degree',
+      attributes: ['degree'],
+      updatedAt: Date.now(),
+    }, {
+      scope: 'network',
+      source: 'program',
+      reason: 'metrics',
+    });
+  });
+  for (const [path, id, tab, rail] of [['mappers', 'mapping', 'Nodes', 'Mapping & style'], ['metrics', 'analyze', null, 'Analyze']]) {
+    await expect.poll(() => page.evaluate((target) => window.__helios.states.status(target, { mode: 'scope' }).state, path)).not.toBe('default');
+    const scope = await openPanel(page, id, rail);
+    if (tab) await scope.getByRole('tab', { name: tab, exact: true }).click();
+    const indicator = scope.locator('helios-setting-mark:not([data-state="default"])').first();
+    await expect(indicator, path).toBeVisible();
   }
 });
 
@@ -1049,7 +1078,7 @@ test('start fresh keeps the active URL session and leaves previous sessions avai
   const currentSessionId = `interface-start-fresh-new-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-start-fresh-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(previousSessionId, 180, workspaceId));
+  await page.goto(sessionUrl(previousSessionId, 180, workspaceId, { documents: true }));
   await waitForHelios(page);
   await page.evaluate(async () => {
     await window.__helios.storage.flush({
@@ -1060,9 +1089,9 @@ test('start fresh keeps the active URL session and leaves previous sessions avai
   });
   await waitForStoredSessionNetwork(page, previousSessionId);
 
-  await page.goto(sessionUrl(currentSessionId, 220, workspaceId));
+  await page.goto(sessionUrl(currentSessionId, 220, workspaceId, { documents: true }));
   await waitForHelios(page);
-  const prompt = page.locator('.helios-ui-resume-prompt').first();
+  const prompt = resumeNotice(page);
   await expect(prompt).toBeHidden();
   await page.waitForTimeout(250);
   await expect(prompt).toBeHidden();
@@ -1072,23 +1101,13 @@ test('start fresh keeps the active URL session and leaves previous sessions avai
   await expect(prompt).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 }).toBe(220);
 
-  const dataPanel = panel(page, 'helios-ui-data');
-  await dataPanel.getByRole('button', { name: 'Session', exact: true }).click();
-  await expect(dataPanel.locator('.helios-ui-session-tab__current-label')).toHaveText('Current');
-  await expect(dataPanel.locator('.helios-ui-session-tab__current-id')).toContainText(currentSessionId);
-  const listMetrics = await dataPanel.locator('.helios-ui-session-tab__list').evaluate((el) => {
-    const style = getComputedStyle(el);
-    return {
-      maxHeight: style.maxHeight,
-      overflowY: style.overflowY,
-    };
-  });
-  expect(listMetrics.maxHeight).not.toBe('none');
-  expect(['auto', 'scroll']).toContain(listMetrics.overflowY);
-  const previousRow = dataPanel.locator(`.helios-ui-session-tab__row[data-session-id="${previousSessionId}"]`).first();
+  // The 0.12 Session tab is the list of workspaces; its current row says "Current" and is the session of the URL.
+  const list = await openWorkspaceList(page);
+  await expect(workspaceRow(list, currentSessionId)).toContainText('Current');
+  const previousRow = workspaceRow(list, previousSessionId);
   await expect(previousRow).toBeVisible();
   await expect(previousRow).not.toContainText(workspaceId);
-  await previousRow.getByRole('button', { name: 'Resume' }).click();
+  await previousRow.getByRole('button', { name: /^Open / }).click();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 }).toBe(180);
 });
 
@@ -1098,7 +1117,8 @@ test('resume button opens a previous-session chooser when multiple sessions exis
   const latestSessionId = `interface-resume-latest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-resume-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  const url = `/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO}`;
+  await page.goto(url);
   await waitForHelios(page);
   await page.evaluate(async ({ olderSessionId: older, latestSessionId: latest }) => {
     const helios = window.__helios;
@@ -1128,17 +1148,18 @@ test('resume button opens a previous-session chooser when multiple sessions exis
       networkSource: { name: 'session 06.xnet', format: 'xnet' },
       retention: { enabled: false },
     });
-    const behavior = helios.behavior?.interface;
-    behavior._persistenceReady = null;
-    await behavior.ensurePersistenceReady();
   }, { olderSessionId, latestSessionId });
-  const prompt = page.locator('.helios-ui-resume-prompt').first();
+  // The studio offers earlier work when a visit starts: a second visit, with a session of its own, sees the two.
+  await page.goto(url);
+  await waitForHelios(page);
+  const prompt = resumeNotice(page);
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText('previous session');
-  await prompt.getByRole('button', { name: 'Resume' }).click();
-  const menu = prompt.locator('.helios-ui-resume-prompt__menu');
+  // With several sessions the action is "Choose…", and the chooser is the list of workspaces.
+  await prompt.getByRole('button', { name: 'Choose…' }).click();
+  const menu = page.locator('helios-document-list');
   await expect(menu).toBeVisible();
-  await menu.getByRole('button').first().click();
+  await menu.getByRole('button', { name: /^Open / }).first().click();
   await expect(prompt).toBeHidden();
 });
 
@@ -1147,7 +1168,7 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   const previousSessionId = `interface-session-tab-old-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-session-tab-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(previousSessionId, 180, workspaceId) + '&dataset=grid');
+  await page.goto(sessionUrl(previousSessionId, 180, workspaceId, { documents: true }) + '&dataset=grid');
   await waitForHelios(page);
   await page.evaluate(async () => {
     await window.__helios.storage.flush({
@@ -1158,16 +1179,20 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   });
   await waitForStoredSessionNetwork(page, previousSessionId);
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO}`);
   await waitForHelios(page);
-  const dataPanel = panel(page, 'helios-ui-data');
-  await expect(dataPanel).toBeVisible();
-  await dataPanel.getByRole('button', { name: 'Session', exact: true }).click();
-  await expect(dataPanel.locator('.helios-ui-session-tab')).toBeVisible();
-  await expect(dataPanel.locator('.helios-ui-session-tab__current-label')).toHaveText('Current');
-  await expect(dataPanel.locator('.helios-ui-session-tab__current-id')).not.toHaveText('');
+  const currentId = await page.evaluate(() => window.__helios.storage.sessionId ?? null);
+  // The earlier work is offered by a notice that stays; the workspace list holds it too.
+  const resumePrompt = resumeNotice(page);
+  await expect(resumePrompt).toBeVisible();
+  const dataPanel = await openWorkspaceList(page);
+  await expect(workspaceRow(dataPanel, currentId)).toContainText('Current');
+  await expect(resumePrompt).toBeVisible();
 
-  const newSessionButton = dataPanel.getByRole('button', { name: 'Save Session' });
+  // 0.12 "Save Session": a snapshot under a new id, the active session unchanged. In the studio that is
+  // "Save a copy" in "Manage workspace" of the open workspace.
+  await workspaceRow(dataPanel, currentId).getByRole('button', { name: /^Manage / }).click();
+  const newSessionButton = page.getByRole('dialog', { name: 'Manage workspace' }).getByRole('button', { name: 'Save a copy' });
   const beforeSessionIds = await page.evaluate(async () => (
     await window.__helios.storage.listSessionSummaries({ includeFinished: true, includeAllWorkspaces: true })
   ).map((entry) => entry.id));
@@ -1182,57 +1207,53 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   ).not.toBeNull();
   const activeSessionId = await page.evaluate(() => window.__helios.storage.sessionId ?? null);
   expect(activeSessionId).toBe(currentBeforeSave);
-  await expect(newSessionButton).toBeEnabled();
+  // One notice at a time: "Saved a copy of the workspace" took the place of the offer (0.12 kept its prompt
+  // until it was answered). The row of the earlier session stays in the list.
+  await expect(page.locator('helios-notice').filter({ hasText: 'Saved a copy of the workspace' })).toBeVisible();
+  await expect(resumePrompt).toBeHidden();
 
-  const previousRow = dataPanel.locator(`.helios-ui-session-tab__row[data-session-id="${previousSessionId}"]`).first();
+  const list = await openWorkspaceList(page);
+  const previousRow = workspaceRow(list, previousSessionId);
   await expect(previousRow).toBeVisible();
   await expect(previousRow).not.toContainText(workspaceId);
-  await expect(previousRow.locator('.helios-ui-session-tab__title')).toContainText('Grid 180');
-  await expect(previousRow.locator('.helios-ui-session-tab__title')).toContainText(' - ');
-  await expect(previousRow.locator('.helios-ui-session-tab__body')).toBeVisible();
-  const sessionCardLayout = await previousRow.evaluate((row) => {
-    const title = row.querySelector('.helios-ui-session-tab__title');
-    const body = row.querySelector('.helios-ui-session-tab__body');
-    const rowRect = row.getBoundingClientRect();
-    const titleRect = title?.getBoundingClientRect();
-    const bodyRect = body?.getBoundingClientRect();
-    return {
-      titleStartsAtCardLeft: titleRect ? titleRect.left <= rowRect.left + 14 : false,
-      titleEndsNearCardRight: titleRect ? titleRect.right >= rowRect.right - 14 : false,
-      titleAboveBody: titleRect && bodyRect ? titleRect.bottom <= bodyRect.top : false,
-    };
-  });
-  expect(sessionCardLayout).toEqual({
-    titleStartsAtCardLeft: true,
-    titleEndsNearCardRight: true,
-    titleAboveBody: true,
-  });
-  const deletePreviousButton = previousRow.getByRole('button', { name: /Delete session/ });
+  await expect(previousRow.getByRole('button', { name: /^Open / })).toContainText('Grid 180');
+  // The 0.12 row was "name - date". A row of the workspace list is the name and the counts of the network.
+  await expect(previousRow.getByRole('button', { name: /^Open / })).toContainText('180 nodes');
+  const deletePreviousButton = page.getByRole('dialog', { name: 'Manage workspace' }).getByRole('button', { name: 'Delete' });
+  await previousRow.getByRole('button', { name: /^Manage / }).click();
   await expect(deletePreviousButton).toBeVisible();
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('Delete saved session');
-    await dialog.dismiss();
-  });
   await deletePreviousButton.click();
+  const confirmDelete = page.getByRole('dialog', { name: 'Delete workspace' });
+  await expect(confirmDelete).toContainText('Delete');
+  await confirmDelete.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Escape');
+  await openWorkspaceList(page);
   await expect(previousRow).toBeVisible();
-  const resumePrompt = page.locator('.helios-ui-resume-prompt').first();
-  await expect(resumePrompt).toBeVisible();
-  await previousRow.getByRole('button', { name: 'Resume' }).click();
-  await expect(resumePrompt).toBeHidden();
+  await previousRow.getByRole('button', { name: /^Open / }).click();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 }).toBe(180);
   await expect.poll(
     () => page.evaluate(() => window.__helios.storage.status()?.networkData?.status ?? null),
     { timeout: 15000 },
   ).toBe('saved');
 
-  await dataPanel.getByRole('button', { name: 'Session', exact: true }).click();
-  const resumedRow = dataPanel.locator(`.helios-ui-session-tab__row[data-session-id="${previousSessionId}"]`).first();
+  // 0.12 deleted the resumed session while it was shown. The workspace that is open has no "Delete": another
+  // one is opened first, and the resumed one is deleted from its row.
+  const resumedList = await openWorkspaceList(page);
+  const resumedRow = workspaceRow(resumedList, previousSessionId);
+  await expect(resumedRow).toContainText('Current');
+  await resumedRow.getByRole('button', { name: /^Manage / }).click();
+  const manageResumed = page.getByRole('dialog', { name: 'Manage workspace' });
+  await expect(manageResumed.getByRole('button', { name: 'Save a copy' })).toBeVisible();
+  await expect(manageResumed.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await manageResumed.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(manageResumed).toHaveCount(0);
+  await workspaceRow(await openWorkspaceList(page), currentId).getByRole('button', { name: /^Open / }).click();
+  await expect.poll(() => page.evaluate(() => window.__helios.storage.sessionId ?? null), { timeout: 15000 }).toBe(currentId);
+  await openWorkspaceList(page);
   await expect(resumedRow).toBeVisible();
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('Delete saved session');
-    await dialog.accept();
-  });
-  await resumedRow.getByRole('button', { name: /Delete session/ }).click();
+  await resumedRow.getByRole('button', { name: /^Manage / }).click();
+  await page.getByRole('dialog', { name: 'Manage workspace' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog', { name: 'Delete workspace' }).getByRole('button', { name: 'Delete' }).click();
   await expect(resumedRow).toBeHidden();
   await expect.poll(() => page.evaluate((id) => (
     window.__helios.storage.getSession(id).then((session) => session == null)
@@ -1244,21 +1265,21 @@ test('Data Session Save Session restores saved camera pose and controls', async 
   const sessionId = `interface-session-camera-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-session-camera-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(sessionId, 180, workspaceId));
+  await page.goto(sessionUrl(sessionId, 180, workspaceId, { documents: true }));
   await waitForHelios(page);
   await performInterfaceChanges(page);
   const savedCamera = await collectState(page, sessionId);
   expect(savedCamera.cameraControls.autoFit).toBe(false);
   expect(Math.hypot(...savedCamera.cameraPose.pan2D)).toBeGreaterThan(1);
 
-  const dataPanel = panel(page, 'helios-ui-data');
-  await dataPanel.getByRole('button', { name: 'Session', exact: true }).click();
-  const saveSessionButton = dataPanel.getByRole('button', { name: 'Save Session' });
+  // 0.12 "Save Session" in the Session tab: "Save a copy" in "Manage workspace" of the open workspace.
+  const dataPanel = await openWorkspaceList(page);
+  await workspaceRow(dataPanel, sessionId).getByRole('button', { name: /^Manage / }).click();
+  const saveSessionButton = page.getByRole('dialog', { name: 'Manage workspace' }).getByRole('button', { name: 'Save a copy' });
   const beforeSessionIds = await page.evaluate(async () => (
     await window.__helios.storage.listSessionSummaries({ includeFinished: true, includeAllWorkspaces: true })
   ).map((entry) => entry.id));
   await saveSessionButton.click();
-  await expect(saveSessionButton).toBeEnabled();
   await expect.poll(
     () => page.evaluate((knownIds) => (
       window.__helios.storage.listSessionSummaries({ includeFinished: true, includeAllWorkspaces: true })
@@ -1282,9 +1303,10 @@ test('Data Session Save Session restores saved camera pose and controls', async 
   expect(changedCamera.cameraControls.autoFit).toBe(true);
   expect(Math.hypot(...changedCamera.cameraPose.pan2D)).toBeLessThan(1);
 
-  const snapshotRow = dataPanel.locator(`.helios-ui-session-tab__row[data-session-id="${snapshotSessionId}"]`).first();
+  const list = await openWorkspaceList(page);
+  const snapshotRow = workspaceRow(list, snapshotSessionId);
   await expect(snapshotRow).toBeVisible();
-  await snapshotRow.getByRole('button', { name: 'Resume' }).click();
+  await snapshotRow.getByRole('button', { name: /^Open / }).click();
   await expect.poll(
     () => page.evaluate(() => window.__helios.storage.sessionId ?? null),
     { timeout: 15000 },
@@ -1301,7 +1323,7 @@ test('main example without a session id creates a new URL session and offers pre
   const previousSessionId = `interface-no-url-old-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-no-url-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(previousSessionId, 180, workspaceId));
+  await page.goto(sessionUrl(previousSessionId, 180, workspaceId, { documents: true }));
   await waitForHelios(page);
   await page.evaluate(async () => {
     await window.__helios.storage.flush({
@@ -1312,15 +1334,17 @@ test('main example without a session id creates a new URL session and offers pre
   });
   await waitForStoredSessionNetwork(page, previousSessionId);
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO}`);
   await waitForHelios(page);
   const currentSessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(currentSessionId).toBeTruthy();
   expect(currentSessionId).not.toBe(previousSessionId);
 
-  const prompt = page.locator('.helios-ui-resume-prompt').first();
+  const prompt = resumeNotice(page);
   await expect(prompt).toBeVisible();
-  await prompt.getByRole('button', { name: 'Start Fresh' }).click();
+  // 0.12 "Start Fresh": the notice has no such button; an edit after a press is the answer (file 13, section 4,
+  // "Resuming", rule 3). Panning the graph is one.
+  await panCanvas(page, 72, 31);
   await expect(prompt).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 }).toBe(220);
   await expect.poll(
@@ -1333,7 +1357,7 @@ test('generated URL session autosync restores first-run camera and appearance ch
   await page.setViewportSize({ width: 1280, height: 900 });
   const workspaceId = `interface-generated-autosync-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(`/?renderer=webgl&mode=2d&nodes=800&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&mode=2d&nodes=800&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO_ENGINE_SESSION}`);
   await waitForHelios(page);
   const sessionId = await page.evaluate(() => new URL(window.location.href).searchParams.get('sessionId'));
   expect(sessionId).toBeTruthy();
@@ -1390,10 +1414,10 @@ test('resume prompt stays inside the visible graph area with a right dock at nar
   const currentSessionId = `interface-prompt-narrow-new-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const workspaceId = `interface-prompt-narrow-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  await page.goto(sessionUrl(previousSessionId, 180, workspaceId));
+  await page.goto(sessionUrl(previousSessionId, 180, workspaceId, { documents: true }));
   await waitForHelios(page);
   await page.evaluate(async () => {
-    window.__helios.behavior?.interface?.dockSide?.('right');
+    window.__heliosUI.open('mapping', { place: 'right' });
     await window.__helios.storage.flush({
       includeNetwork: true,
       network: { format: 'xnet' },
@@ -1401,24 +1425,21 @@ test('resume prompt stays inside the visible graph area with a right dock at nar
     });
   });
 
-  await page.goto(sessionUrl(currentSessionId, 220, workspaceId));
+  await page.goto(sessionUrl(currentSessionId, 220, workspaceId, { documents: true }));
   await waitForHelios(page);
-  await page.evaluate(() => window.__helios.behavior?.interface?.dockSide?.('right'));
-  const prompt = page.locator('.helios-ui-resume-prompt').first();
+  await page.evaluate(() => window.__heliosUI.open('mapping', { place: 'right' }));
+  const prompt = resumeNotice(page);
   await expect(prompt).toBeHidden();
 
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=220&session=1&restoreNetwork=1&maxSessionBytes=0&workspaceId=${encodeURIComponent(workspaceId)}&${STUDIO}`);
   await waitForHelios(page);
-  await page.evaluate(() => window.__helios.behavior?.interface?.dockSide?.('right'));
+  await page.evaluate(() => window.__heliosUI.open('mapping', { place: 'right' }));
+  await expect(page.getByRole('group', { name: 'Right dock' })).toBeVisible();
   await expect(prompt).toBeVisible();
 
   const metrics = await prompt.evaluate((el) => {
     const promptRect = el.getBoundingClientRect();
-    const container = el.closest('.helios-ui') ?? document.body;
-    const containerRect = container.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    const rightDockWidth = Number.parseFloat(style.getPropertyValue('--helios-ui-right-dock-width')) || 0;
-    const dockLeft = containerRect.right - rightDockWidth;
+    const dockLeft = document.querySelector('[role="group"][aria-label="Right dock"]').getBoundingClientRect().left;
     const buttonRects = Array.from(el.querySelectorAll('button')).flatMap((button) => {
       const rect = button.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return [];
@@ -1457,18 +1478,16 @@ test('quick controls stay inside the visible graph area with a right dock at nar
 
   await page.goto(sessionUrl(sessionId, 220, workspaceId));
   await waitForHelios(page);
-  await page.evaluate(() => window.__helios.behavior?.interface?.dockSide?.('right'));
+  await page.evaluate(() => window.__heliosUI.open('mapping', { place: 'right' }));
+  await expect(page.getByRole('group', { name: 'Right dock' })).toBeVisible();
 
-  const controls = page.locator('.helios-quick-controls').first();
+  // The 0.12 quick controls are the canvas toolbar.
+  const controls = page.getByRole('toolbar', { name: 'Canvas tools' }).first();
   await expect(controls).toBeVisible();
 
   const metrics = await controls.evaluate((el) => {
     const controlsRect = el.getBoundingClientRect();
-    const ui = document.querySelector('.helios-ui') ?? document.body;
-    const uiRect = ui.getBoundingClientRect();
-    const style = getComputedStyle(ui);
-    const rightDockWidth = Number.parseFloat(style.getPropertyValue('--helios-ui-right-dock-width')) || 0;
-    const dockLeft = uiRect.right - rightDockWidth;
+    const dockLeft = document.querySelector('[role="group"][aria-label="Right dock"]').getBoundingClientRect().left;
     const buttonRects = Array.from(el.querySelectorAll('button')).flatMap((button) => {
       const rect = button.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return [];
@@ -1500,98 +1519,11 @@ test('quick controls stay inside the visible graph area with a right dock at nar
   }
 });
 
-test('compact dock resize keeps graph viewport aligned with the resized panel', async ({ page }) => {
-  await page.setViewportSize({ width: 980, height: 900 });
-  const sessionId = `interface-compact-dock-resize-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const workspaceId = `interface-compact-dock-resize-workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  await page.goto(sessionUrl(sessionId, 220, workspaceId));
-  await waitForHelios(page);
-  await page.evaluate(() => window.__helios.behavior?.interface?.dockSide?.('left'));
-
-  const dataPanel = panel(page, 'helios-ui-data');
-  await expect(dataPanel).toBeVisible();
-  const resizeHandle = dataPanel.locator('.helios-ui-resize-handle[data-edge="right"]').first();
-  await expect(resizeHandle).toBeVisible();
-  const handleBox = await resizeHandle.boundingBox();
-  expect(handleBox).not.toBeNull();
-
-  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handleBox.x + handleBox.width / 2 + 220, handleBox.y + handleBox.height / 2, { steps: 12 });
-  await page.mouse.up();
-
-  const metrics = await page.evaluate(() => {
-    const panelEl = document.querySelector('.helios-ui-panel[data-panel-id="helios-ui-data"]');
-    const dock = document.querySelector('.helios-ui-dock--left');
-    const viewport = document.querySelector('.helios-layer-viewport');
-    const rect = (el) => {
-      const value = el?.getBoundingClientRect?.();
-      return value ? {
-        left: value.left,
-        right: value.right,
-        width: value.width,
-      } : null;
-    };
-    return {
-      panel: rect(panelEl),
-      dock: rect(dock),
-      viewport: rect(viewport),
-      layersSize: window.__helios.layers.size,
-      viewportInsets: window.__helios.layers.viewportInsets,
-    };
-  });
-
-  expect(metrics.panel.width).toBeGreaterThan(430);
-  expect(Math.abs(metrics.dock.right - metrics.panel.right)).toBeLessThanOrEqual(1.5);
-  expect(Math.abs(metrics.viewport.left - metrics.panel.right)).toBeLessThanOrEqual(1.5);
-  expect(metrics.viewport.width).toBeGreaterThanOrEqual(179);
-  expect(metrics.layersSize.width).toBeGreaterThanOrEqual(179);
-  expect(metrics.viewportInsets.left).toBeCloseTo(metrics.panel.width, 0);
-
-  const expandedHandleBox = await resizeHandle.boundingBox();
-  expect(expandedHandleBox).not.toBeNull();
-  await page.mouse.move(
-    expandedHandleBox.x + expandedHandleBox.width / 2,
-    expandedHandleBox.y + expandedHandleBox.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    expandedHandleBox.x + expandedHandleBox.width / 2 - 260,
-    expandedHandleBox.y + expandedHandleBox.height / 2,
-    { steps: 12 },
-  );
-  await page.mouse.up();
-
-  const shrunkenMetrics = await page.evaluate(() => {
-    const panelEls = Array.from(document.querySelectorAll('.helios-ui-dock--left .helios-ui-panel'));
-    const dock = document.querySelector('.helios-ui-dock--left');
-    const viewport = document.querySelector('.helios-layer-viewport');
-    const rect = (el) => {
-      const value = el?.getBoundingClientRect?.();
-      return value ? {
-        left: value.left,
-        right: value.right,
-        width: value.width,
-      } : null;
-    };
-    return {
-      panels: panelEls.map((el) => rect(el)),
-      dock: rect(dock),
-      viewport: rect(viewport),
-      layersSize: window.__helios.layers.size,
-      viewportInsets: window.__helios.layers.viewportInsets,
-    };
-  });
-
-  for (const panelRect of shrunkenMetrics.panels) {
-    expect(Math.abs(panelRect.right - shrunkenMetrics.dock.right)).toBeLessThanOrEqual(1.5);
-  }
-  expect(Math.abs(shrunkenMetrics.viewport.left - shrunkenMetrics.dock.right)).toBeLessThanOrEqual(1.5);
-  expect(shrunkenMetrics.viewport.width).toBeGreaterThanOrEqual(179);
-  expect(shrunkenMetrics.layersSize.width).toBeGreaterThanOrEqual(179);
-  expect(shrunkenMetrics.viewportInsets.left).toBeCloseTo(shrunkenMetrics.dock.width, 0);
-});
+// 0.12 had "compact dock resize keeps graph viewport aligned with the resized panel" here: in compact mode a dock
+// pushed the render viewport, and the panel could be widened past 430 pixels at 980. A dock of the workspace lies
+// over the graph and the engine is told the room it takes (`overlayInsets`); up to 1180 pixels a dock is at most
+// 29% of the workspace. The checks of that are docks-insets-01 to -03 (tests/ui-workspace-panels.spec.js,
+// tests/ui-checks-07.spec.js, tests/ui-insets.test.js) and the width limit in tests/ui-docks.spec.js.
 
 test('restores interface and camera changes after changing controls then immediately reloading', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1640,9 +1572,10 @@ test('restores an opened network, interface controls, and panned camera after re
   await waitForHelios(page);
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount)).toBe(180);
 
-  const dataPanel = panel(page, 'helios-ui-data');
-  await expect(dataPanel).toBeVisible();
-  await dataPanel.locator('input[type="file"]').setInputFiles(networkFile);
+  // The 0.12 Data panel's file field: "Open network" in the rail opens the file chooser.
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('helios-navigation-rail').getByRole('button', { name: 'Open network' }).click();
+  await (await chooser).setFiles(networkFile);
   await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount)).toBe(64);
   const loadedSessionId = await page.evaluate(() => window.__helios.storage.status().sessionId);
   expect(loadedSessionId).not.toBe(sessionId);

@@ -9,8 +9,9 @@
  * and a change asks for a new preview. Files leave through the file service
  * of the scope, so that a host that takes files receives them.
  */
+import { createFigurePreviewSchedule } from '../core/figurePreviewSchedule.js';
 import { fileBaseName } from '../core/files.js';
-import { frameThrottle } from '../core/timing.js';
+import { createTrailingThrottle, frameThrottle } from '../core/timing.js';
 import { exportViewStyles } from './HeliosExportView.styles.js';
 import { HeliosView } from './HeliosView.js';
 
@@ -48,6 +49,15 @@ const UI_STATE = Object.freeze({
 /** The largest preview the engine is asked for, in pixels. */
 const PREVIEW_SIZE = Object.freeze({ maxWidth: 320, maxHeight: 180 });
 
+/** How long after a frame of the graph the SVG warning is read again, in milliseconds. */
+const WARNING_DELAY = 250;
+
+// The input on the graph that holds the scene's previews while it lasts (a press, a key, a pinch), and the input
+// that asks for one once it settles. The ends of a hold are heard on the window.
+const HOLD_EVENTS = Object.freeze({ pointerdown: (event) => event.pointerId, keydown: (event) => event.code || event.key, gesturestart: () => 'pinch' });
+const RELEASE_EVENTS = Object.freeze({ pointerup: (event) => event.pointerId, pointercancel: (event) => event.pointerId, keyup: (event) => event.code || event.key, gestureend: () => 'pinch' });
+const INPUT_EVENTS = Object.freeze(['wheel', 'input', 'change']);
+
 /** The ending of a workspace file: the portable file is a network file. */
 const WORKSPACE_EXTENSION = '.zxnet';
 
@@ -84,6 +94,17 @@ const PRESET_NAMES = Object.freeze({
   custom: 'view.export.figure.preset.custom',
 });
 // The one line under the Network format select, for the formats the engine writes today.
+// What a file of a complete format holds: the network, the state of the view, and the positions as they are
+// now (those of a layout that runs in a worker included), without the journal of the storage.
+const NETWORK_SNAPSHOT = Object.freeze({
+  output: 'blob',
+  includeVisualization: true,
+  includeCurrentPositions: true,
+  fullVisualizationState: true,
+  layoutRuntime: Object.freeze({ preferDelegate: true }),
+  storage: Object.freeze({ includeJournal: false }),
+});
+
 const NETWORK_FORMAT_LINES = Object.freeze({
   bxnet: 'view.export.network.format.bxnet',
   zxnet: 'view.export.network.format.zxnet',
@@ -113,6 +134,14 @@ const messageOf = (error) => (error?.message ? String(error.message) : String(er
  * that belong to one value of another key ("SVG content", the custom size,
  * "Alpha") are shown and hidden in place. A change asks for a new preview,
  * at most one per frame; a newer request discards an older one's result.
+ * The preview also follows the graph: a frame drawn for another reason
+ * (the camera, the layout, an effect) asks for one, at most once a second
+ * (every five seconds while a layout runs) and a quarter of a second after
+ * the last input on the graph; none is taken while a press, a key or a pinch
+ * on the graph lasts, and one that was running when it began is discarded
+ * (`createFigurePreviewSchedule`). The SVG warning is read again a quarter
+ * of a second after such a frame. Previews and "Export" go through the
+ * exporter behavior (`exportPreviewBlob`, `exportBlob`).
  * "Show crop on graph" draws the frame of the figure over the graph while
  * it is on, and is turned off when the panel closes.
  *
@@ -198,6 +227,13 @@ export class HeliosExportView extends HeliosView {
     this.#lastSettings = this.settings;
     // The documents decide whether the Workspace tab can be shown: the view follows them.
     this.context('documents');
+    // A press, a key or a pinch on the graph holds the scene's previews until it ends, wherever it ends.
+    const view = this.ownerDocument?.defaultView ?? null;
+    if (view) {
+      for (const [type, idOf] of Object.entries(RELEASE_EVENTS)) {
+        this.listen(view, type, (event) => this.#figure?.schedule?.release(idOf(event)), { capture: true, passive: true });
+      }
+    }
   }
 
   disconnected() {
@@ -211,6 +247,11 @@ export class HeliosExportView extends HeliosView {
     });
   }
 
+  /**
+   * @param {string} key - The context key that changed.
+   * @param {unknown} [value] - Its new value.
+   * @param {unknown} [previous] - Its previous value.
+   */
   contextChanged(key, value, previous) {
     super.contextChanged(key, value, previous);
     if (key === 'settings') this.#lastSettings = this.settings;
@@ -269,7 +310,8 @@ export class HeliosExportView extends HeliosView {
     // "SVG content" has the warning mark beside its select: a row of its own, which names the select and is shown
     // for SVG only.
     const select = ui.select(SVG_MODE, this.#choices(SVG_MODE, SVG_MODE_NAMES), undefined);
-    const mark = this.el('span', { class: 'helios-export-view__warning', role: 'img', text: '!', hidden: true });
+    // The mark takes the keyboard focus, which shows its tooltip.
+    const mark = this.el('span', { class: 'helios-export-view__warning', role: 'img', text: '!', hidden: true, tabIndex: 0 });
     const svg = ui.row(this.t('view.export.figure.svgMode'), select, { hint: this.t('view.export.figure.svgMode.hint') });
     svg.for = select;
     svg.classList.add('helios-export-view__svg-row');
@@ -279,13 +321,14 @@ export class HeliosExportView extends HeliosView {
       if (svg.hidden !== hidden) svg.hidden = hidden;
     }, context.signal);
     const tooltips = this.context('tooltips') ?? null;
-    const release = tooltips?.attach?.(mark, { text: () => mark.getAttribute('aria-label') ?? '', kind: 'hint' });
+    const tip = { text: () => mark.getAttribute('aria-label') ?? '', kind: 'hint' };
+    const release = tooltips?.attach?.(mark, tip);
     if (typeof release === 'function') context.signal.addEventListener('abort', release, { once: true });
     const presets = this.#presetOptions();
     const preset = ui.setting(PRESET, { label: this.t('view.export.figure.preset'), control: 'select', props: { options: presets } });
     const custom = (get) => get(PRESET) === 'custom';
     if (figure) {
-      Object.assign(figure, { formatRow: format, presetRow: preset, presets: JSON.stringify(presets), mark, tooltips: Boolean(tooltips) });
+      Object.assign(figure, { formatRow: format, presetRow: preset, presets: JSON.stringify(presets), mark, tooltips: tooltips ? { service: tooltips, tip } : null });
     }
     return ui.group({ id: 'figure', title: this.t('view.export.figure.group') },
       format,
@@ -307,7 +350,8 @@ export class HeliosExportView extends HeliosView {
   // eslint-disable-next-line no-unused-vars
   renderPreviewGroup(ui, context) {
     const image = this.el('img', { class: 'helios-export-view__preview', alt: this.t('view.export.figure.preview') });
-    const output = this.el('output', { class: 'helios-export-view__output' });
+    // The role, which an output has implicitly, lets the row's label name it "Output".
+    const output = this.el('output', { class: 'helios-export-view__output', role: 'status' });
     const button = ui.action(this.t('view.export.figure.export'), () => { this.exportFigure(); }, 'primary');
     const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
     if (this.#figure) Object.assign(this.#figure, { image, output, button, status });
@@ -359,8 +403,9 @@ export class HeliosExportView extends HeliosView {
   }
 
   /**
-   * Exports the figure with the options of the exporter: the engine draws
-   * it (`helios.exportFigureBlob`) and the file service of the scope saves
+   * Exports the figure with the options of the exporter: the exporter
+   * behavior draws it (`exporter.exportBlob()`, which calls
+   * `helios.exportFigureBlob`) and the file service of the scope saves
    * it under the exporter's file name. "Export" is disabled meanwhile, and a
    * failure is said in the status.
    * @returns {Promise<boolean>} Whether the file was given to the file service.
@@ -380,7 +425,7 @@ export class HeliosExportView extends HeliosView {
     }
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
-      const blob = await helios.exportFigureBlob(resolved);
+      const blob = await exporter.exportBlob();
       await files.save(blob, resolved.filename, { purpose: 'figure' });
       return true;
     } catch (error) {
@@ -410,7 +455,8 @@ export class HeliosExportView extends HeliosView {
 
   /**
    * The group `network`, "Network format": the formats the engine writes, a
-   * line about the chosen one, and "Download network".
+   * line about the chosen one, a warning mark beside the select for a format
+   * that does not keep everything, and "Download network".
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -419,6 +465,19 @@ export class HeliosExportView extends HeliosView {
     const { signal } = context;
     const options = this.#networkFormats().map((format) => ({ value: format.id, label: format.id }));
     const select = ui.setting(NETWORK_FORMAT, { label: this.t('view.export.network.format'), control: 'select', layout: 'bare', props: { options } });
+    // The mark beside the select, as "SVG content" has one: shown for a format of other tools. It takes the
+    // keyboard focus, which shows its tooltip.
+    const warning = this.t('view.export.network.lossy');
+    const mark = this.el('span', { class: 'helios-export-view__warning', role: 'img', text: '!', hidden: true, tabIndex: 0, 'aria-label': warning });
+    select.classList.add('helios-export-view__svg-row');
+    select.append(mark);
+    const tooltips = this.context('tooltips') ?? null;
+    if (tooltips) {
+      const release = tooltips.attach(mark, { text: () => warning, kind: 'hint' });
+      signal.addEventListener('abort', () => release?.(), { once: true });
+    } else {
+      mark.setAttribute('title', warning);
+    }
     const note = ui.note('');
     const button = ui.action(this.t('view.export.network.download'), () => { this.downloadNetwork(); });
     const shown = { button };
@@ -427,8 +486,11 @@ export class HeliosExportView extends HeliosView {
       if (this.#network === shown) this.#network = null;
     }, { once: true });
     this.watch([NETWORK_FORMAT], (get) => {
-      const text = this.#formatLine(get(NETWORK_FORMAT));
+      const id = get(NETWORK_FORMAT);
+      const text = this.#formatLine(id);
       if (note.text !== text) note.text = text;
+      const lossy = this.#networkFormats().find((format) => format.id === id)?.complete === false;
+      if (mark.hidden === lossy) mark.hidden = !lossy;
     }, signal);
     return ui.group({ id: 'network', title: this.t('view.export.network.group') },
       select, note, this.el('div', { class: 'helios-export-view__actions' }, button));
@@ -437,8 +499,12 @@ export class HeliosExportView extends HeliosView {
   /**
    * Saves the network in a format and gives the file to the file service, as
    * "{name}{extension}": the name of the current document, else of the file
-   * the network came from, else "network". The button shows progress and is
-   * disabled meanwhile; a failure is a notice.
+   * the network came from, else "network". A file of a complete format
+   * (`complete` of `helios.networkFileFormats()`) is the snapshot of the
+   * storage: the network with the state of the view and the positions the
+   * layout has now. A file of another format is `helios.saveNetwork`, after
+   * the positions of a running layout were written to the network. The
+   * button shows progress and is disabled meanwhile; a failure is a notice.
    * @param {string} [format] - A format id of `helios.networkFileFormats()`. Default: the one chosen in the tab.
    * @returns {Promise<boolean>} Whether the file was given to the file service.
    */
@@ -454,7 +520,13 @@ export class HeliosExportView extends HeliosView {
     this.#busy(shown?.button, true);
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
-      const data = await helios.saveNetwork(entry.id, { output: 'blob' });
+      let data;
+      if (entry.complete === true) {
+        data = await helios.storage.saveNetworkSnapshot(entry.id, { ...NETWORK_SNAPSHOT });
+      } else {
+        await helios.syncDelegatePositionsToNetwork();
+        data = await helios.saveNetwork(entry.id, { output: 'blob' });
+      }
       const blob = data instanceof Blob ? data : new Blob([data]);
       await files.save(blob, `${this.#networkBaseName()}${entry.extensions?.[0] ?? `.${entry.id}`}`, { purpose: 'network' });
       return true;
@@ -541,7 +613,7 @@ export class HeliosExportView extends HeliosView {
       presetRow: null,
       presets: '',
       mark: null,
-      tooltips: false,
+      tooltips: null,
       image: null,
       output: null,
       button: null,
@@ -554,14 +626,21 @@ export class HeliosExportView extends HeliosView {
       error: '',
       size: null,
       stops: [],
+      // The scene's previews: the schedule, the frames of the graph counted since the tab was drawn, the count the
+      // shown preview was taken at, and how many frames are the engine's own after a preview.
+      schedule: null,
+      scene: 0,
+      shownScene: -1,
+      ownFrames: 0,
+      warning: null,
     };
     this.#figure = figure;
     signal.addEventListener('abort', () => this.#endFigure(figure), { once: true });
     return figure;
   }
 
-  // The draw is shown: the tab follows the options and the size of the canvas, and asks for its first preview
-  // one frame later.
+  // The draw is shown: the tab follows the options, the size of the canvas and the frames of the graph, and asks
+  // for its first preview.
   #startFigure(figure) {
     if (figure.signal.aborted) return;
     const settings = figure.settings;
@@ -579,8 +658,68 @@ export class HeliosExportView extends HeliosView {
       const stop = helios?.on?.(event, () => figure.soon?.());
       if (typeof stop === 'function') figure.stops.push(stop);
     }
+    this.#followScene(figure);
     this.#syncFigure(figure, false);
-    figure.soon();
+    // The first preview: the schedule takes one at once.
+    figure.schedule.setVisible(true);
+  }
+
+  // The preview and the SVG warning follow the frames the graph draws; input on the graph holds the previews.
+  #followScene(figure) {
+    const helios = this.helios;
+    figure.schedule = createFigurePreviewSchedule({
+      now: () => performance.now(),
+      schedule: (callback, delay) => globalThis.setTimeout(callback, delay),
+      cancel: (timer) => globalThis.clearTimeout(timer),
+      layoutRunning: () => helios?.scheduler?.getLayoutState?.() === 'running',
+      capture: (isCurrent, force) => this.#capturePreview(figure, isCurrent, force),
+    });
+    figure.warning = createTrailingThrottle(() => this.#syncSceneWarning(figure), WARNING_DELAY);
+    const stop = helios?.on?.('render:after', () => {
+      if (figure.signal.aborted) return;
+      if (figure.settings?.get?.(FORMAT) === 'svg') figure.warning?.();
+      // The frame the engine draws after a preview is not a change of the scene.
+      if (figure.ownFrames > 0) {
+        figure.ownFrames -= 1;
+        return;
+      }
+      figure.scene += 1;
+      figure.schedule?.invalidate();
+    });
+    if (typeof stop === 'function') figure.stops.push(stop);
+    const root = helios?.layers?.root ?? null;
+    if (root) {
+      const options = { capture: true, passive: true, signal: figure.signal };
+      // Input in this view changes an option, which asks for its own preview.
+      const outside = (event) => !(event.target instanceof Node && this.contains(event.target));
+      for (const [type, idOf] of Object.entries(HOLD_EVENTS)) {
+        root.addEventListener(type, (event) => { if (outside(event)) figure.schedule?.hold(idOf(event)); }, options);
+      }
+      for (const type of INPUT_EVENTS) root.addEventListener(type, (event) => { if (outside(event)) figure.schedule?.input(); }, options);
+    }
+    helios?.layers?.canvas?.addEventListener('pointermove', () => figure.schedule?.input(), { passive: true, signal: figure.signal });
+  }
+
+  // A preview the schedule asks for: none when the scene did not change since the shown one, unless input asked
+  // for a fresh one.
+  #capturePreview(figure, isCurrent, force) {
+    if (figure.signal.aborted || this.#figure !== figure || !figure.fits) return undefined;
+    if (!force && figure.shownScene === figure.scene) return undefined;
+    const exporter = this.helios?.behavior?.exporter ?? null;
+    if (!exporter) return undefined;
+    return this.#requestPreview(figure, isCurrent);
+  }
+
+  // The SVG warning names the effects of the graph, which change without a figure option.
+  #syncSceneWarning(figure) {
+    if (figure.signal.aborted || this.#figure !== figure) return;
+    let resolved;
+    try {
+      resolved = this.helios?.behavior?.exporter?.getResolvedOptions?.();
+    } catch {
+      return;
+    }
+    if (resolved) this.#syncWarning(figure, resolved.format === 'svg' ? String(resolved.svgWarning ?? '') : '');
   }
 
   #endFigure(figure) {
@@ -588,6 +727,10 @@ export class HeliosExportView extends HeliosView {
     if (this.#figure === figure) this.#figure = null;
     figure.soon?.cancel();
     figure.soon = null;
+    figure.schedule?.setVisible(false);
+    figure.schedule = null;
+    figure.warning?.cancel();
+    figure.warning = null;
     for (const stop of figure.stops) stop();
     figure.stops = [];
     // A request still running finds its figure gone, and draws nothing.
@@ -635,12 +778,13 @@ export class HeliosExportView extends HeliosView {
     figure.error = '';
     this.#syncStatus(figure);
     this.#syncFrame(figure, resolved);
-    if (preview && figure.fits) this.#requestPreview(figure, resolved);
+    if (preview && figure.fits) this.#requestPreview(figure);
   }
 
   #syncWarning(figure, message) {
     const mark = figure.mark;
     if (!mark) return;
+    if (mark.hidden === !message && (mark.getAttribute('aria-label') ?? '') === message) return;
     mark.hidden = !message;
     if (message) {
       mark.setAttribute('aria-label', message);
@@ -649,6 +793,12 @@ export class HeliosExportView extends HeliosView {
     } else {
       mark.removeAttribute('aria-label');
       mark.removeAttribute('title');
+    }
+    // A tooltip that is open over the mark shows the new text, or goes with the warning.
+    const tooltips = figure.tooltips;
+    if (tooltips?.service.anchor === mark) {
+      if (message) tooltips.service.show(mark, tooltips.tip);
+      else tooltips.service.hide();
     }
   }
 
@@ -686,16 +836,21 @@ export class HeliosExportView extends HeliosView {
     });
   }
 
-  // A newer request discards an older one's result, and nothing is drawn after the tab or the view went.
-  async #requestPreview(figure, resolved) {
-    const helios = this.helios;
-    if (typeof helios?.exportFigurePreviewBlob !== 'function') return;
+  // A newer request discards an older one's result, and nothing is drawn after the tab or the view went. A
+  // preview of the schedule is also discarded when input on the graph began while it ran (`isCurrent`).
+  async #requestPreview(figure, isCurrent = null) {
+    const exporter = this.helios?.behavior?.exporter ?? null;
+    if (typeof exporter?.exportPreviewBlob !== 'function') return;
     figure.request += 1;
     const id = figure.request;
-    const current = () => id === figure.request && !figure.signal.aborted && this.#figure === figure && Boolean(figure.image?.isConnected);
+    const scene = figure.scene;
+    const current = () => id === figure.request && (!isCurrent || isCurrent()) && !figure.signal.aborted
+      && this.#figure === figure && Boolean(figure.image?.isConnected);
+    // The engine draws the graph again once the preview is taken.
+    figure.ownFrames = 1;
     let blob;
     try {
-      blob = await helios.exportFigurePreviewBlob(resolved, { ...PREVIEW_SIZE });
+      blob = await exporter.exportPreviewBlob({}, { ...PREVIEW_SIZE });
     } catch (error) {
       if (!current()) return;
       figure.error = messageOf(error);
@@ -703,6 +858,7 @@ export class HeliosExportView extends HeliosView {
       return;
     }
     if (!current() || !(blob instanceof Blob)) return;
+    figure.shownScene = scene;
     const previous = figure.url;
     figure.url = URL.createObjectURL(blob);
     figure.image.src = figure.url;

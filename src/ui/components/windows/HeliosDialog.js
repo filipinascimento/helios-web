@@ -172,6 +172,11 @@ export class HeliosDialog extends HeliosSurface {
     return this.#box;
   }
 
+  /**
+   * Creates the native dialog element, which carries the material.
+   * @protected
+   * @returns {HTMLDialogElement}
+   */
   renderSurface() {
     this.classList.add('helios-dialog');   // also on the host of a subclass
     this.#box = this.el('dialog', { class: 'helios-dialog__box helios-ui-dialog' });

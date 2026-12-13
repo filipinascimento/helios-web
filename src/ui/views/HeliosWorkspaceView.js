@@ -9,13 +9,16 @@
  * The view only shows the document model (`DocumentController`, the context
  * `documents`): it renames, reverts and restores through it, and follows its
  * events `helios-document-change` and `helios-save-state` to patch what it
- * shows. Everything that opens or creates runs a command of the workspace.
+ * shows. Without a document model it shows the engine's session instead
+ * (the group `session`). Everything that opens or creates runs a command of
+ * the workspace.
  * The counts are read from the network's own properties; the view keeps no
  * view of the network's memory.
  */
 import { HeliosStatList } from '../components/charts/HeliosStatList.js';
 import { HeliosButton } from '../components/controls/HeliosButton.js';
 import { readNetworkName, writeNetworkName } from '../components/data/attributes.js';
+import { frameThrottle } from '../core/timing.js';
 import { workspaceViewStyles } from './HeliosWorkspaceView.styles.js';
 import { HeliosView } from './HeliosView.js';
 
@@ -29,6 +32,22 @@ const TAB_ALIASES = Object.freeze({ documents: 'contents', debug: 'history' });
  */
 const DIAGNOSTICS_KEY = 'workspace.diagnostics.open';
 const DIAGNOSTICS_ENTRY = Object.freeze({ type: 'boolean', default: false, scope: 'session', persist: false });
+
+// Registers the key of the Diagnostics wish in a store that does not have it yet.
+function ensureDiagnosticsKey(settings) {
+  if (settings && !settings.entry?.(DIAGNOSTICS_KEY) && typeof settings.register === 'function') {
+    settings.register(DIAGNOSTICS_KEY, { ...DIAGNOSTICS_ENTRY });
+  }
+}
+
+// Whether a panel of the view can show the History tab: the panel lists it (a host may hide it) and the scope
+// has what it requires (`documents`). Without a panel and without capabilities, it can.
+function historyAvailable(View, panel, capabilities) {
+  const spec = panel?.spec ?? null;
+  if (spec && !Object.hasOwn(spec.tabs ?? {}, 'history')) return false;
+  const needs = (spec?.tabRequires ?? View.tabRequires)?.history ?? [];
+  return typeof capabilities?.allows !== 'function' || capabilities.allows(needs);
+}
 
 /** What `helios.storage.debugStats` is asked for: the last five minutes, counts only. */
 const DEBUG_STATS_OPTIONS = Object.freeze({ windowMs: 300000, includeRecent: false, includeKeys: false, includeNetworkData: false });
@@ -63,6 +82,9 @@ const FORMAT_NAMES = Object.freeze({
   gt: 'view.workspace.format.gt',
 });
 
+/** The engine key the "Auto sync" switch of the group `session` is bound to. */
+const AUTOSYNC_KEY = 'network.persistence.autosave';
+
 /** The ending of the workspace files of the design preview: a dropped one opens as a workspace. */
 const STUDIO_WORKSPACE_ENDING = '.helios-workspace';
 
@@ -79,6 +101,12 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
  * fold). `resolveTab` maps `documents` to `contents` and `debug` to
  * `history` with Diagnostics open.
  *
+ * Diagnostics is shown where the scope has documents, as the end of the
+ * History tab, or where the capability `debug` holds (the engine option
+ * `debug`, the Debug panel of 0.12). Where the History tab cannot be shown
+ * (no capability `documents`), Diagnostics stands at the end of the Overview
+ * tab, and `debug` gives `contents` with Diagnostics open.
+ *
  * Built once and patched in place: a rename, a save, a draft or a revert
  * patches the names and the revisions; nodes or edges added patch the
  * measures. A tab is drawn again only when what the scope can do changes.
@@ -88,7 +116,16 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
  * tab whose capabilities the scope lacks. The Workspace name row is drawn
  * when the scope has documents.
  *
- * Group ids: `names`, `measures`, `actions` (Overview); `network-file`,
+ * Without a document model (the interface was made with `documents: false`,
+ * or the storage gives none) and with an engine storage that keeps sessions,
+ * the Overview tab ends with the group `session`: the switch "Auto sync"
+ * (the engine key `network.persistence.autosave`), the sync status of the
+ * session and "Sync now", as the Data panel of 0.12 had them. With a
+ * document model the group is not drawn: the save state of the status bar,
+ * "Save workspace" and the drafts switch are its counterpart.
+ *
+ * Group ids: `names`, `measures`, `actions`, `session` (Overview, and
+ * `diagnostics` where History is not available); `network-file`,
  * `workspace-file`, `create` (Import); `revisions`, `diagnostics` (History).
  * Each is drawn by a method of its own, `render<Group>Group(ui, context)`,
  * which a subclass replaces to change one group.
@@ -135,14 +172,16 @@ export class HeliosWorkspaceView extends HeliosView {
   // The names, the measures and the revisions are patched (`refresh` and the document's events): only what the
   // scope can do draws a tab again.
   static refreshOn = ['capabilities'];
-  /** The state keys the view shows: the recovery draft switch and its own UI state, `workspace.*`. Read by the parity test. */
-  static keys = ['workspace'];
+  /** The state keys the view shows: the recovery draft switch and its own UI state, `workspace.*`, and the engine's auto sync switch. Read by the parity test. */
+  static keys = ['workspace', AUTOSYNC_KEY];
 
   /**
    * Maps the tab ids of other names to this view's: `documents` gives
-   * `contents`; `debug` gives `history` and opens the Diagnostics fold.
+   * `contents`; `debug` opens the Diagnostics fold and gives `history`, or
+   * `contents` where the panel cannot show the History tab (the scope has no
+   * capability `documents`, or the host hid the tab).
    * @param {string} tab
-   * @param {{ settings?: object | null }} [context]
+   * @param {{ settings?: object | null, panel?: object | null }} [context] - What the panel gives: its settings store, and the panel, whose capabilities decide about History.
    * @returns {string}
    */
   static resolveTab(tab, context) {
@@ -150,10 +189,11 @@ export class HeliosWorkspaceView extends HeliosView {
     if (!target) return tab;
     if (tab === 'debug') {
       const settings = context?.settings ?? null;
-      if (settings && !settings.entry?.(DIAGNOSTICS_KEY) && typeof settings.register === 'function') {
-        settings.register(DIAGNOSTICS_KEY, { ...DIAGNOSTICS_ENTRY });
-      }
+      ensureDiagnosticsKey(settings);
       if (settings?.entry?.(DIAGNOSTICS_KEY)) settings.set(DIAGNOSTICS_KEY, true, { source: 'ui' });
+      const panel = context?.panel ?? null;
+      const capabilities = typeof panel?.context === 'function' ? panel.context('capabilities') ?? null : null;
+      return historyAvailable(this, panel, capabilities) ? 'history' : 'contents';
     }
     return target;
   }
@@ -165,7 +205,7 @@ export class HeliosWorkspaceView extends HeliosView {
   #stopDocuments = null;
   // The Import tab while it is shown: its groups, which show the outline of a drag, and how many drag enters are open.
   #drop = null;
-  // `activate({ tab: 'debug' })` of a view on its own: the next History tab opens Diagnostics.
+  // `activate({ tab: 'debug' })` of a view on its own: the next Diagnostics group that is drawn opens its fold.
   #openDiagnostics = false;
 
   connected() {
@@ -202,6 +242,11 @@ export class HeliosWorkspaceView extends HeliosView {
     this.#drop = null;
   }
 
+  /**
+   * @param {string} key - The context key that changed.
+   * @param {unknown} [value] - Its new value.
+   * @param {unknown} [previous] - Its previous value.
+   */
   contextChanged(key, value, previous) {
     super.contextChanged(key, value, previous);
     if (key === 'documents') {
@@ -213,14 +258,19 @@ export class HeliosWorkspaceView extends HeliosView {
 
   /**
    * Draws a tab. `tab: 'documents'` and `tab: 'debug'` are mapped as by
-   * `resolveTab`; `debug` opens the Diagnostics fold.
+   * `resolveTab`; `debug` opens the Diagnostics fold, in the History tab or,
+   * where that tab is not available, in the Overview tab.
    * @param {object} [options] - As for `HeliosView.activate`.
    * @returns {void | Promise<void>}
    */
   activate(options = {}) {
     const tab = options?.tab ?? null;
     if (tab && TAB_ALIASES[tab]) {
-      if (tab === 'debug') this.#openDiagnostics = true;
+      if (tab === 'debug') {
+        this.#openDiagnostics = true;
+        const target = this.#historyAvailable() ? 'history' : 'contents';
+        return super.activate({ ...options, tab: target });
+      }
       return super.activate({ ...options, tab: TAB_ALIASES[tab] });
     }
     return super.activate(options);
@@ -243,13 +293,19 @@ export class HeliosWorkspaceView extends HeliosView {
   // --- Overview --------------------------------------------------------------
 
   /**
-   * The tab `contents`.
+   * The tab `contents`. Where the History tab is not available, the group
+   * `diagnostics` stands at its end.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context - What a draw is given: `{ signal, tab, params, view, panel, helios, settings }`.
-   * @returns {HTMLElement[]}
+   * @returns {Array<HTMLElement | null>}
    */
   renderContentsTab(ui, context) {
-    return [this.renderNamesGroup(ui, context), this.renderMeasuresGroup(ui, context), this.renderActionsGroup(ui, context)];
+    const groups = [
+      this.renderNamesGroup(ui, context), this.renderMeasuresGroup(ui, context), this.renderActionsGroup(ui, context),
+      this.renderSessionGroup(ui, context),
+    ];
+    if (!this.#historyAvailable()) groups.push(this.renderDiagnosticsGroup(ui, context));
+    return groups;
   }
 
   /**
@@ -356,6 +412,85 @@ export class HeliosWorkspaceView extends HeliosView {
     const group = ui.group({ id: 'actions', title: '' }, drafts, this.el('div', { class: 'helios-workspace-view__actions' }, arrange));
     group.setAttribute('aria-label', this.t('view.workspace.actions'));
     return group;
+  }
+
+  /**
+   * The group `session`, drawn only without a document model and with an
+   * engine storage that keeps sessions: the switch "Auto sync" bound to
+   * `network.persistence.autosave` (disabled, with the reason as its title,
+   * while the engine turned auto sync off for size), a status line
+   * (`role="status"`: "Syncing…", "Sync failed", "Unsynced positions", "Not
+   * synced yet." or "Last synced {time}.", and below it the reason auto sync
+   * is off) and "Sync now", which syncs what is pending
+   * (`helios.storage.sync`) and is busy while it runs. The status follows the
+   * storage's `change` events and is patched in place, at most once a frame.
+   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
+   * @param {object} context
+   * @returns {HTMLElement | null} `null` with a document model, or without a storage that keeps sessions.
+   */
+  renderSessionGroup(ui, context) {
+    const { signal } = context;
+    const storage = this.helios?.storage ?? null;
+    if (this.#documents() || storage?.capabilities?.sessions !== true || typeof storage.persistenceStatus !== 'function') return null;
+    const autosync = this.settings?.entry?.(AUTOSYNC_KEY) ? ui.setting(AUTOSYNC_KEY, { label: this.t('view.workspace.session.autoSync') }) : null;
+    const status = this.el('p', { class: 'helios-workspace-view__note helios-workspace-view__sync-status', role: 'status' });
+    const reason = this.el('p', { class: 'helios-workspace-view__note helios-workspace-view__sync-reason', hidden: true });
+    const syncNow = this.el(HeliosButton, { label: this.t('view.workspace.session.syncNow') });
+    syncNow.dataset.action = 'sync-now';
+    const shown = { disabled: null, title: null };
+    const sync = () => {
+      const next = this.#sessionStatus(storage.persistenceStatus());
+      if (status.textContent !== next.text) status.textContent = next.text;
+      if (reason.textContent !== next.reason) reason.textContent = next.reason;
+      if (reason.hidden !== !next.reason) reason.hidden = !next.reason;
+      if (autosync && (shown.disabled !== next.locked || shown.title !== next.reason)) {
+        shown.disabled = next.locked;
+        shown.title = next.reason;
+        autosync.props = { disabled: next.locked, title: next.reason };
+      }
+    };
+    const throttled = frameThrottle(sync);
+    storage.addEventListener('change', throttled, { signal });
+    signal.addEventListener('abort', () => throttled.cancel(), { once: true });
+    syncNow.addEventListener('helios-press', async () => {
+      if (syncNow.busy) return;
+      syncNow.busy = true;
+      try {
+        await this.syncSession();
+      } finally {
+        syncNow.busy = false;
+        sync();
+      }
+    }, { signal });
+    sync();
+    return ui.group({ id: 'session', title: this.t('view.workspace.session') },
+      autosync, status, reason, this.el('div', { class: 'helios-workspace-view__actions' }, syncNow));
+  }
+
+  /**
+   * Syncs the engine's current session now, as "Sync now" does: the network
+   * when it changed or was never stored, the positions when they changed, and
+   * a thumbnail with the network (`helios.storage.sync`). A notice says why
+   * it failed.
+   * @returns {Promise<boolean>} Whether the sync ran and succeeded.
+   */
+  async syncSession() {
+    const storage = this.helios?.storage ?? null;
+    if (typeof storage?.sync !== 'function') return false;
+    const networkData = storage.persistenceStatus?.()?.networkData ?? {};
+    const includeNetwork = networkData.networkDirty === true || networkData.savedAt == null;
+    try {
+      await storage.sync({
+        includeNetwork,
+        includePositions: networkData.positionsDirty === true,
+        captureThumbnail: includeNetwork ? 'auto' : false,
+        retention: { enabled: false },
+      });
+      return true;
+    } catch (error) {
+      this.context('notices')?.show(this.t('view.workspace.session.syncFailed', { message: messageOf(error) }), { kind: 'error', id: 'workspace.sync' });
+      return false;
+    }
   }
 
   // --- Import ----------------------------------------------------------------
@@ -484,8 +619,10 @@ export class HeliosWorkspaceView extends HeliosView {
   /**
    * The group `diagnostics`: a fold "Diagnostics" with the counts of the
    * last five minutes from `helios.storage.debugStats`, and "Refresh counts".
-   * Not drawn when the instance has no storage (the capability `storage`);
-   * hidden while no network is shown.
+   * Not drawn when the instance has no storage (the capability `storage`),
+   * nor when the scope has neither documents nor the capability `debug`;
+   * hidden while no network is shown. The fold opens when the tab `debug`
+   * is asked for, also while the group is shown.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement | null}
@@ -495,6 +632,7 @@ export class HeliosWorkspaceView extends HeliosView {
     const storage = this.helios?.storage ?? null;
     const capabilities = this.context('capabilities') ?? null;
     if (typeof storage?.debugStats !== 'function' || (capabilities && !capabilities.has('storage'))) return null;
+    if (capabilities && !capabilities.has('debug') && !capabilities.has('documents')) return null;
     const outputs = DIAGNOSTIC_ROWS.map(() => this.el('output', { class: 'helios-workspace-view__value' }));
     const read = () => {
       const stats = this.helios?.storage?.debugStats?.({ ...DEBUG_STATS_OPTIONS }) ?? {};
@@ -508,7 +646,21 @@ export class HeliosWorkspaceView extends HeliosView {
       this.el('p', { class: 'helios-workspace-view__heading', text: this.t('view.workspace.diagnostics.window') }),
       ...DIAGNOSTIC_ROWS.map(([label], index) => ui.row(this.t(label), outputs[index])),
       this.el('div', { class: 'helios-workspace-view__actions' }, ui.action(this.t('view.workspace.diagnostics.refresh'), read)));
-    if (this.#takeDiagnosticsWish()) fold.open = true;
+    if (this.#openDiagnostics) {
+      fold.open = true;
+      // A view on its own draws its tab again in the update that follows `activate`: the wish lasts until then.
+      this.updateComplete.then(() => { this.#openDiagnostics = false; });
+    }
+    // Asked for by `resolveTab('debug')`: now, or later while the group is shown.
+    const settings = this.settings;
+    ensureDiagnosticsKey(settings);
+    if (settings?.entry?.(DIAGNOSTICS_KEY)) {
+      this.watch([DIAGNOSTICS_KEY], (get) => {
+        if (get(DIAGNOSTICS_KEY) !== true) return;
+        fold.open = true;
+        settings.set(DIAGNOSTICS_KEY, false, { source: 'ui' });
+      }, signal);
+    }
     const group = ui.group({ id: 'diagnostics', title: '' }, fold);
     const sync = () => {
       const hidden = !this.#network();
@@ -725,16 +877,26 @@ export class HeliosWorkspaceView extends HeliosView {
     };
   }
 
-  // Whether the History tab is drawn with Diagnostics open: asked by `resolveTab('debug')` or `activate({ tab: 'debug' })`, once.
-  #takeDiagnosticsWish() {
-    let wish = this.#openDiagnostics;
-    this.#openDiagnostics = false;
-    const settings = this.settings;
-    if (settings?.entry?.(DIAGNOSTICS_KEY) && settings.get(DIAGNOSTICS_KEY) === true) {
-      wish = true;
-      settings.set(DIAGNOSTICS_KEY, false, { source: 'ui' });
-    }
-    return wish;
+  // What the group `session` shows for a persistence status: the status text, the reason auto sync is off, and
+  // whether the switch is locked (the engine turned auto sync off, or network persistence is off).
+  #sessionStatus(status) {
+    const networkData = status?.networkData ?? {};
+    const savedAt = Number(networkData.savedAt);
+    const saved = Number.isFinite(savedAt) && savedAt > 0 ? this.#time(savedAt) : null;
+    let text;
+    if (status?.syncing === true || networkData.status === 'syncing') text = this.t('view.workspace.session.syncing');
+    else if (status?.sessionSync?.status === 'error' || status?.lastError || networkData.remoteWarning) text = this.t('view.workspace.session.failed');
+    else if (networkData.positionsDirty === true) text = this.t('view.workspace.session.unsyncedPositions');
+    else if (!saved) text = this.t('view.workspace.session.notSynced');
+    else text = this.t('view.workspace.session.lastSynced', { time: saved.short });
+    const off = networkData.autosyncDisabled === true;
+    const reason = off ? String(networkData.autosyncDisabledReason?.message || this.t('view.workspace.session.autosyncOff')) : '';
+    return { text, reason, locked: off || networkData.enabled === false };
+  }
+
+  // Whether the History tab can be shown here: the panel's tabs and the scope's capabilities say.
+  #historyAvailable() {
+    return historyAvailable(this.constructor, this.panel?.spec ? this.panel : null, this.context('capabilities') ?? null);
   }
 
   // A dialog belongs to the scope: the panel that holds the view, or the view itself.

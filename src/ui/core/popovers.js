@@ -111,8 +111,9 @@ export class PopoverStack {
     const signal = controller.signal;
     // A press anywhere else closes the popover. The press itself goes on to what was pressed.
     doc.addEventListener('pointerdown', (event) => this.#closeOutside(event.composedPath()[0] ?? event.target, 'outside'), { capture: true, signal });
-    // Focus that moves elsewhere (Tab, or code) closes it too.
-    doc.addEventListener('focusin', (event) => this.#closeOutside(event.target, 'focus'), { capture: true, signal });
+    // Focus that moves elsewhere (Tab, or code) closes it too. The first node of the path is what took focus,
+    // also inside a shadow root, where the document sees the event at the root's host.
+    doc.addEventListener('focusin', (event) => this.#closeOutside(event.composedPath()[0] ?? event.target, 'focus'), { capture: true, signal });
     // Escape closes the topmost one only. What has focus is asked first: a field
     // that used the key (to leave an edit) keeps the popover open.
     doc.addEventListener('keydown', (event) => {

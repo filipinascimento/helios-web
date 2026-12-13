@@ -121,12 +121,10 @@ test.describe('the document model with a real engine', () => {
     // Known engine issue, reported to the lead: every `helios.loadNetwork` (which `open`, `revert` and `importFile`
     // call) logs "Scheduler lifecycle listener failed RangeError: Paused duration must rebase the transition clock"
     // from LabelTransitionManager.rebaseTime when replaceNetwork restarts the scheduler. It happens with the engine
-    // alone, without the controller (Firefox prints the error as "JSHandle@object"). Two notes are the browser's,
-    // not the page's: the GPU driver's performance notes (Chromium), and Firefox's parser note about the 0.12 file
-    // src/ui/HeliosUI.js, which the fixture's library imports.
+    // alone, without the controller (Firefox prints the error as "JSHandle@object"). One note is the browser's,
+    // not the page's: the GPU driver's performance notes (Chromium).
     const engineIssue = (text) => text.startsWith('Scheduler lifecycle listener failed ');
-    const browserNote = (text) => text.startsWith('[.WebGL-')
-      || (text.includes('unreachable code after return statement') && text.includes('/src/ui/HeliosUI.js'));
+    const browserNote = (text) => text.startsWith('[.WebGL-');
     if (watch.warnings.some(engineIssue)) test.info().annotations.push({ type: 'engine-issue', description: 'LabelTransitionManager.rebaseTime warns on loadNetwork' });
     expect(watch.warnings.filter((text) => !engineIssue(text) && !browserNote(text))).toEqual([]);
   });

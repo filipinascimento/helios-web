@@ -15,6 +15,7 @@ import { contextOf } from '../core/context.js';
 import { acceptOf } from '../core/files.js';
 import { resolveString } from '../core/strings.js';
 import { openGenerateDialog, openImportTablesDialog, openNewWorkspaceDialog } from './createDialogs.js';
+import { confirmNetworkLoad, confirmUnsyncedSession } from './networkConfirm.js';
 
 /**
  * @typedef {object} BuiltinCommand
@@ -89,9 +90,17 @@ const hasPanel = (workspace, id) => Boolean((workspace.registry ?? contextOf(wor
 
 /**
  * Asks for a network file and shows it. Used by the command `network.open`.
+ *
+ * With a document model the file goes into the documents (`loadFile`) and
+ * nothing is asked. Without one the network replaces the engine's session,
+ * so the 0.12 questions are asked as its Load button asked them: "Open
+ * Network" before the file chooser when the session has work that is not
+ * synced (with the file's name when the file was given), and, should the
+ * engine fail to sync the session it leaves, whether to go on anyway
+ * (`loadNetwork`'s `confirmUnsyncedSession`).
  * @param {import('./HeliosWorkspace.js').HeliosWorkspace} workspace
  * @param {{ file?: File | Blob | null }} [argument] - `file`: a file that was chosen already (dropped on a panel, for example); the chooser is not shown then.
- * @returns {Promise<boolean>} Whether a network was opened. `false` when the user chose no file, or one whose name is not that of a network file (a notice says so).
+ * @returns {Promise<boolean>} Whether a network was opened. `false` when the user chose no file, one whose name is not that of a network file (a notice says so), or did not confirm.
  */
 async function openNetworkFile(workspace, argument) {
   const helios = workspace.helios;
@@ -99,6 +108,9 @@ async function openNetworkFile(workspace, argument) {
   const strings = contextOf(workspace, 'strings');
   const formats = typeof helios.networkFileFormats === 'function' ? helios.networkFileFormats() : [];
   const given = argument?.file ?? null;
+  const documents = contextOf(workspace, 'documents');
+  const model = typeof documents?.loadFile === 'function';
+  if (!model && !given && !(await confirmNetworkLoad(workspace))) return false;
   const file = given ?? await files?.open({ accept: acceptOf(formats), purpose: 'network' }) ?? null;
   if (!file) return false;
   const name = typeof file.name === 'string' ? file.name : '';
@@ -108,9 +120,15 @@ async function openNetworkFile(workspace, argument) {
     contextOf(workspace, 'notices')?.show(resolveString(strings, 'command.network.open.unknown', { name: name || '?' }), { kind: 'warning' });
     return false;
   }
-  const documents = contextOf(workspace, 'documents');
-  if (typeof documents?.loadFile === 'function') await documents.loadFile(file, format);
-  else await helios.loadNetwork(file, { format, showLoadingOverlay: true });
+  if (model) await documents.loadFile(file, format);
+  else {
+    if (given && !(await confirmNetworkLoad(workspace, { sourceName: name || null }))) return false;
+    await helios.loadNetwork(file, {
+      format,
+      showLoadingOverlay: true,
+      confirmUnsyncedSession: (detail) => confirmUnsyncedSession(workspace, { ...detail, sourceName: name || null }),
+    });
+  }
   if (hasPanel(workspace, DATA_PANEL)) workspace.open(DATA_PANEL, { tab: DATA_NODES_TAB });
   contextOf(workspace, 'notices')?.show(resolveString(strings, 'command.network.open.done', { name: name || format }), { kind: 'success' });
   return true;

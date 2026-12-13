@@ -317,3 +317,193 @@ test('slots-12: the options are checked', async () => {
   await assert.rejects(storage.restoreSession('doc', { slot: 'previous' }), TypeError);
   storage.destroy();
 });
+
+// The switch for the storage's automatic writes of the current session (`session.autosave`, `setSessionAutosave`).
+function autosaveSetup() {
+  const listeners = new Map();
+  const base = setup();
+  const { store, calls, engine } = base;
+  base.storage.destroy();
+  let storage = null;
+  const helios = {
+    on(type, listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+      return () => set.delete(listener);
+    },
+    serializeVisualizationStateAsync: async () => createPersistenceEnvelope(PERSISTENCE_KINDS.visualization, {
+      storageState: storage.serializeSnapshot(),
+      networkSource: { baseName: `net-${engine.version}`, name: `net-${engine.version}`, nodeCount: engine.nodes, edgeCount: engine.nodes },
+    }),
+    savePortableNetwork: async () => {
+      calls.networkSaves += 1;
+      return Uint8Array.from([engine.version]);
+    },
+  };
+  storage = new BrowserStorageManager({
+    helios,
+    sessionId: 'doc',
+    sessionStore: new SessionStore({ store }),
+    autosyncMinIntervalMs: 0,
+    autosyncInteractionIdleMs: 0,
+    sessionThumbnail: false,
+    sessionSyncTimingLog: false,
+    restore: false,
+  });
+  storage.states.register(null, 'doc.size', { value: { default: 1, type: 'number' } });
+  const edit = (value) => storage.states.set('doc.size.value', value, { source: 'ui', reason: 'test-edit', debounceMs: 5 });
+  const emit = (type, detail) => { for (const listener of listeners.get(type) ?? []) listener({ type, detail }); };
+  return { store, calls, engine, storage, edit, emit };
+}
+
+// An interface that keeps the sessions as its documents opens the session of the visit while it is built, before the
+// instance comes to `restoreActiveSession`. The instance must not load it a second time.
+test('the start: restoreActiveSession does not load again a session that was restored before it; a later call restores', async () => {
+  const first = setup();
+  await first.storage.saveSession({ id: 'doc', includeNetwork: true });
+  // A second visit: a new storage with the same records, which restores the session as an interface does.
+  const second = setup();
+  for (const [id, record] of first.store.records) second.store.records.set(id, structuredClone(record));
+  const restored = await second.storage.restoreSession('doc', { slot: 'saved' });
+  assert.ok(restored);
+  assert.equal(second.calls.loads.length, 1);
+  // The start of the instance: the session is shown already, and the same envelope is the answer.
+  assert.equal(await second.storage.restoreActiveSession({ restoreNetwork: true }), restored);
+  assert.equal(second.calls.loads.length, 1);
+  // Only the first call looks at what was shown before it: a host that asks later gets a restore.
+  assert.ok(await second.storage.restoreActiveSession({ restoreNetwork: true }));
+  assert.equal(second.calls.loads.length, 2);
+  second.storage.destroy();
+  first.storage.destroy();
+});
+
+test('the start: restoreActiveSession does not load a session the interface saved explicitly before it', async () => {
+  const { calls, storage } = setup();
+  // A first visit: the interface creates the document of the visit with an explicit save.
+  assert.ok(await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true }));
+  assert.equal(await storage.restoreActiveSession({ restoreNetwork: true }), null);
+  assert.equal(calls.loads.length, 0);
+  // Later the session is restored on request.
+  assert.ok(await storage.restoreActiveSession({ restoreNetwork: true }));
+  assert.equal(calls.loads.length, 1);
+  storage.destroy();
+});
+
+test('the start: without an earlier restore or explicit save restoreActiveSession restores, as in 0.12', async () => {
+  const first = setup();
+  await first.storage.saveSession({ id: 'doc', includeNetwork: true });
+  const second = setup();
+  for (const [id, record] of first.store.records) second.store.records.set(id, structuredClone(record));
+  assert.ok(await second.storage.restoreActiveSession({ restoreNetwork: true }));
+  assert.equal(second.calls.loads.length, 1);
+  // A save that is not explicit (the manifest the start writes) is no reason to skip either.
+  const third = setup();
+  await third.storage.saveSession({ id: 'doc', includeNetwork: true });
+  assert.ok(await third.storage.restoreActiveSession({ restoreNetwork: true }));
+  assert.equal(third.calls.loads.length, 1);
+  first.storage.destroy();
+  second.storage.destroy();
+  third.storage.destroy();
+});
+
+test('the session autosave switch (1): by default the storage writes by itself, as before', async () => {
+  const { store, storage, edit } = autosaveSetup();
+  assert.equal(storage.sessionAutosave, true);
+  assert.equal(storage.states.get('session.autosave'), true);
+  assert.equal(storage.persistenceStatus().sessionSync.autosave, true);
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true });
+  store.puts.length = 0;
+  edit(2);
+  await wait(60);
+  assert.deepEqual(store.puts, ['doc::draft']);
+  storage.destroy();
+});
+
+test('the session autosave switch (2): off, no edit of any kind writes, and the changes stay tracked', async () => {
+  const { store, storage, edit, emit, calls } = autosaveSetup();
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true });
+  const changes = [];
+  storage.addEventListener('change', (event) => changes.push(event.detail));
+  assert.equal(storage.setSessionAutosave(false), false);
+  assert.equal(storage.states.get('session.autosave'), false);
+  assert.ok(changes.some((detail) => detail.reason === 'session-autosave' && detail.autosave === false));
+  // Not stored with the session's state: the host keeps the preference.
+  assert.equal(storage.states.overrideKeys().includes('session.autosave'), false);
+  store.puts.length = 0;
+  const networkSaves = calls.networkSaves;
+  edit(2);
+  emit('camera:move', { origin: 'interaction', action: 'pan' });
+  storage.markNetworkDirty('add-nodes');
+  storage.markPositionsDirty('layout-update');
+  await wait(900);
+  assert.deepEqual(store.puts, []);
+  assert.equal(calls.networkSaves, networkSaves);
+  assert.equal(storage._sessionAutosaveTimer, null);
+  const status = storage.persistenceStatus();
+  assert.equal(status.networkData.dirty, true);
+  assert.equal(status.networkData.networkDirty, true);
+  assert.equal(status.networkData.positionsDirty, true);
+  assert.equal(status.sessionSync.autosave, false);
+  assert.equal(storage.pendingStateChangeCount() > 0, true);
+  storage.destroy();
+});
+
+test('the session autosave switch (3): off, an explicit sync or save writes what is pending', async () => {
+  const { store, storage, edit, calls } = autosaveSetup();
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true });
+  storage.setSessionAutosave(false);
+  store.puts.length = 0;
+  edit(3);
+  storage.markNetworkDirty('add-nodes');
+  await storage.sync();
+  assert.ok(store.puts.includes('doc::draft'));
+  assert.equal(overrideOf(await storage.getSession('doc', { slot: 'draft' })), 3);
+  assert.equal(calls.networkSaves, 2);
+  assert.equal(storage.persistenceStatus().networkData.networkDirty, false);
+  // Nothing is left to write: turning it on again writes nothing.
+  store.puts.length = 0;
+  storage.setSessionAutosave(true);
+  await wait(60);
+  assert.deepEqual(store.puts, []);
+  // An explicit save writes the state change made while off.
+  storage.setSessionAutosave(false);
+  edit(4);
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: false });
+  assert.equal(overrideOf(await storage.getSession('doc')), 4);
+  assert.equal(storage.pendingStateChangeCount(), 0);
+  storage.destroy();
+});
+
+test('the session autosave switch (4): on again, the pending write happens; a write scheduled before it was switched off is held', async () => {
+  const { store, storage, edit } = autosaveSetup();
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true });
+  store.puts.length = 0;
+  edit(5);
+  // Scheduled (5 ms), then switched off before it runs.
+  storage.setSessionAutosave(false);
+  await wait(60);
+  assert.deepEqual(store.puts, []);
+  storage.setSessionAutosave(true);
+  assert.equal(storage.sessionAutosave, true);
+  await wait(900);
+  assert.deepEqual(store.puts, ['doc::draft']);
+  assert.equal(overrideOf(await storage.getSession('doc', { slot: 'draft' })), 5);
+  assert.equal(storage.pendingStateChangeCount(), 0);
+  storage.destroy();
+});
+
+test('the session autosave switch (5): the state key drives the switch, as a bound setting does', async () => {
+  const { store, storage, edit } = autosaveSetup();
+  await storage.saveSession({ id: 'doc', explicit: true, includeNetwork: true });
+  storage.states.set('session.autosave', false, { source: 'ui', autosave: false });
+  assert.equal(storage.sessionAutosave, false);
+  store.puts.length = 0;
+  edit(7);
+  await wait(60);
+  assert.deepEqual(store.puts, []);
+  storage.states.set('session.autosave', true, { source: 'ui', autosave: false });
+  await wait(900);
+  assert.deepEqual(store.puts, ['doc::draft']);
+  storage.destroy();
+});

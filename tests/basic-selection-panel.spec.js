@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 async function waitForExample(page) {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=180');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=180&interface=studio&documents=0');
   await page.waitForFunction(() => {
     const diag = window.__HELIOS_DIAGNOSTICS__;
     return diag && (diag.ready || diag.error);
@@ -9,6 +9,7 @@ async function waitForExample(page) {
   const diagnostics = await page.evaluate(() => window.__HELIOS_DIAGNOSTICS__);
   expect(diagnostics.error ?? null).toBeNull();
   expect(diagnostics.ready).toBe(true);
+  await page.evaluate(async () => { await window.__heliosUI.ready; });
 }
 
 async function findNodeHits(page, count = 2) {
@@ -122,7 +123,7 @@ async function findEdgeOnlyHit(page) {
 
 async function dispatchCanvasEvent(page, { type, x, y, shiftKey = false }) {
   await page.evaluate(({ type: eventType, x: canvasX, y: canvasY, shiftKey: useShift }) => {
-    const canvas = document.querySelector('canvas.helios-layer-canvas3d, canvas');
+    const canvas = window.__helios.layers.canvas;
     if (!canvas) throw new Error('Canvas not found');
     const rect = canvas.getBoundingClientRect();
     const clientX = rect.left + canvasX;
@@ -210,21 +211,37 @@ async function countNodePickPixels(page, nodeIndex) {
   }, nodeIndex);
 }
 
-function subpanelForHeader(header) {
-  return header.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " helios-ui-subpanel ")][1]');
+// The Inspect & select panel at a tab: `inspect`, `select`, `filter` or `states`.
+async function openInspect(page, tab) {
+  await page.evaluate((id) => window.__heliosUI.open('inspect', { tab: id }), tab);
+  const panel = page.locator('[panel-id="inspect"]').first();
+  await expect(panel.getByRole('tab', { selected: true })).toHaveText({ inspect: 'Inspector', select: 'Selection', filter: 'Filters', states: 'Interaction styles' }[tab]);
+  return panel;
+}
+
+// A fold of the panel, by its title.
+function foldFor(panel, title) {
+  return panel.locator('details').filter({ has: panel.page().locator('summary', { hasText: title }) }).first();
 }
 
 async function ensureSectionExpanded(panel, title) {
-  const header = panel.locator('button.helios-ui-subpanel__header', { hasText: title }).first();
-  const subpanel = subpanelForHeader(header);
-  if ((await subpanel.getAttribute('data-collapsed')) === 'true') {
-    await header.click();
+  const fold = foldFor(panel, title);
+  if (!(await fold.evaluate((details) => details.open))) {
+    await fold.locator('summary').first().click();
   }
-  await expect(subpanel).toHaveAttribute('data-collapsed', 'false');
+  await expect(fold).toHaveAttribute('open', '');
+}
+
+// The count of the Selection tab: the 0.12 panel showed it beside its interaction settings.
+async function expectStatus(page, text, returnTo = 'states') {
+  const panel = await openInspect(page, 'select');
+  await expect(panel.getByRole('status')).toHaveText(text);
+  if (returnTo) await openInspect(page, returnTo);
 }
 
 test.describe('main app selection panel', () => {
   test('selection panel binds to SelectionBehavior instead of owning selection logic', async ({ page }) => {
+    test.skip(true, 'Checks the 0.12 panel object window.__heliosSelectionPanel, which the new interface does not create; the binding of the new view to the behaviors is checked by ui-views-inspect.spec.js ("the Interaction styles rows are bound to the engine\'s keys and follow them").');
     await waitForExample(page);
 
     await expect.poll(async () => page.evaluate(() => ({
@@ -245,38 +262,33 @@ test.describe('main app selection panel', () => {
   test('specializes node picking down to click-only when all node-hover features are disabled', async ({ page }) => {
     await waitForExample(page);
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    const panel = await openInspect(page, 'states');
     await expect(panel).toBeVisible();
-    await ensureSectionExpanded(panel, 'Style');
-    await ensureSectionExpanded(panel, 'Interaction');
+    await ensureSectionExpanded(panel, 'Connected edges');
+    await ensureSectionExpanded(panel, 'Hover labels & draw order');
 
-    const nodeHoverToggle = panel.locator('[role="switch"][aria-label="Node hover highlight"]').first();
-    const hoverLabelToggle = panel.locator('[role="switch"][aria-label="Hover label"]').first();
-    const hoverConnectedEdgesToggle = panel.locator('[role="switch"][aria-label="Connected edges on hover"]').first();
+    const nodeHoverToggle = panel.getByRole('switch', { name: 'Hover nodes', exact: true });
+    const hoverLabelToggle = panel.getByRole('switch', { name: 'Hover label', exact: true });
+    const hoverConnectedEdgesToggle = panel.getByRole('switch', { name: 'On hover', exact: true });
 
     await nodeHoverToggle.click();
     await hoverLabelToggle.click();
     await hoverConnectedEdgesToggle.click();
 
     await expect.poll(async () => page.evaluate(() => ({
-      nodeClick: window.__heliosSelectionPanel?.selectionState?.nodeClick ?? null,
-      nodeHover: window.__heliosSelectionPanel?.hoverState?.nodeHover ?? null,
-      hoverLabel: window.__heliosSelectionPanel?.hoverState?.hoverLabel ?? null,
-      hoverConnectedEdges: window.__heliosSelectionPanel?.hoverState?.hoverConnectedEdges ?? null,
+      nodeClick: window.__helios?.behavior?.selection?.state?.nodeClick ?? null,
+      nodeHover: window.__helios?.behavior?.hover?.state?.nodeHover ?? null,
+      hoverLabel: window.__helios?.behavior?.hover?.state?.hoverLabel ?? null,
+      hoverConnectedEdges: window.__helios?.behavior?.hover?.state?.hoverConnectedEdges ?? null,
       nodeHoverEnabled: window.__helios?._picking?.node?.hoverEnabled ?? null,
-      status: document
-        .querySelector('.helios-ui-panel[data-panel-id="helios-ui-selection"] .helios-ui-selection__status')
-        ?.innerText
-        ?.replace(/\s+/g, ' ')
-        ?.trim() ?? null,
     }))).toEqual({
       nodeClick: true,
       nodeHover: false,
       hoverLabel: false,
       hoverConnectedEdges: false,
       nodeHoverEnabled: false,
-      status: 'Status: 0 nodes 0 edges',
     });
+    await expectStatus(page, '0 nodes · 0 edges');
 
     const [nodeHit] = await findNodeHits(page, 1);
     expect(nodeHit).toBeTruthy();
@@ -284,65 +296,55 @@ test.describe('main app selection panel', () => {
     await dispatchCanvasEvent(page, { type: 'pointermove', x: nodeHit.x, y: nodeHit.y });
 
     await expect.poll(async () => page.evaluate(() => ({
-      hoveredNode: window.__heliosSelectionPanel?.hoverState?.hoveredNode ?? -1,
+      hoveredNode: window.__helios?.behavior?.hover?.state?.hoveredNode ?? -1,
       pickingHoverKind: window.__helios?._picking?.hover?.kind ?? null,
       pickingHoverIndex: window.__helios?._picking?.hover?.index ?? -1,
-      status: document
-        .querySelector('.helios-ui-panel[data-panel-id="helios-ui-selection"] .helios-ui-selection__status')
-        ?.innerText
-        ?.replace(/\s+/g, ' ')
-        ?.trim() ?? null,
     }))).toEqual({
       hoveredNode: -1,
       pickingHoverKind: null,
       pickingHoverIndex: -1,
-      status: 'Status: 0 nodes 0 edges',
     });
+    await expectStatus(page, '0 nodes · 0 edges');
   });
 
   test('ships the expected selection defaults and distinct state styles', async ({ page }) => {
     await waitForExample(page);
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    // The folds start closed: those of the Selection tab, then those of the Interaction styles tab.
+    let panel = await openInspect(page, 'select');
+    await expect(foldFor(panel, 'Selection updates')).not.toHaveAttribute('open', '');
+    await expect(foldFor(panel, 'Saved selections')).not.toHaveAttribute('open', '');
+    panel = await openInspect(page, 'states');
     await expect(panel).toBeVisible();
-
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Selectors' }).first())).toHaveAttribute('data-collapsed', 'true');
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Style' }).first())).toHaveAttribute('data-collapsed', 'true');
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Interaction' }).first())).toHaveAttribute('data-collapsed', 'true');
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Selected' }).first())).toHaveAttribute('data-collapsed', 'true');
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Highlight' }).first())).toHaveAttribute('data-collapsed', 'true');
-    await expect(subpanelForHeader(panel.locator('button.helios-ui-subpanel__header', { hasText: 'Other Elements' }).first())).toHaveAttribute('data-collapsed', 'true');
+    await expect(foldFor(panel, 'Color & visibility')).not.toHaveAttribute('open', '');
+    await expect(foldFor(panel, 'Connected edges')).not.toHaveAttribute('open', '');
+    await expect(foldFor(panel, 'Hover labels & draw order')).not.toHaveAttribute('open', '');
 
     await expect.poll(async () => page.evaluate(() => ({
-      hoverLabel: window.__heliosSelectionPanel?.hoverState?.hoverLabel ?? null,
-      hoverLabelSource: window.__heliosSelectionPanel?.hoverState?.hoverLabelSource ?? null,
-      nodeClick: window.__heliosSelectionPanel?.selectionState?.nodeClick ?? null,
-      nodeHover: window.__heliosSelectionPanel?.hoverState?.nodeHover ?? null,
-      edgeClick: window.__heliosSelectionPanel?.selectionState?.edgeClick ?? null,
-      edgeHover: window.__heliosSelectionPanel?.hoverState?.edgeHover ?? null,
-      hoverConnectedEdges: window.__heliosSelectionPanel?.hoverState?.hoverConnectedEdges ?? null,
-      highlightConnectedEdges: window.__heliosSelectionPanel?.hoverState?.highlightConnectedEdges ?? null,
-      hoverAffectsOtherElements: window.__heliosSelectionPanel?.hoverState?.hoverAffectsOtherElements ?? null,
-      selectedConnectedEdges: window.__heliosSelectionPanel?.selectionState?.selectedConnectedEdges ?? null,
+      hoverLabel: window.__helios?.behavior?.hover?.state?.hoverLabel ?? null,
+      hoverLabelSource: window.__helios?.behavior?.hover?.state?.hoverLabelSource ?? null,
+      nodeClick: window.__helios?.behavior?.selection?.state?.nodeClick ?? null,
+      nodeHover: window.__helios?.behavior?.hover?.state?.nodeHover ?? null,
+      edgeClick: window.__helios?.behavior?.selection?.state?.edgeClick ?? null,
+      edgeHover: window.__helios?.behavior?.hover?.state?.edgeHover ?? null,
+      hoverConnectedEdges: window.__helios?.behavior?.hover?.state?.hoverConnectedEdges ?? null,
+      highlightConnectedEdges: window.__helios?.behavior?.hover?.state?.highlightConnectedEdges ?? null,
+      hoverAffectsOtherElements: window.__helios?.behavior?.hover?.state?.hoverAffectsOtherElements ?? null,
+      selectedConnectedEdges: window.__helios?.behavior?.selection?.state?.selectedConnectedEdges ?? null,
       labelsMode: window.__helios.labels?.()?.mode ?? null,
       maxVisible: window.__helios.labels?.()?.maxVisible ?? null,
-      otherSelectedNodeTone: window.__heliosSelectionPanel?.selectionState?.otherSelectedNodeTone ?? null,
-      otherSelectedEdgeTone: window.__heliosSelectionPanel?.selectionState?.otherSelectedEdgeTone ?? null,
-      otherSelectedNodeStyle: window.__heliosSelectionPanel?.selectionState?.otherSelectedNodeStyle ?? null,
-      otherSelectedEdgeStyle: window.__heliosSelectionPanel?.selectionState?.otherSelectedEdgeStyle ?? null,
-      otherHighlightNodeTone: window.__heliosSelectionPanel?.hoverState?.otherHighlightNodeTone ?? null,
-      otherHighlightEdgeTone: window.__heliosSelectionPanel?.hoverState?.otherHighlightEdgeTone ?? null,
-      otherHighlightNodeStyle: window.__heliosSelectionPanel?.hoverState?.otherHighlightNodeStyle ?? null,
-      otherHighlightEdgeStyle: window.__heliosSelectionPanel?.hoverState?.otherHighlightEdgeStyle ?? null,
+      otherSelectedNodeTone: window.__helios?.behavior?.selection?.state?.otherSelectedNodeTone ?? null,
+      otherSelectedEdgeTone: window.__helios?.behavior?.selection?.state?.otherSelectedEdgeTone ?? null,
+      otherSelectedNodeStyle: window.__helios?.behavior?.selection?.state?.otherSelectedNodeStyle ?? null,
+      otherSelectedEdgeStyle: window.__helios?.behavior?.selection?.state?.otherSelectedEdgeStyle ?? null,
+      otherHighlightNodeTone: window.__helios?.behavior?.hover?.state?.otherHighlightNodeTone ?? null,
+      otherHighlightEdgeTone: window.__helios?.behavior?.hover?.state?.otherHighlightEdgeTone ?? null,
+      otherHighlightNodeStyle: window.__helios?.behavior?.hover?.state?.otherHighlightNodeStyle ?? null,
+      otherHighlightEdgeStyle: window.__helios?.behavior?.hover?.state?.otherHighlightEdgeStyle ?? null,
       nodeNoStateEnabled: window.__helios.renderer?.graphLayer?.nodeNoStateStyleEnabled ?? null,
       edgeNoStateEnabled: window.__helios.renderer?.graphLayer?.edgeNoStateStyleEnabled ?? null,
       propagateHoveredNodeToEdges: window.__helios.renderer?.graphLayer?.propagateHoveredNodeToEdges ?? null,
       propagateSelectedNodesToEdges: window.__helios.renderer?.graphLayer?.propagateSelectedNodesToEdges ?? null,
-      status: document
-        .querySelector('.helios-ui-panel[data-panel-id="helios-ui-selection"] .helios-ui-selection__status')
-        ?.innerText
-        ?.replace(/\s+/g, ' ')
-        ?.trim() ?? null,
     }))).toEqual({
       hoverLabel: true,
       hoverLabelSource: 'auto',
@@ -398,8 +400,8 @@ test.describe('main app selection panel', () => {
       edgeNoStateEnabled: false,
       propagateHoveredNodeToEdges: true,
       propagateSelectedNodesToEdges: true,
-      status: 'Status: 0 nodes 0 edges',
     });
+    await expectStatus(page, '0 nodes · 0 edges');
 
     const styles = await page.evaluate(() => ({
       selectedNode: window.__helios.nodeStateStyle?.('SELECTED'),
@@ -422,29 +424,26 @@ test.describe('main app selection panel', () => {
     expect(styles.highlightedEdge.opacityMul).toBeCloseTo(50, 3);
     expect(styles.highlightedEdge.widthMul).toBeCloseTo(1.25, 1);
 
-    await ensureSectionExpanded(panel, 'Style');
-    await ensureSectionExpanded(panel, 'Selected');
-    await ensureSectionExpanded(panel, 'Interaction');
+    // The Emphasis editor at "Selected" and "Nodes", then "Edges".
+    await panel.getByRole('combobox', { name: 'State', exact: true }).selectOption({ label: 'Selected' });
+    await panel.getByRole('radio', { name: 'Nodes', exact: true }).click();
+    await ensureSectionExpanded(panel, 'Connected edges');
 
-    const selectedHeader = panel.locator('button.helios-ui-subpanel__header', { hasText: 'Selected' });
-    const selectedSubpanel = subpanelForHeader(selectedHeader);
-    const selectedSizeRow = selectedSubpanel.locator('.helios-ui-row:has(.helios-ui-label__title:has-text("Size"))').first();
-    const selectedSizeInput = selectedSizeRow.locator('input[type="number"]').first();
+    const selectedSizeInput = panel.getByRole('spinbutton', { name: 'Size', exact: true });
     await selectedSizeInput.fill('2.1');
-    await selectedSizeInput.dispatchEvent('change');
+    await selectedSizeInput.press('Enter');
 
     await expect.poll(async () => page.evaluate(() => window.__helios.nodeStateStyle?.('SELECTED')?.sizeMul ?? null)).toBeCloseTo(2.1, 1);
 
-    const selectedEdgeOpacityRow = selectedSubpanel.locator(
-      '.helios-ui-row[data-helios-selection-style-target="edge"][data-helios-selection-style-property="opacityMul"]',
-    ).first();
-    await expect(selectedEdgeOpacityRow).toBeVisible();
-    const selectedEdgeOpacityInput = selectedEdgeOpacityRow.locator('input[type="number"]').first();
-    const selectedEdgeOpacitySlider = selectedEdgeOpacityRow.locator('input[type="range"]').first();
+    await panel.getByRole('radio', { name: 'Edges', exact: true }).click();
+    const selectedEdgeOpacityInput = panel.getByRole('spinbutton', { name: 'Opacity gain', exact: true });
+    const selectedEdgeOpacitySlider = panel.getByRole('slider', { name: 'Opacity gain slider', exact: true });
+    await expect(selectedEdgeOpacityInput).toBeVisible();
     await expect(selectedEdgeOpacityInput).not.toHaveAttribute('max', /.+/);
-    await expect(selectedEdgeOpacitySlider).toHaveAttribute('max', '5');
+    // The slider's end: 0.12 suggested 0 to 5; the new editor's slider is 0 to 3 (11, section 4, Emphasis, "Opacity gain").
+    await expect(selectedEdgeOpacitySlider).toHaveAttribute('aria-valuemax', '3');
     await selectedEdgeOpacityInput.fill('1000');
-    await selectedEdgeOpacityInput.dispatchEvent('change');
+    await selectedEdgeOpacityInput.press('Enter');
 
     await expect.poll(async () => page.evaluate(() => window.__helios.edgeStateStyle?.('SELECTED')?.opacityMul ?? null)).toBe(1000);
 
@@ -477,7 +476,7 @@ test.describe('main app selection panel', () => {
     const firstSelectedHit = (await findNodeHits(page, 180)).find(hit => hit.index === nodeHits[0].index);
     expect(firstSelectedHit).toBeDefined();
     await dispatchCanvasEvent(page, { type: 'pointermove', x: firstSelectedHit.x, y: firstSelectedHit.y });
-    await expect.poll(async () => page.evaluate(() => window.__heliosSelectionPanel?.hoverState?.hoveredNode ?? -1)).toBe(nodeHits[0].index);
+    await expect.poll(async () => page.evaluate(() => window.__helios?.behavior?.hover?.state?.hoveredNode ?? -1)).toBe(nodeHits[0].index);
 
     await expect.poll(async () => page.evaluate(() => {
       const config = window.__helios.labels?.() ?? null;
@@ -492,14 +491,14 @@ test.describe('main app selection panel', () => {
       maxVisible: 120,
     });
 
-    const edgeClickToggle = panel.locator('[role="switch"][aria-label="Edge click selection"]').first();
-    const edgeHoverToggle = panel.locator('[role="switch"][aria-label="Edge hover highlight"]').first();
+    const edgeClickToggle = panel.getByRole('switch', { name: 'Select edges on click', exact: true });
+    const edgeHoverToggle = panel.getByRole('switch', { name: 'Hover edges', exact: true });
     await edgeClickToggle.click();
     await edgeHoverToggle.click();
 
     await expect.poll(async () => page.evaluate(() => ({
-      edgeClick: window.__heliosSelectionPanel?.selectionState?.edgeClick ?? false,
-      edgeHover: window.__heliosSelectionPanel?.hoverState?.edgeHover ?? false,
+      edgeClick: window.__helios?.behavior?.selection?.state?.edgeClick ?? false,
+      edgeHover: window.__helios?.behavior?.hover?.state?.edgeHover ?? false,
       edgePicking: window.__helios?._picking?.edge?.enabled ?? false,
     }))).toEqual({
       edgeClick: true,
@@ -511,7 +510,7 @@ test.describe('main app selection panel', () => {
     expect(edgeHit).toBeTruthy();
 
     await dispatchCanvasEvent(page, { type: 'pointermove', x: edgeHit.x, y: edgeHit.y });
-    await expect.poll(async () => page.evaluate(() => window.__heliosSelectionPanel?.hoverState?.hoveredEdge ?? -1)).toBe(edgeHit.index);
+    await expect.poll(async () => page.evaluate(() => window.__helios?.behavior?.hover?.state?.hoveredEdge ?? -1)).toBe(edgeHit.index);
 
     await dispatchCanvasEvent(page, { type: 'click', x: edgeHit.x, y: edgeHit.y });
     await expect.poll(async () => countSelected(page, 'edge')).toBe(1);
@@ -520,39 +519,36 @@ test.describe('main app selection panel', () => {
   test('supports selection actions with reusable selector rules and neighbor expansion', async ({ page }) => {
     await waitForExample(page);
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    const panel = await openInspect(page, 'select');
     await expect(panel).toBeVisible();
-    const selectorsHeader = panel.locator('button.helios-ui-subpanel__header', { hasText: 'Selectors' }).first();
-    const actionsPanel = subpanelForHeader(selectorsHeader);
-    await expect(selectorsHeader).toBeDisabled();
-    await expect(actionsPanel).toHaveAttribute('data-collapsed', 'true');
+    const replace = panel.getByRole('button', { name: 'Replace', exact: true });
 
-    const addSelector = panel.locator('.helios-ui-subpanel__header-controls select').first();
+    const addSelector = panel.getByRole('combobox', { name: 'Attribute', exact: true });
     await addSelector.selectOption('label');
-    await expect(selectorsHeader).not.toBeDisabled();
-    await expect(actionsPanel).toHaveAttribute('data-collapsed', 'false');
 
-    const stringOperator = actionsPanel.locator('select').nth(1);
-    await stringOperator.selectOption('starts_with');
-    await actionsPanel.locator('input[type="text"]').first().fill('node-1');
-    await actionsPanel.getByRole('button', { name: 'Replace node selection with selector matches' }).click();
+    const stringOperator = panel.getByRole('combobox', { name: 'Match', exact: true });
+    await stringOperator.selectOption({ label: 'Starts with' });
+    await panel.getByRole('textbox', { name: 'Text', exact: true }).fill('node-1');
+    await panel.getByRole('textbox', { name: 'Text', exact: true }).press('Enter');
+    await expect(replace).toHaveAttribute('aria-disabled', 'false');
+    await replace.click();
 
     await expect.poll(async () => countSelected(page, 'node')).toBeGreaterThan(0);
     const selectedAfterReplace = await countSelected(page, 'node');
 
-    await panel.getByRole('button', { name: 'Center on selection' }).click();
+    await panel.getByRole('button', { name: 'Center', exact: true }).click();
 
-    await panel.getByRole('button', { name: 'Expand selection to neighbors' }).click();
+    await panel.getByRole('button', { name: 'Expand neighbors', exact: true }).click();
     await expect.poll(async () => countSelected(page, 'node')).toBeGreaterThanOrEqual(selectedAfterReplace);
 
-    await panel.getByRole('button', { name: 'Clear selection' }).click();
+    await panel.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.poll(async () => countSelected(page, 'node')).toBe(0);
   });
 
   test('saves and restores selections through boolean attributes', async ({ page }) => {
     await waitForExample(page);
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    const panel = await openInspect(page, 'select');
     await expect(panel).toBeVisible();
 
     const [nodeHit] = await findNodeHits(page, 1);
@@ -561,14 +557,14 @@ test.describe('main app selection panel', () => {
     await dispatchCanvasEvent(page, { type: 'click', x: nodeHit.x, y: nodeHit.y });
     await expect.poll(async () => countSelected(page, 'node')).toBe(1);
 
+    await ensureSectionExpanded(panel, 'Saved selections');
+    const name = panel.getByRole('textbox', { name: 'Attribute name', exact: true });
+    await name.fill('saved_selection');
+    await name.press('Enter');
     await panel.getByRole('button', { name: 'Save selection' }).click();
-    const dialog = page.locator('dialog.helios-ui-dialog').first();
-    await expect(dialog).toHaveAttribute('open', '');
-    await dialog.getByRole('textbox', { name: 'Selection attribute name' }).fill('saved_selection');
-    await dialog.getByRole('button', { name: 'Confirm save selection' }).click();
 
     await expect.poll(async () => page.evaluate(() => ({
-      savedSelectionAttribute: window.__heliosSelectionPanel?.selectionState?.savedSelectionAttribute ?? '',
+      savedSelectionAttribute: window.__helios?.behavior?.selection?.state?.savedSelectionAttribute ?? '',
       nodeAttributeDefined: Boolean(window.__helios.network.getNodeAttributeInfo?.('saved_selection')),
       edgeAttributeDefined: Boolean(window.__helios.network.getEdgeAttributeInfo?.('saved_selection')),
     }))).toEqual({
@@ -577,11 +573,11 @@ test.describe('main app selection panel', () => {
       edgeAttributeDefined: true,
     });
 
-    await panel.getByRole('button', { name: 'Clear selection' }).click();
+    await panel.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.poll(async () => countSelected(page, 'node')).toBe(0);
-    await expect.poll(async () => page.evaluate(() => window.__heliosSelectionPanel?.selectionState?.savedSelectionAttribute ?? '')).toBe('__current_selection__');
+    await expect.poll(async () => page.evaluate(() => window.__helios?.behavior?.selection?.state?.savedSelectionAttribute ?? '')).toBe('__current_selection__');
 
-    await panel.locator('select[aria-label="Saved selection attribute"]').selectOption('saved_selection');
+    await panel.getByRole('combobox', { name: 'Recall', exact: true }).selectOption('saved_selection');
     await expect.poll(async () => countSelected(page, 'node')).toBe(1);
     await expect.poll(async () => page.evaluate(() => {
       return window.__helios.network.withBufferAccess(() => {
@@ -598,16 +594,17 @@ test.describe('main app selection panel', () => {
 
   test('keeps selection color automatic after a size edit and honors a manual tint', async ({ page }) => {
     await waitForExample(page);
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
-    await ensureSectionExpanded(panel, 'Style');
-    await ensureSectionExpanded(panel, 'Selected');
-    const selected = subpanelForHeader(panel.getByRole('button', { name: 'Selected', exact: true }));
-    const size = selected.locator('.helios-ui-row').filter({ has: page.getByText('Size', { exact: true }) }).getByRole('spinbutton');
-    const tint = selected.getByLabel('selected node tint color', { exact: true });
+    const panel = await openInspect(page, 'states');
+    await panel.getByRole('combobox', { name: 'State', exact: true }).selectOption({ label: 'Selected' });
+    await panel.getByRole('radio', { name: 'Nodes', exact: true }).click();
+    await ensureSectionExpanded(panel, 'Color & visibility');
+    const size = panel.getByRole('spinbutton', { name: 'Size', exact: true });
+    // The 0.12 "tint" was the added colour, colorAdd: Blend in the new editor.
+    const tint = panel.locator('[data-field="blend"] input[type="color"]');
     await page.evaluate(() => window.__helios.background('#fff'));
     await expect(tint).toHaveValue('#000000');
     await size.fill('2.5');
-    await size.dispatchEvent('change');
+    await size.press('Enter');
     await page.evaluate(() => window.__helios.background('#222'));
     await expect(tint).not.toHaveValue('#000000');
     await expect(size).toHaveValue('2.5');
@@ -655,10 +652,10 @@ test.describe('main app selection panel', () => {
   test('gates normal-state styling and keeps connected-edge propagation shader-only', async ({ page }) => {
     await waitForExample(page);
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-selection"]').first();
+    const panel = await openInspect(page, 'states');
     await expect(panel).toBeVisible();
-    await ensureSectionExpanded(panel, 'Style');
-    await ensureSectionExpanded(panel, 'Interaction');
+    await ensureSectionExpanded(panel, 'Connected edges');
+    await ensureSectionExpanded(panel, 'Hover labels & draw order');
 
     const nodeHits = await findNodeHits(page, 1);
     expect(nodeHits.length).toBe(1);
@@ -666,7 +663,7 @@ test.describe('main app selection panel', () => {
     const highlightedEdgesBefore = await countStateBit(page, 'edge', 'HIGHLIGHTED');
     await dispatchCanvasEvent(page, { type: 'pointermove', x: nodeHits[0].x, y: nodeHits[0].y });
     await expect.poll(async () => page.evaluate(() => ({
-      hoveredNode: window.__heliosSelectionPanel?.hoverState?.hoveredNode ?? -1,
+      hoveredNode: window.__helios?.behavior?.hover?.state?.hoveredNode ?? -1,
       propagateHoveredNodeToEdges: window.__helios.renderer?.graphLayer?.propagateHoveredNodeToEdges ?? null,
       propagateSelectedNodesToEdges: window.__helios.renderer?.graphLayer?.propagateSelectedNodesToEdges ?? null,
       nodeNoStateEnabled: window.__helios.renderer?.graphLayer?.nodeNoStateStyleEnabled ?? null,
@@ -689,10 +686,10 @@ test.describe('main app selection panel', () => {
       highlightedEdges: highlightedEdgesBefore,
     });
 
-    const hoverAffectsOtherElementsToggle = panel.locator('[role="switch"][aria-label="Dim other elements on hover"]').first();
+    const hoverAffectsOtherElementsToggle = panel.getByRole('switch', { name: 'Dim others on hover', exact: true });
     await hoverAffectsOtherElementsToggle.click();
     await expect.poll(async () => page.evaluate(() => ({
-      hoverAffectsOtherElements: window.__heliosSelectionPanel?.hoverState?.hoverAffectsOtherElements ?? null,
+      hoverAffectsOtherElements: window.__helios?.behavior?.hover?.state?.hoverAffectsOtherElements ?? null,
       nodeNoStateEnabled: window.__helios.renderer?.graphLayer?.nodeNoStateStyleEnabled ?? null,
       edgeNoStateEnabled: window.__helios.renderer?.graphLayer?.edgeNoStateStyleEnabled ?? null,
     }))).toEqual({
@@ -701,7 +698,7 @@ test.describe('main app selection panel', () => {
       edgeNoStateEnabled: true,
     });
 
-    const hoverConnectedEdgesToggle = panel.locator('[role="switch"][aria-label="Connected edges on hover"]').first();
+    const hoverConnectedEdgesToggle = panel.getByRole('switch', { name: 'On hover', exact: true });
     await hoverConnectedEdgesToggle.click();
 
     await expect.poll(async () => page.evaluate(() => ({
@@ -720,17 +717,17 @@ test.describe('main app selection panel', () => {
       highlightedEdges: highlightedEdgesBefore,
     });
 
-    const highlightConnectedEdgesToggle = panel.locator('[role="switch"][aria-label="Connected edges on highlight"]').first();
+    const highlightConnectedEdgesToggle = panel.getByRole('switch', { name: 'On highlight', exact: true });
     await highlightConnectedEdgesToggle.click();
     await expect.poll(async () => page.evaluate(() => ({
       highlightConnectedEdges: window.__helios.highlightConnectedEdges?.() ?? null,
-      hoverStateHighlightConnectedEdges: window.__heliosSelectionPanel?.hoverState?.highlightConnectedEdges ?? null,
+      hoverStateHighlightConnectedEdges: window.__helios?.behavior?.hover?.state?.highlightConnectedEdges ?? null,
     }))).toEqual({
       highlightConnectedEdges: true,
       hoverStateHighlightConnectedEdges: true,
     });
 
-    const selectedConnectedEdgesToggle = panel.locator('[role="switch"][aria-label="Connected edges on selection"]').first();
+    const selectedConnectedEdgesToggle = panel.getByRole('switch', { name: 'On selection', exact: true });
     await dispatchCanvasEvent(page, { type: 'click', x: nodeHits[0].x, y: nodeHits[0].y });
     await expect.poll(async () => page.evaluate(() => window.__helios.renderer?.graphLayer?.propagateSelectedNodesToEdges ?? null)).toBe(true);
     await selectedConnectedEdgesToggle.click();
@@ -739,7 +736,7 @@ test.describe('main app selection panel', () => {
 
     await dispatchCanvasEvent(page, { type: 'pointermove', x: 0, y: 0 });
     await expect.poll(async () => page.evaluate(() => ({
-      hoveredNode: window.__heliosSelectionPanel?.hoverState?.hoveredNode ?? -1,
+      hoveredNode: window.__helios?.behavior?.hover?.state?.hoveredNode ?? -1,
       nodeNoStateEnabled: window.__helios.renderer?.graphLayer?.nodeNoStateStyleEnabled ?? null,
       edgeNoStateEnabled: window.__helios.renderer?.graphLayer?.edgeNoStateStyleEnabled ?? null,
     }))).toEqual({
@@ -748,8 +745,8 @@ test.describe('main app selection panel', () => {
       edgeNoStateEnabled: false,
     });
 
-    const edgeClickToggle = panel.locator('[role="switch"][aria-label="Edge click selection"]').first();
-    const edgeHoverToggle = panel.locator('[role="switch"][aria-label="Edge hover highlight"]').first();
+    const edgeClickToggle = panel.getByRole('switch', { name: 'Select edges on click', exact: true });
+    const edgeHoverToggle = panel.getByRole('switch', { name: 'Hover edges', exact: true });
     await edgeClickToggle.click();
     await edgeHoverToggle.click();
 

@@ -2,16 +2,27 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { generateUiTypes } from './generate-ui-types.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const source = (name) => path.join(root, 'src', name);
 const output = source('index.d.ts');
 const contract = source('types/public-api.d.ts');
-const program = ts.createProgram([source('index.js'), source('types/helios-network.d.ts'), contract], {
+const uiOutput = source('ui/index.d.ts');
+// One program serves both entries: the engine (src/index.d.ts) and the interface (src/ui/index.d.ts).
+const options = {
   allowJs: true, declaration: true, emitDeclarationOnly: true, strictNullChecks: true,
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
   outDir: path.join(root, 'dist/types'),
-});
+};
+// The two files this script writes are not inputs. Left visible, the compiler would read `./ui/index.js` of the
+// package entry from the declaration file beside it, and the result would depend on what an earlier run wrote.
+const written = new Set([output, uiOutput].map((file) => path.resolve(file)));
+const host = ts.createCompilerHost(options);
+const { fileExists, readFile: readSource } = host;
+host.fileExists = (file) => !written.has(path.resolve(file)) && fileExists.call(host, file);
+host.readFile = (file) => (written.has(path.resolve(file)) ? undefined : readSource.call(host, file));
+const program = ts.createProgram([source('index.js'), source('types/helios-network.d.ts'), contract, source('ui/index.js')], options, host);
 const checker = program.getTypeChecker();
 function valueExports(file) {
   const module = checker.getSymbolAtLocation(program.getSourceFile(file));
@@ -51,9 +62,16 @@ const lines = [
   'export { default } from "./types/public-api.js";',
   '',
 ];
+// The interface names the package entry re-exports are declared by the interface entry: `src/ui/index.d.ts`.
+const uiFolder = source('ui') + path.sep;
+const fromInterface = [];
 for (const [name, symbol] of runtime) {
   if (contracts.has(name)) continue;
-  const file = symbol.valueDeclaration.getSourceFile();
+  const file = (symbol.valueDeclaration ?? symbol.declarations?.[0]).getSourceFile();
+  if (path.resolve(file.fileName).startsWith(uiFolder)) {
+    fromInterface.push(name);
+    continue;
+  }
   if (name === 'EVENTS') {
     // Inferring this frozen object does not require emitting the entire renderer class.
     const type = checker.getTypeOfSymbolAtLocation(symbol, symbol.valueDeclaration);
@@ -68,6 +86,13 @@ for (const [name, symbol] of runtime) {
     if (documentation) lines.push(documentation.getText());
     lines.push(member.getText());
   }
+}
+
+if (fromInterface.length) {
+  lines.push(
+    '/** The interface names 0.12 exported from this entry. Import them from `helios-web/ui`: `docs/ui/migrating.md`. */',
+    `export { ${fromInterface.sort().join(', ')} } from "./ui/index.js";`,
+  );
 }
 
 const labelTypes = declarations(program.getSourceFile(source('labels/labelStyles.js')));
@@ -98,8 +123,13 @@ for (const method of impl.members) {
 }
 lines.push('  }', '}', '');
 const text = lines.join('\n');
+const uiText = generateUiTypes({ ts, program, root });
+const outputs = [[output, text], [uiOutput, uiText]];
 if (process.argv.includes('--check')) {
-  if (await readFile(output, 'utf8') !== text) throw new Error('Stale public types. Run npm run types:generate.');
+  const read = (file) => readFile(file, 'utf8').catch(() => null);
+  const stale = [];
+  for (const [file, expected] of outputs) if (await read(file) !== expected) stale.push(path.relative(root, file));
+  if (stale.length) throw new Error(`Stale public types (${stale.join(', ')}). Run npm run types:generate.`);
 } else {
-  await writeFile(output, text);
+  for (const [file, expected] of outputs) await writeFile(file, expected);
 }

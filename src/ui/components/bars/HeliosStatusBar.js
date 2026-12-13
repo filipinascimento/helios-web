@@ -99,6 +99,11 @@ export class HeliosStatusBar extends HeliosBar {
   #timer = 0;
   #written = -Infinity;      // when the live region was written last
 
+  /**
+   * Builds the items of the bar. Called once, by `render()`.
+   * @protected
+   * @returns {Node[]}
+   */
   renderItems() {
     this.classList.add('helios-status-bar');
     this.#facts = this.el('div', {

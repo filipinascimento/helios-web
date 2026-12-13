@@ -1,112 +1,134 @@
 {
   "description": "Checks of docs/ui/spec/01 to 15 that no test title names. coveredBy: a test that covers the check under another title (the file and the exact title). open: no test covers it yet; the text says what the missing test does. Read by tests/ui-generated-checks.test.js (docs/ui/spec/16_testing.md, section 3, rule 3, and section 6.5). When a test that names an id is added, remove the id from here.",
   "coveredBy": {
-    "controls-base-01": { "file": "tests/ui-core-foundation.test.js", "title": "core-element-01: the abstract classes cannot be constructed", "note": "asserts new HeliosControl() throws a TypeError" },
-    "controls-all-07": { "file": "tests/ui-source-rules.test.js", "title": "rules-07 (core-styles-04, core-styles-06): selectors use one class, with no id, tag or !important, and no viewport queries", "note": "with rules-06 (colour literals), over every style file of the library" },
-    "controls-vector-04": { "file": "tests/ui-states.spec.js", "title": "states-05: entries that share one engine value follow a write to any of them", "note": "the globe and the component rows of shadedLightDirection follow a write to either; there is no separate vector field control" },
-    "core-registry-04": { "file": "tests/ui-bars-rail.spec.js", "title": "bars-rail-06: a panel that requires a capability has no button while it is missing", "note": "a panel with requires: ['storage'] is absent, and appears when the scope gets the capability" },
-    "settings-setting-06": { "file": "tests/ui-settings-rows.spec.js", "title": "a label comes from the key when the entry has none", "note": "demo.appearance.ssaoRadius reads 'SSAO Radius'" },
-    "panels-scroll-06": { "file": "tests/ui-panels-columns.spec.js", "title": "each column scrolls on its own and has its own hints", "note": "HeliosColumns on its own, not inside a bottom dock" },
-    "panels-section-01": { "file": "tests/ui-views-inspect.spec.js", "title": "views-inspect-03, -04, -05: filters of nodes and edges, remembered builders, and Filters as a separate panel" },
-    "panels-section-02": { "file": "tests/ui-views-scene.spec.js", "title": "views-scene-08: the Camera group as a panel of its own follows the controls set from code; closing it removes what it listened to" },
-    "panels-registry-01": { "file": "tests/ui-bars-rail.spec.js", "title": "bars-rail-06: a panel that requires a capability has no button while it is missing", "note": "panels registered into the registry of a rail that is already in the page get their buttons" },
-    "panels-registry-03": { "file": "tests/ui-docks.spec.js", "title": "a panel is one element: it opens in a dock, follows the model, and what the user does is written to the model", "note": "named in a comment of the test" },
-    "panels-registry-06": { "file": "tests/ui-docks.spec.js", "title": "a panel is one element: it opens in a dock, follows the model, and what the user does is written to the model", "note": "named in a comment of the test: an earlier id opens the panel it became" },
-    "windows-menu-02": { "file": "tests/ui-windows-menu.spec.js", "title": "windows-menu-01, -03 and -04: the dimension menu shows two radio items, focuses the checked one, Escape changes nothing and a choice runs once", "note": "named in a comment of the test" },
-    "windows-tooltip-05": { "file": "tests/ui-gallery.spec.js", "title": "every state of every entry mounts in the ${theme} theme, ${size} size", "note": "fails on a native title attribute in any gallery state" },
-    "windows-tooltip-06": { "file": "tests/ui-settings-rows.spec.js", "title": "the entry's description is the hint of the control and of the label", "note": "the aria-describedby wiring of a hint is checked in tests/ui-windows-tooltip.spec.js" },
-    "windows-notice-03": { "file": "tests/ui-commands.spec.js", "title": "bars-commands-06: a command that fails rejects and shows one error notice, from code, from a button and from a shortcut" },
-    "docks-row-03": { "file": "tests/ui-docks.spec.js", "title": "docks-row-01, docks-resizer-01: a panel below the graph spans the canvas area, the right dock ends at it, and the divider resizes the row", "note": "named in a comment of the test" },
-    "docks-ends-06": { "file": "tests/ui-docks.spec.js", "title": "the arrangement is kept in ui.arrangement and is there again in a new workspace", "note": "named in a comment; a new workspace over the same settings stands in for the reload" },
-    "docks-external-04": { "file": "tests/ui-insets.test.js", "title": "docks-insets: a phone gives the height of its sheet up to the half limit, and a host adds its own room", "note": "named in a comment of the test" },
-    "bars-status-01": { "file": "tests/ui-bars-status.spec.js", "title": "anatomy: a group named \"Status\" with the facts as one live region and the save button beside it", "note": "with a fake instance whose counts change; not with a real node added or a network replaced" },
-    "bars-status-04": { "file": "tests/ui-documents-sessions.spec.js", "title": "shell-doc-02 with the draft step: an edit gives dirty then draft, the explicit save is untouched, and a reload keeps the draft" },
-    "data-chart-07": { "file": "tests/ui-editors-monitor.spec.js", "title": "edit-monitor-01: the state and the name stand in the label column, the buttons and the trace in the control column, and the reading under a number field, at any width" },
-    "data-chart-08": { "file": "tests/ui-editors-monitor.spec.js", "title": "a trace samples only while it can be seen and is not paused: no timer outside the viewport" },
-    "shell-catalog-01": { "file": "tests/ui-documents-controller.test.js", "title": "shell-doc-03: ten saves in a row write ten times in order and end saved", "note": "the whole file runs the controller checks shell-doc-03 to -09 against MemoryCatalog; -01 and -02 are browser checks of the list" }
+    "controls-base-01": {
+      "file": "tests/ui-core-foundation.test.js",
+      "title": "core-element-01: the abstract classes cannot be constructed",
+      "note": "asserts new HeliosControl() throws a TypeError"
+    },
+    "controls-all-07": {
+      "file": "tests/ui-source-rules.test.js",
+      "title": "rules-07 (core-styles-04, core-styles-06): selectors use one class, with no id, tag or !important, and no viewport queries",
+      "note": "with rules-06 (colour literals), over every style file of the library"
+    },
+    "controls-vector-04": {
+      "file": "tests/ui-states.spec.js",
+      "title": "states-05: entries that share one engine value follow a write to any of them",
+      "note": "the globe and the component rows of shadedLightDirection follow a write to either; there is no separate vector field control"
+    },
+    "core-registry-04": {
+      "file": "tests/ui-bars-rail.spec.js",
+      "title": "bars-rail-06: a panel that requires a capability has no button while it is missing",
+      "note": "a panel with requires: ['storage'] is absent, and appears when the scope gets the capability"
+    },
+    "settings-mark-11": {
+      "file": "tests/ui-settings-rows.spec.js",
+      "title": "settings-mark-01 to -06: marks are hidden by default, follow changes without moving a label, sit between label and control, persist and restore",
+      "note": "the file runs in the chromium, webkit and firefox projects of playwright.config.js (uiSpecs); the tests of settings-mark-01 to -10 pass in all three"
+    },
+    "settings-setting-06": {
+      "file": "tests/ui-settings-rows.spec.js",
+      "title": "a label comes from the key when the entry has none",
+      "note": "demo.appearance.ssaoRadius reads 'SSAO Radius'"
+    },
+    "panels-scroll-06": {
+      "file": "tests/ui-panels-columns.spec.js",
+      "title": "each column scrolls on its own and has its own hints",
+      "note": "HeliosColumns on its own, not inside a bottom dock"
+    },
+    "panels-section-01": {
+      "file": "tests/ui-views-inspect.spec.js",
+      "title": "views-inspect-03, -04, -05: filters of nodes and edges, remembered builders, and Filters as a separate panel"
+    },
+    "panels-section-02": {
+      "file": "tests/ui-views-scene.spec.js",
+      "title": "views-scene-08: the Camera group as a panel of its own follows the controls set from code; closing it removes what it listened to"
+    },
+    "panels-registry-01": {
+      "file": "tests/ui-bars-rail.spec.js",
+      "title": "bars-rail-06: a panel that requires a capability has no button while it is missing",
+      "note": "panels registered into the registry of a rail that is already in the page get their buttons"
+    },
+    "panels-registry-03": {
+      "file": "tests/ui-docks.spec.js",
+      "title": "a panel is one element: it opens in a dock, follows the model, and what the user does is written to the model",
+      "note": "named in a comment of the test"
+    },
+    "panels-registry-06": {
+      "file": "tests/ui-docks.spec.js",
+      "title": "a panel is one element: it opens in a dock, follows the model, and what the user does is written to the model",
+      "note": "named in a comment of the test: an earlier id opens the panel it became"
+    },
+    "windows-menu-02": {
+      "file": "tests/ui-windows-menu.spec.js",
+      "title": "windows-menu-01, -03 and -04: the dimension menu shows two radio items, focuses the checked one, Escape changes nothing and a choice runs once",
+      "note": "named in a comment of the test"
+    },
+    "windows-tooltip-05": {
+      "file": "tests/ui-gallery.spec.js",
+      "title": "every state of every entry mounts in the ${theme} theme, ${size} size",
+      "note": "fails on a native title attribute in any gallery state"
+    },
+    "windows-tooltip-06": {
+      "file": "tests/ui-settings-rows.spec.js",
+      "title": "the entry's description is the hint of the control and of the label",
+      "note": "the aria-describedby wiring of a hint is checked in tests/ui-windows-tooltip.spec.js"
+    },
+    "windows-notice-03": {
+      "file": "tests/ui-commands.spec.js",
+      "title": "bars-commands-06: a command that fails rejects and shows one error notice, from code, from a button and from a shortcut"
+    },
+    "docks-row-03": {
+      "file": "tests/ui-docks.spec.js",
+      "title": "docks-row-01, docks-resizer-01: a panel below the graph spans the canvas area, the right dock ends at it, and the divider resizes the row",
+      "note": "named in a comment of the test"
+    },
+    "docks-ends-06": {
+      "file": "tests/ui-docks.spec.js",
+      "title": "the arrangement is kept in ui.arrangement and is there again in a new workspace",
+      "note": "named in a comment; a new workspace over the same settings stands in for the reload"
+    },
+    "docks-external-04": {
+      "file": "tests/ui-insets.test.js",
+      "title": "docks-insets: a phone gives the height of its sheet up to the half limit, and a host adds its own room",
+      "note": "named in a comment of the test"
+    },
+    "bars-status-01": {
+      "file": "tests/ui-bars-status.spec.js",
+      "title": "anatomy: a group named \"Status\" with the facts as one live region and the save button beside it",
+      "note": "with a fake instance whose counts change; not with a real node added or a network replaced"
+    },
+    "bars-status-04": {
+      "file": "tests/ui-documents-sessions.spec.js",
+      "title": "shell-doc-02 with the draft step: an edit gives dirty then draft, the explicit save is untouched, and a reload keeps the draft"
+    },
+    "data-chart-07": {
+      "file": "tests/ui-editors-monitor.spec.js",
+      "title": "edit-monitor-01: the state and the name stand in the label column, the buttons and the trace in the control column, and the reading under a number field, at any width"
+    },
+    "data-chart-08": {
+      "file": "tests/ui-editors-monitor.spec.js",
+      "title": "a trace samples only while it can be seen and is not paused: no timer outside the viewport"
+    },
+    "bars-toolbar-03": {
+      "file": "tests/ui-bars-workspace.spec.js",
+      "title": "mountTools places the view tools in the host's own layout, acting on the same graph",
+      "note": "a helios-toolbar mounted in a host element outside the workspace zooms the same instance, and its Fit button shows the same state as the canvas toolbar's"
+    },
+    "shell-catalog-01": {
+      "file": "tests/ui-documents-controller.test.js",
+      "title": "shell-doc-03: ten saves in a row write ten times in order and end saved",
+      "note": "the whole file runs the controller checks shell-doc-03 to -09 against MemoryCatalog; -01 and -02 are browser checks of the list"
+    },
+    "bars-builtin-07": {
+      "file": "tests/tool-navigation.spec.js",
+      "title": "two-finger zoom takes over every tool without editing or clearing the selection",
+      "note": "the 0.12 test, unchanged since 489f14a (compat-tests-01 keeps it so): it chooses each tool of the canvas toolbar, pinches, and reads the network and the selection"
+    }
   },
   "open": {
-    "core-define-02": "Browser: load two copies of the bundle on one page; both defineHeliosUI() calls succeed and a workspace from each renders (only the suffix logic is unit-tested, in core-define of ui-core-foundation.test.js).",
-    "core-settings-07": "Browser: the 2D/3D button of the canvas toolbar updates the Dimension control of the Scene view and its mark.",
-    "core-registry-03": "Run the two examples of the mockup's extensions.md with only the import path changed.",
-    "core-layout-04": "InterfaceBehavior reports the same layout mode as the workspace's data-layout attribute.",
-    "core-life-02": "After ui.destroy(), no listener of the library is left on window or document (listener accounting).",
-    "core-package-01": "Bundle `import { HeliosSlider } from 'helios-web/ui'` and assert the output contains no renderer code.",
-    "core-package-02": "A page with new Helios(..., { ui: false }) requests no interface chunk (network log).",
-    "core-package-03": "npm run types:check passes with both declaration files.",
-    "core-package-04": "The UMD build exposes HeliosWeb.HeliosUI.",
-    "controls-modeswitch-05": "Browser: changing scene.dimension from the canvas toolbar moves the thumb and the mark of the Scene view's mode switch.",
-    "controls-segmented-04": "Browser: after a view redraws its tab in response to a segmented choice, focus is on the selected segment.",
-    "settings-mark-11": "Run the settings-mark checks in Chromium, Firefox and WebKit (a project matrix, not a test of its own; tests/ui-settings-rows.spec.js names -01 to -10).",
-    "settings-disclosure-05": "Browser (Chromium): find-in-page opens a closed disclosure that contains the match.",
-    "panels-surface-02": "Browser: with the material glass, a panel, a window, the drawer and a menu have the same computed background-color and backdrop-filter.",
-    "panels-columns-05": "Browser: a data table in a row dock fills the panel's width.",
-    "panels-registry-04": "Browser: a panel registered before the workspace restores its arrangement opens with its saved tab and field values.",
-    "panels-registry-05": "Browser: two extension panels in different docks survive save, load without the extension, load with it again (placements, pin, values).",
-    "panels-registry-07": "Each row of the table in 05 section 8.5 matches ui.panels.get(id): name, short name, group, width, tab ids in order, section ids (generated from the table).",
-    "panels-state-01": "Browser: close a panel on its second tab in the left dock, reopen it: left dock, second tab.",
-    "panels-state-03": "Browser: a window position saved while clamped to a small viewport is the chosen position, not the clamped one.",
-    "windows-sheet-08": "Browser: dragging the sheet's height gives a data table inside it the added room.",
-    "docks-ends-01": "Browser: a panel dragged to the top edge docks above, and the two side docks keep their panels.",
-    "docks-insets-02": "Browser: dragging a dock resizer calls overlayInsets at most once per frame (docks-insets-01 counts calls for docking changes only).",
-    "docks-insets-03": "Browser, real engine: a legend drawn by the engine does not lie under a docked panel in any of the four docks.",
-    "docks-insets-04": "Browser, real engine: a canvas background change reaches the pixel under each glass surface in each dock, and not under a solid one.",
-    "docks-compat-01": "Restore a state object saved by 0.12.1 (fixture tests/fixtures/ui-state-0.12.json, not captured yet): same panels, same docks.",
-    "docks-compat-02": "serializeState() of the new library restores in a 0.12.1 build without an error.",
-    "docks-compat-03": "ui.panelManager.getDockInsets() equals ui.insets (compat layer).",
-    "docks-compat-04": "tests/ui-docking.test.js and tests/ui-resize.test.js pass unchanged (a run of the existing files; no test names the id).",
-    "bars-toolbar-03": "Browser: a toolbar placed in a host element outside the workspace runs the same tools on the same Helios instance.",
-    "bars-tool-06": "Browser: the legends toggle tool example toggles the legends, and the Legends switch of the Mapping view follows with its mark.",
-    "bars-builtin-07": "Browser (touch): a two-finger zoom works with every tool chosen and neither edits nor clears the selection.",
-    "bars-compat-04": "tests/toolbarEditor.test.js and tests/tool-navigation.spec.js pass unchanged (a run of the existing files).",
     "data-inspector-09": "tests/inspector.spec.js passes through the deprecated layer after the locator-only port (compat phase).",
-    "data-rule-07": "tests/mapper-rules.test.js and tests/attribute-ranges.test.js pass unchanged (a run of the existing files).",
-    "data-chart-09": "Every chart has a text equivalent of its numbers beside it, and its two series differ by dash as well as colour (data-chart-04 checks the dash only).",
-    "edit-palette-10": "tests/colormapPreview.test.js and tests/mappersPanel.test.js pass unchanged; the cases of tests/mappers-colormap-picker.spec.js pass against the new picker.",
-    "edit-globe-09": "Browser, real renderer: a light from [1,1,1] moves the brightness centroid of a shaded node right and up by more than 2 pixels (and the mirrored case).",
-    "edit-globe-10": "Browser: with the camera facing world X, setting the globe's Z to 1 writes the world axis that points at the viewer; Space writes its negative.",
-    "edit-cords-04": "Browser performance: scrolling a list by 200 pixels with eight cords stays within the frame budget.",
-    "views-view-09": "Generated: every group of every built-in view has a group-id listed in its specification, and every listed id exists.",
     "views-inspect-10": "tests/inspector.spec.js, basic-selection-panel.spec.js and controls-filter.spec.js pass through the deprecated layer (compat phase).",
-    "views-mapping-10": "tests/mappersPanel.test.js, the four mappers-panel-*.spec.js, mappers-colormap-picker.spec.js and legends-overlay.spec.js pass through the deprecated layer (compat phase).",
-    "views-layout-06": "tests/quick-controls-layout.spec.js and tests/layoutBehavior.test.js pass through the deprecated layer (compat phase).",
-    "views-scene-07": "Browser: after a save and reload the mode is 3D, the orbit axis is the same and the globe's representation is still Az·El (documents phase).",
-    "views-scene-12": "tests/cameraPanel.test.js passes through the deprecated layer (createScenePanel facade, compat phase).",
-    "views-export-08": "tests/figure-export.spec.js and figure-export-availability.spec.js pass through the deprecated layer after the locator-only port (compat phase).",
-    "shell-ui-01": "Browser: new HeliosUI({ helios }) gives the studio preset over the canvas, and Helios({ ui: true }) does the same.",
-    "shell-ui-03": "Browser: two HeliosUI instances over two Helios instances on one page keep separate panels, themes, shortcuts and documents.",
-    "shell-ui-04": "Browser: after destroy() the counts of elements, listeners and observers equal those before construction.",
-    "shell-ui-05": "restoreState accepts a state saved by 0.12 and opens the same panels in the same docks (needs the 0.12 fixture).",
-    "shell-ui-06": "Browser: with isolate: true the page's style sheets do not reach the interface and its sheets do not reach the page.",
-    "shell-workspace-01": "Browser: the workspace element fills the overlay layer and the render canvas keeps its size when docks open and close.",
-    "shell-preset-03": "Browser: a 0.12 page with ui: true and no further code shows the studio preset; one that called createLayoutPanel() shows that panel (switch phase).",
-    "shell-start-01": "Browser: the theme is applied before the first paint of the workspace.",
-    "shell-start-05": "Browser: an arrangement naming a panel registered 200 ms later shows that panel when it arrives (docks-model-08 covers the model in Node only).",
-    "shell-doc-01": "Browser: opening an example from the list shows its name in the switch, closes the list, and shows its network name and node count in the overview.",
-    "shell-doc-10": "Browser: with documents: false the rail has no switch and no save button, the Workspace view has no History tab and no name, and ui.documents is null.",
-    "shell-create-06": "Browser: opening a .bxnet file replaces the network of the current document, keeps the earlier save as \"Previous save\", and notifies.",
-    "shell-files-01": "Browser: a downloaded workspace file opens in a fresh profile with the same network, mapping, camera and panel arrangement.",
-    "shell-files-02": "A .helios-workspace file written by the mockup opens as a new document (needs a mockup fixture).",
-    "shell-files-04": "A network file without attached state opens with default settings and no error.",
-    "compat-layer-01": "Generated from 14 sections 3 to 9: every row marked kept or deprecated resolves to a function, class or value (tests/ui-compat-names.test.js of 16 section 6.3).",
-    "compat-layer-03": "Source rule: no module outside src/ui/compat/, HeliosUI.js and the entries imports from compat/.",
-    "compat-layer-04": "Bundle a host that calls no deprecated name and assert compat/factories.js is not in the output.",
-    "compat-page-01": "Browser: the quick start of the 0.12 guide (lines 14 to 29) runs without an error and shows the classic arrangement with no rail.",
-    "compat-page-02": "Browser: new Helios(network, { ui: true }) shows the studio preset; ui: { panels: [...] } shows a rail with exactly those panels.",
-    "compat-page-03": "Browser: new HeliosUI({ helios }) then, after a timer, createCameraPanel() shows the camera panel inside a studio workspace and one notice.",
-    "compat-page-04": "Browser: the standalone helios-panel example of the guide renders a themed panel with its content.",
-    "compat-api-01": "Each 0.12 panel factory returns an object with the 0.12 id, element, body, header, actionsEl; a second call returns the same object.",
-    "compat-api-02": "createSelectionPanel() then createInspectorPanel() give one panel, two objects, and panelManager.getPanel finds it under both ids.",
-    "compat-api-03": "createDemoPanel({ showNetworkFileActions: false }) shows no control that opens or saves a file.",
-    "compat-api-05": "bindHeliosAccessor('nodeSizeScale', ...) gives an attribute whose write(2) changes the engine and the Node scale row, and whose subscriber is called.",
-    "compat-api-06": "Each control factory of 14 section 9 returns an object with element and destroy, and writing through it changes its UIAttribute.",
-    "compat-names-01": "Each panel name of 14 section 6.2 opens the panel, section or tab of its row.",
-    "compat-state-01": "A session database written by 0.12.1 (fixture) lists its sessions and opens one with the same panels in the same docks.",
-    "compat-state-02": "A .zxnet file saved by 0.12.1 with attached state opens with its mapping, camera and panels.",
-    "compat-state-03": "The state object of 0.12.1 restores, and the new state object restores in a 0.12.1 reader.",
-    "compat-css-01": "Each class of 14 section 10 is present on the element named in its row, and data-theme follows the theme.",
-    "compat-css-02": "The heliosweb.io validator selector (.helios-ui-panel[data-panel-id]) and the selectors helios-desktop reads find their elements in the app.",
-    "compat-tests-01": "Group A of 14 section 13 passes with no edit to the test files (a run of the existing files).",
-    "compat-tests-02": "For each group B test, the diff of the port changes locators only (a review check over the ported files)."
+    "compat-layer-04": "Bundle a host that calls no deprecated name and assert compat/factories.js is not in the output."
   }
 }

@@ -37,6 +37,24 @@ export const BUILTIN_ARRANGEMENTS = Object.freeze([
       Object.freeze({ key: 'export', tab: 'figure', dock: 'right' }),
     ]),
   }),
+  // The standard set of 0.12 (docs/ui/spec/14_compatibility.md, section 2): the panels of `ui: true`, in the side
+  // docks 0.12 put them in. `legends`, `camera` and `filters` are sections that open as panels of their own.
+  Object.freeze({
+    id: 'classic',
+    name: 'Classic',
+    caption: 'Every setting in two side docks',
+    panels: Object.freeze([
+      Object.freeze({ key: 'scene', dock: 'left' }),
+      Object.freeze({ key: 'data', dock: 'left' }),
+      Object.freeze({ key: 'analyze', dock: 'left' }),
+      Object.freeze({ key: 'mapping', dock: 'left' }),
+      Object.freeze({ key: 'filters', dock: 'left' }),
+      Object.freeze({ key: 'layout', dock: 'right' }),
+      Object.freeze({ key: 'legends', dock: 'right' }),
+      Object.freeze({ key: 'camera', dock: 'right' }),
+      Object.freeze({ key: 'inspect', tab: 'select', dock: 'right' }),
+    ]),
+  }),
 ]);
 
 /**

@@ -5,7 +5,7 @@
  * Specification: docs/ui/spec/12_views_appearance_and_output.md, section 2.5.
  */
 import { isNumericType, listAttributes } from '../components/data/attributes.js';
-import { paletteCatalog } from '../components/editors/palettes.js';
+import { paletteKey } from '../components/editors/palettes.js';
 
 /** The prefix of the engine's density keys: `density.<option>`. */
 export const DENSITY_PREFIX = 'density.';
@@ -76,26 +76,20 @@ export function densityPaletteOption(config, diverging) {
   return diverging ? 'divergingColormap' : 'colormap';
 }
 
-// A colormap name as the engine resolves it (`resolveColormap`): without case, without `d3:`, and with
-// `cmasher:` written as the catalogue writes it, `cmasher_`.
-const resolvedName = (name) => String(name ?? '').trim().toLowerCase().replace(/^d3:\s*/, '').replace(/^cmasher:\s*/, 'cmasher_');
-
 /**
  * The palette of a registry that a colormap name of the engine names. The
  * engine accepts a name in more than one spelling (`cmasher:prinsenvlag`
- * for the palette `cmasher_prinsenvlag`); the palette is the one it resolves
- * the name to.
+ * for the palette `cmasher_prinsenvlag`, `viridis` for
+ * `interpolateViridis`); the palette is the one it resolves the name to
+ * (`paletteKey`).
  * @param {import('../core/registry.js').UIRegistry | null | undefined} registry - The registry whose palettes are searched.
  * @param {string} name - A colormap name, as a density option holds it.
  * @returns {import('../components/editors/palettes.js').PaletteEntry | null} `null` when the registry has no such palette.
  */
 export function findPalette(registry, name) {
   if (!registry?.palettes || typeof name !== 'string' || !name.trim()) return null;
-  const entries = paletteCatalog(registry);
-  const exact = entries.find((entry) => entry.key === name);
-  if (exact) return exact;
-  const wanted = resolvedName(name);
-  return entries.find((entry) => resolvedName(entry.key) === wanted) ?? null;
+  const key = paletteKey(name, registry);
+  return key ? registry.palettes.get(key) ?? null : null;
 }
 
 /**

@@ -94,7 +94,7 @@ function collectItemKeys(item, keys = []) {
  *
  * @public
  * @param {string|object} item - Panel schema item descriptor.
- * @param {HeliosStateManager|null} [stateManager] - Optional state manager for state entry labels.
+ * @param {import('../../../index.js').HeliosStateManager|null} [stateManager] - Optional state manager for state entry labels.
  * @returns {string} Display label for the item.
  */
 export function resolvePanelItemLabel(item, stateManager = null) {
@@ -159,7 +159,7 @@ export function panelSchemaKeys(schema = {}) {
  *
  * @public
  * @param {object} [schema] - Panel schema to inspect.
- * @param {HeliosStateManager|null} [stateManager] - State manager that tracks override status.
+ * @param {import('../../../index.js').HeliosStateManager|null} [stateManager] - State manager that tracks override status.
  * @returns {object} Panel-level and section-level status values.
  */
 export function panelSchemaStatus(schema = {}, stateManager = null) {
@@ -215,7 +215,7 @@ export function panelSchemaSectionKeys(schema = {}, sectionId = '') {
  * @public
  * @param {object} [schema] - Panel schema to inspect.
  * @param {string} [sectionId] - Section id to inspect.
- * @param {HeliosStateManager|null} [stateManager] - State manager that tracks override status.
+ * @param {import('../../../index.js').HeliosStateManager|null} [stateManager] - State manager that tracks override status.
  * @returns {string} Section status: `default`, `partial`, or `changed`.
  */
 export function panelSchemaSectionStatus(schema = {}, sectionId = '', stateManager = null) {

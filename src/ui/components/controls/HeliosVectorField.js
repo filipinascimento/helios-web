@@ -14,7 +14,7 @@ const CAPTIONS = Object.freeze(['x', 'y', 'z', 'w']);
  * @fires input - `{ value, key }`
  * @fires change - `{ value, previous, key }` with the whole array
  * @example
- * <helios-vector-field label="Light" value="[0.3, 0.65, -0.7]" normalize></helios-vector-field>
+ * <helios-vector-field label="Light" value="[0.3, 0.65, -0.7]" normalized></helios-vector-field>
  */
 export class HeliosVectorField extends HeliosControl {
   static tag = 'helios-vector-field';
@@ -37,7 +37,7 @@ export class HeliosVectorField extends HeliosControl {
     /** Significant digits shown when not editing. */
     digits: { type: Number, default: 4 },
     /** Rescales to unit length on commit. A zero vector is replaced by the default. */
-    normalize: { type: Boolean, default: false },
+    normalized: { type: Boolean, default: false },
   };
 
   /**
@@ -127,7 +127,7 @@ export class HeliosVectorField extends HeliosControl {
       size: this.#size || this.effectiveSize,
       min: optionalNumber(this.min),
       max: optionalNumber(this.max),
-      normalize: this.normalize,
+      normalize: this.normalized,
       fallback: this.defaultValue,
     });
   }

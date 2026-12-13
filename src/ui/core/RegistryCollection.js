@@ -198,7 +198,8 @@ export class RegistryCollection {
 
   /**
    * Calls `callback({ type, id })` after any change, of this registry or the parent's.
-   * @param {(change: { type: 'register' | 'replace' | 'unregister' | 'inherit', id: string }) => void} callback
+   * (`'refresh'` is told by a collection that redraws on its own, `CommandCollection`.)
+   * @param {(change: { type: 'register' | 'replace' | 'unregister' | 'inherit' | 'refresh', id: string }) => void} callback
    * @returns {() => void}
    */
   subscribe(callback) {

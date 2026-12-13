@@ -9,6 +9,10 @@ import {
 
 test.describe.configure({ timeout: 120000 });
 
+// The key the Size slider of "Node scale" writes (file 12, section 2.2). The engine registers it as the name of
+// `appearance.nodeStyle.sizeScale`, which the 0.12 slider wrote; `states.set` is counted by the key it is given.
+const NODE_SIZE_SCALE_KEY = 'behaviors.appearance.nodeSizeScale';
+
 function count(snapshot, label) {
   return snapshot?.counters?.[label] ?? 0;
 }
@@ -50,20 +54,29 @@ async function readCounters(page) {
   return readStorageInstrumentation(page);
 }
 
+// The Size slider of the group "Node scale" (Mapping & style, tab Nodes): the 0.12 Scene panel's Node Size Scale.
+// Its native range input runs from 0 to 1; `helios-slider.toPosition(value)` gives the position of a value.
+async function nodeSizeSlider(page) {
+  await page.evaluate(() => window.__heliosUI.open('mapping', { tab: 'nodes' }));
+  const slider = page.locator('helios-panel[panel-id="mapping"]')
+    .getByRole('group', { name: 'Node scale' })
+    .getByRole('slider', { name: 'Size slider', exact: true });
+  await expect(slider).toBeAttached();
+  return slider;
+}
+
 test('node size slider updates live state without synchronous storage snapshot fan-out', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=1&restoreNetwork=0');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=1&restoreNetwork=0&interface=studio&documents=0');
   await waitForHelios(page);
+  const sizeSlider = await nodeSizeSlider(page);
   await installCounters(page);
   await resetCounters(page);
 
-  const result = await page.evaluate(async () => {
-    const rows = Array.from(document.querySelectorAll('.helios-ui-row'));
-    const row = rows.find((entry) => entry.textContent?.includes('Node Size Scale'));
-    const slider = row?.querySelector('input[type="range"]');
-    if (!slider) throw new Error('Node Size Scale slider not found');
+  const result = await sizeSlider.evaluate(async (slider) => {
+    const control = slider.closest('helios-slider');
     const values = [1.1, 1.2, 1.3, 1.4, 1.5, 1.6];
     for (const value of values) {
-      slider.value = String(value);
+      slider.value = String(control.toPosition(value));
       slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
     }
     slider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -80,9 +93,10 @@ test('node size slider updates live state without synchronous storage snapshot f
 
   expect(result.liveValue).toBeCloseTo(1.6, 6);
   expect(result.storageValue).toBeCloseTo(1.6, 6);
-  expect(result.counters.stateSetByPath['appearance.nodeStyle.sizeScale']).toBeLessThanOrEqual(7);
-  expect(maxDurationForPath(result.counters, 'states.set', 'appearance.nodeStyle.sizeScale')).toBeLessThan(8);
+  expect(result.counters.stateSetByPath[NODE_SIZE_SCALE_KEY]).toBeLessThanOrEqual(7);
+  expect(maxDurationForPath(result.counters, 'states.set', NODE_SIZE_SCALE_KEY)).toBeLessThan(8);
   expect(result.counters.storageSetByPath['appearance.nodeStyle.sizeScale'] ?? 0).toBe(0);
+  expect(result.counters.storageSetByPath[NODE_SIZE_SCALE_KEY] ?? 0).toBe(0);
   expect(count(result.counters, 'helios.serializeVisualizationState')).toBe(0);
   expect(count(result.counters, 'helios.serializeVisualizationStateAsync')).toBe(0);
   expect(count(result.counters, 'storage.captureSessionThumbnail')).toBe(0);
@@ -103,7 +117,7 @@ for (const query of ['&session=0', '&session=0&sessionId=ignored', '&session=fal
       prompts.push(dialog.type());
       await dialog.accept();
     });
-    await page.goto(`/?renderer=webgl&layout=none&nodes=32${query}`);
+    await page.goto(`/?renderer=webgl&layout=none&nodes=32&interface=studio${query}`);
     await waitForHelios(page);
     await page.locator('canvas').first().click({ position: { x: 5, y: 5 }, force: true });
     const status = await page.evaluate(() => {
@@ -124,7 +138,7 @@ for (const query of ['&session=0', '&session=0&sessionId=ignored', '&session=fal
 }
 
 test('the standalone app starts a session and warns about unsaved graph edits by default', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&nodes=32&networkAutosave=0&autosave=0');
+  await page.goto('/?renderer=webgl&layout=none&nodes=32&networkAutosave=0&autosave=0&interface=studio');
   await waitForHelios(page);
   const status = await page.evaluate(() => {
     const h = window.__helios;
@@ -139,17 +153,14 @@ test('the standalone app starts a session and warns about unsaved graph edits by
 });
 
 test('session=0 node size slider updates live state immediately without storage writes', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=0&restoreNetwork=0');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=0&restoreNetwork=0&interface=studio');
   await waitForHelios(page);
+  const sizeSlider = await nodeSizeSlider(page);
   await installCounters(page);
   await resetStorageInstrumentation(page);
 
-  const result = await page.evaluate(async () => {
-    const row = Array.from(document.querySelectorAll('.helios-ui-row'))
-      .find((entry) => entry.textContent?.includes('Node Size Scale'));
-    const slider = row?.querySelector('input[type="range"]');
-    if (!slider) throw new Error('Node Size Scale slider not found');
-    slider.value = '1.8';
+  const result = await sizeSlider.evaluate(async (slider) => {
+    slider.value = String(slider.closest('helios-slider').toPosition(1.8));
     slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
     await new Promise((resolve) => requestAnimationFrame(resolve));
     return {
@@ -165,9 +176,10 @@ test('session=0 node size slider updates live state immediately without storage 
   expect(result.stateValue).toBeCloseTo(1.8, 6);
   expect(result.storageValue).toBeCloseTo(1.8, 6);
   expect(result.storageCapabilities.sessions).toBe(false);
-  expect(result.counters.stateSetByPath['appearance.nodeStyle.sizeScale']).toBe(1);
-  expect(maxDurationForPath(result.counters, 'states.set', 'appearance.nodeStyle.sizeScale')).toBeLessThan(8);
+  expect(result.counters.stateSetByPath[NODE_SIZE_SCALE_KEY]).toBe(1);
+  expect(maxDurationForPath(result.counters, 'states.set', NODE_SIZE_SCALE_KEY)).toBeLessThan(8);
   expect(result.counters.storageSetByPath['appearance.nodeStyle.sizeScale'] ?? 0).toBe(0);
+  expect(result.counters.storageSetByPath[NODE_SIZE_SCALE_KEY] ?? 0).toBe(0);
   expect(count(result.counters, 'storage.saveSession')).toBe(0);
   expect(count(result.counters, 'storage.serializeSessionSnapshot')).toBe(0);
   expect(count(result.counters, 'storage.captureSessionThumbnail')).toBe(0);
@@ -176,7 +188,7 @@ test('session=0 node size slider updates live state immediately without storage 
 });
 
 test('background color input updates live state without per-input serialization', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=1&restoreNetwork=0');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=240&session=1&restoreNetwork=0&interface=studio&documents=0');
   await waitForHelios(page);
   await installCounters(page);
   await resetCounters(page);
@@ -224,8 +236,9 @@ test('background color input updates live state without per-input serialization'
 test('large grid hot controls and camera interaction coalesce storage autosave after idle', async ({ page }) => {
   test.setTimeout(180000);
   const workspaceId = `large-grid-${Date.now()}`;
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=100000&dataset=grid&session=1&restoreNetwork=0&workspaceId=${workspaceId}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=100000&dataset=grid&session=1&restoreNetwork=0&workspaceId=${workspaceId}&interface=studio&documents=0`);
   await waitForHelios(page, 150000);
+  const sizeSlider = await nodeSizeSlider(page);
   await installCounters(page);
   await page.evaluate(() => {
     window.__helios.storage.configureSession({
@@ -250,13 +263,10 @@ test('large grid hot controls and camera interaction coalesce storage autosave a
   await page.mouse.move(x + 120, y + 45, { steps: 10 });
   await page.mouse.up();
 
-  const immediate = await page.evaluate(async () => {
-    const rows = Array.from(document.querySelectorAll('.helios-ui-row'));
-    const row = rows.find((entry) => entry.textContent?.includes('Node Size Scale'));
-    const slider = row?.querySelector('input[type="range"]');
-    if (!slider) throw new Error('Node Size Scale slider not found');
+  const immediate = await sizeSlider.evaluate(async (slider) => {
+    const control = slider.closest('helios-slider');
     for (const value of [1.05, 1.1, 1.15, 1.2, 1.25, 1.3]) {
-      slider.value = String(value);
+      slider.value = String(control.toPosition(value));
       slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
     }
     slider.dispatchEvent(new Event('change', { bubbles: true }));
@@ -322,7 +332,7 @@ test('large grid hot controls and camera interaction coalesce storage autosave a
 
 test('browser autosave thumbnail policy respects interaction, idle, and throttle gates', async ({ page }) => {
   const workspaceId = `thumbnail-policy-${Date.now()}`;
-  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=600&dataset=grid&session=1&restoreNetwork=0&workspaceId=${workspaceId}`);
+  await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=600&dataset=grid&session=1&restoreNetwork=0&workspaceId=${workspaceId}&interface=studio&documents=0`);
   await waitForHelios(page);
   await installCounters(page);
   await page.evaluate(async () => {

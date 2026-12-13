@@ -42,6 +42,21 @@ export function focusableElements(root) {
 }
 
 /**
+ * The element that has focus in the tree a node lives in: the active element
+ * of its document, or of its shadow root when it lives in one (an interface
+ * made with `isolate: true`). The document's own active element is then the
+ * host of that shadow root, which no element of the interface contains.
+ * @param {Node | null | undefined} node - Any node of the tree.
+ * @returns {Element | null} The focused element of the node's tree; `null` when focus is outside it, or for a node that is in no document.
+ * @example
+ * const hadFocus = this.contains(activeElementOf(this));
+ */
+export function activeElementOf(node) {
+  const root = node?.getRootNode?.() ?? null;
+  return root && 'activeElement' in root ? (root.activeElement ?? null) : null;
+}
+
+/**
  * Remembers what has focus now (or a given trigger) and returns a function
  * that gives focus back to it, if it is still in the document.
  * @param {HTMLElement | null} [trigger] - Default: the element that has focus in the document.

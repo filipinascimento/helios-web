@@ -184,7 +184,7 @@ Rules:
 
 ### 2.7 Group ids
 
-`board`, `channel`, `scale` (Nodes); `board`, `channel`, `geometry` (Edges); `display`, `board`, `channel` (Labels); `density`, `field`, `comparison`, `sampling` (Density); `legends` (Legends).
+`board`, `channel`, `attribute`, `scale` (Nodes); `board`, `channel`, `attribute`, `geometry` (Edges); `display`, `board`, `channel`, `attribute` (Labels); `density`, `field`, `comparison`, `sampling` (Density); `legends` (Legends). The group attribute is the channel editor's details of an attribute (its type, Used by, Connect to, View data), drawn in place of the channel's mapping when an attribute is chosen on the board.
 
 Override points: `renderNodesTab`, `renderEdgesTab`, `renderLabelsTab`, `renderDensityTab`, `renderLegendsTab`; `renderMappingPart(ui, scope)`; `renderScaleGroup`, `renderGeometryGroup`, `renderDisplayGroup`, `renderLegendsGroup`.
 
@@ -338,7 +338,7 @@ Rules:
 
 | Group (id) | Label | Control | State key | Default | Range or options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rendering (`rendering`) | Supersampling | select | `behaviors.appearance.supersampling` | `auto` | `off` Off, `auto` Auto, `on` 2× | `scene.samples` | Bound |
+| Rendering (`rendering`) | Supersampling | select | `behaviors.appearance.supersampling` | `auto` | `off` Off, `auto` Auto, `2x` 2× | `scene.samples` | Bound |
 | Rendering | Semantic zoom exponent | slider with number | `behaviors.appearance.semanticZoomExponent` | 0 | 0 to 2, step 0.01 | `scene.zoom` | Bound |
 | Rendering | Blend nodes | switch | `behaviors.appearance.nodeBlendWithEdges` | `false` | | `scene.blendNodes` | Bound |
 | Rendering | Edge depth write | switch | `behaviors.appearance.edgeDepthWrite` | `false` | | `scene.depth` | Bound |
@@ -352,7 +352,7 @@ Rules:
 | the same fold | Fast during camera motion | switch | `…edgeAdaptiveQualityFastDuringCamera` | `true` | | `scene.fastCamera` | Bound |
 | the same fold | Fast during layout | switch | `…edgeAdaptiveQualityFastDuringLayout` | `true` | | `scene.fastLayout` | Bound |
 
-The fold "Timing & interaction" is a row with `when="behaviors.appearance.edgeAdaptiveQualityEnabled"`. The supersampling options are the entry's (`auto`, `off`, `on`); `on` is labelled "2×" as in the mockup, whose own value for it is `2x`.
+The fold "Timing & interaction" is a row with `when="behaviors.appearance.edgeAdaptiveQualityEnabled"`. The supersampling options are the entry's (`off`, `auto`, `2x`): the presets `helios.supersampling()` returns. `2x` is labelled "2×" as in the mockup.
 
 ### 4.4 Group ids
 
@@ -425,9 +425,9 @@ Rules. **Mockup** line numbers are of `view-views.js`.
 | Group (id) | Label | Control | Action | Default | Options | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Network format (`network`) | Network format | select | UI state `export.network.format` | `bxnet` | bxnet, zxnet, xnet, gml, gt (the engine's writers) | Bound |
-| Network format | Download network | button | `helios.saveNetwork(format, { output: 'blob' })`, saved as "{document name}.{format}" | | | Bound |
+| Network format | Download network | button | the file of the format (rule below), saved as "{document name}.{format}" | | | Bound |
 
-Rules: the button shows progress while the file is built and is disabled meanwhile; a failure is a notice. A host can take the file instead of the browser's download with the workspace option `files: { save(blob, name) }` ([13](13_shell_and_documents.md)). Each format has a one-line description below the select ("bxnet: binary, smallest, keeps every attribute"). **New.** The rail's "Save network" opens this tab. **Mockup:** `network-overview.mjs` lines 77 to 83.
+Rules: a file of a format the engine lists as `complete` (`helios.networkFileFormats()`: bxnet, zxnet, xnet) is the snapshot of the storage, `helios.storage.saveNetworkSnapshot(format, { output: 'blob', includeVisualization: true, includeCurrentPositions: true, fullVisualizationState: true, layoutRuntime: { preferDelegate: true }, storage: { includeJournal: false } })`: the network with the state of the view and the positions the layout has now, as "Save network" of 0.12 wrote. A file of another format (gml, gt) is `helios.saveNetwork(format, { output: 'blob' })` after `helios.syncDelegatePositionsToNetwork()`; for these a warning mark (`role="img"`, focusable, named by its sentence, which is also its tooltip) is shown beside the select. Without a document the file is named after the file the network was loaded from (`helios.networkFile().baseName`), else "network". The button shows progress while the file is built and is disabled meanwhile; a failure is a notice. A host can take the file instead of the browser's download with the workspace option `files: { save(blob, name) }` ([13](13_shell_and_documents.md)). Each format has a one-line description below the select ("bxnet: binary, smallest, keeps every attribute"). **New.** The rail's "Save network" opens this tab. **Mockup:** `network-overview.mjs` lines 77 to 83.
 
 ### 5.3 Tab: Workspace (`workspace`)
 

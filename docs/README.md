@@ -84,7 +84,10 @@ Key entry points:
   components, and over-budget active-filter recomputes are debounced.
 - `Mapper` – flexible mapping utility for visual channels; mapped values land in
   sparse attributes
-- `HeliosUI` – optional HTML overlay UI (panel manager + attribute bindings)
+- `HeliosUI` – the interface over the graph: the workspace of `helios-web/ui`,
+  with its panels, docks and canvas toolbar. The engine builds it unless `ui` is
+  `false`, or there is no `ui` option and `debug` is `false` (see
+  [`docs/UI.md`](./UI.md)).
 - `helios.states` – centralized live state, binding, default, override, and
   dirty-marker manager.
 - `helios.storage` – optional durable/session sync layer over `helios.states`.
@@ -94,13 +97,12 @@ Key entry points:
 - [`persistence-propagation-summary.md`](./persistence-propagation-summary.md)
   summarizes the current state/storage/session contract for `helios-cli` and
   Helios desktop integrations.
-- Built-in Scene, Labels, Legends, Mappers, Filters, Layout, and Selection
-  panel markers are driven by declarative panel schemas that reference state
-  keys rather than state-entry placement; custom editors aggregate stable
-  prefixes like `mappers.node.*`, `filters.*`, and `selection.*`.
+- Each row of the built-in panels is bound to a state key; its setting mark
+  shows whether the key was set (see
+  [settings and state](./ui/settings-and-state.md)).
 - Debug instrumentation is available for profiling: Helios exposes
-  `window.__helios` when `debug` is enabled, and the demo app can append a
-  right-docked Debug panel with `?debugPanel=1`.
+  `window.__helios` when `debug` is enabled (the default), and the demo app
+  shows the Diagnostics of its Workspace panel with `?debugPanel=1`.
 - Network I/O supports `.xnet`, `.zxnet`, `.bxnet`, lossy `.gml`, and
   graph-tool `.gt`/`.gt.zst` input; the main example enables drag/drop loading through
   `fileDrop: true`
@@ -539,7 +541,7 @@ the node-color ramp used in the main app.
 
 ## UI docs
 
-See [`docs/UI.md`](./UI.md) for the optional `HeliosUI` overlay (panels, docking, theming, and attribute bindings).
+See [`docs/UI.md`](./UI.md) for the interface: what the `ui` option builds, the presets, and a first example. The guides of the library `helios-web/ui` are in [`docs/ui/`](./ui/README.md): [the workspace](./ui/workspace.md), [panels and views](./ui/panels-and-views.md), [settings and state](./ui/settings-and-state.md), [components](./ui/components.md), [themes and styling](./ui/themes.md), [extending](./ui/extending.md), [documents](./ui/documents.md) and [migrating from 0.12](./ui/migrating.md).
 
 ## State docs
 
@@ -599,7 +601,7 @@ See [`docs/HELIOS_WEB_NEXT_VS_LEGACY.md`](./HELIOS_WEB_NEXT_VS_LEGACY.md) for a 
 
 ## Example Catalog
 
-- [`docs/app`](./app/README.md) – full browser app with the standard panels, storage/session flows, and generated 10k-node Watts-Strogatz default network.
+- [`docs/app`](./app/README.md) – full browser app with the `studio` interface, storage/session flows, and generated 10k-node Watts-Strogatz default network.
 - [`docs/examples/basic`](./examples/basic/README.md) – smallest browser example for embedding a graph without the app UI.
 
 To run the bundled example locally:

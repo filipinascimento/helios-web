@@ -1,5 +1,5 @@
 import HeliosNetwork, { AttributeType } from 'helios-network';
-import { Helios, HeliosUI } from '/src/index.js';
+import { Helios } from '/src/index.js';
 
 function resolveRendererPreference(params) {
   const renderer = params.get('renderer');
@@ -51,10 +51,6 @@ function seededRandom(seed) {
 
 function resolvePickTestMode(params) {
   return params.get('pickTest') === '1';
-}
-
-function resolveMappersUi(params) {
-  return params.get('mappers') === '1';
 }
 
 function resolveDataset(params) {
@@ -282,7 +278,6 @@ export async function bootstrapDemoFixture() {
     const seed = resolveSeed(params);
     const random = seededRandom(seed);
     const pickTest = resolvePickTestMode(params);
-    const mappersUi = resolveMappersUi(params);
     const rendererPreference = resolveRendererPreference(params);
     const fileDrop = params.get('fileDrop') === '1';
     const labelExperimentHarness = resolveLabelExperimentHarness(params);
@@ -294,7 +289,8 @@ export async function bootstrapDemoFixture() {
       container.style.width = `${size[1]}px`;
       container.style.height = `${size[2]}px`;
     }
-    // `interface=studio` (or another preset): the workspace interface in place of the 0.12 panels.
+    // `interface=studio` (or another preset): the workspace interface. Without it, and without `inspector`, the
+    // page shows the canvas alone.
     const interfacePreset = params.get('interface')?.trim().toLowerCase() || null;
     const network = await HeliosNetwork.create({ directed, initialNodes: 0 });
 
@@ -428,6 +424,8 @@ export async function bootstrapDemoFixture() {
     }
     if (interfacePreset) {
       heliosOptions.ui = { ...(heliosOptions.ui ?? {}), preset: interfacePreset };
+    } else if (!heliosOptions.ui) {
+      heliosOptions.ui = false;
     }
     if (labelExperimentHarness) {
       heliosOptions.behaviors = {
@@ -453,15 +451,9 @@ export async function bootstrapDemoFixture() {
       helios.nodeOutlineWidthBase(2);
     }
 
-    if (interfacePreset) {
-      await helios.ui?.ready;
+    if (helios.ui) {
+      await helios.ui.ready;
       window.__heliosUI = helios.ui;
-    } else if (mappersUi) {
-      const heliosUI = helios.ui ?? new HeliosUI({ helios, theme: 'dark', allowDrag: false, layerName: 'mappers-ui' });
-      if (!document.querySelector('.helios-ui-panel[data-panel-id="helios-ui-mappers"]')) {
-        heliosUI.createMappersPanel({ dock: 'top-left', position: { x: 8, y: 8 } });
-      }
-      window.__heliosUI = heliosUI;
     }
 
     if (pickTest && helios.renderer?.camera) {

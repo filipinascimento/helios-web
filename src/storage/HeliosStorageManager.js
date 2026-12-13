@@ -366,6 +366,10 @@ const DEFAULT_POSITION_AUTOSAVE_DEBOUNCE_MS = 2000;
 const DEFAULT_AUTOSYNC_POSITION_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MANUAL_POSITION_MAX_BYTES = Number.MAX_SAFE_INTEGER;
 const DEFAULT_SESSION_SYNC_TIMING_LOG_MS = 25;
+
+// The state key of the switch for the storage's automatic writes of the current session
+// (`HeliosStorageManager.setSessionAutosave`): boolean, default `true`, scope `workspace`.
+const SESSION_AUTOSAVE_KEY = 'session.autosave';
 const SESSION_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const DEFAULT_SESSION_ID_LENGTH = 10;
 const WARNING_KEYS_BY_OWNER = new WeakMap();
@@ -915,6 +919,7 @@ export class HeliosStorageManager extends EventTarget {
     this.ready = Promise.resolve(null);
     this._registryChange = (event) => {
       const detail = event.detail ?? {};
+      if (detail.key === SESSION_AUTOSAVE_KEY) this._sessionAutosaveSwitched();
       this._handleStateChangeForStorage(detail);
       if (!this.capabilities.persistent && !this.capabilities.sessions && !this.capabilities.network) return;
       this._emit('change', detail);
@@ -957,7 +962,10 @@ export class HeliosStorageManager extends EventTarget {
     // Sessions whose autosave writes the draft slot even though their main record has no explicit
     // save yet: a session restored with an explicit `slot`, or whose draft was restored.
     this._draftSessionIds = new Set();
+    // The value of `session.autosave` the storage last acted on (see `_sessionAutosaveSwitched`).
+    this._sessionAutosaveOn = true;
     this._registerDefaultStateEntries();
+    this._sessionAutosaveOn = this.sessionAutosave;
     this.configure({
       networkPersistence: options.networkPersistence,
       positionPersistence: options.positionPersistence,
@@ -1078,6 +1086,11 @@ export class HeliosStorageManager extends EventTarget {
         default: false,
         type: 'boolean',
         scope: 'user',
+      },
+      [SESSION_AUTOSAVE_KEY]: {
+        default: true,
+        type: 'boolean',
+        scope: 'workspace',
       },
       'ui.theme': {
         default: null,
@@ -1458,6 +1471,15 @@ export class HeliosStorageManager extends EventTarget {
       dirty: true,
       dirtyAt,
     };
+    if (!this.sessionAutosave) {
+      // Automatic writes are off: the change stays pending (tracked) until an explicit save or until
+      // `session.autosave` is on again.
+      if (this._sessionAutosaveTimer) {
+        this._clearScheduledTimeout(this._sessionAutosaveTimer);
+        this._sessionAutosaveTimer = null;
+      }
+      return;
+    }
     const autosyncSkip = this._autosyncSizeLimitSkip(nextOptions);
     if (autosyncSkip) {
       this._sessionAutosaveOptions = null;
@@ -2160,6 +2182,11 @@ export class HeliosStorageManager extends EventTarget {
   _runScheduledSessionAutosave(options = {}) {
     this._sessionAutosaveTimer = null;
     const flushOptions = this._sessionAutosaveOptions ?? options;
+    if (!this.sessionAutosave) {
+      // Switched off after this write was scheduled: it stays pending.
+      this._sessionAutosaveOptions = flushOptions;
+      return;
+    }
     this._sessionAutosaveOptions = null;
     if (flushOptions.autosync !== false && this._blockAutosyncForInvalidExplicitSession()) return;
     const deferDelay = this._sessionAutosaveDeferDelay(flushOptions);
@@ -2461,6 +2488,7 @@ export class HeliosStorageManager extends EventTarget {
         error: lastError,
         warning: this.sessionSaveWarning,
         pending: syncing,
+        autosave: this.sessionAutosave,
         startedAt: oldestSave?.startedAt ?? null,
         reason: oldestSave?.reason ?? null,
       },
@@ -3049,6 +3077,16 @@ export class HeliosStorageManager extends EventTarget {
       }
     }
     if (target.slot === 'draft') this._draftSessionIds.add(String(id));
+    // A session written beside the current one (another id, not activated) is a copy. The current session
+    // has not been saved by it: what it still has to save, when it was saved and which session is offered
+    // for resuming stay as they are.
+    const besideCurrent = options.activate !== true && this.sessionId != null && String(id) !== String(this.sessionId);
+    if (besideCurrent) {
+      this.sessionSaveError = null;
+      this.sessionSaveWarning = null;
+      this._emit('change', { reason: 'session-save', sessionId: id, slot: target.slot, status: this.persistenceStatus() });
+      return envelope;
+    }
     this.sessionSavedAt = envelopeUpdatedAt(envelope) ?? Date.now();
     this.sessionSaveError = null;
     this.sessionRestoreError = null;
@@ -3392,6 +3430,7 @@ export class HeliosStorageManager extends EventTarget {
       replaceUrlSession: true,
       ...(slot ? { slot } : {}),
     });
+    if (restored) this._noteSessionShown(sessionId, restored);
     if (this.requestedSessionId != null && String(sessionId) === String(this.requestedSessionId)) {
       this.helios?.behavior?.interface?.dismissResumePrompt?.();
       this.helios?.behaviors?.get?.('interface')?.dismissResumePrompt?.();
@@ -3413,6 +3452,83 @@ export class HeliosStorageManager extends EventTarget {
     }
     this.sessionId = id;
     if (!wasActive && this.capabilities.sessions) this.onSessionActivated?.();
+  }
+
+  /**
+   * Whether the storage writes the current session by itself (the state key `session.autosave`).
+   * When `false`, no write of the session (state, network, positions, thumbnail) happens by itself.
+   *
+   * @public
+   * @apiSection Persistence
+   * @returns {boolean} The value of `session.autosave`; `true` unless it was set to `false`.
+   */
+  get sessionAutosave() {
+    return this.states.get(SESSION_AUTOSAVE_KEY, true) !== false;
+  }
+
+  /**
+   * Turns the storage's automatic writes of the current session off or on, through the state key
+   * `session.autosave` (which a settings row can bind as well).
+   *
+   * Off: the writes the storage schedules by itself after a state change, an interaction (camera
+   * moves), `markNetworkDirty` or `markPositionsDirty` do not happen, and a write already scheduled
+   * is held. The changes are still tracked: the dirty flags of `networkData`, the pending state
+   * changes (`pendingStateChangeCount()`) and `persistenceStatus()`. An explicit `saveSession(...)`,
+   * `flush(...)` or `sync(...)` writes what it is asked to, as before. On again: what is pending is
+   * scheduled as the automatic write would have been. On is the default and changes nothing.
+   *
+   * @public
+   * @apiSection Persistence
+   * @param {boolean} enabled - `false` turns the automatic writes off, anything else turns them on.
+   * @param {object} [options]
+   * @param {boolean} [options.trackOverride=false] - Whether the value is recorded as a state override
+   * (and so stored with the session's state). A host that keeps the preference elsewhere (an interface
+   * setting) leaves it `false`.
+   * @param {string} [options.source='api'] - The source of the state change.
+   * @returns {boolean} Whether the automatic writes are on after the call.
+   * @fires change - `detail.reason` `'session-autosave'`, with `autosave` and `status`, when the value changes.
+   * @example
+   * helios.storage.setSessionAutosave(false); // edits are tracked, nothing is written by itself
+   * await helios.storage.sync();              // writes what is pending
+   * helios.storage.setSessionAutosave(true);  // schedules what is still pending
+   */
+  setSessionAutosave(enabled, options = {}) {
+    this._setState(SESSION_AUTOSAVE_KEY, enabled !== false, {
+      source: options.source ?? 'api',
+      reason: 'session-autosave',
+      trackOverride: options.trackOverride === true,
+      autosave: false,
+    });
+    return this.sessionAutosave;
+  }
+
+  /**
+   * Acts on a change of `session.autosave`: off cancels the scheduled write (its options stay
+   * pending); on schedules what is pending.
+   * @private
+   */
+  _sessionAutosaveSwitched() {
+    const on = this.sessionAutosave;
+    if (on === this._sessionAutosaveOn) return;
+    this._sessionAutosaveOn = on;
+    if (!on) {
+      if (this._sessionAutosaveTimer) {
+        this._clearScheduledTimeout(this._sessionAutosaveTimer);
+        this._sessionAutosaveTimer = null;
+      }
+    } else if (!this._sessionAutosaveTimer && (this._sessionAutosaveOptions || this.hasPendingStateChanges())) {
+      const pending = this._sessionAutosaveOptions ?? {};
+      this._scheduleSessionAutosave({
+        source: 'storage',
+        captureThumbnail: 'auto',
+        snapshotLayoutRuntime: false,
+        ...pending,
+        reason: pending.reason ?? 'session-autosave-on',
+        autosync: true,
+        interactionAlreadyIdle: true,
+      });
+    }
+    this._emit('change', { reason: 'session-autosave', autosave: on, status: this.persistenceStatus() });
   }
 
   configureSession(options = {}) {
@@ -3459,6 +3575,12 @@ export class HeliosStorageManager extends EventTarget {
     };
   }
 
+  // Before the first `restoreActiveSession`: the session the instance was given, or wrote in full.
+  _noteSessionShown(id, restored) {
+    if (this._activeSessionRestoreAsked === true || id == null) return;
+    this._sessionShown = { id: String(id), restored: restored ?? null };
+  }
+
   async restoreActiveSession(options = {}) {
     if (!this.capabilities.sessions) return null;
     if (options.restore === false) {
@@ -3470,6 +3592,15 @@ export class HeliosStorageManager extends EventTarget {
       }
       return null;
     }
+    // The session of this visit was restored, or saved explicitly, before the instance came to it: an
+    // interface that keeps the sessions as its documents opens it while it is built. The instance shows
+    // that session already, so it is not read and loaded a second time. Only the first call looks: a
+    // later one restores, as it always did.
+    const shown = this._sessionShown ?? null;
+    this._sessionShown = null;
+    this._activeSessionRestoreAsked = true;
+    const active = this.requestedSessionId ?? this.sessionId ?? null;
+    if (active != null && shown?.id === String(active)) return shown.restored;
     if (this.requestedSessionId && this.sessionStore) {
       const canCreateInitialSession = options.saveInitialManifest !== false;
       const restored = await this.loadSession(this.requestedSessionId, {
@@ -3662,7 +3793,9 @@ export class HeliosStorageManager extends EventTarget {
    * @public
    * @apiSection Persistence
    * @param {object} [options]
-   * @param {string} [options.id] - The session. Default: a new id (a new session).
+   * @param {string} [options.id] - The session. Default: a new id (a new session). A session other than the
+   *   current one is written beside it, as a copy, unless `activate` is set: the current session stays
+   *   current, keeps what it still has to save, and stays the one offered for resuming.
    * @param {boolean} [options.explicit=false] - Write the explicit save and discard the draft.
    * @param {boolean} [options.draft=false] - Write the draft slot. Not with `explicit`.
    * @param {boolean} [options.empty] - `true`: the session records "no network" (an empty document):
@@ -3686,7 +3819,13 @@ export class HeliosStorageManager extends EventTarget {
       ...options,
       fullVisualizationState: options.fullVisualizationState === true,
     };
-    return this._enqueueSessionSave(() => this._saveSessionOperation(saveOptions), saveOptions);
+    const saved = await this._enqueueSessionSave(() => this._saveSessionOperation(saveOptions), saveOptions);
+    // An explicit save of the active session: what the instance shows is that session, as stored.
+    if (saved && options.explicit === true && this.sessionId != null
+      && (options.id == null || String(options.id) === String(this.sessionId))) {
+      this._noteSessionShown(this.sessionId, null);
+    }
+    return saved;
   }
 
   /**

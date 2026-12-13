@@ -8,6 +8,7 @@
 import { createElement } from '../../core/HeliosElement.js';
 import { DEV, warnOnce } from '../../core/dev.js';
 import { defaultRegistry } from '../../core/registry.js';
+import { resolveControlKind } from '../../core/settings/controllerResolver.js';
 import { settingValuesEqual } from '../../core/settings/equality.js';
 import { HeliosButton } from '../controls/HeliosButton.js';
 import { HeliosColorField } from '../controls/HeliosColorField.js';
@@ -164,11 +165,11 @@ export class SettingsBuilder {
    * A labelled row around a control.
    * @param {string} label
    * @param {Node} control - A control from one of the factories, or any element.
-   * @param {{ layout?: 'columns' | 'spread' | 'stacked' | 'bare', hint?: string }} [options]
+   * @param {{ layout?: 'columns' | 'spread' | 'stacked' | 'bare', hint?: string, mark?: string }} [options] - `mark` is the settings key the row's mark follows when the control is not bound to it.
    * @returns {HeliosSettingRow}
    */
-  row(label, control, { layout = 'columns', hint = '' } = {}) {
-    return this.el(HeliosSettingRow, { label, layout, hint }, control);
+  row(label, control, { layout = 'columns', hint = '', mark = '' } = {}) {
+    return this.el(HeliosSettingRow, { label, layout, hint, markFor: mark }, control);
   }
 
   /**
@@ -222,7 +223,9 @@ export class SettingsBuilder {
   /**
    * A row for a registered key: label, control and mark come from its entry.
    * The same element is returned for the same key on every call, so a view
-   * that renders again keeps its rows.
+   * that renders again keeps its rows. For a key that is shown as a direction,
+   * the choice between components and angles is kept under
+   * `<key>.representation`, as `direction()` keeps it.
    * @param {string} key - A state key or alias.
    * @param {{ label?: string, hint?: string, control?: string, when?: string | boolean | Function, props?: object, layout?: string }} [options]
    * @returns {HeliosSetting}
@@ -232,6 +235,8 @@ export class SettingsBuilder {
     if (!row) {
       row = this.el(HeliosSetting, { key });
       this.#rows.set(key, row);
+      const kind = options.control || resolveControlKind(this.#store(key).entry?.(key) ?? null, (name) => name === 'direction');
+      if (kind === 'direction') this.#bind(`${key}.representation`, 'xyz', { companionOf: key });
     }
     row.label = options.label ?? '';
     row.hint = options.hint ?? '';
@@ -349,7 +354,7 @@ export class SettingsBuilder {
    */
   direction(key, initial, options = {}, change) {
     const binding = this.#bind(key, initial);
-    if (key) this.#bind(`${key}.representation`, 'xyz');
+    if (key) this.#bind(`${key}.representation`, 'xyz', { companionOf: key });
     return this.#follow(this.control('direction', { ...options, ...binding }), change);
   }
 
@@ -454,8 +459,9 @@ export class SettingsBuilder {
     return !entry || entry.inferred === true;
   }
 
-  // The properties that bind a control: its key, or its starting value.
-  #bind(key, initial) {
+  // The properties that bind a control: its key, or its starting value. `companionOf` names the key this one
+  // belongs to (the representation of a direction): it is the panel's own when that key is shown by the panel.
+  #bind(key, initial, { companionOf = null } = {}) {
     if (key === null || key === undefined) return { value: initial };
     const settings = this.#store(key);
     if (this.#implicit.has(key)) {
@@ -469,7 +475,7 @@ export class SettingsBuilder {
     if (typeof settings.register !== 'function') {
       throw new Error(`Helios UI: "${key}" is not a registered setting, and this settings store cannot register it.`);
     }
-    if (DEV && this.#prefixes.length && !this.#prefixes.some((prefix) => key === prefix || key.startsWith(`${prefix}.`))) {
+    if (DEV && !companionOf && this.#prefixes.length && !this.#prefixes.some((prefix) => key === prefix || key.startsWith(`${prefix}.`))) {
       warnOnce(`builder-prefix:${key}`, `Helios UI: the panel "${this.#owner}" uses the setting "${key}", which is not registered and is outside the panel's own keys (${this.#prefixes.join(', ')}). Check the spelling of the key.`);
     }
     const remove = settings.register(key, { type: typeOf(initial), default: initial, scope: 'workspace', persist: true }, { owner: this.#implicit.owner });

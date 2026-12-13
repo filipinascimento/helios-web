@@ -27,7 +27,7 @@ async function countNonBackground(page) {
 
 test.describe('docs main app network io', () => {
   test('load button confirms before replacing an unsynced session', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&session=1');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&session=1&interface=studio&documents=0');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(async () => {
@@ -51,12 +51,11 @@ test.describe('docs main app network io', () => {
       helios.storage.networkData.savedAt = null;
     });
 
-    const dataPanel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-data"]').first();
-    const loadButton = dataPanel.getByRole('button', { name: /Load network/ });
+    const loadButton = page.locator('helios-navigation-rail').getByRole('button', { name: 'Open network' });
     await expect(loadButton).toBeVisible();
     await loadButton.click();
 
-    const dialog = page.locator('.helios-ui-dialog', { hasText: 'Open Network' }).last();
+    const dialog = page.getByRole('dialog', { name: 'Open Network' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Not synced yet.');
     await expect(dialog).toContainText('unsynced changes');
@@ -67,7 +66,7 @@ test.describe('docs main app network io', () => {
   });
 
   test('dropped network confirms before replacing an unsynced session', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&fileDrop=1&session=1');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&fileDrop=1&session=1&interface=studio&documents=0');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(async () => {
@@ -108,7 +107,7 @@ test.describe('docs main app network io', () => {
       }));
     });
 
-    const dialog = page.locator('.helios-ui-dialog', { hasText: 'Open Network' }).last();
+    const dialog = page.getByRole('dialog', { name: 'Open Network' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('dropped-confirm-network.gml');
     await expect(dialog).toContainText('Not synced yet.');
@@ -120,7 +119,7 @@ test.describe('docs main app network io', () => {
   });
 
   test('shows a live attributes table with a hidden-attribute toggle', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=600&interface=studio&documents=0');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(async () => {
@@ -129,11 +128,12 @@ test.describe('docs main app network io', () => {
       return true;
     });
 
-    const dataPanel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-data"]').first();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Network data' }).click();
+    const dataPanel = page.locator('helios-panel[panel-id="data"]');
     await expect(dataPanel).toBeVisible();
-    await dataPanel.getByRole('button', { name: 'Attributes' }).click();
+    await dataPanel.getByRole('tab', { name: 'Attributes' }).click();
 
-    const table = dataPanel.locator('.helios-ui-attributes-table').first();
+    const table = dataPanel.locator('helios-attribute-list');
     await expect(table).toBeVisible();
     await expect(table).toContainText('weight');
     await expect(table).toContainText('intensity');
@@ -147,7 +147,8 @@ test.describe('docs main app network io', () => {
     await expect(table).toContainText('Boolean');
     await expect(table).not.toContainText('_hidden_flag');
 
-    await dataPanel.locator('[role="radiogroup"][aria-label="Show hidden attributes"]').getByRole('radio', { name: 'Hidden On' }).click();
+    await dataPanel.getByText('Internal & system').click();
+    await dataPanel.getByRole('switch', { name: 'Internal attributes' }).click();
     await expect(table).toContainText('_hidden_flag');
   });
 

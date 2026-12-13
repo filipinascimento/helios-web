@@ -199,7 +199,8 @@ test.describe('settings: row', () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       return {
         first,
-        parts: [...row.children].map((child) => child.className),
+        // The first class is the part's; the label cell also carries a name kept from 0.12.
+        parts: [...row.children].map((child) => child.classList[0]),
         lateParent: late.parentElement.className,
       };
     });

@@ -1,0 +1,106 @@
+{
+  "theme": "dark",
+  "panels": {
+    "helios-ui-data": {
+      "id": "helios-ui-data",
+      "dock": "top-left",
+      "position": { "x": 16, "y": 16 },
+      "lastFreePosition": { "x": 16, "y": 16 },
+      "width": null,
+      "collapsed": false
+    },
+    "helios-ui-demo": {
+      "id": "helios-ui-demo",
+      "dock": "top-left",
+      "position": { "x": 16, "y": 220 },
+      "lastFreePosition": { "x": 16, "y": 220 },
+      "width": 344,
+      "collapsed": false
+    },
+    "helios-ui-metrics": {
+      "id": "helios-ui-metrics",
+      "dock": "top-left",
+      "position": { "x": 16, "y": 340 },
+      "lastFreePosition": { "x": 16, "y": 340 },
+      "width": null,
+      "collapsed": true
+    },
+    "helios-ui-mappers": {
+      "id": "helios-ui-mappers",
+      "dock": "top-right",
+      "position": { "x": 16, "y": 16 },
+      "lastFreePosition": { "x": 16, "y": 16 },
+      "width": 372,
+      "collapsed": false
+    },
+    "helios-ui-layout": {
+      "id": "helios-ui-layout",
+      "dock": "top-right",
+      "position": { "x": 16, "y": 360 },
+      "lastFreePosition": { "x": 16, "y": 360 },
+      "width": null,
+      "collapsed": false
+    },
+    "helios-ui-legends": {
+      "id": "helios-ui-legends",
+      "dock": "top-right",
+      "position": { "x": 16, "y": 560 },
+      "lastFreePosition": { "x": 16, "y": 560 },
+      "width": null,
+      "collapsed": true
+    },
+    "helios-ui-inspector": {
+      "id": "helios-ui-inspector",
+      "dock": "top-right",
+      "position": { "x": 12, "y": 12 },
+      "lastFreePosition": { "x": 12, "y": 12 },
+      "width": null,
+      "collapsed": false
+    },
+    "helios-ui-filter": {
+      "id": "helios-ui-filter",
+      "dock": "top-right",
+      "position": { "x": 16, "y": 250 },
+      "lastFreePosition": { "x": 16, "y": 250 },
+      "width": null,
+      "collapsed": false
+    },
+    "helios-ui-camera": {
+      "id": "helios-ui-camera",
+      "dock": "free",
+      "position": { "x": 612, "y": 148 },
+      "lastFreePosition": { "x": 612, "y": 148 },
+      "width": 300,
+      "collapsed": false
+    },
+    "helios-ui-selection": {
+      "id": "helios-ui-selection",
+      "dock": "top-right",
+      "position": { "x": 16, "y": 960 },
+      "lastFreePosition": { "x": 16, "y": 960 },
+      "width": null,
+      "collapsed": false
+    },
+    "helios-ui-debug": {
+      "id": "helios-ui-debug",
+      "dock": "right",
+      "position": { "x": 16, "y": 420 },
+      "lastFreePosition": { "x": 16, "y": 420 },
+      "width": 320,
+      "collapsed": true
+    }
+  },
+  "dockOrder": {
+    "left": ["helios-ui-data", "helios-ui-demo", "helios-ui-metrics"],
+    "right": ["helios-ui-mappers", "helios-ui-layout", "helios-ui-legends", "helios-ui-inspector", "helios-ui-filter", "helios-ui-selection", "helios-ui-debug"]
+  },
+  "interface": {
+    "dockSide": "left",
+    "mode": "desktop",
+    "interfaceVisible": true,
+    "controlsOpen": false,
+    "activePanelId": null,
+    "focused": false,
+    "resumePrompt": null
+  }
+}

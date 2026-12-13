@@ -14,6 +14,22 @@ export const assignmentTableStyles = css`
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* The rows of the window and the two spacers that stand for the rows out of it: none of them shrinks. */
+  .helios-assignment-table__item,
+  .helios-assignment-table__spacer {
+    flex: none;
+  }
+  .helios-assignment-table__search {
+    margin-block-end: 4px;
+  }
+  .helios-assignment-table__empty {
+    display: block;
+    padding-block: 4px;
+    color: var(--helios-ui-muted);
+  }
+  .helios-assignment-table__search:where([hidden]),
+  .helios-assignment-table__empty:where([hidden]),
+  .helios-assignment-table__note:where([hidden]),
   .helios-assignment-table__list:where([hidden]),
   .helios-assignment-table__ranges:where([hidden]),
   .helios-assignment-table__actions:where([hidden]) {

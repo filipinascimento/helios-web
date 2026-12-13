@@ -27,7 +27,9 @@ import { Capabilities } from '../core/capabilities.js';
 import { CommandCollection } from '../core/commands.js';
 import { contextOf, provide, unprovide } from '../core/context.js';
 import { warnOnce } from '../core/dev.js';
+import { activeElementOf } from '../core/focus.js';
 import { HeliosScope } from '../core/HeliosScope.js';
+import { mountParentOf } from '../core/isolation.js';
 import { observeLayoutMode } from '../core/layoutMode.js';
 import { resolvePanel } from '../core/panelSpec.js';
 import { setInternal } from '../core/properties.js';
@@ -180,12 +182,36 @@ export class HeliosWorkspace extends HeliosElement {
      * workspace shows one network and keeps no documents.
      */
     documents: { type: Object, attribute: false, default: null },
+    /**
+     * Whether setting marks are drawn. `false`: no `helios-setting-mark` in
+     * the workspace is drawn or follows the store; the workspace provides the
+     * context `marks` as `false`, which every mark below it reads. It is what
+     * the deprecated 0.12 option `persistenceIndicators: false` becomes.
+     * Marks in a panel the host mounted outside the workspace are not
+     * covered.
+     */
+    marks: { type: Boolean, default: true },
+    /**
+     * The label track of every setting row in the workspace: a CSS track
+     * (`'160px'`, `'minmax(100px, 1fr)'`) written as the custom property
+     * `--helios-ui-label-col` on the workspace element. A plain number, or a
+     * string of digits, is a width in pixels. `null`: the property is
+     * removed and rows use the theme's track. It is what the deprecated 0.12
+     * option `labelColumn` becomes.
+     */
+    labelColumn: {
+      type: String,
+      attribute: 'label-column',
+      default: null,
+      convert: (value) => (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? `${value.trim()}px` : value),
+    },
   };
 
   #contexts = new ScopeContexts(this, { detached: false, themeKey: true });
   #layout = null;
   #themeWatched = null;
   #stopTheme = null;
+  #stopThemeAttribute = null;   // keeps `data-theme` on the theme in effect
   #model = null;
   #frame = null;
   #presenter = null;
@@ -231,6 +257,8 @@ export class HeliosWorkspace extends HeliosElement {
   #railPlace = null;            // the part of the frame the rail stands in
 
   render() {
+    // The 0.12 root class, kept for host style sheets and readers until 1.0 (14, section 10).
+    this.classList.add('helios-ui');
     if (this.preset === 'none') return;
     const area = this.el('div', { class: 'helios-workspace__canvas-area' });
     const docks = {
@@ -368,6 +396,9 @@ export class HeliosWorkspace extends HeliosElement {
     unprovide(this, 'layout');
     this.#stopTheme?.();
     this.#stopTheme = null;
+    this.#stopThemeAttribute?.();
+    this.#stopThemeAttribute = null;
+    this.removeAttribute('data-theme');
     this.#themeWatched = null;
     this.#surface?.attachTheme(null);
     this.#surface?.attachSettings(null);
@@ -400,6 +431,15 @@ export class HeliosWorkspace extends HeliosElement {
       this.#applyDefault(true);
     }
     if (changed.has('layoutMode')) this.#layout?.setForced(this.#forced());
+    // The deprecated options of 0.12: marks that are not drawn, and a label track for every row.
+    if (changed.has('marks')) {
+      if (this.marks === false) provide(this, 'marks', false);
+      else unprovide(this, 'marks');
+    }
+    if (changed.has('labelColumn')) {
+      if (this.labelColumn) this.style.setProperty('--helios-ui-label-col', this.labelColumn);
+      else this.style.removeProperty('--helios-ui-label-col');
+    }
     // Panels that waited because they might not open here.
     if (changed.has('allowedPanels') && changed.get('allowedPanels') !== undefined) this.arrangement.adoptPending();
     const frozen = !this.arrangeable;
@@ -550,7 +590,7 @@ export class HeliosWorkspace extends HeliosElement {
     const keys = model.openKeys().filter((key) => presenter.panel(key));
     if (!keys.length) return false;
     const direction = step < 0 ? -1 : 1;
-    const active = this.ownerDocument.activeElement;
+    const active = activeElementOf(this);
     const current = keys.findIndex((key) => presenter.panel(key).contains(active));
     // From outside the panels: the first one, or the last one going back.
     const from = current >= 0 ? current : (direction > 0 ? -1 : keys.length);
@@ -937,7 +977,7 @@ export class HeliosWorkspace extends HeliosElement {
     }
     const wanted = !this.#shortcuts || this.shortcutTarget === 'none' ? null
       : this.shortcutTarget === 'document' ? this.ownerDocument
-        : this.shortcutTarget === 'host' ? (this.parentElement ?? this) : this;
+        : this.shortcutTarget === 'host' ? (mountParentOf(this) ?? this) : this;
     if (wanted !== this.#heard) {
       this.#stopKeys?.();
       this.#stopKeys = wanted ? this.#shortcuts.listen(wanted) : null;
@@ -1248,6 +1288,11 @@ export class HeliosWorkspace extends HeliosElement {
       this.#stopTheme = manager?.subscribe(({ name }) => {
         if (name !== this.theme) setInternal(this, 'theme', name);
       }) ?? null;
+      // The 0.12 attribute: the theme in effect, never 'auto', for the readers of section 10 of 14.
+      this.#stopThemeAttribute?.();
+      this.#stopThemeAttribute = manager?.subscribe(({ resolved }) => this.setAttribute('data-theme', resolved)) ?? null;
+      if (manager) this.setAttribute('data-theme', manager.resolved);
+      else this.removeAttribute('data-theme');
     }
   }
 }

@@ -451,4 +451,141 @@ test.describe('mapping view: labels and legends', () => {
     })).toEqual(['lab-mapping-view', true]);
     watch.assertClean();
   });
+  test('defaultNodeChannel and defaultEdgeChannel: the channel each tab shows until the user chooses one', async ({ page }) => {
+    const watch = watchPage(page);
+    // Given with the params of open, before the first draw: the key of the scope is made with that default.
+    const panel = await openMapping(page, { open: { tab: 'nodes', params: { defaultNodeChannel: 'size', defaultEdgeChannel: 'width' } } });
+    const shown = (scope) => page.evaluate((scope) => {
+      const body = window.__shell.panel('mapping').bodyElement;
+      const key = `mapping.${scope}.channel`;
+      const settings = window.__shell.settings;
+      return [body.querySelector('.helios-mapping-board').selected, body.querySelector('.helios-channel-editor').channel, settings.get(key), settings.status(key).state];
+    }, scope);
+    await expect.poll(() => shown('node')).toEqual(['size', 'size', 'size', 'default']);
+    expect(await page.evaluate(() => {
+      const view = window.__shell.panel('mapping').viewInstance;
+      return [view.defaultNodeChannel, view.defaultEdgeChannel];
+    })).toEqual(['size', 'width']);
+    await panel.getByRole('tab', { name: 'Edges', exact: true }).click();
+    await expect.poll(() => shown('edge')).toEqual(['width', 'width', 'width', 'default']);
+    // A channel the user chooses wins over the default, and stays when the default changes.
+    await panel.getByRole('tab', { name: 'Nodes', exact: true }).click();
+    await expect.poll(() => shown('node')).toEqual(['size', 'size', 'size', 'default']);
+    await page.evaluate(() => window.__shell.settings.set('mapping.node.channel', 'opacity', { source: 'ui' }));
+    await expect.poll(() => shown('node')).toEqual(['opacity', 'opacity', 'opacity', 'changed']);
+    await page.evaluate(() => { window.__shell.panel('mapping').viewInstance.defaultNodeChannel = 'outline'; });
+    await frames(page);
+    expect(await shown('node')).toEqual(['opacity', 'opacity', 'opacity', 'changed']);
+    // Set on the view while the user has chosen nothing: the tab shows it, in place (the same board and editor).
+    await page.evaluate(() => {
+      window.__shell.settings.reset('mapping.node.channel');
+      const body = window.__shell.panel('mapping').bodyElement;
+      window.__parts = [body.querySelector('.helios-mapping-board'), body.querySelector('.helios-channel-editor')];
+    });
+    // (Reset gives the default the key was made with.)
+    await expect.poll(() => shown('node')).toEqual(['size', 'size', 'size', 'default']);
+    await page.evaluate(() => { window.__shell.panel('mapping').viewInstance.defaultNodeChannel = 'shape'; });
+    await expect.poll(() => shown('node')).toEqual(['shape', 'shape', 'shape', 'changed']);
+    expect(await page.evaluate(() => {
+      const body = window.__shell.panel('mapping').bodyElement;
+      return window.__parts[0] === body.querySelector('.helios-mapping-board') && window.__parts[1] === body.querySelector('.helios-channel-editor');
+    })).toBe(true);
+    // A channel the scope does not have is the colour.
+    await page.evaluate(() => window.__shell.open('mapping', { tab: 'edges', params: { defaultEdgeChannel: 'size' } }));
+    await expect.poll(() => page.evaluate(() => window.__shell.panel('mapping').viewInstance.defaultEdgeChannel)).toBe('size');
+    await expect.poll(() => shown('edge')).toEqual(['color', 'color', 'color', 'changed']);
+    watch.assertClean();
+  });
+
+  test('the label scope of the board: connecting an attribute to a label channel in the Labels tab changes the label mapping of the engine; disconnecting returns it', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      const network = helios.network;
+      network.defineNodeAttribute('Score', AttributeType.Float, 1);
+      // Allocate first, view second.
+      network.withBufferAccess(() => {
+        const score = network.getNodeAttributeBuffer('Score').view;
+        for (let index = 0; index < network.nodeCount; index += 1) score[index] = index + 1;
+      });
+    });
+    const labelSize = () => page.evaluate(() => {
+      const value = window.__ui.helios.behavior.mappers.getSerializedChannelConfig('label', 'size');
+      return value ? JSON.parse(JSON.stringify(value)) : null;
+    });
+    const before = await labelSize();
+    expect([before?.attributes].flat()).not.toContain('Score');
+    await panel.getByRole('button', { name: 'Attribute port, Score' }).click();
+    await panel.getByRole('button', { name: 'Visual port, Font size' }).click();
+    await expect.poll(async () => [(await labelSize())?.attributes].flat()).toContain('Score');
+    // The editor of the tab shows the label channel that was connected.
+    await expect(panel.getByText('Font size mapping', { exact: true })).toBeVisible();
+    expect(await state(page, 'mapping.label.channel')).toBe('size');
+
+    // Delete on the channel's row removes the cable: the label size comes from the label settings again, as before
+    // (no mapping, or a constant without a value: the unassigned source of a label channel).
+    expect(before === null || (before.type === 'constant' && before.value === null)).toBe(true);
+    await panel.getByRole('button', { name: 'Font size channel' }).focus();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => {
+      const after = await labelSize();
+      return after === null || (after.type === 'constant' && after.value === null && ![after.attributes].flat().includes('Score'));
+    }).toBe(true);
+    watch.assertClean();
+  });
+
+  test('showDistributions: false hides the histogram of the channel editors that exist and of one made later; true brings it back, in place', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { open: { tab: 'nodes', params: { showDistributions: false, defaultNodeChannel: 'size' } } });
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      const network = helios.network;
+      network.defineNodeAttribute('Score', AttributeType.Float, 1);
+      network.defineEdgeAttribute('Weight', AttributeType.Float, 1);
+      // Allocate first, view second.
+      network.withBufferAccess(() => {
+        const score = network.getNodeAttributeBuffer('Score').view;
+        for (let index = 0; index < network.nodeCount; index += 1) score[index] = index + 1;
+        const weight = network.getEdgeAttributeBuffer('Weight').view;
+        for (let index = 0; index < network.edgeCount; index += 1) weight[index] = index + 1;
+      });
+      const mappers = helios.behavior.mappers;
+      if (!mappers.setChannelConfig('node', 'size', { type: 'linear', attributes: 'Score', domain: [1, 12], range: [2, 12], transformType: 'linear', transformPower: 1 })) throw new Error('no node size mapping');
+      if (!mappers.setChannelConfig('edge', 'width', { type: 'linear', attributes: 'Weight', domain: [1, 12], range: [1, 4], transformType: 'linear', transformPower: 1 })) throw new Error('no edge width mapping');
+    });
+    // The editor of the tab that is shown.
+    const backdrop = () => page.evaluate(() => {
+      const editor = [...window.__shell.panel('mapping').querySelectorAll('.helios-channel-editor')].find((element) => element.checkVisibility());
+      const element = editor?.querySelector('.helios-channel-editor__backdrop');
+      return { scope: editor?.scope ?? null, channel: editor?.channel ?? null, distributions: editor?.distributions ?? null, hidden: element?.hidden ?? null, count: element?.summary?.count ?? null };
+    });
+    expect(await page.evaluate(() => window.__shell.panel('mapping').viewInstance.showDistributions)).toBe(false);
+    await expect(panel.getByText('Size mapping', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Data domain', { exact: true })).toBeVisible();
+    await frames(page, 6);
+    expect(await backdrop()).toEqual({ scope: 'node', channel: 'size', distributions: false, hidden: true, count: null });
+
+    // An editor made afterwards: the Edges tab.
+    await panel.getByRole('tab', { name: 'Edges', exact: true }).click();
+    await panel.getByRole('button', { name: 'Width channel' }).click();
+    await expect(panel.getByText('Width mapping', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Data domain', { exact: true })).toBeVisible();
+    await frames(page, 6);
+    expect(await backdrop()).toEqual({ scope: 'edge', channel: 'width', distributions: false, hidden: true, count: null });
+
+    // True: the editor that is there reads and shows the histogram; nothing is drawn again.
+    await page.evaluate(() => {
+      const panel = window.__shell.panel('mapping');
+      window.__parts = [panel.querySelector('.helios-mapping-board'), [...panel.querySelectorAll('.helios-channel-editor')].find((element) => element.checkVisibility())];
+      panel.viewInstance.showDistributions = true;
+    });
+    await expect.poll(backdrop).toEqual({ scope: 'edge', channel: 'width', distributions: true, hidden: false, count: 12 });
+    expect(await page.evaluate(() => window.__parts.every((part) => part.isConnected))).toBe(true);
+    // Back at Nodes, the node editor shows it too.
+    await panel.getByRole('tab', { name: 'Nodes', exact: true }).click();
+    await expect.poll(backdrop).toEqual({ scope: 'node', channel: 'size', distributions: true, hidden: false, count: 12 });
+    watch.assertClean();
+  });
 });

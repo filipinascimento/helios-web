@@ -1,0 +1,1841 @@
+{
+ "schema": "helios-web.compat-fixture.storage",
+ "version": 1,
+ "origin": "http://127.0.0.1:4378",
+ "writtenBy": {
+  "package": "helios-web",
+  "version": "0.12.1",
+  "commit": "1bf582f9c527d8141d6a0cd6bd1b4a05bb1fa914"
+ },
+ "databases": [
+  {
+   "name": "helios-web",
+   "version": 1,
+   "stores": [
+    {
+     "name": "sessions",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [],
+     "records": [
+      {
+       "key": "compat-0121-arranged",
+       "value": {
+        "schema": "helios-web.persistence",
+        "version": 1,
+        "kind": "session",
+        "metadata": {
+         "source": "helios.storage",
+         "incremental": true
+        },
+        "payload": {
+         "session": {
+          "id": "compat-0121-arranged",
+          "createdAt": 1797199349963,
+          "updatedAt": 1797199352327,
+          "workspaceId": "compat-0121",
+          "nickname": "Arranged grid 0.12.1",
+          "unfinished": true,
+          "status": "active",
+          "bytes": 45716
+         },
+         "preferences": {
+          "theme": "light",
+          "autosave": false,
+          "responsive": {
+           "compactDockSide": "left",
+           "preferredMode": null,
+           "lastViewportClass": "desktop"
+          }
+         },
+         "responsivePreferences": {
+          "compactDockSide": "left",
+          "preferredMode": null,
+          "lastViewportClass": "desktop"
+         },
+         "uiState": {
+          "theme": "light",
+          "panels": {
+           "helios-ui-data": {
+            "id": "helios-ui-data",
+            "dock": "top-left",
+            "position": {
+             "x": 16,
+             "y": 16
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 16
+            },
+            "width": 320,
+            "collapsed": false
+           },
+           "helios-ui-demo": {
+            "id": "helios-ui-demo",
+            "dock": "top-left",
+            "position": {
+             "x": 16,
+             "y": 220
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 220
+            },
+            "width": 320,
+            "collapsed": false
+           },
+           "helios-ui-mappers": {
+            "id": "helios-ui-mappers",
+            "dock": "top-left",
+            "position": {
+             "x": 16,
+             "y": 16
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 16
+            },
+            "width": 320,
+            "collapsed": false
+           },
+           "helios-ui-layout": {
+            "id": "helios-ui-layout",
+            "dock": "top-right",
+            "position": {
+             "x": 16,
+             "y": 360
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 360
+            },
+            "width": 320,
+            "collapsed": false
+           },
+           "helios-ui-legends": {
+            "id": "helios-ui-legends",
+            "dock": "top-right",
+            "position": {
+             "x": 16,
+             "y": 560
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 560
+            },
+            "width": 320,
+            "collapsed": true
+           },
+           "helios-ui-camera": {
+            "id": "helios-ui-camera",
+            "dock": "top-right",
+            "position": {
+             "x": 16,
+             "y": 760
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 760
+            },
+            "width": 320,
+            "collapsed": false
+           },
+           "helios-ui-selection": {
+            "id": "helios-ui-selection",
+            "dock": "top-right",
+            "position": {
+             "x": 16,
+             "y": 960
+            },
+            "lastFreePosition": {
+             "x": 16,
+             "y": 960
+            },
+            "width": 320,
+            "collapsed": false
+           }
+          },
+          "dockOrder": {
+           "left": [
+            "helios-ui-demo",
+            "helios-ui-data",
+            "helios-ui-mappers"
+           ],
+           "right": [
+            "helios-ui-camera",
+            "helios-ui-layout",
+            "helios-ui-legends",
+            "helios-ui-selection"
+           ]
+          },
+          "interface": {
+           "dockSide": "left",
+           "mode": "desktop",
+           "interfaceVisible": true,
+           "controlsOpen": false,
+           "activePanelId": null,
+           "focused": false,
+           "resumePrompt": null
+          }
+         },
+         "behaviorState": {
+          "appearance": {
+           "options": {
+            "background": [
+             1,
+             1,
+             1,
+             1
+            ],
+            "edgeTransparencyMode": "weighted",
+            "supersampling": "auto",
+            "nodeStyle": {
+             "sizeScale": 1,
+             "sizeBase": 0,
+             "shape": "circle",
+             "opacityScale": 1,
+             "opacityBase": 0,
+             "outlineWidthScale": 0,
+             "outlineWidthBase": 0,
+             "semanticZoomExponent": 0,
+             "blendWithEdges": false
+            },
+            "edgeStyle": {
+             "decoration": "solid",
+             "arrowScale": 1,
+             "arrowHead": "triangle",
+             "routing": "off",
+             "selfLoops": false,
+             "widthScale": 1,
+             "widthBase": 0,
+             "opacityScale": 0.5,
+             "opacityBase": 0,
+             "endpointTrim": 0.8,
+             "clampToNodeDiameter": true,
+             "depthWrite": false,
+             "fastRendering": false,
+             "adaptiveQuality": {
+              "enabled": false,
+              "slowFrameThresholdMs": 66,
+              "averageWindowFrames": 12,
+              "probeIntervalMs": 900,
+              "interactionHoldMs": 180,
+              "fastDuringCamera": true,
+              "fastDuringLayout": true,
+              "slowFrameConsecutiveFrames": 12,
+              "cameraIdleMs": 180,
+              "active": false,
+              "manualFastRendering": false,
+              "reason": "disabled",
+              "lastRenderMs": 158.70000004768372,
+              "qualityFrameAverageMs": null,
+              "qualityFrameSampleCount": 0
+             }
+            },
+            "shaded": {
+             "enabled": false,
+             "nodes": true,
+             "edges": false,
+             "lightDirection": [
+              0.5773502691896258,
+              0.5773502691896258,
+              0.5773502691896258
+             ],
+             "lightColor": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "ambientTopColor": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "ambientBottomColor": [
+              0.6392156862745098,
+              0.6392156862745098,
+              0.6392156862745098,
+              1
+             ],
+             "diffuseStrength": 0.5,
+             "ambientStrength": 1,
+             "specularColor": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "specularStrength": 0,
+             "shininess": 48
+            },
+            "ambientOcclusion": {
+             "supported": true,
+             "enabled": false,
+             "nodes": true,
+             "edges": false,
+             "strength": 1.5,
+             "radius": 50,
+             "bias": 0.02,
+             "mode": "fast",
+             "intensityScale": 1.25,
+             "intensityShift": 0.05,
+             "quality": "medium"
+            }
+           }
+          },
+          "exporter": {
+           "options": {
+            "baseName": "Grid 36",
+            "format": "png",
+            "svgMode": "auto",
+            "preset": "window",
+            "width": null,
+            "height": null,
+            "supersampling": 1,
+            "includeLabels": false,
+            "includeLegends": true,
+            "includeInterface": false,
+            "legendScale": 1,
+            "transparentBackground": false,
+            "alphaMode": "straight"
+           }
+          },
+          "mappers": {
+           "options": {
+            "node": {
+             "mode": "node",
+             "defaultId": "default",
+             "mappers": {
+              "default": {
+               "channels": {
+                "color": {
+                 "serializable": true,
+                 "type": "colormap",
+                 "attributes": "weight",
+                 "colormap": "viridis",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "domain": [
+                  0,
+                  1
+                 ],
+                 "rules": []
+                },
+                "size": {
+                 "serializable": true,
+                 "type": "linear",
+                 "attributes": "weight",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "domain": [
+                  0,
+                  1
+                 ],
+                 "range": [
+                  2,
+                  9
+                 ],
+                 "rules": []
+                },
+                "outline": {
+                 "serializable": true,
+                 "type": "constant",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "value": 0.1,
+                 "rules": []
+                },
+                "outlineColor": {
+                 "serializable": true,
+                 "type": "constant",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "value": [
+                  0,
+                  0,
+                  0,
+                  1
+                 ],
+                 "rules": []
+                }
+               }
+              }
+             }
+            },
+            "label": {
+             "mode": "label",
+             "defaultId": "default",
+             "mappers": {
+              "default": {
+               "channels": {}
+              }
+             }
+            },
+            "edge": {
+             "mode": "edge",
+             "defaultId": "default",
+             "mappers": {
+              "default": {
+               "channels": {
+                "color": {
+                 "serializable": true,
+                 "type": "nodeToEdge",
+                 "attributes": "@node.color",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "rules": []
+                },
+                "width": {
+                 "serializable": true,
+                 "type": "constant",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "value": 1,
+                 "rules": []
+                },
+                "opacity": {
+                 "serializable": true,
+                 "type": "constant",
+                 "divergent": false,
+                 "endpoints": "both",
+                 "value": 1,
+                 "rules": []
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "filters": {
+           "options": {
+            "id": "helios-filter-1",
+            "name": ""
+           },
+           "filter": {
+            "scope": "render",
+            "rules": [],
+            "minComponentSize": 1
+           }
+          },
+          "interface": {
+           "options": {
+            "compactBreakpoint": 1100,
+            "fullscreenBreakpoint": 720,
+            "preferredDockSide": "left",
+            "restorePrompt": true
+           },
+           "state": {
+            "dockSide": "left",
+            "interfaceVisible": true
+           }
+          },
+          "layout": {
+           "options": {
+            "layoutType": "static",
+            "parameters": {},
+            "running": true,
+            "pauseOnInteraction": false
+           }
+          },
+          "legends": {
+           "options": {
+            "enabled": true,
+            "respectDockInsets": true,
+            "margin": 12,
+            "gap": 12,
+            "maxChars": 24,
+            "maxRows": 2,
+            "fontFamily": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontSize": 12,
+            "scale": 1,
+            "scalePreviewLegends": false,
+            "illustratorCompatible": false,
+            "continuousHeight": 132,
+            "zoomAwareSizeIn2D": false,
+            "showPanel": false,
+            "panelOpacity": 0.14,
+            "textOutline": true,
+            "textOutlineWidth": 1.35,
+            "showNodeColor": true,
+            "showLabelColor": false,
+            "showDensity": true,
+            "showEdgeColor": true,
+            "showNodeSize": false,
+            "showEdgeWidth": false,
+            "interactiveCategorical": true,
+            "legendHoverHighlight": true,
+            "legendClickSelect": true,
+            "legendClickAction": "highlight",
+            "titles": {},
+            "placements": {
+             "nodeColor": "auto",
+             "edgeColor": "auto",
+             "labelColor": "auto",
+             "nodeSize": "auto",
+             "edgeWidth": "auto",
+             "density": "auto"
+            }
+           }
+          },
+          "labels": {
+           "options": {
+            "mode": "auto",
+            "source": "label",
+            "sourceVersion": 1,
+            "maxVisible": 120,
+            "minScreenRadiusPx": 0,
+            "stability": "balanced",
+            "responsiveness": "balanced",
+            "fallbackSources": [
+             "Label",
+             "Name",
+             "$id"
+            ],
+            "fontFamily": "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+            "fontSizeScale": 1,
+            "fontWeight": "normal",
+            "hoverStyle": {
+             "fontSizeDeltaPt": 2,
+             "fontWeight": "bold"
+            },
+            "selectedStyle": {
+             "fontSizeDeltaPt": 2,
+             "fontWeight": "bold"
+            },
+            "highlightedStyle": {
+             "fontWeight": "bold"
+            },
+            "fill": "#f4f7ff",
+            "outlineColor": "#001426cc",
+            "outlineWidth": 2,
+            "offsetPx": 4,
+            "maxChars": 45,
+            "maxRows": 2
+           }
+          },
+          "hover": {
+           "options": {
+            "nodeHover": true,
+            "edgeHover": false,
+            "hoverLabel": true,
+            "hoverLabelSource": "auto",
+            "hoverConnectedEdges": true,
+            "highlightConnectedEdges": false,
+            "hoverAffectsOtherElements": false,
+            "hoverStyleFromHighlight": false,
+            "otherHighlightNodeStyle": {
+             "sizeMul": 0.9,
+             "opacityMul": 1,
+             "outlineMul": 0.9,
+             "discard": false,
+             "forceMaxAlpha": false,
+             "colorMul": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "colorAdd": [
+              0,
+              0,
+              0,
+              0
+             ]
+            },
+            "otherHighlightEdgeStyle": {
+             "widthMul": 0.9,
+             "opacityMul": 0.9,
+             "discard": false,
+             "forceMaxAlpha": false,
+             "colorMul": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "colorAdd": [
+              0,
+              0,
+              0,
+              0
+             ]
+            },
+            "otherHighlightNodeTone": {
+             "enabled": true,
+             "amount": 0.15
+            },
+            "otherHighlightEdgeTone": {
+             "enabled": true,
+             "amount": 0.15
+            }
+           }
+          },
+          "selection": {
+           "options": {
+            "nodeClick": true,
+            "edgeClick": false,
+            "selectedConnectedEdges": true,
+            "selectedEdgeDirection": "both",
+            "otherSelectedNodeStyle": {
+             "sizeMul": 0.75,
+             "opacityMul": 1,
+             "outlineMul": 0.75,
+             "discard": false,
+             "forceMaxAlpha": false,
+             "colorMul": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "colorAdd": [
+              0,
+              0,
+              0,
+              0
+             ]
+            },
+            "otherSelectedEdgeStyle": {
+             "widthMul": 0.85,
+             "opacityMul": 0.85,
+             "discard": false,
+             "forceMaxAlpha": false,
+             "colorMul": [
+              1,
+              1,
+              1,
+              1
+             ],
+             "colorAdd": [
+              0,
+              0,
+              0,
+              0
+             ]
+            },
+            "otherSelectedNodeTone": {
+             "enabled": true,
+             "amount": 0.4
+            },
+            "otherSelectedEdgeTone": {
+             "enabled": true,
+             "amount": 0.4
+            }
+           },
+           "selectedNodes": [],
+           "selectedEdges": [],
+           "savedSelectionAttribute": "__current_selection__",
+           "lastNamedSelectionAttribute": "",
+           "selectorRules": []
+          }
+         },
+         "networkSource": {
+          "name": "Grid 36",
+          "baseName": "Grid 36",
+          "format": null,
+          "nodeCount": 36,
+          "edgeCount": 60,
+          "portableVisualizationAttached": false,
+          "loadedAt": null
+         },
+         "networkData": {
+          "format": "xnet",
+          "data": null,
+          "dataRef": "compat-0121-arranged::network-data",
+          "byteLength": 4568
+         },
+         "positionData": {
+          "schema": "helios-web.session-position-data",
+          "version": 1,
+          "encoding": "float32",
+          "compression": "none",
+          "data": null,
+          "dataRef": "compat-0121-arranged::position-data",
+          "length": 384,
+          "byteLength": 1536,
+          "storedByteLength": 1536,
+          "dimension": 3,
+          "nodeCount": 36,
+          "capturedAt": 1797199351957,
+          "runtimeState": {
+           "schema": "helios-web.layout-runtime-state",
+           "version": 1,
+           "capturedAt": 1797199351957,
+           "layoutType": "static",
+           "positionSource": "network",
+           "delegateType": null,
+           "mode": "2d",
+           "layoutState": "running",
+           "layoutEnabled": true,
+           "running": true,
+           "nodeCount": 36,
+           "alpha": null,
+           "center": [
+            0,
+            0,
+            0
+           ]
+          }
+         },
+         "thumbnail": null,
+         "visualizationState": {
+          "schema": "helios-web.persistence",
+          "version": 1,
+          "kind": "visualization",
+          "metadata": {
+           "source": "helios"
+          },
+          "payload": {
+           "preferences": {
+            "theme": "light",
+            "autosave": false,
+            "responsive": {
+             "compactDockSide": "left",
+             "preferredMode": null,
+             "lastViewportClass": "desktop"
+            }
+           },
+           "responsivePreferences": {
+            "compactDockSide": "left",
+            "preferredMode": null,
+            "lastViewportClass": "desktop"
+           },
+           "uiState": {
+            "theme": "light",
+            "panels": {
+             "helios-ui-data": {
+              "id": "helios-ui-data",
+              "dock": "top-left",
+              "position": {
+               "x": 16,
+               "y": 16
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 16
+              },
+              "width": 320,
+              "collapsed": false
+             },
+             "helios-ui-demo": {
+              "id": "helios-ui-demo",
+              "dock": "top-left",
+              "position": {
+               "x": 16,
+               "y": 220
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 220
+              },
+              "width": 320,
+              "collapsed": false
+             },
+             "helios-ui-mappers": {
+              "id": "helios-ui-mappers",
+              "dock": "top-left",
+              "position": {
+               "x": 16,
+               "y": 16
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 16
+              },
+              "width": 320,
+              "collapsed": false
+             },
+             "helios-ui-layout": {
+              "id": "helios-ui-layout",
+              "dock": "top-right",
+              "position": {
+               "x": 16,
+               "y": 360
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 360
+              },
+              "width": 320,
+              "collapsed": false
+             },
+             "helios-ui-legends": {
+              "id": "helios-ui-legends",
+              "dock": "top-right",
+              "position": {
+               "x": 16,
+               "y": 560
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 560
+              },
+              "width": 320,
+              "collapsed": true
+             },
+             "helios-ui-camera": {
+              "id": "helios-ui-camera",
+              "dock": "top-right",
+              "position": {
+               "x": 16,
+               "y": 760
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 760
+              },
+              "width": 320,
+              "collapsed": false
+             },
+             "helios-ui-selection": {
+              "id": "helios-ui-selection",
+              "dock": "top-right",
+              "position": {
+               "x": 16,
+               "y": 960
+              },
+              "lastFreePosition": {
+               "x": 16,
+               "y": 960
+              },
+              "width": 320,
+              "collapsed": false
+             }
+            },
+            "dockOrder": {
+             "left": [
+              "helios-ui-demo",
+              "helios-ui-data",
+              "helios-ui-mappers"
+             ],
+             "right": [
+              "helios-ui-camera",
+              "helios-ui-layout",
+              "helios-ui-legends",
+              "helios-ui-selection"
+             ]
+            },
+            "interface": {
+             "dockSide": "left",
+             "mode": "desktop",
+             "interfaceVisible": true,
+             "controlsOpen": false,
+             "activePanelId": null,
+             "focused": false,
+             "resumePrompt": null
+            }
+           },
+           "behaviorState": {
+            "appearance": {
+             "options": {
+              "background": [
+               1,
+               1,
+               1,
+               1
+              ],
+              "edgeTransparencyMode": "weighted",
+              "supersampling": "auto",
+              "nodeStyle": {
+               "sizeScale": 1,
+               "sizeBase": 0,
+               "shape": "circle",
+               "opacityScale": 1,
+               "opacityBase": 0,
+               "outlineWidthScale": 0,
+               "outlineWidthBase": 0,
+               "semanticZoomExponent": 0,
+               "blendWithEdges": false
+              },
+              "edgeStyle": {
+               "decoration": "solid",
+               "arrowScale": 1,
+               "arrowHead": "triangle",
+               "routing": "off",
+               "selfLoops": false,
+               "widthScale": 1,
+               "widthBase": 0,
+               "opacityScale": 0.5,
+               "opacityBase": 0,
+               "endpointTrim": 0.8,
+               "clampToNodeDiameter": true,
+               "depthWrite": false,
+               "fastRendering": false,
+               "adaptiveQuality": {
+                "enabled": false,
+                "slowFrameThresholdMs": 66,
+                "averageWindowFrames": 12,
+                "probeIntervalMs": 900,
+                "interactionHoldMs": 180,
+                "fastDuringCamera": true,
+                "fastDuringLayout": true,
+                "slowFrameConsecutiveFrames": 12,
+                "cameraIdleMs": 180,
+                "active": false,
+                "manualFastRendering": false,
+                "reason": "disabled",
+                "lastRenderMs": 158.70000004768372,
+                "qualityFrameAverageMs": null,
+                "qualityFrameSampleCount": 0
+               }
+              },
+              "shaded": {
+               "enabled": false,
+               "nodes": true,
+               "edges": false,
+               "lightDirection": [
+                0.5773502691896258,
+                0.5773502691896258,
+                0.5773502691896258
+               ],
+               "lightColor": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "ambientTopColor": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "ambientBottomColor": [
+                0.6392156862745098,
+                0.6392156862745098,
+                0.6392156862745098,
+                1
+               ],
+               "diffuseStrength": 0.5,
+               "ambientStrength": 1,
+               "specularColor": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "specularStrength": 0,
+               "shininess": 48
+              },
+              "ambientOcclusion": {
+               "supported": true,
+               "enabled": false,
+               "nodes": true,
+               "edges": false,
+               "strength": 1.5,
+               "radius": 50,
+               "bias": 0.02,
+               "mode": "fast",
+               "intensityScale": 1.25,
+               "intensityShift": 0.05,
+               "quality": "medium"
+              }
+             }
+            },
+            "exporter": {
+             "options": {
+              "baseName": "Grid 36",
+              "format": "png",
+              "svgMode": "auto",
+              "preset": "window",
+              "width": null,
+              "height": null,
+              "supersampling": 1,
+              "includeLabels": false,
+              "includeLegends": true,
+              "includeInterface": false,
+              "legendScale": 1,
+              "transparentBackground": false,
+              "alphaMode": "straight"
+             }
+            },
+            "mappers": {
+             "options": {
+              "node": {
+               "mode": "node",
+               "defaultId": "default",
+               "mappers": {
+                "default": {
+                 "channels": {
+                  "color": {
+                   "serializable": true,
+                   "type": "colormap",
+                   "attributes": "weight",
+                   "colormap": "viridis",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "domain": [
+                    0,
+                    1
+                   ],
+                   "rules": []
+                  },
+                  "size": {
+                   "serializable": true,
+                   "type": "linear",
+                   "attributes": "weight",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "domain": [
+                    0,
+                    1
+                   ],
+                   "range": [
+                    2,
+                    9
+                   ],
+                   "rules": []
+                  },
+                  "outline": {
+                   "serializable": true,
+                   "type": "constant",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "value": 0.1,
+                   "rules": []
+                  },
+                  "outlineColor": {
+                   "serializable": true,
+                   "type": "constant",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "value": [
+                    0,
+                    0,
+                    0,
+                    1
+                   ],
+                   "rules": []
+                  }
+                 }
+                }
+               }
+              },
+              "label": {
+               "mode": "label",
+               "defaultId": "default",
+               "mappers": {
+                "default": {
+                 "channels": {}
+                }
+               }
+              },
+              "edge": {
+               "mode": "edge",
+               "defaultId": "default",
+               "mappers": {
+                "default": {
+                 "channels": {
+                  "color": {
+                   "serializable": true,
+                   "type": "nodeToEdge",
+                   "attributes": "@node.color",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "rules": []
+                  },
+                  "width": {
+                   "serializable": true,
+                   "type": "constant",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "value": 1,
+                   "rules": []
+                  },
+                  "opacity": {
+                   "serializable": true,
+                   "type": "constant",
+                   "divergent": false,
+                   "endpoints": "both",
+                   "value": 1,
+                   "rules": []
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            "filters": {
+             "options": {
+              "id": "helios-filter-1",
+              "name": ""
+             },
+             "filter": {
+              "scope": "render",
+              "rules": [],
+              "minComponentSize": 1
+             }
+            },
+            "interface": {
+             "options": {
+              "compactBreakpoint": 1100,
+              "fullscreenBreakpoint": 720,
+              "preferredDockSide": "left",
+              "restorePrompt": true
+             },
+             "state": {
+              "dockSide": "left",
+              "interfaceVisible": true
+             }
+            },
+            "layout": {
+             "options": {
+              "layoutType": "static",
+              "parameters": {},
+              "running": true,
+              "pauseOnInteraction": false
+             }
+            },
+            "legends": {
+             "options": {
+              "enabled": true,
+              "respectDockInsets": true,
+              "margin": 12,
+              "gap": 12,
+              "maxChars": 24,
+              "maxRows": 2,
+              "fontFamily": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontSize": 12,
+              "scale": 1,
+              "scalePreviewLegends": false,
+              "illustratorCompatible": false,
+              "continuousHeight": 132,
+              "zoomAwareSizeIn2D": false,
+              "showPanel": false,
+              "panelOpacity": 0.14,
+              "textOutline": true,
+              "textOutlineWidth": 1.35,
+              "showNodeColor": true,
+              "showLabelColor": false,
+              "showDensity": true,
+              "showEdgeColor": true,
+              "showNodeSize": false,
+              "showEdgeWidth": false,
+              "interactiveCategorical": true,
+              "legendHoverHighlight": true,
+              "legendClickSelect": true,
+              "legendClickAction": "highlight",
+              "titles": {},
+              "placements": {
+               "nodeColor": "auto",
+               "edgeColor": "auto",
+               "labelColor": "auto",
+               "nodeSize": "auto",
+               "edgeWidth": "auto",
+               "density": "auto"
+              }
+             }
+            },
+            "labels": {
+             "options": {
+              "mode": "auto",
+              "source": "label",
+              "sourceVersion": 1,
+              "maxVisible": 120,
+              "minScreenRadiusPx": 0,
+              "stability": "balanced",
+              "responsiveness": "balanced",
+              "fallbackSources": [
+               "Label",
+               "Name",
+               "$id"
+              ],
+              "fontFamily": "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+              "fontSizeScale": 1,
+              "fontWeight": "normal",
+              "hoverStyle": {
+               "fontSizeDeltaPt": 2,
+               "fontWeight": "bold"
+              },
+              "selectedStyle": {
+               "fontSizeDeltaPt": 2,
+               "fontWeight": "bold"
+              },
+              "highlightedStyle": {
+               "fontWeight": "bold"
+              },
+              "fill": "#f4f7ff",
+              "outlineColor": "#001426cc",
+              "outlineWidth": 2,
+              "offsetPx": 4,
+              "maxChars": 45,
+              "maxRows": 2
+             }
+            },
+            "hover": {
+             "options": {
+              "nodeHover": true,
+              "edgeHover": false,
+              "hoverLabel": true,
+              "hoverLabelSource": "auto",
+              "hoverConnectedEdges": true,
+              "highlightConnectedEdges": false,
+              "hoverAffectsOtherElements": false,
+              "hoverStyleFromHighlight": false,
+              "otherHighlightNodeStyle": {
+               "sizeMul": 0.9,
+               "opacityMul": 1,
+               "outlineMul": 0.9,
+               "discard": false,
+               "forceMaxAlpha": false,
+               "colorMul": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "colorAdd": [
+                0,
+                0,
+                0,
+                0
+               ]
+              },
+              "otherHighlightEdgeStyle": {
+               "widthMul": 0.9,
+               "opacityMul": 0.9,
+               "discard": false,
+               "forceMaxAlpha": false,
+               "colorMul": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "colorAdd": [
+                0,
+                0,
+                0,
+                0
+               ]
+              },
+              "otherHighlightNodeTone": {
+               "enabled": true,
+               "amount": 0.15
+              },
+              "otherHighlightEdgeTone": {
+               "enabled": true,
+               "amount": 0.15
+              }
+             }
+            },
+            "selection": {
+             "options": {
+              "nodeClick": true,
+              "edgeClick": false,
+              "selectedConnectedEdges": true,
+              "selectedEdgeDirection": "both",
+              "otherSelectedNodeStyle": {
+               "sizeMul": 0.75,
+               "opacityMul": 1,
+               "outlineMul": 0.75,
+               "discard": false,
+               "forceMaxAlpha": false,
+               "colorMul": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "colorAdd": [
+                0,
+                0,
+                0,
+                0
+               ]
+              },
+              "otherSelectedEdgeStyle": {
+               "widthMul": 0.85,
+               "opacityMul": 0.85,
+               "discard": false,
+               "forceMaxAlpha": false,
+               "colorMul": [
+                1,
+                1,
+                1,
+                1
+               ],
+               "colorAdd": [
+                0,
+                0,
+                0,
+                0
+               ]
+              },
+              "otherSelectedNodeTone": {
+               "enabled": true,
+               "amount": 0.4
+              },
+              "otherSelectedEdgeTone": {
+               "enabled": true,
+               "amount": 0.4
+              }
+             },
+             "selectedNodes": [],
+             "selectedEdges": [],
+             "savedSelectionAttribute": "__current_selection__",
+             "lastNamedSelectionAttribute": "",
+             "selectorRules": []
+            }
+           },
+           "overrides": {
+            "ui.responsive.compactDockSide": "left",
+            "ui.responsive.preferredMode": null,
+            "ui.responsive.lastViewportClass": "desktop",
+            "mappers.node.color": {
+             "serializable": true,
+             "type": "colormap",
+             "attributes": "weight",
+             "colormap": "viridis",
+             "divergent": false,
+             "endpoints": "both",
+             "domain": [
+              0,
+              1
+             ],
+             "rules": []
+            },
+            "mappers.node.size": {
+             "serializable": true,
+             "type": "linear",
+             "attributes": "weight",
+             "divergent": false,
+             "endpoints": "both",
+             "domain": [
+              0,
+              1
+             ],
+             "range": [
+              2,
+              9
+             ],
+             "rules": []
+            },
+            "labels.mode": "auto",
+            "labels.source": "label",
+            "camera.pose": {
+             "mode": "2d",
+             "projection": "orthographic",
+             "zoom": 2.5,
+             "distance": 800,
+             "fov": 60,
+             "near": 0.1,
+             "far": 100000,
+             "near2D": -1,
+             "far2D": 1,
+             "target": [
+              0,
+              0,
+              0
+             ],
+             "pan2D": [
+              40,
+              -25,
+              0
+             ],
+             "pan3D": [
+              0,
+              0,
+              0
+             ],
+             "rotation": [
+              0,
+              0,
+              0,
+              1
+             ]
+            },
+            "cameraControls.autoFit": false
+           },
+           "cameraState": {
+            "mode": "2d",
+            "projection": "orthographic",
+            "zoom": 2.5,
+            "distance": 800,
+            "fov": 60,
+            "near": 0.1,
+            "far": 100000,
+            "near2D": -1,
+            "far2D": 1,
+            "target": [
+             0,
+             0,
+             0
+            ],
+            "pan2D": [
+             40,
+             -25,
+             0
+            ],
+            "pan3D": [
+             0,
+             0,
+             0
+            ],
+            "rotation": [
+             0,
+             0,
+             0,
+             1
+            ]
+           },
+           "cameraControlState": {
+            "autoFit": false,
+            "autoFitCoverage": 0.95,
+            "autoFitPaddingRatio": 0.05,
+            "autoFitMaxSamples": 50000,
+            "autoFitIntervalMs": 900,
+            "autoFitMinIntervalMs": 250,
+            "autoFitMaxIntervalMs": 6000,
+            "autoFitLargeNetworkScale": 1,
+            "autoFitIntervalNodeCountRef": 5000,
+            "largeNetworkStartupFit": true,
+            "largeNetworkStartupNodeThreshold": 1000000,
+            "largeNetworkStartupEdgeThreshold": 1000000,
+            "largeNetworkStartupScale": 4,
+            "largeNetworkStartupDurationMs": 2200,
+            "animation": true,
+            "animationDurationMs": 520,
+            "orbit": false,
+            "orbitSpeed": 0.08,
+            "orbitDirection": 1,
+            "orbitAxis": [
+             0,
+             1,
+             0
+            ],
+            "orbitAngle": 0,
+            "followTarget": false,
+            "followUpdateIntervalMs": 180,
+            "targetNodeIndices": null
+           },
+           "networkSource": {
+            "name": "Grid 36",
+            "baseName": "Grid 36",
+            "format": null,
+            "nodeCount": 36,
+            "edgeCount": 60,
+            "portableVisualizationAttached": false,
+            "loadedAt": null
+           },
+           "layoutRuntimeState": {
+            "schema": "helios-web.layout-runtime-state",
+            "version": 1,
+            "capturedAt": 1797199352328,
+            "layoutType": "static",
+            "positionSource": "network",
+            "delegateType": null,
+            "mode": "2d",
+            "layoutState": "running",
+            "layoutEnabled": true,
+            "running": true,
+            "nodeCount": 36,
+            "alpha": null,
+            "center": null,
+            "positions": null
+           },
+           "storageState": {
+            "schema": "helios-web.storage",
+            "version": 1,
+            "type": "browser",
+            "workspaceId": "compat-0121",
+            "sessionId": "compat-0121-arranged",
+            "state": {
+             "schema": "helios-web.state",
+             "version": 1,
+             "overrides": {
+              "ui.responsive.compactDockSide": "left",
+              "ui.responsive.preferredMode": null,
+              "ui.responsive.lastViewportClass": "desktop",
+              "mappers.node.color": {
+               "serializable": true,
+               "type": "colormap",
+               "attributes": "weight",
+               "colormap": "viridis",
+               "divergent": false,
+               "endpoints": "both",
+               "domain": [
+                0,
+                1
+               ],
+               "rules": []
+              },
+              "mappers.node.size": {
+               "serializable": true,
+               "type": "linear",
+               "attributes": "weight",
+               "divergent": false,
+               "endpoints": "both",
+               "domain": [
+                0,
+                1
+               ],
+               "range": [
+                2,
+                9
+               ],
+               "rules": []
+              },
+              "labels.mode": "auto",
+              "labels.source": "label",
+              "camera.pose": {
+               "mode": "2d",
+               "projection": "orthographic",
+               "zoom": 2.5,
+               "distance": 800,
+               "fov": 60,
+               "near": 0.1,
+               "far": 100000,
+               "near2D": -1,
+               "far2D": 1,
+               "target": [
+                0,
+                0,
+                0
+               ],
+               "pan2D": [
+                40,
+                -25,
+                0
+               ],
+               "pan3D": [
+                0,
+                0,
+                0
+               ],
+               "rotation": [
+                0,
+                0,
+                0,
+                1
+               ]
+              },
+              "cameraControls.autoFit": false
+             }
+            },
+            "network": null,
+            "metadata": {
+             "createdAt": 1797199351956,
+             "source": "helios.storage"
+            }
+           }
+          }
+         }
+        },
+        "id": "compat-0121-arranged"
+       }
+      },
+      {
+       "key": "compat-0121-arranged::network-data",
+       "value": {
+        "id": "compat-0121-arranged::network-data",
+        "kind": "session-network-data",
+        "sessionId": "compat-0121-arranged",
+        "format": "xnet",
+        "data": {
+         "$type": "Uint8Array",
+         "base64": "I1hORVQgMS4wLjAKI3ZlcnRpY2VzIDM2CiNlZGdlcyB1bmRpcmVjdGVkCjAgMQowIDYKMSAyCjEgNwoyIDMKMiA4CjMgNAozIDkKNCA1CjQgMTAKNSAxMQo2IDcKNiAxMgo3IDgKNyAxMwo4IDkKOCAxNAo5IDEwCjkgMTUKMTAgMTEKMTAgMTYKMTEgMTcKMTIgMTMKMTIgMTgKMTMgMTQKMTMgMTkKMTQgMTUKMTQgMjAKMTUgMTYKMTUgMjEKMTYgMTcKMTYgMjIKMTcgMjMKMTggMTkKMTggMjQKMTkgMjAKMTkgMjUKMjAgMjEKMjAgMjYKMjEgMjIKMjEgMjcKMjIgMjMKMjIgMjgKMjMgMjkKMjQgMjUKMjQgMzAKMjUgMjYKMjUgMzEKMjYgMjcKMjYgMzIKMjcgMjgKMjcgMzMKMjggMjkKMjggMzQKMjkgMzUKMzAgMzEKMzEgMzIKMzIgMzMKMzMgMzQKMzQgMzUKI3YgIl9oZWxpb3NfdmlzdWFsc19jb2xvciIgZjQKMC43OTIxNTY4NzUgMC44ODIzNTI5NDggMC4xMjE1Njg2MjggMQowLjE1Mjk0MTE4MiAwLjQ5OTkyNzQ2MSAwLjU1Njg2Mjc3MiAxCjAuNTU2ODYyNzcyIDAuODM5MjE1Njk2IDAuMjcwNTg4MjQ5IDEKMC4xODgyMzUyOTggMC40MTU2ODYyOCAwLjU1Njg2Mjc3MiAxCjAuOTI1NDkwMjAxIDAuODk4MDM5MjIyIDAuMTA1ODgyMzU0IDEKMC4xNzI1NDkwMjQgMC40NDc1MzAwMDEgMC41NTY4NjI3NzIgMQowLjE2NDcwNTg4NyAwLjY5MDE5NjA5NyAwLjQ5ODAzOTIxNiAxCjAuMTUyMDE3OTUxIDAuNjc4NDMxMzkyIDAuNTA1ODgyMzgyIDEKMC4yMDAwMDAwMDMgMC4zODgyMzUzMDEgMC41NTI5NDEyMDMgMQowLjEyMTU2ODYyOCAwLjU4NDMxMzc1IDAuNTQ1MDk4MDY2IDEKMC4xNDY2NDkwMDMgMC42NzYwNjA3OTYgMC41MDgyNTI5NzggMQowLjc1Mjk0MTE5MSAwLjg3NDUwOTgxMSAwLjE0NTA5ODA0NSAxCjAuNjY2NjY2Njg3IDAuODYyNzQ1MTA2IDAuMTk2MDc4NDM1IDEKMC40MjIxNzI2MDYgMC44MDM5MjE1OCAwLjM1MzM5MzQ2NSAxCjAuMTIxNTY4NjI4IDAuNjAyODUzNzc1IDAuNTQxMTc2NDk4IDEKMC4xMjU0OTAyMDMgMC41NzI1NDkwNDUgMC41NDkwMTk2MzUgMQowLjkyMzk5MTYyMSAwLjg5ODAzOTIyMiAwLjEwNTEzMzA3MiAxCjAuMTIxNTY4NjI4IDAuNTk2MDc4NDU1IDAuNTQ1MDk4MDY2IDEKMC4yNjY2NjY2ODEgMC4yMjc0NTA5ODIgMC41MTM3MjU1MTkgMQowLjI0MzEzNzI1NSAwLjI5MTM4Mzc0MyAwLjUzNzg0ODc3MSAxCjAuODAzOTIxNTggMC44ODIzNTI5NDggMC4xMTM3MjU0OTEgMQowLjE4MDM5MjE2MSAwLjcwMTk2MDgwMiAwLjQ4NjI3NDUxMSAxCjAuMTcyNTQ5MDI0IDAuNDQ3MDU4ODI3IDAuNTU2ODYyNzcyIDEKMC4yNzg0MzEzODYgMC4wNTA5ODAzOTI4IDAuMzc2NDcwNTk2IDEKMC4xODAzOTIxNjEgMC40MzUyOTQxMjIgMC41NTY4NjI3NzIgMQowLjEyMTU2ODYyOCAwLjYyNzQ1MTAwMyAwLjUzMzMzMzM2MSAxCjAuMjUwOTgwNDA3IDAuNzQxMTc2NDg2IDAuNDQ3MDU4ODI3IDEKMC44NjY2NjY2NzUgMC44OTAxOTYwODUgMC4wOTQxMTc2NDg5IDEKMC4yMDM5MjE1NzEgMC4zODAzOTIxNjQgMC41NTI5NDEyMDMgMQowLjIzOTIxNTY4NyAwLjMwMTk2MDc5NiAwLjU0MTE3NjQ5OCAxCjAuODI1ODQ0NDA3IDAuODg2Mjc0NTE3IDAuMTA1MTEwNjk3IDEKMC41NDUwOTgwNjYgMC44MzkyMTU2OTYgMC4yNzQ1MDk4MTcgMQowLjgyMzcyNzQ4OSAwLjg4NjI3NDUxNyAwLjEwNTgxNjM0MiAxCjAuMjUwOTgwNDA3IDAuNzQxMTc2NDg2IDAuNDQ3MDU4ODI3IDEKMC4xMzIxMDUzMzYgMC42NTM2NzQwMDYgMC41MjE1Njg2NTYgMQowLjEyMTU2ODYyOCAwLjU5NDc2NDgyOSAwLjU0NTA5ODA2NiAxCiN2ICJfaGVsaW9zX3Zpc3VhbHNfcG9zaXRpb24iIGYzCi0yMCAtMjAgMAotMTIgLTIwIDAKLTQgLTIwIDAKNCAtMjAgMAoxMiAtMjAgMAoyMCAtMjAgMAotMjAgLTEyIDAKLTEyIC0xMiAwCi00IC0xMiAwCjQgLTEyIDAKMTIgLTEyIDAKMjAgLTEyIDAKLTIwIC00IDAKLTEyIC00IDAKLTQgLTQgMAo0IC00IDAKMTIgLTQgMAoyMCAtNCAwCi0yMCA0IDAKLTEyIDQgMAotNCA0IDAKNCA0IDAKMTIgNCAwCjIwIDQgMAotMjAgMTIgMAotMTIgMTIgMAotNCAxMiAwCjQgMTIgMAoxMiAxMiAwCjIwIDEyIDAKLTIwIDIwIDAKLTEyIDIwIDAKLTQgMjAgMAo0IDIwIDAKMTIgMjAgMAoyMCAyMCAwCiN2ICJfaGVsaW9zX3Zpc3VhbHNfc2l6ZSIgZgo4LjQzOTQ5MDMyCjUuMDA3MjA1MDEKNy44MDMwNTg2Mgo0LjM4MTg3MTIyCjguODA2NDc0NjkKNC42NDg5MTU3Nwo2LjQzNDI4MTgzCjYuMzUwMjk1MDcKNC4yMDU4OTc4MQo1LjY1ODU3ODg3CjYuMzIwMzk5MjgKOC4zNDIxNTczNgo4LjExNDcyMTMKNy40MTg1NjU3NQo1Ljc3NTI2MjgzCjUuNTM5ODYyNjMKOC43ODY1NzE1CjUuNzIyNzY0OTcKMy4xOTIwODg2CjMuNTgxNjgxMjUKOC40Njk4MDg1OAo2LjUzMzU1MjY1CjQuNjM1MDM2OTUKMi4yMjc0NzU0CjQuNTIxNDcyOTMKNS45NTM2NjE5Mgo2Ljg1MzY0MTUxCjguNjM3MTAxMTcKNC4xNTUyOTk2NgozLjYyODYzMTgzCjguNTM2MDQ3OTQKNy43ODQ1NTQKOC41MzQ4MTY3NAo2Ljg1MzcyNAo2LjE1ODE3MDIyCjUuNzIwMDkzMjUKI3YgIl9oZWxpb3NfdmlzdWFsc19zdGF0ZSIgdQowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAojdiAiY2F0ZWdvcnkiIGMKI3ZkaWN0ICJjYXRlZ29yeSIgOAowIGNhdGVnb3J5MQoxIGNhdGVnb3J5MwoyIGNhdGVnb3J5NQozIGNhdGVnb3J5Nwo0IGNhdGVnb3J5Mgo1IGNhdGVnb3J5NAo2IGNhdGVnb3J5Ngo3IGNhdGVnb3J5OAowCjAKMAowCjAKNAo0CjQKNAoxCjEKMQoxCjEKNQo1CjUKNQoyCjIKMgoyCjIKNgo2CjYKNgozCjMKMwozCjMKNwo3CjcKNwojdiAibGFiZWwiIHMKbm9kZS0wCm5vZGUtMQpub2RlLTIKbm9kZS0zCm5vZGUtNApub2RlLTUKbm9kZS02Cm5vZGUtNwpub2RlLTgKbm9kZS05Cm5vZGUtMTAKbm9kZS0xMQpub2RlLTEyCm5vZGUtMTMKbm9kZS0xNApub2RlLTE1Cm5vZGUtMTYKbm9kZS0xNwpub2RlLTE4Cm5vZGUtMTkKbm9kZS0yMApub2RlLTIxCm5vZGUtMjIKbm9kZS0yMwpub2RlLTI0Cm5vZGUtMjUKbm9kZS0yNgpub2RlLTI3Cm5vZGUtMjgKbm9kZS0yOQpub2RlLTMwCm5vZGUtMzEKbm9kZS0zMgpub2RlLTMzCm5vZGUtMzQKbm9kZS0zNQojdiAid2VpZ2h0IiBmCjAuOTE5OTI3MjM5CjAuNDI5NjAwNjg2CjAuODI5MDA4MzQxCjAuMzQwMjY3MzMKMC45NzIzNTM1NzgKMC4zNzg0MTY1NjgKMC42MzM0Njg4MDcKMC42MjE0NzA3NDkKMC4zMTUxMjgyMzcKMC41MjI2NTQxMTYKMC42MTcxOTk4OTgKMC45MDYwMjI1NDkKMC44NzM1MzE2NAowLjc3NDA4MDgxMwowLjUzOTMyMzI3CjAuNTA1Njk0NjI4CjAuOTY5NTEwMTk4CjAuNTMxODIzNTc1CjAuMTcwMjk4MzgzCjAuMjI1OTU0NDczCjAuOTI0MjU4NDExCjAuNjQ3NjUwMzYxCjAuMzc2NDMzODc5CjAuMDMyNDk2NDc0NwowLjM2MDIxMDQ0OQowLjU2NDgwODg0NgowLjY5MzM3NzM3NgowLjk0ODE1NzI1MQowLjMwNzg5OTk4MgowLjIzMjY2MTY5NAowLjkzMzcyMTE4NQowLjgyNjM2NDg3NQowLjkzMzU0NTI5MQowLjY5MzM4OTExOAowLjU5NDAyNDMwMQowLjUzMTQ0MTg2NwojdiAiX29yaWdpbmFsX2lkc18iIHMKMAoxCjIKMwo0CjUKNgo3CjgKOQoxMAoxMQoxMgoxMwoxNAoxNQoxNgoxNwoxOAoxOQoyMAoyMQoyMgoyMwoyNAoyNQoyNgoyNwoyOAoyOQozMAozMQozMgozMwozNAozNQojZSAiX2hlbGlvc192aXN1YWxzX2VkZ2Vfc3RhdGUiIHUKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKI2UgImludGVuc2l0eSIgZgowLjQyNjk2OTY3NwowLjczMjM5MDQ2MwowLjE3NDU4NTg3OQowLjEzMDU1NDg0CjAuMjUyMDU1Njc1CjAuNTg3MzI4OTcKMC44NzMzMzkxMTcKMC43NDUwODgxNgowLjczMzg1ODUyNgowLjM3MDM0MjAxNgowLjU3MjA0OTIwMQowLjY0MzYxNzAzNAowLjkwNTExNTkwMgowLjEzNzEwOTc0MgowLjc1MTM3ODg5NAowLjQ4Mzk3MTUzNgowLjAwMzc5MjA1NDI1CjAuODI0MzIzMTE4CjAuNDM5NzUwMzczCjAuNDIyMDA2ODQ1CjAuOTM3NDkwMTA2CjAuNjA3MDA3OTgKMC43NzU5MjYyOTIKMC4yNzc1MDgwNQowLjEyMTQ1MDU0MwowLjAzOTEzMDY4NzcKMC44NTQ4NzM4OTYKMC4yOTIyNzU0ODgKMC4yNzYzMzMwOTQKMC41NzY2ODc3NTMKMC4wNDI0NDcxNTM1CjAuMjA3MzkzODI1CjAuMjAxODc5NTYxCjAuMDIzNTc2NDI1NAowLjE1Mjg5NDIxNAowLjg2NDIzMjE4MwowLjEwOTQ4Njk5CjAuNTI0NDM2NTMzCjAuOTUxNjg5MDA1CjAuNjU0MjgzMjI2CjAuNTY5NzM2ODM4CjAuNTc0OTczMjg1CjAuNTAyMTAzOTg0CjAuMTAwMzM3NDE2CjAuMjAzNDc3MQowLjA3NjEwODIxNzIKMC41ODA2ODY1NjkKMC4zOTg0NDUxNTkKMC41OTI4Njc2NzIKMC4yMDczMzM1MzUKMC4yMTY3MDY1NTkKMC4wMTE4MjQwMTM3CjAuMjgxNDM3Mzk3CjAuMDE4MjIxOTY4OAowLjYzOTU3MTQ4OAowLjU3MTQ4NjgzMQowLjA0MDI1MDM3OTYKMC45ODQxNjc1MTYKMC42OTAxOTM3MTMKMC44MjQ4ODIwOQo="
+        },
+        "byteLength": 4568,
+        "updatedAt": 1797199351958
+       }
+      },
+      {
+       "key": "compat-0121-arranged::position-data",
+       "value": {
+        "id": "compat-0121-arranged::position-data",
+        "kind": "session-position-data",
+        "sessionId": "compat-0121-arranged",
+        "schema": "helios-web.session-position-data",
+        "version": 1,
+        "data": {
+         "$type": "Uint8Array",
+         "base64": "AACgwQAAoMEAAAAAAABAwQAAoMEAAAAAAACAwAAAoMEAAAAAAACAQAAAoMEAAAAAAABAQQAAoMEAAAAAAACgQQAAoMEAAAAAAACgwQAAQMEAAAAAAABAwQAAQMEAAAAAAACAwAAAQMEAAAAAAACAQAAAQMEAAAAAAABAQQAAQMEAAAAAAACgQQAAQMEAAAAAAACgwQAAgMAAAAAAAABAwQAAgMAAAAAAAACAwAAAgMAAAAAAAACAQAAAgMAAAAAAAABAQQAAgMAAAAAAAACgQQAAgMAAAAAAAACgwQAAgEAAAAAAAABAwQAAgEAAAAAAAACAwAAAgEAAAAAAAACAQAAAgEAAAAAAAABAQQAAgEAAAAAAAACgQQAAgEAAAAAAAACgwQAAQEEAAAAAAABAwQAAQEEAAAAAAACAwAAAQEEAAAAAAACAQAAAQEEAAAAAAABAQQAAQEEAAAAAAACgQQAAQEEAAAAAAACgwQAAoEEAAAAAAABAwQAAoEEAAAAAAACAwAAAoEEAAAAAAACAQAAAoEEAAAAAAABAQQAAoEEAAAAAAACgQQAAoEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "byteLength": 1536,
+        "updatedAt": 1797199351958
+       }
+      },
+      {
+       "key": "compat-0121-plain",
+       "value": {
+        "schema": "helios-web.persistence",
+        "version": 1,
+        "kind": "session",
+        "metadata": {
+         "source": "helios.storage"
+        },
+        "payload": {
+         "session": {
+          "id": "compat-0121-plain",
+          "createdAt": 1797199348175,
+          "updatedAt": 1797199349651,
+          "workspaceId": "compat-0121",
+          "nickname": "Plain grid 0.12.1",
+          "unfinished": true,
+          "status": "active",
+          "bytes": 12009
+         },
+         "preferences": {
+          "theme": "light",
+          "autosave": false,
+          "responsive": {
+           "compactDockSide": "left",
+           "preferredMode": null,
+           "lastViewportClass": "desktop"
+          }
+         },
+         "responsivePreferences": {
+          "compactDockSide": "left",
+          "preferredMode": null,
+          "lastViewportClass": "desktop"
+         },
+         "uiState": {
+          "theme": null,
+          "panels": {},
+          "dockOrder": {},
+          "interface": {}
+         },
+         "behaviorState": {},
+         "networkSource": {
+          "name": "Grid 25",
+          "baseName": "Grid 25",
+          "format": null,
+          "nodeCount": 25,
+          "edgeCount": 40,
+          "portableVisualizationAttached": false,
+          "loadedAt": null
+         },
+         "networkData": {
+          "format": "xnet",
+          "data": null,
+          "dataRef": "compat-0121-plain::network-data",
+          "byteLength": 2935
+         },
+         "positionData": {
+          "schema": "helios-web.session-position-data",
+          "version": 1,
+          "encoding": "float32",
+          "compression": "none",
+          "data": null,
+          "dataRef": "compat-0121-plain::position-data",
+          "length": 384,
+          "byteLength": 1536,
+          "storedByteLength": 1536,
+          "dimension": 3,
+          "nodeCount": 25,
+          "capturedAt": 1797199349653,
+          "runtimeState": {
+           "schema": "helios-web.layout-runtime-state",
+           "version": 1,
+           "capturedAt": 1797199349653,
+           "layoutType": "static",
+           "positionSource": "network",
+           "delegateType": null,
+           "mode": "2d",
+           "layoutState": "running",
+           "layoutEnabled": true,
+           "running": true,
+           "nodeCount": 25,
+           "alpha": null,
+           "center": [
+            0,
+            0,
+            0
+           ]
+          }
+         },
+         "thumbnail": null,
+         "visualizationState": {
+          "schema": "helios-web.persistence",
+          "version": 1,
+          "kind": "visualization",
+          "metadata": {
+           "source": "helios",
+           "sparse": true
+          },
+          "payload": {
+           "preferences": {
+            "theme": "light",
+            "autosave": false,
+            "responsive": {
+             "compactDockSide": "left",
+             "preferredMode": null,
+             "lastViewportClass": "desktop"
+            }
+           },
+           "responsivePreferences": {
+            "compactDockSide": "left",
+            "preferredMode": null,
+            "lastViewportClass": "desktop"
+           },
+           "uiState": {
+            "theme": null,
+            "panels": {},
+            "dockOrder": {},
+            "interface": {}
+           },
+           "behaviorState": {},
+           "overrides": {
+            "ui.responsive.compactDockSide": "left",
+            "ui.responsive.preferredMode": null,
+            "ui.responsive.lastViewportClass": "desktop"
+           },
+           "cameraState": {
+            "mode": "2d",
+            "projection": "orthographic",
+            "zoom": 14.999999999999998,
+            "distance": 800,
+            "fov": 60,
+            "near": 0.1,
+            "far": 100000,
+            "near2D": -1,
+            "far2D": 1,
+            "target": [
+             0,
+             0,
+             0
+            ],
+            "pan2D": [
+             0,
+             0,
+             0
+            ],
+            "pan3D": [
+             0,
+             0,
+             0
+            ],
+            "rotation": [
+             0,
+             0,
+             0,
+             1
+            ]
+           },
+           "cameraControlState": {
+            "autoFit": true,
+            "autoFitCoverage": 0.95,
+            "autoFitPaddingRatio": 0.05,
+            "autoFitIntervalMs": 900,
+            "autoFitMinIntervalMs": 250,
+            "autoFitMaxIntervalMs": 6000,
+            "autoFitLargeNetworkScale": 1,
+            "autoFitIntervalNodeCountRef": 5000,
+            "autoFitMaxSamples": 50000,
+            "largeNetworkStartupFit": true,
+            "largeNetworkStartupNodeThreshold": 1000000,
+            "largeNetworkStartupEdgeThreshold": 1000000,
+            "largeNetworkStartupScale": 4,
+            "largeNetworkStartupDurationMs": 2200,
+            "animation": true,
+            "animationDurationMs": 520,
+            "orbit": false,
+            "orbitAngle": 0,
+            "orbitAxis": [
+             0,
+             1,
+             0
+            ],
+            "orbitSpeed": 0.08,
+            "orbitDirection": 1,
+            "followTarget": false,
+            "followUpdateIntervalMs": 180,
+            "targetNodeIndices": null
+           },
+           "networkSource": {
+            "name": "Grid 25",
+            "baseName": "Grid 25",
+            "format": null,
+            "nodeCount": 25,
+            "edgeCount": 40,
+            "portableVisualizationAttached": false,
+            "loadedAt": null
+           },
+           "layoutRuntimeState": {
+            "schema": "helios-web.layout-runtime-state",
+            "version": 1,
+            "capturedAt": 1797199349651,
+            "layoutType": "static",
+            "positionSource": "network",
+            "delegateType": null,
+            "mode": "2d",
+            "layoutState": "running",
+            "layoutEnabled": true,
+            "running": true,
+            "nodeCount": 25,
+            "alpha": null,
+            "center": null,
+            "positions": null
+           },
+           "storageState": {
+            "schema": "helios-web.storage",
+            "version": 1,
+            "type": "browser",
+            "workspaceId": "compat-0121",
+            "sessionId": "compat-0121-plain",
+            "state": {
+             "schema": "helios-web.state",
+             "version": 1,
+             "overrides": {
+              "ui.responsive.compactDockSide": "left",
+              "ui.responsive.preferredMode": null,
+              "ui.responsive.lastViewportClass": "desktop"
+             }
+            },
+            "network": null,
+            "metadata": {
+             "createdAt": 1797199349651,
+             "source": "helios.storage"
+            }
+           }
+          }
+         }
+        },
+        "id": "compat-0121-plain"
+       }
+      },
+      {
+       "key": "compat-0121-plain::network-data",
+       "value": {
+        "id": "compat-0121-plain::network-data",
+        "kind": "session-network-data",
+        "sessionId": "compat-0121-plain",
+        "format": "xnet",
+        "data": {
+         "$type": "Uint8Array",
+         "base64": "I1hORVQgMS4wLjAKI3ZlcnRpY2VzIDI1CiNlZGdlcyB1bmRpcmVjdGVkCjAgMQowIDUKMSAyCjEgNgoyIDMKMiA3CjMgNAozIDgKNCA5CjUgNgo1IDEwCjYgNwo2IDExCjcgOAo3IDEyCjggOQo4IDEzCjkgMTQKMTAgMTEKMTAgMTUKMTEgMTIKMTEgMTYKMTIgMTMKMTIgMTcKMTMgMTQKMTMgMTgKMTQgMTkKMTUgMTYKMTUgMjAKMTYgMTcKMTYgMjEKMTcgMTgKMTcgMjIKMTggMTkKMTggMjMKMTkgMjQKMjAgMjEKMjEgMjIKMjIgMjMKMjMgMjQKI3YgIl9oZWxpb3NfdmlzdWFsc19jb2xvciIgZjQKMC4wMDA2NTM1OTQ3OSAwLjA1ODgyMzUyOTYgMC4zNjUzNTk0ODUgMQowLjAyNDMxMzcyNTUgMC4wNzU2MjM1MjcyIDAuNDI5MDE0Mzg1IDEKMC4wODkzNjk5Mzc4IDAuMDkwMjM3OTA4MSAwLjQ4NzcwMTk1MiAxCjAuMTY1NjMxMzY5IDAuMTAxOTYwNzg2IDAuNTM1Njg2MjU1IDEKMC4yNjAzOTczNzUgMC4xMDMwNzQ1MTMgMC41Njc1MTM3MDQgMQowLjM2OTI4MTA1NCAwLjA5MDE5NjA4MDUgMC41NzI1NDkwNDUgMQowLjQ2NTQyNzQ1OCAwLjA3MDkxNzY0MzYgMC41Njg5NjIwOTcgMQowLjU1MjE1Njg2NiAwLjA1MTEyMTU3MDIgMC41NjA5MjU0ODQgMQowLjYzMjAxNTcwNSAwLjAzOTIxNTY4NzcgMC41NDY3NjYwNDMgMQowLjcwNDMxMzc1NSAwLjAzOTIxNTY4NzcgMC41MzA1MjU1MDYgMQowLjc3MjU0OTAzMyAwLjA1ODgyMzUyOTYgMC41MTMwNzE4OTUgMQowLjgzNTc0OTAzIDAuMDk4NDk0MTE5OSAwLjQ5MDUyNTQ4NCAxCjAuODg3NzAxOTg4IDAuMTYyMjUzNTg4IDAuNDYxMTc2NDg1IDEKMC45Mjc3MDE5NSAwLjIzNTkzNzI1MyAwLjQyMTIxODMwNiAxCjAuOTUzMjcwNjE0IDAuMzA4MjQwNTMzIDAuMzc3MjU0OTAzIDEKMC45NzE4OTUzOTcgMC4zODQzMTM3MzIgMC4zNDExNzY0OCAxCjAuOTc2NDcwNTkgMC40NTY0NzA1NzkgMC4zMTAxMzMzMzggMQowLjk3NjQ3MDU5IDAuNTI2OTU5NDc5IDAuMjg0NzQ3NzIgMQowLjk3NjYxMTc5MyAwLjU4ODkyMDIzNiAwLjI1ODcyNDE4MyAxCjAuOTg0MzEzNzI2IDAuNjQ2MjY5MjYyIDAuMjMyNDkxNTA4IDEKMC45ODgyMzUyOTUgMC43MDEzMDcxNzggMC4yMTk2MDc4NDUgMQowLjk5MjE1MTYxOCAwLjc1NzMxMjQxNyAwLjIyMzE5NDc3OCAxCjAuOTg4MjM1Mjk1IDAuODExMDc5NzQxIDAuMjM1MTk0NzcyIDEKMC45ODIwNjAxMzQgMC44NjczNTE2NTEgMC4yNTUwMDEzMDcgMQowLjk3MjU1NDI2NiAwLjkyMTExMzcyOSAwLjI3NzY1MjI5MyAxCiN2ICJfaGVsaW9zX3Zpc3VhbHNfcG9zaXRpb24iIGYzCi0xNiAtMTYgMAotOCAtMTYgMAowIC0xNiAwCjggLTE2IDAKMTYgLTE2IDAKLTE2IC04IDAKLTggLTggMAowIC04IDAKOCAtOCAwCjE2IC04IDAKLTE2IDAgMAotOCAwIDAKMCAwIDAKOCAwIDAKMTYgMCAwCi0xNiA4IDAKLTggOCAwCjAgOCAwCjggOCAwCjE2IDggMAotMTYgMTYgMAotOCAxNiAwCjAgMTYgMAo4IDE2IDAKMTYgMTYgMAojdiAiX2hlbGlvc192aXN1YWxzX3N0YXRlIiB1CjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKI3YgImNhdGVnb3J5IiBjCiN2ZGljdCAiY2F0ZWdvcnkiIDgKMCBjYXRlZ29yeTEKMSBjYXRlZ29yeTIKMiBjYXRlZ29yeTMKMyBjYXRlZ29yeTQKNCBjYXRlZ29yeTUKNSBjYXRlZ29yeTYKNiBjYXRlZ29yeTcKNyBjYXRlZ29yeTgKMAowCjAKMAoxCjEKMQoyCjIKMgozCjMKMwo0CjQKNAo1CjUKNQo2CjYKNgo3CjcKNwojdiAibGFiZWwiIHMKbm9kZS0wCm5vZGUtMQpub2RlLTIKbm9kZS0zCm5vZGUtNApub2RlLTUKbm9kZS02Cm5vZGUtNwpub2RlLTgKbm9kZS05Cm5vZGUtMTAKbm9kZS0xMQpub2RlLTEyCm5vZGUtMTMKbm9kZS0xNApub2RlLTE1Cm5vZGUtMTYKbm9kZS0xNwpub2RlLTE4Cm5vZGUtMTkKbm9kZS0yMApub2RlLTIxCm5vZGUtMjIKbm9kZS0yMwpub2RlLTI0CiN2ICJ3ZWlnaHQiIGYKMC45MTk5MjcyMzkKMC40Mjk2MDA2ODYKMC44MjkwMDgzNDEKMC4zNDAyNjczMwowLjk3MjM1MzU3OAowLjM3ODQxNjU2OAowLjYzMzQ2ODgwNwowLjYyMTQ3MDc0OQowLjMxNTEyODIzNwowLjUyMjY1NDExNgowLjYxNzE5OTg5OAowLjkwNjAyMjU0OQowLjg3MzUzMTY0CjAuNzc0MDgwODEzCjAuNTM5MzIzMjcKMC41MDU2OTQ2MjgKMC45Njk1MTAxOTgKMC41MzE4MjM1NzUKMC4xNzAyOTgzODMKMC4yMjU5NTQ0NzMKMC45MjQyNTg0MTEKMC42NDc2NTAzNjEKMC4zNzY0MzM4NzkKMC4wMzI0OTY0NzQ3CjAuMzYwMjEwNDQ5CiN2ICJfb3JpZ2luYWxfaWRzXyIgcwowCjEKMgozCjQKNQo2CjcKOAo5CjEwCjExCjEyCjEzCjE0CjE1CjE2CjE3CjE4CjE5CjIwCjIxCjIyCjIzCjI0CiNlICJfaGVsaW9zX3Zpc3VhbHNfZWRnZV9zdGF0ZSIgdQowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCjAKMAowCiNlICJpbnRlbnNpdHkiIGYKMC41NjQ4MDg4NDYKMC42OTMzNzczNzYKMC45NDgxNTcyNTEKMC4zMDc4OTk5ODIKMC4yMzI2NjE2OTQKMC45MzM3MjExODUKMC44MjYzNjQ4NzUKMC45MzM1NDUyOTEKMC42OTMzODkxMTgKMC41OTQwMjQzMDEKMC41MzE0NDE4NjcKMC40MjY5Njk2NzcKMC43MzIzOTA0NjMKMC4xNzQ1ODU4NzkKMC4xMzA1NTQ4NAowLjI1MjA1NTY3NQowLjU4NzMyODk3CjAuODczMzM5MTE3CjAuNzQ1MDg4MTYKMC43MzM4NTg1MjYKMC4zNzAzNDIwMTYKMC41NzIwNDkyMDEKMC42NDM2MTcwMzQKMC45MDUxMTU5MDIKMC4xMzcxMDk3NDIKMC43NTEzNzg4OTQKMC40ODM5NzE1MzYKMC4wMDM3OTIwNTQyNQowLjgyNDMyMzExOAowLjQzOTc1MDM3MwowLjQyMjAwNjg0NQowLjkzNzQ5MDEwNgowLjYwNzAwNzk4CjAuNzc1OTI2MjkyCjAuMjc3NTA4MDUKMC4xMjE0NTA1NDMKMC4wMzkxMzA2ODc3CjAuODU0ODczODk2CjAuMjkyMjc1NDg4CjAuMjc2MzMzMDk0Cg=="
+        },
+        "byteLength": 2935,
+        "updatedAt": 1797199349653
+       }
+      },
+      {
+       "key": "compat-0121-plain::position-data",
+       "value": {
+        "id": "compat-0121-plain::position-data",
+        "kind": "session-position-data",
+        "sessionId": "compat-0121-plain",
+        "schema": "helios-web.session-position-data",
+        "version": 1,
+        "data": {
+         "$type": "Uint8Array",
+         "base64": "AACAwQAAgMEAAAAAAAAAwQAAgMEAAAAAAAAAAAAAgMEAAAAAAAAAQQAAgMEAAAAAAACAQQAAgMEAAAAAAACAwQAAAMEAAAAAAAAAwQAAAMEAAAAAAAAAAAAAAMEAAAAAAAAAQQAAAMEAAAAAAACAQQAAAMEAAAAAAACAwQAAAAAAAAAAAAAAwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAAAAAACAQQAAAAAAAAAAAACAwQAAAEEAAAAAAAAAwQAAAEEAAAAAAAAAAAAAAEEAAAAAAAAAQQAAAEEAAAAAAACAQQAAAEEAAAAAAACAwQAAgEEAAAAAAAAAwQAAgEEAAAAAAAAAAAAAgEEAAAAAAAAAQQAAgEEAAAAAAACAQQAAgEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "byteLength": 1536,
+        "updatedAt": 1797199349653
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "localStorage": {
+  "helios-web:storage-session:unfinished-session:compat-0121": "compat-0121-arranged"
+ }
+}

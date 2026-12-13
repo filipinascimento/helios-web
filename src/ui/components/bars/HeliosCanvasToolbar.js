@@ -1,3 +1,4 @@
+import { activeElementOf } from '../../core/focus.js';
 import { icon, setIcon } from '../../core/icons.js';
 import { frameThrottle } from '../../core/timing.js';
 import { HeliosMenu } from '../windows/HeliosMenu.js';
@@ -125,6 +126,11 @@ export class HeliosCanvasToolbar extends HeliosBar {
   #stopTheme = null;
   #readSoon = frameThrottle(() => this.#readSelection());
 
+  /**
+   * Builds the items of the bar. Called once, by `render()`.
+   * @protected
+   * @returns {Node[]}
+   */
   renderItems() {
     this.#row = this.el(HeliosToolbar, { class: 'helios-canvas-toolbar__row', overflow: 'wrap', material: 'auto' });
     this.#chip = this.el('button', { class: 'helios-canvas-toolbar__chip', type: 'button', hidden: true, dataset: { barItem: '', itemId: 'chip' } });
@@ -404,7 +410,7 @@ export class HeliosCanvasToolbar extends HeliosBar {
     if (count > 0) this.#chip.textContent = this.t('chip.inspect', { count, number: count.toLocaleString() });
     if (this.#chip.hidden !== (count === 0)) {
       // The chip leaves: focus goes to the tool beside it.
-      const focused = count === 0 && this.ownerDocument.activeElement === this.#chip;
+      const focused = count === 0 && activeElementOf(this) === this.#chip;
       this.#chip.hidden = count === 0;
       this.refreshItems();
       if (focused) this.focusItem();

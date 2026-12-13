@@ -1,3 +1,4 @@
+import { activeElementOf } from '../../core/focus.js';
 import { icon } from '../../core/icons.js';
 import { setInternal } from '../../core/properties.js';
 import { HeliosControl } from './HeliosControl.js';
@@ -136,7 +137,7 @@ export class HeliosSegmented extends HeliosControl {
   }
 
   #rebuild() {
-    const hadFocus = this.contains(this.ownerDocument.activeElement);
+    const hadFocus = this.contains(activeElementOf(this));
     this.#options = normalizeOptions(this.options);
     this.#segments = this.#options.map((option, index) => {
       const segment = this.el('span', { class: 'helios-segmented__option', role: 'radio' });

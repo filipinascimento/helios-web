@@ -6,14 +6,14 @@
  *
  * Specification: docs/ui/spec/08_bars_and_tools.md, section 9.
  */
-import { registerBuiltinTools } from '../components/bars/builtinTools.js';
-import { deletionQuestion, selectionCount } from '../components/bars/canvasActions.js';
-import { HeliosCanvasToolbar } from '../components/bars/HeliosCanvasToolbar.js';
-import { contextOf } from '../core/context.js';
-import { createElement } from '../core/HeliosElement.js';
-import { HeliosScope } from '../core/HeliosScope.js';
-import { defaultRegistry, UIRegistry } from '../core/registry.js';
-import { deprecate } from './deprecate.js';
+import { registerBuiltinTools } from './components/bars/builtinTools.js';
+import { deletionQuestion, selectionCount } from './components/bars/canvasActions.js';
+import { HeliosCanvasToolbar } from './components/bars/HeliosCanvasToolbar.js';
+import { contextOf } from './core/context.js';
+import { createElement } from './core/HeliosElement.js';
+import { HeliosScope } from './core/HeliosScope.js';
+import { defaultRegistry, UIRegistry } from './core/registry.js';
+import { deprecate } from './compat/deprecate.js';
 
 /** The name of the engine layer the toolbar is mounted in. */
 export const QUICK_CONTROLS_LAYER = 'quick-controls';

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Helios engine alone</title>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      #canvas { inline-size: 640px; block-size: 420px; }
+    </style>
+  </head>
+  <body>
+    <div id="canvas"></div>
+    <script type="module">
+      // The engine class alone (docs/ui/spec/01_architecture.md, check core-package-02):
+      // `await window.__engine.create({ ui: false })`. Not the package entry: that one re-exports the interface
+      // names 0.12 exported, so a page that loads it without a bundler loads the interface with it. What a bundler
+      // makes of the package entry is the other half of the check, in tests/ui-checks-01.test.js.
+      import HeliosNetwork from 'helios-network';
+      import { Helios } from '../../src/Helios.js';
+
+      const engine = { helios: null };
+      window.__engine = engine;
+      engine.create = async (options = {}) => {
+        engine.helios?.destroy?.();
+        const network = await HeliosNetwork.create({ directed: false, initialNodes: 0 });
+        const nodes = network.addNodes(8);
+        network.addEdges(Array.from(nodes, (id, index) => [id, nodes[(index + 1) % nodes.length]]));
+        engine.helios = new Helios(network, {
+          container: document.getElementById('canvas'),
+          renderer: 'webgl',
+          layout: { type: 'static', options: { bounds: [-100, -100, 100, 100] } },
+          storage: false,
+          session: false,
+          warnOnUnsavedChanges: false,
+          ...options,
+        });
+        await engine.helios.ready;
+        return true;
+      };
+      engine.ready = true;
+    </script>
+  </body>
+</html>

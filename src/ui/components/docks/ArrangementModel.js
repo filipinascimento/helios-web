@@ -19,17 +19,49 @@ export const ARRANGEMENT_DOCKS = Object.freeze(['left', 'right', 'top', 'bottom'
 /** The least height of a row above or below the graph, in pixels. */
 export const ROW_HEIGHT_MIN = 96;
 
-/** Ids that panels had in earlier builds, as the ids they have now. */
+/**
+ * Ids that panels had in earlier builds, as the ids (or section ids) they have now: the panel ids of the design
+ * mockup (`explore`, `style`, `motion`, `output`, `home`, `documents`), the panel names of 0.12 (`demo`,
+ * `mappers`, `filter`, `metrics`, `selection`, `inspector`, `debug`) and the panel ids 0.12 wrote in its saved
+ * state (`helios-ui-demo` … `helios-ui-debug`). The 0.12 names `scene`, `data`, `layout`, `legends`, `camera`
+ * and `filters` are ids or section ids already. Specification: docs/ui/spec/14_compatibility.md, section 6.2.
+ * @public
+ */
 export const PANEL_ID_ALIASES = Object.freeze({
-  explore: 'inspect', style: 'mapping', motion: 'layout', output: 'export', home: 'workspace', documents: 'workspace', debug: 'workspace',
+  // The design mockup.
+  explore: 'inspect', style: 'mapping', motion: 'layout', output: 'export', home: 'workspace', documents: 'workspace',
+  // The panel names of 0.12 (`HeliosUIPanelName`).
+  demo: 'scene', mappers: 'mapping', filter: 'filters', metrics: 'analyze', selection: 'inspect', inspector: 'inspect', debug: 'workspace',
+  // The panel ids of 0.12, as its saved state and its sessions hold them.
+  'helios-ui-demo': 'scene',
+  'helios-ui-data': 'data',
+  'helios-ui-mappers': 'mapping',
+  'helios-ui-layout': 'layout',
+  'helios-ui-legends': 'legends',
+  'helios-ui-camera': 'camera',
+  'helios-ui-selection': 'inspect',
+  'helios-ui-inspector': 'inspect',
+  'helios-ui-filter': 'filters',
+  'helios-ui-metrics': 'analyze',
+  'helios-ui-debug': 'workspace',
 });
 
 /**
  * Earlier names that meant one part of what is a panel now: the tab that is asked of that panel when it is
- * opened by the name, which its view reads in `resolveTab`. (The Debug panel of 0.12 is the History tab of the
- * Workspace panel, with Diagnostics open.)
+ * opened by the name, which its view reads in `resolveTab`. The Selection and the Inspector panels of 0.12 are
+ * the tabs `select` and `inspect` of the Inspect & select panel; the Debug panel of 0.12 is the History tab of
+ * the Workspace panel with Diagnostics open, which the view gives for the tab `debug`.
+ * Specification: docs/ui/spec/14_compatibility.md, section 6.2.
+ * @public
  */
-export const PANEL_TAB_ALIASES = Object.freeze({ debug: 'debug' });
+export const PANEL_TAB_ALIASES = Object.freeze({
+  selection: 'select',
+  inspector: 'inspect',
+  debug: 'debug',
+  'helios-ui-selection': 'select',
+  'helios-ui-inspector': 'inspect',
+  'helios-ui-debug': 'debug',
+});
 
 const SIDES = Object.freeze(['left', 'right']);
 const ROWS = Object.freeze(['top', 'bottom']);
@@ -746,6 +778,10 @@ export class ArrangementModel {
    *
    * Reads the shape of this version, the shape the mockup wrote (`panels` as
    * a list), and the shape of 0.12 (`panels` as a record, with `dockOrder`).
+   * Earlier ids are read through the aliases (`PANEL_ID_ALIASES`): a 0.12
+   * panel id such as `helios-ui-mappers` restores the panel it became, and
+   * one that is a tab now (`helios-ui-selection`) opens at that tab
+   * (`PANEL_TAB_ALIASES`). A 0.12 corner dock is the side dock of its side.
    * Open panels whose id is not registered go to `pending`. Top-level fields
    * this build does not know are kept and written again by `snapshot()`.
    *
@@ -771,11 +807,17 @@ export class ArrangementModel {
     const rest = [];
     for (const raw of state.pending) {
       const id = isKey(raw?.key) ? this.#resolve(raw.key) : null;
+      // A second earlier id of a panel that one of these opened (Selection after Inspector): a panel is in one place.
+      if (id && adopted.includes(id)) continue;
       if (!id || !this.#known(id) || this.#where.has(id)) {
         rest.push(raw);
         continue;
       }
       const saved = normalizePanelState(raw);
+      if (saved.tab == null) {
+        const tab = this.#tabOfAlias(raw.key);
+        if (tab) saved.tab = tab;
+      }
       const place = this.#placeIn(ARRANGEMENT_DOCKS.includes(saved.dock) ? saved.dock : this.#defaultDock);
       state.panels[id] = this.#complete(saved, id, place);
       this.#attach(id, place);
@@ -810,6 +852,12 @@ export class ArrangementModel {
     if (!this.#panels || this.#known(key)) return key;
     const alias = this.#aliases[key];
     return isKey(alias) && this.#known(alias) ? alias : key;
+  }
+
+  // The tab an earlier name stands for (`PANEL_TAB_ALIASES`), when the name resolves to another id here.
+  #tabOfAlias(key) {
+    if (!isKey(key) || !Object.hasOwn(PANEL_TAB_ALIASES, key) || this.#resolve(key) === key) return null;
+    return PANEL_TAB_ALIASES[key];
   }
 
   #registered(key) {
@@ -1010,8 +1058,12 @@ export class ArrangementModel {
       known = LEGACY_FIELDS;
       const placed = new Map();
       for (const [key, raw] of Object.entries(source.panels)) {
-        // A 0.12 panel never closed to make room for another: it is pinned.
-        const id = remember(key, isRecord(raw) ? { ...raw, key, pinned: true } : raw);
+        // Two 0.12 panels that are one panel now (Selection and Inspector): the first one is kept.
+        if (isKey(key) && remembered.has(this.#resolve(key))) continue;
+        // A 0.12 panel never closed to make room for another: it is pinned. A 0.12 panel that is a tab now
+        // (Selection, Inspector, Debug) opens at that tab.
+        const tab = isRecord(raw) && raw.tab === undefined ? this.#tabOfAlias(key) : null;
+        const id = remember(key, isRecord(raw) ? { ...raw, key, pinned: true, ...(tab ? { tab } : {}) } : raw);
         if (id) placed.set(id, legacyPlace(raw.dock));
       }
       const listed = new Set();

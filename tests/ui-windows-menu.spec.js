@@ -437,6 +437,34 @@ test.describe('menu', () => {
     await expect(menu).toHaveCount(0);
   });
 
+  test('HeliosMenu.open takes content as a popover does: its menu item elements are the items', async ({ page }) => {
+    await mountCustom(page, desk());
+    const result = await page.evaluate(async () => {
+      const { lib } = window.__ui;
+      const el = window.__el;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const one = el(lib.HeliosMenuItem, { itemId: 'one', label: 'One', run: window.__ran('one') });
+      const two = el(lib.HeliosMenuItem, { itemId: 'two', label: 'Two', run: window.__ran('two') });
+      const single = lib.HeliosMenu.open(document.getElementById('next'), el(lib.HeliosMenuItem, { itemId: 'only', label: 'Only' }), { label: 'Single' });
+      await frame();
+      const out = { single: [single instanceof lib.HeliosMenu, single.items, single.itemElements.map((item) => item.itemId)] };
+      single.close();
+      const menu = window.__menu('tool', [one, two], { label: 'Content' });
+      await frame();
+      out.open = [menu instanceof lib.HeliosMenu, menu.items, menu.itemElements[0] === one, menu.itemElements[1] === two, menu.getAttribute('role'), document.activeElement.closest('.helios-menu-item') === one];
+      return out;
+    });
+    expect(result.single).toEqual([true, null, ['only']]);
+    expect(result.open).toEqual([true, null, true, true, 'menu', true]);
+    const menu = page.getByRole('menu', { name: 'Content' });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    expect(await log(page)).toEqual(['close:select', 'select:two:false', 'run:two']);
+    // Made by open(), it leaves the page when it closes.
+    expect(await page.evaluate(() => document.querySelectorAll('.helios-menu').length)).toBe(0);
+  });
+
   test('a subclass of the menu opens its submenus as its own class', async ({ page }) => {
     await mountCustom(page, desk());
     const result = await page.evaluate(async () => {

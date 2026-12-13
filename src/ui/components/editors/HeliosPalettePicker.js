@@ -8,6 +8,7 @@ import {
   paletteBackground,
   paletteCatalog,
   paletteLabel,
+  paletteKeyIn,
   paletteMatches,
   palettesOfKind,
 } from './palettes.js';
@@ -173,11 +174,16 @@ export class HeliosPalettePicker extends HeliosControl {
     return this.#choices;
   }
 
-  /** The entry of the value; for a value that is not offered, an entry with no colours. @returns {import('./palettes.js').PaletteEntry | null} */
+  /**
+   * The entry of the value; for a value that is not offered, an entry with no colours. A nickname of the
+   * engine (`viridis`) finds the palette it names (`interpolateViridis`).
+   * @returns {import('./palettes.js').PaletteEntry | null}
+   */
   get entry() {
     const key = this.value;
     if (key === undefined || key === null || key === '') return null;
-    return this.entries.find((entry) => entry.key === key)
+    const found = paletteKeyIn(key, this.entries);
+    return (found && this.entries.find((entry) => entry.key === found))
       ?? { key, label: paletteLabel(key), family: '', kind: 'sequential', colors: () => [] };
   }
 
@@ -256,6 +262,12 @@ export class HeliosPalettePicker extends HeliosControl {
     const entries = this.entries;
     const empty = this.value === undefined || this.value === null || this.value === '';
     if (empty && entries.length) setInternal(this, 'value', this.normalizeValue(undefined));
+    else if (!empty && entries.length) {
+      // A nickname of the engine is held as the key of the palette it names. Nothing is committed: the
+      // configuration that named it is rewritten only when the person chooses a palette.
+      const found = paletteKeyIn(this.value, entries);
+      if (found && found !== this.value) setInternal(this, 'value', found);
+    }
 
     const entry = this.entry;
     const blocked = this.blocked;

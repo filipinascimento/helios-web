@@ -726,7 +726,8 @@ export class AppearanceBehavior extends Behavior {
         ui: {
           label: 'Edge Transparency',
           controller: 'select',
-          options: ['weighted', 'alpha', 'max'],
+          // The modes of `EdgeTransparencyMode`, in the order an interface lists them.
+          options: ['alpha', 'weighted', 'additive', 'screen', 'max', 'additive-normalized', 'additive-tonemapped', 'additive-normalized-bright'],
         },
         getter: () => this.getPublicState().edgeTransparencyMode,
         setter: (value) => this._applyStateEntryValue('edgeTransparencyMode', value),
@@ -741,7 +742,8 @@ export class AppearanceBehavior extends Behavior {
         ui: {
           label: 'Supersampling',
           controller: 'select',
-          options: ['auto', 'off', 'on'],
+          // The presets `helios.supersampling()` returns.
+          options: ['off', 'auto', '2x'],
         },
         getter: () => this.getPublicState().supersampling,
         setter: (value) => this._applyStateEntryValue('supersampling', value),

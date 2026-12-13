@@ -844,8 +844,10 @@ export const StringFilterOperator = Object.freeze({
 
 /** @typedef {(typeof HeliosUIPanelName)[keyof typeof HeliosUIPanelName]} HeliosUIPanelName */
 /**
- * Built-in panel name accepted by the UI’s panels option.
+ * The panel names of 0.12, still accepted by the `panels` option of the interface and by `ui.open(name)`:
+ * each maps to a panel, a tab or a section of the new interface (`docs/ui/migrating.md`).
  * @public
+ * @deprecated Use the ids of `PanelId`, exported by `helios-web/ui`. Removed in 1.0.
  * @apiSection Constants
  * @remarks
  * - `HeliosUIPanelName.Camera` = `'camera'`

@@ -130,7 +130,7 @@ export class HeliosSheet extends HeliosSurface {
     // The grip, and the title row of the panel outside its buttons and tabs, resize the sheet.
     dragSession(this, this, {
       threshold: 4,
-      start: ({ event }) => (this.#isHandle(event.target) ? this.#beginDrag() : false),
+      start: ({ target }) => (this.#isHandle(target) ? this.#beginDrag() : false),
       move: ({ dy }) => this.#dragBy(dy),
       end: ({ cancelled }) => this.#endDrag(cancelled),
     });

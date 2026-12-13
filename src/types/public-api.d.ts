@@ -1,6 +1,8 @@
 // Explicit public contracts for overloads, generics and option objects.
 import type { AreaSelectionTool, FigureSvgMode, NodeShape, EdgeDecoration, EdgeArrowHead, EdgeRouting, SelectedEdgeDirection, LabelMode, HeliosMode, InterfaceMode, DockSide, StorageStateScope, DensityInteractionFilter, ExportedStateFormat, PortableNetworkOutputFormat, LabelsBehaviorOptions, LabelsBehaviorState, HeliosUIPanelName } from '../index.js';
 import type HeliosNetwork from 'helios-network';
+// The interface is declared by its own entry, `helios-web/ui`. The package entry re-exports the names 0.12 exported.
+import type { HeliosUI } from '../ui/index.js';
 
 export type SerializablePrimitive = string | number | boolean | null;
 export type SerializableValue =
@@ -39,8 +41,21 @@ export interface HeliosUIState {
   interface: Record<string, SerializableValue>;
 }
 
+/**
+ * The `ui` option of an instance, as an object: the options of `HeliosUI` (`helios-web/ui`), which the instance
+ * constructs with itself as `helios`. Without `preset` the interface is the `studio` workspace.
+ */
 export interface HeliosUIAutoOptions extends Record<string, unknown> {
+  /** Which parts the interface has: `'studio'` (default), `'viewer'`, `'panels'`, `'none'`, a registered preset id, or a preset. */
+  preset?: string | Record<string, unknown>;
+  /** A theme name, or `'auto'`. */
+  theme?: string;
+  /**
+   * The panels of the `panels` preset that are open at the start.
+   * @deprecated The 0.12 panel names. Use `arrangement`, or open panels with `ui.panels.open(id)`.
+   */
   panels?: boolean | 'default' | 'all' | HeliosUIPanelName | HeliosUIPanelName[];
+  /** @deprecated Options of the 0.12 panels, by panel name. */
   panelOptions?: Record<string, Record<string, unknown>>;
 }
 
@@ -1469,22 +1484,6 @@ export class DummyStorageManager extends HeliosStorageManager {}
 export class BrowserStorageManager extends HeliosStorageManager {}
 export class RemoteStorageManager extends HeliosStorageManager {}
 export function createHeliosStorageManager(config?: false | true | HeliosStorageConfig | HeliosStorageManager, context?: Record<string, unknown>): HeliosStorageManager;
-export const SCENE_PANEL_SCHEMA: Record<string, unknown>;
-export const LABELS_PANEL_SCHEMA: Record<string, unknown>;
-export const LEGENDS_PANEL_SCHEMA: Record<string, unknown>;
-export const MAPPERS_PANEL_SCHEMA: Record<string, unknown>;
-export const FILTERS_PANEL_SCHEMA: Record<string, unknown>;
-export const LAYOUT_PANEL_SCHEMA: Record<string, unknown>;
-export const SELECTION_PANEL_SCHEMA: Record<string, unknown>;
-export function createPanelSchemaIndicator(options?: Record<string, unknown>): HTMLElement;
-export function humanizeControlLabel(value?: unknown): string;
-export function normalizePanelSchema(schema?: Record<string, unknown>): Record<string, unknown>;
-export function panelSchemaKeys(schema?: Record<string, unknown>): string[];
-export function panelSchemaSectionKeys(schema?: Record<string, unknown>, sectionId?: string): string[];
-export function panelSchemaSectionStatus(schema?: Record<string, unknown>, sectionId?: string, storage?: HeliosStorageManager | null): string;
-export function panelSchemaStatus(schema?: Record<string, unknown>, storage?: HeliosStorageManager | null): Record<string, unknown>;
-export function resolvePanelItemLabel(item?: unknown, storage?: HeliosStorageManager | null): string;
-
 export interface InspectorPanelOptions {
   id?: string;
   title?: string;
@@ -1493,32 +1492,5 @@ export interface InspectorPanelOptions {
   position?: { x: number; y: number };
   collapsed?: boolean;
 }
-
-export class HeliosUI {
-  helios: Helios | null;
-  constructor(options?: Record<string, unknown>);
-  /** Inspect clicked nodes and edges. Enable editable to offer the Edit network switch. */
-  createInspectorPanel(options?: InspectorPanelOptions): { id: string; element: HTMLElement; setCollapsed(value: boolean): void };
-  serializeState(): HeliosUIState;
-  restoreState(state?: Partial<HeliosUIState>, options?: Record<string, unknown>): this;
-}
-
-export class UIAttribute<T = unknown> {
-  constructor(options: Record<string, unknown>);
-  static number<T = number>(options: Record<string, unknown>): UIAttribute<T>;
-  static string<T = string>(options: Record<string, unknown>): UIAttribute<T>;
-  static boolean<T = boolean>(options: Record<string, unknown>): UIAttribute<T>;
-}
-
-export class TabbedPanel {
-  constructor(options?: Record<string, unknown>);
-}
-
-export class PanelStack {
-  constructor(options?: Record<string, unknown>);
-}
-
-export function defineHeliosWebComponents(docOrWin?: Document | Window): void;
-export function ensureDefaultStyles(doc?: Document): HTMLStyleElement | null;
 
 export default Helios;

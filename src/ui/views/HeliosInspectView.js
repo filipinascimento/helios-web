@@ -25,6 +25,7 @@ const SAVED_KEY = `${SELECTION}savedSelectionAttribute`;
 const HOVER_FROM_HIGHLIGHT = `${HOVER}hoverStyleFromHighlight`;
 const LABEL_SOURCE = `${HOVER}hoverLabelSource`;
 const FILTER_RULES = `${FILTERS}rules`;
+const BACKGROUND = 'behaviors.appearance.background';
 
 /** The value of the engine's saved-selection key that names no attribute: the selection as it is. */
 const CURRENT_SELECTION = '__current_selection__';
@@ -42,6 +43,9 @@ const SELECTION_RULE = 'selection.node.rule';
 const filterRuleKey = (scope) => `filter.${scope}.rule`;
 
 const SCOPES = Object.freeze(['node', 'edge']);
+
+/** The tab ids of the 0.12 panel names, as this view's: the Selection panel and the Inspector panel. */
+const TAB_ALIASES = Object.freeze({ selection: 'select', inspector: 'inspect' });
 
 /**
  * The state of the interface the view keeps for the session. Registered by
@@ -109,7 +113,14 @@ const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9
  * being drawn again. The settings are rows bound to the engine's state keys.
  *
  * The mockup's panel id `explore` opens this panel: it is an alias of the
- * arrangement (`PANEL_ID_ALIASES`).
+ * arrangement (`PANEL_ID_ALIASES`), as are the 0.12 names `selection` and
+ * `inspector`, which open the tabs `select` and `inspect` (`resolveTab` maps
+ * those two names as tab ids too).
+ *
+ * Options: `editable` says whether the Inspector grid edits values. It is a
+ * property of the view (`ui.panel('inspect').viewInstance.editable = false`)
+ * and is also taken from the `params` of `ui.open('inspect', { params: {
+ * editable: false } })`; a change patches the grid.
  *
  * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
  * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
@@ -119,6 +130,9 @@ const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9
  *
  * @public
  * @fires helios-section-detach - From the Filters group, when "Open Filters as a separate panel" is pressed.
+ * @example
+ * // The Inspector of the built-in panel, read-only.
+ * ui.open('inspect', { tab: 'inspect', params: { editable: false } });
  * @example
  * // The built-in panel, with one more row among the picking switches.
  * class LabInspectView extends HeliosInspectView {
@@ -162,8 +176,56 @@ export class HeliosInspectView extends HeliosView {
    */
   static keys = ['inspect', 'selection', 'filter', 'behaviors.selection', 'behaviors.hover', 'behaviors.filters', RENDER_ORDER];
 
+  static properties = {
+    /**
+     * Whether the Inspector grid edits values: `true`, `false`, or `null`
+     * (the default) to follow `helios.editing()`, as the grid does by
+     * itself. Also taken from `params.editable` of `ui.open`.
+     */
+    editable: { type: Boolean, attribute: false, default: null },
+  };
+
+  /**
+   * Maps the tab ids of the 0.12 panel names to this view's: `selection`
+   * gives `select` and `inspector` gives `inspect`. Other ids are kept.
+   * @param {string} tab
+   * @returns {string}
+   */
+  static resolveTab(tab) {
+    return Object.hasOwn(TAB_ALIASES, tab) ? TAB_ALIASES[tab] : tab;
+  }
+
   // What is patched for a reason: reason to the set of functions of the parts that are shown.
   #patches = new Map();
+  // The inspector grids that are shown: `editable` is patched on them.
+  #grids = new Set();
+  // The params whose options were taken: options are read from one params object once, not at every draw.
+  #optionsFrom = null;
+
+  /**
+   * Draws a tab. `params.editable` (`true`, `false` or `null`), when given,
+   * sets the property `editable`. The tab ids `selection` and `inspector`
+   * are mapped as by `resolveTab`.
+   * @param {object} [options] - As for `HeliosView.activate`.
+   * @returns {void | Promise<void>}
+   */
+  activate(options = {}) {
+    const params = options?.params ?? null;
+    if (params && params !== this.#optionsFrom) {
+      this.#optionsFrom = params;
+      if (Object.hasOwn(params, 'editable') && (params.editable === null || typeof params.editable === 'boolean')) this.editable = params.editable;
+    }
+    const tab = options?.tab ?? null;
+    if (tab && Object.hasOwn(TAB_ALIASES, tab)) return super.activate({ ...options, tab: TAB_ALIASES[tab] });
+    return super.activate(options);
+  }
+
+  update(changed) {
+    super.update(changed);
+    if (changed.has('editable')) {
+      for (const grid of this.#grids) if (grid.editable !== this.editable) grid.editable = this.editable;
+    }
+  }
 
   /**
    * Patches what the shown parts say about the selection (the count, the
@@ -201,7 +263,10 @@ export class HeliosInspectView extends HeliosView {
   renderScopeGroup(ui, context) {
     this.#ensureState(ui);
     const choice = ui.segment(INSPECT_SCOPE, SCOPES.map((scope) => [scope, this.t(`view.inspect.scope.${scope}`)]), 'node');
+    // The switch that took the place of the 0.12 inspector's Nodes/Edges buttons: its pressed option reads the 0.12 tokens.
+    choice.classList.add('helios-inspect-view__scope-switch');
     const group = ui.group({ id: 'scope', title: '' }, ui.row(this.t('view.inspect.scope'), choice));
+    group.classList.add('helios-inspect-view__scope');
     const sync = () => {
       const { nodes, edges } = this.#count();
       const hidden = !(nodes && edges);
@@ -214,7 +279,7 @@ export class HeliosInspectView extends HeliosView {
 
   /**
    * The group `grid`: the inspector grid, which follows the selection and the
-   * editing state itself, and "Deselect" below it. The group `empty` stands in
+   * editing state itself (or the view's `editable`), and "Deselect" below it. The group `empty` stands in
    * the grid's empty area.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
@@ -224,7 +289,9 @@ export class HeliosInspectView extends HeliosView {
     const { signal } = context;
     const empty = this.renderEmptyGroup(ui, context);
     empty.setAttribute('slot', 'empty');
-    const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid' }, empty);
+    const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid', editable: this.editable }, empty);
+    this.#grids.add(grid);
+    signal.addEventListener('abort', () => this.#grids.delete(grid), { once: true });
     const deselect = ui.action(this.t('view.inspect.deselect'), () => {
       if (!deselect.blocked) this.#selection()?.clearSelection();
     });
@@ -359,8 +426,10 @@ export class HeliosInspectView extends HeliosView {
 
   /**
    * The group `saved`, a fold: Recall (the selection as it is, then the
-   * saved selections), the name to save under, and "Save selection". A saved
-   * selection is a Boolean node and edge attribute.
+   * saved selections; bound to `behaviors.selection.savedSelectionAttribute`,
+   * and a saved name chosen is restored with `restoreSelectionFromAttribute`),
+   * the name to save under, and "Save selection". A saved selection is a
+   * Boolean node and edge attribute.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -368,14 +437,12 @@ export class HeliosInspectView extends HeliosView {
   renderSavedGroup(ui, context) {
     const { signal } = context;
     this.#ensureState(ui);
-    const recall = ui.select(null, this.#savedOptions(), CURRENT_SELECTION);
+    // Bound to the engine's key: a choice writes it (the binding), and a saved name is then restored.
+    const recall = ui.select(SAVED_KEY, this.#savedOptions(), CURRENT_SELECTION);
     this.listen(recall, 'change', (event) => {
       if (event.target !== recall) return;
       const value = event.detail?.value ?? recall.value;
-      const selection = this.#selection();
-      if (!selection) return;
-      if (!value || value === CURRENT_SELECTION) this.#write(SAVED_KEY, CURRENT_SELECTION);
-      else selection.restoreSelectionFromAttribute(value);
+      if (value && value !== CURRENT_SELECTION) this.#selection()?.restoreSelectionFromAttribute(value);
     }, { signal });
     const fill = () => {
       const options = this.#savedOptions();
@@ -657,8 +724,10 @@ export class HeliosInspectView extends HeliosView {
     const fieldsOf = (now) => {
       const style = read(now.source);
       const tone = read(now.tone);
-      const mul = Array.isArray(style.colorMul) ? style.colorMul : NEUTRAL_MUL;
-      const add = Array.isArray(style.colorAdd) ? style.colorAdd : NEUTRAL_ADD;
+      // A style that takes its colour from the background shows the colours the engine draws with now.
+      const drawn = this.#drawnColors(now.copying ? 'highlighted' : now.state, now.kind, style);
+      const mul = Array.isArray(style.colorMul) ? style.colorMul : drawn?.colorMul ?? NEUTRAL_MUL;
+      const add = Array.isArray(style.colorAdd) ? style.colorAdd : drawn?.colorAdd ?? NEUTRAL_ADD;
       const rgb = (parts) => writeColor({ r: Number(parts[0]) || 0, g: Number(parts[1]) || 0, b: Number(parts[2]) || 0 }, 'hex');
       return {
         size: Number(style[now.kind === 'edge' ? 'widthMul' : 'sizeMul'] ?? 1),
@@ -730,6 +799,10 @@ export class HeliosInspectView extends HeliosView {
       this.listen(control, 'change', on, { signal });
     }
     this.watch([EMPHASIS_STATE, EMPHASIS_KIND, HOVER_FROM_HIGHLIGHT, ...EMPHASIS_KEYS], sync, signal);
+    // The colours of a style that follows the background change with it: read once the engine has applied it.
+    const afterBackground = frameThrottle(sync);
+    signal.addEventListener('abort', () => afterBackground.cancel(), { once: true });
+    this.watch([BACKGROUND], afterBackground, signal);
 
     return ui.group({ id: 'emphasis', title: this.t('view.inspect.emphasis') },
       ui.row(this.t('view.inspect.state'), state),
@@ -758,7 +831,10 @@ export class HeliosInspectView extends HeliosView {
         row(`${HOVER}hoverConnectedEdges`, 'view.inspect.onHover'),
         row(`${HOVER}highlightConnectedEdges`, 'view.inspect.onHighlight'),
         row(`${SELECTION}selectedConnectedEdges`, 'view.inspect.onSelection'),
+        // The direction is that of the edges drawn for a selection: with "On selection" off the row is hidden and
+        // keeps its value.
         row(`${SELECTION}selectedEdgeDirection`, 'view.inspect.direction', {
+          when: `${SELECTION}selectedConnectedEdges`,
           control: 'select',
           props: { options: DIRECTIONS.map((value) => ({ value, label: this.t(`view.inspect.direction.${value}`) })) },
         })));
@@ -810,12 +886,6 @@ export class HeliosInspectView extends HeliosView {
       const remove = settings.register(key, { ...entry, scope: 'session', persist: false }, implicit ? { owner: implicit.owner } : {});
       implicit?.add?.(key, entry.default, remove);
     }
-  }
-
-  #write(key, value) {
-    const settings = this.settings;
-    if (!settings?.entry?.(key) || settings.get(key) === value) return;
-    settings.set(key, value, { source: 'ui' });
   }
 
   #scope(value) {
@@ -933,6 +1003,23 @@ export class HeliosInspectView extends HeliosView {
       const next = { ...current, ...toneFields };
       if (Object.keys(toneFields).some((field) => !sameValue(current[field], next[field]))) settings.set(tone, next, { source: 'ui' });
     }
+  }
+
+  // The colours the engine draws a state with, for a style that has none of its own (it follows the background):
+  // `{ colorMul, colorAdd }` from the engine's accessor of that state, or `null` (a style with colours, or the two
+  // "Other" states, whose colour is their tone).
+  #drawnColors(state, kind, style) {
+    if (Array.isArray(style?.colorMul) || Array.isArray(style?.colorAdd)) return null;
+    const helios = this.helios;
+    let drawn = null;
+    if (state === 'selected' || state === 'highlighted') {
+      const slot = state === 'selected' ? 'SELECTED' : 'HIGHLIGHTED';
+      drawn = kind === 'edge' ? helios?.edgeStateStyle?.(slot) : helios?.nodeStateStyle?.(slot);
+    } else if (state === 'hover') {
+      drawn = kind === 'edge' ? helios?.edgeHoverStyle?.() : helios?.nodeHoverStyle?.();
+    }
+    if (!(drawn?.colorMul?.length >= 4) || !(drawn?.colorAdd?.length >= 4)) return null;
+    return { colorMul: Array.from(drawn.colorMul).slice(0, 4), colorAdd: Array.from(drawn.colorAdd).slice(0, 4) };
   }
 
   // Runs a command of the workspace. A command that fails tells the listeners of the commands, which log it.

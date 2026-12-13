@@ -52,7 +52,7 @@ export function showWorkspaceOverview(element) {
  * `DocumentController`; `files` and `notices` are used when the scope has them.
  * @param {string} id - The id of the document to manage.
  * @returns {Promise<string | null>} Resolves when the dialog closes (after the deletion was asked about, for Delete):
- * the id of the action that was done (`'rename'`, `'duplicate'`, `'download'`, `'save'`, `'delete'`), or `null` when
+ * the id of the action that was done (`'rename'`, `'duplicate'`, `'copy'`, `'download'`, `'save'`, `'delete'`), or `null` when
  * the dialog was dismissed or the deletion was not confirmed.
  * @throws {Error} The promise rejects at once, with no dialog, when the scope keeps no documents or the id is unknown.
  * @example
@@ -83,6 +83,8 @@ export async function openManageDialog(scopeElement, id) {
   const actions = [
     { id: 'rename', label: t('documents.manage.rename'), variant: 'primary' },
     { id: 'duplicate', label: t('documents.manage.duplicate') },
+    // A copy of what is shown, with the open workspace left as it is: only the open one has something shown.
+    isCurrent ? { id: 'copy', label: t('documents.manage.saveCopy') } : null,
     { id: 'download', label: t('documents.manage.download') },
     isCurrent ? { id: 'save', label: t('documents.manage.save') } : null,
     isCurrent ? null : { id: 'delete', label: t('documents.manage.delete'), variant: 'danger' },
@@ -107,6 +109,10 @@ export async function openManageDialog(scopeElement, id) {
     async duplicate() {
       await documents.duplicate(id);
       return t('documents.manage.duplicated');
+    },
+    async copy() {
+      await documents.saveCopy();
+      return t('documents.manage.copySaved');
     },
     async download() {
       const files = contextOf(element, 'files');

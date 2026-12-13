@@ -1,6 +1,6 @@
 import { HeliosElement } from '../../core/HeliosElement.js';
 import { watchChildren } from '../../core/children.js';
-import { rovingFocus } from '../../core/focus.js';
+import { activeElementOf, rovingFocus } from '../../core/focus.js';
 import { frameThrottle } from '../../core/timing.js';
 import { attachScrollHints } from '../surfaces/scrollHints.js';
 import { HeliosIconButton } from '../controls/HeliosIconButton.js';
@@ -314,7 +314,7 @@ export class HeliosBar extends HeliosElement {
     if (!this.isConnected) return null;
     const track = this.#track;
     const before = this.#moved;
-    const active = this.ownerDocument.activeElement;
+    const active = activeElementOf(this);
     for (const item of before) {
       item.hidden = false;
       item.removeAttribute('data-bar-moved');

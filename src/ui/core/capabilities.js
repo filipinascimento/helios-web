@@ -6,8 +6,12 @@
  * Specification: docs/ui/spec/01_architecture.md, section 8.3.
  */
 
-/** The names of the built-in capabilities. A host may add names of its own. */
-export const CAPABILITIES = Object.freeze(['helios', 'network', 'storage', 'editing', 'selection', 'files', 'sessions', 'documents', 'sync', 'export', '3d']);
+/**
+ * The names of the built-in capabilities. A host may add names of its own.
+ * `debug` is off unless the host (or the engine option `debug`) sets it: it
+ * shows the Diagnostics fold of the Workspace view on a page without documents.
+ */
+export const CAPABILITIES = Object.freeze(['helios', 'network', 'storage', 'editing', 'selection', 'files', 'sessions', 'documents', 'sync', 'export', '3d', 'debug']);
 
 // The events of the instance after which a built-in capability may have changed.
 const INSTANCE_EVENTS = Object.freeze(['editing:changed', 'mode:changed', 'network:replaced']);
@@ -29,6 +33,8 @@ function readInstance(helios) {
     sync: false,
     export: present && helios.behaviors?.has?.('exporter') === true,
     '3d': present && typeof helios.mode === 'function' && helios.mode() === '3d',
+    // The host's to set: `capabilities.set('debug', true)`.
+    debug: false,
   };
 }
 
@@ -45,6 +51,10 @@ function readInstance(helios) {
  * `documents` says whether the scope has a document model (a
  * `DocumentController` in the context `documents`): the scope sets the
  * property `documents`, and a host can only turn the capability off.
+ *
+ * `debug` is `false` until the host sets it (`set('debug', true)`); the
+ * engine option `debug` sets it. It shows the Diagnostics of the Workspace
+ * view where the scope has no documents (file 14, section 4).
  *
  * `empty` is set by a workspace whose document has no network yet: the
  * instance still holds the network it had, and `network` reads `false`

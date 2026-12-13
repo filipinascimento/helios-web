@@ -39,7 +39,7 @@ async function mountHost(page, { width = 360, connections = { color: 'Group', si
     window.__out = out;
     const board = el(lib.HeliosMappingBoard, {
       scope: '',
-      attributes: ['Group', 'Score', ...Array.from({ length: 40 }, (_, i) => `Metric${i}`)].map((name) => ({ name, kind: name === 'Group' ? 'category' : 'number' })),
+      sources: ['Group', 'Score', ...Array.from({ length: 40 }, (_, i) => `Metric${i}`)].map((name) => ({ name, kind: name === 'Group' ? 'category' : 'number' })),
       channels: [
         { id: 'color', label: 'Color', colorToken: '--helios-ui-channel-color' },
         { id: 'size', label: 'Size', colorToken: '--helios-ui-channel-size' },
@@ -208,6 +208,23 @@ test.describe('mapping board, with a host\'s lists', () => {
     expect(await page.locator('.helios-mapping-board__sources button[tabindex="0"]').count()).toBe(1);
   });
 
+  test('each list is one tab stop from the start, before anything was focused, and stays one when rows are added', async ({ page }) => {
+    await mountHost(page);
+    const stops = () => page.evaluate(() => ['sources', 'channels'].map((list) => {
+      const buttons = [...document.querySelectorAll(`.helios-mapping-board__${list} button`)];
+      return [buttons.length > 3, buttons.filter((button) => button.tabIndex === 0).length];
+    }));
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    expect(await stops()).toEqual([[true, 1], [true, 1]]);
+    await page.evaluate(async () => {
+      const board = window.__ui.element;
+      board.sources = [{ name: 'Added', kind: 'number' }, ...board.sources];
+      board.channels = [...board.channels, { id: 'opacity', label: 'Opacity', colorToken: '--helios-ui-channel-color' }];
+      await board.updateComplete;
+    });
+    expect(await stops()).toEqual([[true, 1], [true, 1]]);
+  });
+
   test('edit-board-07: with reduced motion a new cable does not move; Escape during a drag changes nothing', async ({ page }) => {
     await mountHost(page, { connections: { size: 'Score' } });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -328,7 +345,7 @@ test.describe('mapping board, with a host\'s lists', () => {
     expect(await connection(page, 'shape')).toBe('Score');
     await page.evaluate(() => {
       const board = window.__ui.element;
-      board.attributes = [{ name: 'New', kind: 'text' }, ...board.attributes.filter((entry) => entry.name !== 'Metric0')];
+      board.sources = [{ name: 'New', kind: 'text' }, ...board.sources.filter((entry) => entry.name !== 'Metric0')];
       return board.updateComplete;
     });
     expect(await page.evaluate(() => window.__kept === window.__ui.element.querySelector('[data-attribute="Score"]'))).toBe(true);
@@ -521,7 +538,7 @@ test.describe('mapping board, with a host\'s lists', () => {
   test('edit-board-15: the second example of the specification works with no Helios instance', async ({ page }) => {
     await mountCustom(page, ({ lib, el }) => {
       const board = el(lib.HeliosMappingBoard, {});
-      board.attributes = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
+      board.sources = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
       board.channels = [{ id: 'fill', label: 'Fill' }, { id: 'height', label: 'Height' }];
       board.connections = { fill: 'Zone', height: null };
       board.canConnect = (channel, attribute) => channel !== 'height' || attribute === 'Voltage';

@@ -2,57 +2,40 @@ import { test, expect } from '@playwright/test';
 
 test.describe('docs main app mappers', () => {
   test('edge color node passthrough endpoints update mapper config', async ({ page }) => {
-    await page.goto('/?nodes=200&mode=2d&renderer=webgl');
+    await page.goto('/?nodes=200&mode=2d&renderer=webgl&interface=studio&documents=0');
 
     await page.waitForFunction(() => Boolean(window.__helios && window.__helios.ready));
     await page.waitForFunction(() => Boolean(window.__heliosUI));
 
-    const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
+    await page.evaluate(async () => {
+      await window.__heliosUI.ready;
+      window.__heliosUI.open('mapping', { tab: 'nodes' });
+    });
+    const panel = page.locator('helios-panel[panel-id="mapping"]').first();
     await expect(panel).toBeVisible();
 
-    const edgesTab = panel.getByRole('button', { name: 'Edges' }).first();
+    const edgesTab = panel.getByRole('tab', { name: 'Edges', exact: true });
     await expect(edgesTab).toBeVisible();
     await edgesTab.click();
 
-    const selectLocator = panel.locator('select');
+    // The colour channel, chosen on the mapping board of the edges.
+    await panel.getByRole('button', { name: 'Color channel', exact: true }).click();
+    const editor = panel.getByRole('group', { name: 'Color mapping', exact: true });
+    await expect(editor).toBeVisible();
 
-    const channelSelectIndex = await selectLocator.evaluateAll((selects) => {
-      const isChannelSelect = (sel) => {
-        const labels = new Set(Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim()));
-        return labels.has('Color') && labels.has('Width') && labels.has('Opacity');
-      };
-      return selects.findIndex(isChannelSelect);
-    });
-    expect(channelSelectIndex).toBeGreaterThanOrEqual(0);
-    await selectLocator.nth(channelSelectIndex).selectOption({ label: 'Color' });
-
-    const nodeAttrSelectIndex = await selectLocator.evaluateAll((selects) => {
-      const isNodeAttributeSelect = (sel) => {
-        const optionLabels = Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim());
-        return optionLabels.includes('Node: color');
-      };
-      return selects.findIndex(isNodeAttributeSelect);
-    });
-    expect(nodeAttrSelectIndex).toBeGreaterThanOrEqual(0);
-    const nodeAttrOptions = await selectLocator.nth(nodeAttrSelectIndex).evaluate((sel) => {
+    // The sources of the edge colour: the node attributes are named "Node · {name}".
+    const nodeAttrSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const nodeAttrOptions = await nodeAttrSelect.evaluate((sel) => {
       return Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim());
     });
-    expect(nodeAttrOptions).not.toContain('Node: position');
-    expect(nodeAttrOptions).not.toContain('Node: weight');
+    expect(nodeAttrOptions).toContain('Node · color');
+    expect(nodeAttrOptions).not.toContain('Node · position');
+    expect(nodeAttrOptions).not.toContain('Node · weight');
 
-    const findEndpointsSelectIndex = async () => selectLocator.evaluateAll((selects) => {
-      const isEndpointsSelect = (sel) => {
-        const labels = new Set(Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim()));
-        return labels.has('Both') && labels.has('Source') && labels.has('Target');
-      };
-      return selects.findIndex(isEndpointsSelect);
-    });
-    let endpointsSelectIndex = await findEndpointsSelectIndex();
-    expect(endpointsSelectIndex).toBeGreaterThanOrEqual(0);
+    const endpointsSelect = editor.getByRole('radiogroup', { name: 'Endpoints' });
+    await expect(endpointsSelect.getByRole('radio')).toHaveText(['Both', 'Source', 'Target']);
 
-    const applyButton = panel.getByRole('button', { name: 'Apply' }).first();
-    await expect(applyButton).toBeVisible();
-
+    // The channel editor of the view writes each change as it is made: there is no Apply button.
     const readColorChannel = async () => page.evaluate(() => {
       const helios = window.__helios;
       const nodeMapper = helios?.nodeMapper?.toCombinedMapper?.() ?? null;
@@ -67,25 +50,25 @@ test.describe('docs main app mappers', () => {
       };
     });
 
-    const nodeAttrSelect = selectLocator.nth(nodeAttrSelectIndex);
-    await expect(nodeAttrSelect).toHaveValue('@node.color');
+    await expect.poll(() => nodeAttrSelect.evaluate((input) => input.closest('helios-select').value)).toBe('node:color');
 
-    let endpointsSelect = selectLocator.nth(endpointsSelectIndex);
-    await endpointsSelect.selectOption({ label: 'Both' });
-    await applyButton.click();
-    const both = await readColorChannel();
-    expect(both.type).toBe('nodeAttribute');
-    expect(both.nodeAttribute).toBeTruthy();
-    expect(both.endpoints).toBe('both');
+    // The app starts with the edge colour taken from both endpoints (`nodeToEdge`). Showing the endpoints writes
+    // nothing: the live editor writes a choice the person makes.
+    const before = await readColorChannel();
+    expect(before.endpoints).toBe('both');
 
-    endpointsSelectIndex = await findEndpointsSelectIndex();
-    expect(endpointsSelectIndex).toBeGreaterThanOrEqual(0);
-    endpointsSelect = selectLocator.nth(endpointsSelectIndex);
-    await endpointsSelect.selectOption({ label: 'Target' });
-    await applyButton.click();
+    // Target: the engine takes the colour of the destination node.
+    await endpointsSelect.getByRole('radio', { name: 'Target', exact: true }).click();
+    await expect.poll(async () => (await readColorChannel()).endpoints).toBe('destination');
     const target = await readColorChannel();
-    expect(target.type).toBe('nodeAttribute');
-    expect(target.nodeAttribute).toBe(both.nodeAttribute);
-    expect(target.endpoints).toBe('destination');
+    expect(target).toEqual({ type: 'nodeAttribute', nodeAttribute: 'color', attributes: ['@node.color'], endpoints: 'destination' });
+
+    // Both: the engine has the config of both endpoints, from the same node attribute.
+    await expect(endpointsSelect).toBeVisible();
+    await endpointsSelect.getByRole('radio', { name: 'Both', exact: true }).click();
+    await expect.poll(async () => (await readColorChannel()).endpoints).toBe('both');
+    const both = await readColorChannel();
+    expect(both).toEqual({ type: 'nodeAttribute', nodeAttribute: 'color', attributes: ['@node.color'], endpoints: 'both' });
+    expect(both.nodeAttribute).toBe(target.nodeAttribute);
   });
 });

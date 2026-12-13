@@ -62,15 +62,17 @@ import { nextUid } from '../../core/ids.js';
  * @typedef {object} DocumentCatalog
  * @property {() => Promise<DocumentSummary[]>} list - Every document's summary.
  * @property {(id: string, which: 'saved' | 'draft' | 'previous') => Promise<Snapshot | null>} read - One snapshot of a document, or `null` when it has none of that kind. Throws for an unknown id only if the catalogue wants to; the controller treats `null` as missing.
- * @property {(id: string, which: 'saved' | 'draft', snapshot: Snapshot, summary: Partial<DocumentSummary>) => Promise<void>} write - Writes a snapshot, and the fields of `summary` (`name`, `icon`) into the summary; creates the document when the id is new. Writing `'saved'` moves the last save to `previous` (when the catalogue keeps one) and discards the draft, in the same atomic step.
+ * @property {(id: string, which: 'saved' | 'draft', snapshot: Snapshot, summary: Partial<DocumentSummary>, options?: { beside?: boolean }) => Promise<void>} write - Writes a snapshot, and the fields of `summary` (`name`, `icon`) into the summary; creates the document when the id is new. `options.beside` is `true` when the new document is a copy saved beside the open one (`saveCopy()`): a catalogue that writes through the engine must leave the engine on the open document. Writing `'saved'` moves the last save to `previous` (when the catalogue keeps one) and discards the draft, in the same atomic step.
  * @property {(id: string, name: string) => Promise<void>} rename - Renames a document.
  * @property {(id: string) => Promise<void>} remove - Deletes a document.
  * @property {(id: string) => Promise<void>} discardDraft - Deletes the draft of a document.
- * @property {() => Promise<string | null>} activeId - The document to open at start-up, remembered across reloads.
+ * @property {() => Promise<string | null>} activeId - The document to open at start-up, remembered across reloads. It may name a document that is not stored yet (the session an engine began for this visit): the controller then creates its first document under that id.
+ * @property {(id: string, summary?: { name?: string }) => Promise<void>} [begin] - Told before the controller puts the content of a new document `id` in the engine. A catalogue whose engine writes by itself makes `id` the target of those writes here, so that nothing written before the first `write` lands in the document shown before. If the step fails, the controller calls `remove(id)`.
  * @property {(id: string) => Promise<void>} setActiveId - Remembers the document to open at start-up.
  * @property {{ drafts: boolean, previous: boolean, thumbnails: boolean }} capabilities - What the views show: without `previous` there is no "Previous save" row; without `drafts` the recovery switch is absent and the state `draft` never occurs.
  * @property {(listener: () => void) => () => void} [subscribe] - Calls `listener` when the list changed elsewhere, for example in another tab. Returns what stops the calls.
  * @property {(helios: object, context: { arrangement: object, empty: boolean }) => Promise<Snapshot>} [capture] - Makes the snapshot the controller writes, in place of the controller's own capture. For a catalogue backed by the engine's storage.
+ * @property {(on: boolean) => void} [automatic] - Turns the writes the catalogue's storage makes by itself on or off. The controller calls it at `init` and whenever whether it writes recovery drafts changes (the setting "Keep a local recovery draft", the `drafts` option, the catalogue's `capabilities.drafts`): `false` means nothing may be written without the controller asking. For a catalogue whose engine writes by itself; a catalogue that writes only when asked leaves it out.
  */
 
 /** The kinds of snapshot a document keeps, in the order a list names them. */

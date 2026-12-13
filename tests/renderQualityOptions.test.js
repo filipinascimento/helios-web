@@ -40,6 +40,9 @@ test('supersampling preset helpers normalize UI values', () => {
   assert.equal(resolveSupersamplingPreset(false), 'off');
   assert.equal(resolveSupersamplingPreset(true), '2x');
   assert.equal(resolveSupersamplingPreset('2x'), '2x');
+  // The name the accessor documents for the same preset.
+  assert.equal(resolveSupersamplingPreset('on'), '2x');
+  assert.equal(supersamplingPresetToOption('on'), 2);
   assert.equal(supersamplingPresetToOption('off'), false);
   assert.equal(supersamplingPresetToOption('auto'), 'auto');
   assert.equal(supersamplingPresetToOption('2x'), 2);

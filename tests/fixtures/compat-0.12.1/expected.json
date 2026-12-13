@@ -1,0 +1,379 @@
+{
+  "schema": "helios-web.compat-fixture.expected",
+  "version": 1,
+  "writtenBy": {
+    "package": "helios-web",
+    "version": "0.12.1",
+    "commit": "1bf582f9c527d8141d6a0cd6bd1b4a05bb1fa914"
+  },
+  "workspaceId": "compat-0121",
+  "arrangedSessionId": "compat-0121-arranged",
+  "sessions": [
+    {
+      "id": "compat-0121-plain",
+      "nickname": "Plain grid 0.12.1",
+      "nodeCount": 25,
+      "edgeCount": 40
+    },
+    {
+      "id": "compat-0121-arranged",
+      "nickname": "Arranged grid 0.12.1",
+      "nodeCount": 36,
+      "edgeCount": 60
+    }
+  ],
+  "arrangement": {
+    "docks": {
+      "left": [
+        "helios-ui-demo",
+        "helios-ui-data",
+        "helios-ui-mappers"
+      ],
+      "right": [
+        "helios-ui-camera",
+        "helios-ui-layout",
+        "helios-ui-legends",
+        "helios-ui-selection"
+      ]
+    },
+    "collapsed": [
+      "helios-ui-legends"
+    ],
+    "closed": [
+      "helios-ui-metrics",
+      "helios-ui-filter"
+    ]
+  },
+  "session": {
+    "mapping": {
+      "nodeColor": {
+        "type": "colormap",
+        "attributes": "weight",
+        "colormap": "viridis",
+        "domain": [
+          0,
+          1
+        ],
+        "range": null
+      },
+      "nodeSize": {
+        "type": "linear",
+        "attributes": "weight",
+        "colormap": null,
+        "domain": [
+          0,
+          1
+        ],
+        "range": [
+          2,
+          9
+        ]
+      }
+    },
+    "camera": {
+      "mode": "2d",
+      "zoom": 2.5,
+      "pan2D": [
+        40,
+        -25,
+        0
+      ]
+    },
+    "labels": {
+      "mode": "auto",
+      "source": "label"
+    },
+    "uiState": {
+      "theme": "light",
+      "panels": {
+        "helios-ui-data": {
+          "id": "helios-ui-data",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 16
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 16
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-demo": {
+          "id": "helios-ui-demo",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 220
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 220
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-mappers": {
+          "id": "helios-ui-mappers",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 16
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 16
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-layout": {
+          "id": "helios-ui-layout",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 360
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 360
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-legends": {
+          "id": "helios-ui-legends",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 560
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 560
+          },
+          "width": 320,
+          "collapsed": true
+        },
+        "helios-ui-camera": {
+          "id": "helios-ui-camera",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 760
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 760
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-selection": {
+          "id": "helios-ui-selection",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 960
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 960
+          },
+          "width": 320,
+          "collapsed": false
+        }
+      },
+      "dockOrder": {
+        "left": [
+          "helios-ui-demo",
+          "helios-ui-data",
+          "helios-ui-mappers"
+        ],
+        "right": [
+          "helios-ui-camera",
+          "helios-ui-layout",
+          "helios-ui-legends",
+          "helios-ui-selection"
+        ]
+      },
+      "interface": {
+        "dockSide": "left",
+        "mode": "desktop",
+        "interfaceVisible": true,
+        "controlsOpen": false,
+        "activePanelId": null,
+        "focused": false,
+        "resumePrompt": null
+      }
+    }
+  },
+  "zxnet": {
+    "nodeCount": 36,
+    "edgeCount": 60,
+    "mapping": {
+      "nodeColor": {
+        "type": "colormap",
+        "attributes": "weight",
+        "colormap": "viridis",
+        "domain": [
+          0,
+          1
+        ],
+        "range": null
+      },
+      "nodeSize": {
+        "type": "linear",
+        "attributes": "weight",
+        "colormap": null,
+        "domain": [
+          0,
+          1
+        ],
+        "range": [
+          2,
+          9
+        ]
+      }
+    },
+    "camera": {
+      "mode": "2d",
+      "zoom": 2.5,
+      "pan2D": [
+        40,
+        -25,
+        0
+      ]
+    },
+    "labels": {
+      "mode": "auto",
+      "source": "label"
+    },
+    "uiState": {
+      "theme": "light",
+      "panels": {
+        "helios-ui-data": {
+          "id": "helios-ui-data",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 16
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 16
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-demo": {
+          "id": "helios-ui-demo",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 220
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 220
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-mappers": {
+          "id": "helios-ui-mappers",
+          "dock": "top-left",
+          "position": {
+            "x": 16,
+            "y": 16
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 16
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-layout": {
+          "id": "helios-ui-layout",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 360
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 360
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-legends": {
+          "id": "helios-ui-legends",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 560
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 560
+          },
+          "width": 320,
+          "collapsed": true
+        },
+        "helios-ui-camera": {
+          "id": "helios-ui-camera",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 760
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 760
+          },
+          "width": 320,
+          "collapsed": false
+        },
+        "helios-ui-selection": {
+          "id": "helios-ui-selection",
+          "dock": "top-right",
+          "position": {
+            "x": 16,
+            "y": 960
+          },
+          "lastFreePosition": {
+            "x": 16,
+            "y": 960
+          },
+          "width": 320,
+          "collapsed": false
+        }
+      },
+      "dockOrder": {
+        "left": [
+          "helios-ui-demo",
+          "helios-ui-data",
+          "helios-ui-mappers"
+        ],
+        "right": [
+          "helios-ui-camera",
+          "helios-ui-layout",
+          "helios-ui-legends",
+          "helios-ui-selection"
+        ]
+      },
+      "interface": {
+        "dockSide": "left",
+        "mode": "desktop",
+        "interfaceVisible": true,
+        "controlsOpen": false,
+        "activePanelId": null,
+        "focused": false,
+        "resumePrompt": null
+      }
+    }
+  }
+}

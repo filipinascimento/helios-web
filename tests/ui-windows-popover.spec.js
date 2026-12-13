@@ -224,6 +224,54 @@ test.describe('popover', () => {
     expect(await events(page)).toEqual([['plain', 'before-close', 'trigger'], ['plain', 'close', 'trigger']]);
   });
 
+  test('a popover without a heading is named by its anchor; a heading or a name of the host takes its place', async ({ page }) => {
+    const watch = watchPage(page);
+    await mountCustom(page, desk());
+    await page.evaluate(() => {
+      window.__anchor('form', { insetBlockStart: '20px', insetInlineStart: '20px' });
+    });
+    const anchor = page.locator('#form');
+    await open(page, 'form', {}, 'form');
+    const popover = page.locator('#desk .helios-popover');
+    await expect(popover).toHaveAttribute('role', 'dialog');
+    await expect(popover).toHaveAttribute('aria-labelledby', 'form');
+    await expect(popover).toHaveAccessibleName(await anchor.innerText());
+
+    // A heading names it from then on, and without one the anchor does again.
+    await popover.evaluate((element) => { element.heading = 'Rename'; });
+    await expect(popover).toHaveAttribute('aria-label', 'Rename');
+    await expect(popover).not.toHaveAttribute('aria-labelledby');
+    await expect(popover).toHaveAccessibleName('Rename');
+    await popover.evaluate((element) => { element.heading = ''; });
+    await expect(popover).toHaveAttribute('aria-labelledby', 'form');
+
+    // An anchor without an id gets one; a name the host wrote is left alone.
+    const second = await page.evaluate(async () => {
+      const el = window.__el;
+      const HeliosPopover = window.__popovers.form.constructor;
+      const desk = document.querySelector('#desk');
+      const button = el('button', { type: 'button', text: 'Colour', style: { position: 'absolute', insetBlockStart: '60px', insetInlineStart: '20px' } });
+      desk.append(button);
+      const named = HeliosPopover.open(button, el('p', { text: 'Pick one.' }), { dismissal: 'manual' });
+      await named.updateComplete;
+      const first = { id: button.id, labelledby: named.getAttribute('aria-labelledby') };
+      named.close();
+      // The heading owns aria-label, so a host names a popover with aria-labelledby.
+      const title = el('span', { id: 'fill-title', text: 'Fill colour' });
+      const hosted = el(HeliosPopover, { anchor: button, dismissal: 'manual', 'aria-labelledby': 'fill-title' }, title, el('p', { text: 'Pick one.' }));
+      desk.append(hosted);
+      hosted.open();
+      await hosted.updateComplete;
+      const result = { ...first, hostLabelledby: hosted.getAttribute('aria-labelledby') };
+      hosted.close();
+      return result;
+    });
+    expect(second.id).not.toBe('');
+    expect(second.labelledby).toBe(second.id);
+    expect(second.hostLabelledby).toBe('fill-title');
+    watch.assertClean();
+  });
+
   test('a press outside and focus that moves elsewhere close it; a press inside or on the anchor does not; manual stays', async ({ page, browserName }) => {
     await mountCustom(page, desk());
     await page.evaluate(() => {

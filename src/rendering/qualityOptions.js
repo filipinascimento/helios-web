@@ -18,7 +18,8 @@ export function normalizeSupersamplingOption(value, { forceSupersample = false }
     return forceSupersample ? true : 'auto';
   }
   if (value === 'off') return false;
-  if (value === '2x') return 2;
+  // `'on'` is the name the accessor documents for the 2x preset.
+  if (value === '2x' || value === 'on') return 2;
   if (typeof value === 'boolean') return value;
   const numeric = Number(value);
   if (Number.isFinite(numeric) && numeric > 0) {

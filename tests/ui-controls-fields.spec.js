@@ -436,8 +436,8 @@ test.describe('controls: check list and vector field', () => {
     expect(await value(page)).toEqual([1, 2, 3]);
   });
 
-  test('controls-vector-03: with normalize, a committed vector has unit length', async ({ page }) => {
-    await openGallery(page, { component: 'vector-field', state: 'normalize' });
+  test('controls-vector-03: with normalized, a committed vector has unit length', async ({ page }) => {
+    await openGallery(page, { component: 'vector-field', state: 'normalized' });
     const group = page.getByRole('group', { name: 'Direction' });
     await group.getByRole('spinbutton', { name: 'Direction x' }).fill('3');
     await page.keyboard.press('Enter');

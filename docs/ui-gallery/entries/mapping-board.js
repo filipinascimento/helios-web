@@ -29,7 +29,7 @@ const canConnect = (channel, attribute) => {
 
 const board = (el, props = {}) => el(HeliosMappingBoard, {
   scope: '',
-  attributes: ATTRIBUTES,
+  sources: ATTRIBUTES,
   channels: channels(),
   canConnect,
   ...props,

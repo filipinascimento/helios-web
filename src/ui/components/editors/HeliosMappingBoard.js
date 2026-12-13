@@ -109,7 +109,7 @@ function setStyle(element, name, value) {
  * keeps `listHeight`, `query`, `selected` and the scroll positions in the
  * settings of the scope under `mapping.<scope>.board.*` and
  * `mapping.<scope>.channel`. Without an instance (or with `scope` empty) it is
- * a general patch board: the host gives `channels`, `attributes`,
+ * a general patch board: the host gives `channels`, `sources`,
  * `connections` and `canConnect`, and an event the host does not cancel
  * changes `connections`.
  *
@@ -126,7 +126,7 @@ function setStyle(element, name, value) {
  * <helios-mapping-board scope="node"></helios-mapping-board>
  * @example
  * const board = document.createElement('helios-mapping-board');
- * board.attributes = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
+ * board.sources = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
  * board.channels = [{ id: 'fill', label: 'Fill' }, { id: 'height', label: 'Height' }];
  * board.connections = { fill: 'Zone', height: null };
  * board.canConnect = (channel, attribute) => channel !== 'height' || attribute === 'Voltage';
@@ -142,8 +142,8 @@ export class HeliosMappingBoard extends HeliosElement {
     scope: { type: String, default: 'node', values: SCOPES },
     /** The channels, `{ id, label, colorToken?, icon? }[]`. `null`: the channels of `scope`. */
     channels: { type: Array, attribute: false, default: null },
-    /** The attributes, `{ name, kind }[]`. `null`: the attributes of the network that can drive a channel of `scope`. */
-    attributes: { type: Array, attribute: false, default: null },
+    /** The attributes listed at the left (the sources of the cables), `{ name, kind }[]`. `null`: the attributes of the network that can drive a channel of `scope`. */
+    sources: { type: Array, attribute: false, default: null },
     /** Channel id to attribute name (or `null`). Without an engine it is changed by every connection the host does not cancel; with one the engine's connections are shown. */
     connections: { type: Object, attribute: false, default: null },
     /** `(channel, attribute) => boolean`: whether a cable is allowed. `null`: the channel model decides (`channelMethods(...).length > 0`) for an attribute with a type, else every cable is. */
@@ -161,7 +161,7 @@ export class HeliosMappingBoard extends HeliosElement {
   #search;
   #grid;
   #svg;
-  #sources;
+  #sourcesList;
   #channelsList;
   #sourcesHead;
   #channelsHead;
@@ -170,6 +170,7 @@ export class HeliosMappingBoard extends HeliosElement {
   #status;
   #sourceRows = new Map();
   #channelRows = new Map();
+  #roving = null;             // the tab stop of each list: { attribute, channel }
   #cords = null;
   #ownCords = false;
   #armed = null;
@@ -240,7 +241,7 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#sourcesHead = this.el('div', { class: 'helios-mapping-board__head', id: this.uid('sources') });
     this.#channelsHead = this.el('div', { class: 'helios-mapping-board__head', id: this.uid('channels') });
     this.#empty = this.el('span', { class: 'helios-mapping-board__empty' });
-    this.#sources = this.el('div', {
+    this.#sourcesList = this.el('div', {
       class: 'helios-mapping-board__list helios-mapping-board__sources',
       role: 'group',
       'aria-labelledby': this.uid('sources'),
@@ -252,7 +253,7 @@ export class HeliosMappingBoard extends HeliosElement {
     });
     this.#grid = this.el('div', { class: 'helios-mapping-board__grid' },
       this.#svg,
-      this.el('div', { class: 'helios-mapping-board__column' }, this.#sourcesHead, this.#sources),
+      this.el('div', { class: 'helios-mapping-board__column' }, this.#sourcesHead, this.#sourcesList),
       this.el('div', { class: 'helios-mapping-board__column' }, this.#channelsHead, this.#channelsList));
     this.#grip = this.el('div', {
       class: 'helios-mapping-board__grip',
@@ -287,7 +288,7 @@ export class HeliosMappingBoard extends HeliosElement {
     });
     this.listen(this.#grid, 'focusin', (event) => this.#onFocus(event));
     this.listen(this.#grid, 'focusout', () => this.#queueDraw());
-    for (const [list, key] of [[this.#sources, 'sourcesTop'], [this.#channelsList, 'channelsTop']]) {
+    for (const [list, key] of [[this.#sourcesList, 'sourcesTop'], [this.#channelsList, 'channelsTop']]) {
       this.listen(list, 'scroll', () => {
         this.#queueDraw();
         if (this.#boundPrefix) this.#saveScroll(key);
@@ -298,7 +299,8 @@ export class HeliosMappingBoard extends HeliosElement {
       this.#clearArming();
     });
     this.listen(this.ownerDocument, 'pointerdown', (event) => {
-      if (this.#drag || this.contains(event.target)) return;
+      // In a shadow root the document sees the press at the host: the first element of the path is the pressed one.
+      if (this.#drag || this.contains(event.composedPath()[0] ?? event.target)) return;
       if (this.#armed || this.#awaiting) this.#clearArming();
     }, { capture: true });
 
@@ -325,8 +327,10 @@ export class HeliosMappingBoard extends HeliosElement {
     });
 
     const move = (event, item) => this.#rovingMove(event, item);
-    rovingFocus(this.#sources, { selector: 'button', orientation: 'both', wrap: false, move, signal: this.signal });
-    rovingFocus(this.#channelsList, { selector: 'button', orientation: 'both', wrap: false, move, signal: this.signal });
+    this.#roving = {
+      attribute: rovingFocus(this.#sourcesList, { selector: 'button', orientation: 'both', wrap: false, move, signal: this.signal }),
+      channel: rovingFocus(this.#channelsList, { selector: 'button', orientation: 'both', wrap: false, move, signal: this.signal }),
+    };
 
     this.#follow();
     this.#bindStore();
@@ -434,7 +438,7 @@ export class HeliosMappingBoard extends HeliosElement {
   }
 
   #attributeList() {
-    if (Array.isArray(this.attributes)) return this.attributes;
+    if (Array.isArray(this.sources)) return this.sources;
     return this.#bound() ? this.#model.attributes : [];
   }
 
@@ -573,7 +577,7 @@ export class HeliosMappingBoard extends HeliosElement {
   }
 
   #writeScroll() {
-    this.#write('sourcesTop', Math.round(this.#sources.scrollTop));
+    this.#write('sourcesTop', Math.round(this.#sourcesList.scrollTop));
     this.#write('channelsTop', Math.round(this.#channelsList.scrollTop));
   }
 
@@ -582,7 +586,7 @@ export class HeliosMappingBoard extends HeliosElement {
   // Brings the rows, the labels and the states up to date, keeping every row that stays.
   #patch() {
     if (!this.rendered) return;
-    this.#syncRows(this.#attributeList(), this.#sourceRows, this.#sources, 'attribute');
+    this.#syncRows(this.#attributeList(), this.#sourceRows, this.#sourcesList, 'attribute');
     this.#syncRows(this.#channelList(), this.#channelRows, this.#channelsList, 'channel');
     this.#sourcesHead.textContent = this.t('board.attributes');
     this.#channelsHead.textContent = this.t('board.visuals');
@@ -598,7 +602,7 @@ export class HeliosMappingBoard extends HeliosElement {
     if (this.#restoreScroll && this.#settings) {
       this.#restoreScroll = false;
       const get = (name) => Number(this.#settings.get(`${this.#boundPrefix}.${STATE_KEYS[name].suffix}`)) || 0;
-      this.#sources.scrollTop = get('sourcesTop');
+      this.#sourcesList.scrollTop = get('sourcesTop');
       this.#channelsList.scrollTop = get('channelsTop');
     }
     this.#queueDraw();
@@ -607,10 +611,12 @@ export class HeliosMappingBoard extends HeliosElement {
   #syncRows(items, rows, container, side) {
     const keyOf = (item) => (side === 'attribute' ? item.name : item.id);
     const wanted = new Set(items.map(keyOf));
+    let changed = false;
     for (const [key, record] of rows) {
       if (wanted.has(key)) continue;
       record.row.remove();
       rows.delete(key);
+      changed = true;
       if (side === 'attribute' && this.#armed === key) this.#armed = null;
       if (side === 'channel' && this.#awaiting === key) this.#awaiting = null;
     }
@@ -633,6 +639,7 @@ export class HeliosMappingBoard extends HeliosElement {
           label,
         };
         rows.set(key, record);
+        changed = true;
       } else if (record.label !== label) {
         record.label = label;
         if (record.name) record.name.textContent = label;
@@ -642,6 +649,8 @@ export class HeliosMappingBoard extends HeliosElement {
     }
     // The empty note stays after the rows.
     if (side === 'attribute' && this.#empty.nextElementSibling) container.append(this.#empty);
+    // A new row's buttons are tab stops until the list is told: the list stays one stop.
+    if (changed) this.#roving?.[side]?.update();
   }
 
   #applyQuery() {
@@ -731,7 +740,7 @@ export class HeliosMappingBoard extends HeliosElement {
     const cords = this.#cords;
     if (!cords || !this.isConnected || !this.#grid.getClientRects().length) return;
     const grid = this.#grid.getBoundingClientRect();
-    const left = this.#sources.getBoundingClientRect();
+    const left = this.#sourcesList.getBoundingClientRect();
     const right = this.#channelsList.getBoundingClientRect();
     const top = left.top - grid.top;
     const bottom = Math.max(left.bottom, right.bottom) - grid.top;
@@ -831,7 +840,8 @@ export class HeliosMappingBoard extends HeliosElement {
 
   // The row under a point that can take the end being held, or `null`.
   #targetAt(x, y, fromSource, attribute, channel) {
-    const row = this.ownerDocument.elementFromPoint(x, y)?.closest?.(`.${ROW}`);
+    // The board's own root: in a shadow root the document's answer is the host.
+    const row = this.getRootNode().elementFromPoint(x, y)?.closest?.(`.${ROW}`);
     if (!row || !this.#grid.contains(row) || row.hidden) return null;
     if (fromSource ? !row.dataset.channel : !row.dataset.attribute) return null;
     return this.#canConnect(row.dataset.channel || channel, row.dataset.attribute || attribute) ? row : null;
@@ -1045,9 +1055,8 @@ export class HeliosMappingBoard extends HeliosElement {
 
   // --- dragging a cable --------------------------------------------------------
 
-  #startDrag({ x, y, event }) {
+  #startDrag({ x, y, target }) {
     if (this.#drag) return false;
-    const target = event.target;
     const row = target.closest?.(`.${ROW}`) ?? null;
     const hit = target.closest?.(HIT) ?? null;
     if ((!row || !this.#grid.contains(row)) && !hit) return false;
@@ -1118,7 +1127,7 @@ export class HeliosMappingBoard extends HeliosElement {
   // --- the height --------------------------------------------------------------
 
   #measuredHeight() {
-    return Math.max(this.#sources.offsetHeight, this.#channelsList.offsetHeight);
+    return Math.max(this.#sourcesList.offsetHeight, this.#channelsList.offsetHeight);
   }
 
   #resize(value, { save = true } = {}) {

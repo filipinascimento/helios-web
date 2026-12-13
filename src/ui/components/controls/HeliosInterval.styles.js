@@ -2,7 +2,8 @@ import { css } from '../../core/styles.js';
 
 export const intervalStyles = css`
   .helios-interval {
-    --h-thumb: clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px);
+    /* The 0.12 token --helios-ui-range2-thumb, a thumb size, is read first (deprecated, removed in 1.0). */
+    --h-thumb: var(--helios-ui-range2-thumb, clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px));
     display: grid;
     grid-template-columns: minmax(34px, 4em) minmax(20px, 1fr) minmax(34px, 4em);
     align-items: center;

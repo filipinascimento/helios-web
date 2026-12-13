@@ -259,7 +259,7 @@ test('bars-compat-05: the engine has no quick controls markup and no stylesheet 
   assert.equal(/createElement\(['"]button['"]\)[^\n]*quick/i.test(source), false);
   // The tools are those of the interface library: the module that drew the 0.12 buttons is gone.
   assert.equal(existsSync(new URL('../src/editing/toolbarControls.js', import.meta.url)), false);
-  assert.equal(source.includes("from './ui/compat/quickControls.js'"), true);
+  assert.equal(source.includes("from './ui/quickControls.js'"), true);
 });
 
 test('quickControls() gives a copy of the option in force', () => {

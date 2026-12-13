@@ -43,6 +43,10 @@ const time = (value) => (Number.isFinite(value) ? Number(value) : null);
  *   which a revert does after restoring the explicit save.
  * - The engine's own autosave writes the draft of the current session too, so
  *   the draft may be newer than the controller's last `write(id, 'draft')`.
+ *   `automatic(on)` turns that autosave off and on
+ *   (`storage.setSessionAutosave(on)`, the engine key `session.autosave`): the
+ *   controller calls it with whether it writes recovery drafts, so with the
+ *   setting "Keep a local recovery draft" off nothing is written by itself.
  * - A document without a network is a session that records "no network"
  *   (`saveSession({ empty: true })`), so that no autosave stores the network
  *   the engine still holds into it.
@@ -146,10 +150,11 @@ export class SessionCatalog {
    * @param {'saved' | 'draft'} which - `'saved'`: an explicit save, which discards the draft. `'draft'`: the draft of the current session.
    * @param {import('./DocumentCatalog.js').Snapshot} snapshot - A snapshot made by `capture`; only its `empty` is read, since the engine serializes itself.
    * @param {Partial<import('./DocumentCatalog.js').DocumentSummary>} [summary] - `name` becomes the session's nickname. `icon` is not kept by sessions.
+   * @param {{ beside?: boolean }} [options] - `beside: true`, for a new id and `'saved'`: the engine's state is saved as a session of its own and the engine's current session stays the one it was, with what it still has to save.
    * @returns {Promise<void>}
    * @throws {Error} For a known document that is not the engine's current session; for a draft of a document the storage does not know; the store's error when the save fails.
    */
-  async write(id, which, snapshot, summary = {}) {
+  async write(id, which, snapshot, summary = {}, options = {}) {
     if (!WRITABLE.includes(which)) throw new TypeError(`SessionCatalog: "${which}" cannot be written.`);
     if (!snapshot || typeof snapshot !== 'object') throw new TypeError('SessionCatalog: write takes a snapshot.');
     if (id == null || String(id) === '') throw new TypeError('SessionCatalog: write takes a document id.');
@@ -170,6 +175,20 @@ export class SessionCatalog {
     if (which === 'draft') {
       throw new Error(`SessionCatalog: "${target}" has no explicit save; a draft cannot be its first write.`);
     }
+    if (options?.beside === true && current !== null && current !== target) {
+      // A copy of what the engine shows. The storage writes a session that is not the current one beside it.
+      await storage.saveSession({
+        id: target,
+        explicit: true,
+        empty,
+        ...(name ? { nickname: name } : {}),
+        reason: 'document-copy',
+        includeNetwork: !empty,
+        captureThumbnail: !empty && this.#canCaptureThumbnails(),
+        retention: { enabled: false },
+      });
+      return;
+    }
     // A new document. The controller has already put its content in the engine,
     // so the previous session is not flushed: that would write this content into it.
     if (current !== target) {
@@ -181,6 +200,30 @@ export class SessionCatalog {
       });
     }
     await this.#save(target, name, empty);
+  }
+
+  /**
+   * Makes `id` the session the engine writes to, before the controller puts
+   * the content of that new document in the engine: the engine saves by
+   * itself after a change, and what it saves between the change and the
+   * first `write` would otherwise land in the session shown before. The
+   * previous session is not flushed here; the controller has written its
+   * draft already.
+   * @param {string} id - A document that is not stored yet.
+   * @param {{ name?: string }} [summary] - `name` becomes the session's nickname.
+   * @returns {Promise<void>}
+   */
+  async begin(id, summary = {}) {
+    if (id == null || String(id) === '') throw new TypeError('SessionCatalog: begin takes a document id.');
+    const target = String(id);
+    const storage = this.#storage;
+    if (storage.sessionId != null && String(storage.sessionId) === target) return;
+    await storage.startNewSession({
+      id: target,
+      nickname: text(summary?.name) || undefined,
+      flushPrevious: false,
+      saveInitialSession: false,
+    });
   }
 
   /**
@@ -201,6 +244,19 @@ export class SessionCatalog {
       view: null,
       arrangement: {},
     };
+  }
+
+  /**
+   * Turns the engine's automatic writes of the current session on or off
+   * (`storage.setSessionAutosave(on)`, the engine key `session.autosave`). The
+   * value is not stored with the session's state: the interface setting that
+   * drives it ("Keep a local recovery draft") is the preference. Off, edits are
+   * still tracked by the storage, and an explicit save or draft writes them.
+   * @param {boolean} on - `false`: nothing is written without the controller asking.
+   * @returns {void}
+   */
+  automatic(on) {
+    this.#storage.setSessionAutosave(on !== false);
   }
 
   /**

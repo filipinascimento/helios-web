@@ -12,6 +12,8 @@ import {
   paletteColorToCss,
   paletteColorToValue,
   paletteEntries,
+  paletteKey,
+  paletteKeyIn,
   paletteLabel,
   paletteMatches,
   palettesOfKind,
@@ -147,5 +149,37 @@ test('registerPalettes fills the palettes of a registry, and its remover empties
   // Registering again replaces, and does not throw.
   registerPalettes(colormaps, registry)();
   assert.deepEqual(paletteCatalog(registry), []);
+  remove();
+});
+
+test('paletteKey gives the registered key of an engine nickname, by the engine\'s own resolution', async () => {
+  const { colormapKey, registerColormap } = await import('../src/colors/colormaps.js');
+  const registry = new UIRegistry();
+  assert.equal(paletteKey('viridis', registry), null, 'nothing is registered yet');
+  const remove = registerPalettes(colormaps, registry);
+  assert.equal(paletteKey('interpolateViridis', registry), 'interpolateViridis', 'a key is its own key');
+  for (const name of ['viridis', 'Viridis', 'd3:viridis', 'tableau10', 'rdbu', 'cmasher:amber', 'cet:L08-NeonBurst']) {
+    const expected = colormapKey(name);
+    assert.ok(expected, `the engine resolves ${name}`);
+    assert.equal(paletteKey(name, registry), expected, name);
+  }
+  assert.equal(paletteKey('viridis', registry), 'interpolateViridis');
+  assert.equal(paletteKey('tableau10', registry), 'schemeTableau10');
+  assert.equal(paletteKey('no-such-colormap', registry), null);
+  assert.equal(paletteKey('', registry), null);
+  // The list a picker offers: a nickname finds its entry only when that entry is offered.
+  const sequential = palettesOfKind(paletteCatalog(registry), 'sequential');
+  assert.equal(paletteKeyIn('viridis', sequential), 'interpolateViridis');
+  assert.equal(paletteKeyIn('tableau10', sequential), null, 'a scheme is not offered by a sequential picker');
+  // A scope's registry inherits the resolution.
+  assert.equal(paletteKey('viridis', new UIRegistry({ parent: registry })), 'interpolateViridis');
+  // A colormap registered later is resolved by its name, case aside, once its palettes are registered again.
+  const removeLab = registerColormap('Lab:Heat', ['#000000', '#ffffff'], { isScheme: false });
+  const removeAgain = registerPalettes(colormaps, registry);
+  assert.equal(paletteKey('lab:heat', registry), 'Lab:Heat');
+  removeAgain();
+  removeLab();
+  // The families stay the only enumerable entries of the engine's export.
+  assert.deepEqual(Object.keys(colormaps), ['d3', 'CET', 'cmasher', 'helios', 'custom']);
   remove();
 });

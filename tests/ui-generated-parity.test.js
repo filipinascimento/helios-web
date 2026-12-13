@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { Helios, HeliosStateManager } from '../src/index.js';
 import { BEHAVIOR_IDS, BehaviorManager, createDefaultBehaviorRegistry } from '../src/behaviors/index.js';
 import { HeliosStorageManager } from '../src/storage/HeliosStorageManager.js';
+import { LABEL_CHANNELS } from '../src/labels/labelMappings.js';
 import { MapperCollection } from '../src/pipeline/Mapper.js';
 import {
   FILTERS_PANEL_SCHEMA,
@@ -31,7 +32,7 @@ import {
   SCENE_PANEL_SCHEMA,
   SELECTION_PANEL_SCHEMA,
 } from '../src/ui/panels/panelSchema.js';
-import { BUILTIN_VIEWS } from '../src/ui/views/builtinViews.js';
+import { BUILTIN_VIEWS, PanelId } from '../src/ui/views/builtinViews.js';
 import { NOT_SHOWN_KEYS } from '../src/ui/views/not-shown.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +43,6 @@ const KNOWN_GAPS = Object.freeze({
   'behaviors.appearance.nodeStyle': 'The aggregate of the node rows of the Mapping view (label "Node style", controller object). The Mapping view claims the rows one by one and not the aggregate; the Scene view claims its aggregates (shaded, ambientOcclusion, edgeAdaptiveQuality).',
   'behaviors.appearance.edgeStyle': 'The aggregate of the edge rows of the Mapping view; not claimed, as above.',
   'preferences.autosave': 'File 11, section 2, "Keep a local recovery draft", status Bound. The interface keeps its own key for the switch (workspace.drafts, DocumentController) and no view claims the engine key.',
-  'network.persistence.autosave': 'The 0.12 interface shows it as the auto-sync toggle (src/ui/HeliosUI.js); no built-in view claims it (file 13 maps the engine autosave onto drafts, gap S1).',
 });
 
 // The view or views that show what each schema of the 0.12 panels names (file 14, sections 3 and 6.1; the
@@ -304,6 +304,20 @@ test('(3) every key named by the seven *_PANEL_SCHEMA constants is registered an
   t.diagnostic(`${count} schema items`);
   assert.ok(count > 100, `only ${count} schema items`);
   assert.deepEqual(problems, []);
+});
+
+test('(3, continued) the label channels of MAPPERS_PANEL_SCHEMA are the engine\'s, with its names', () => {
+  // The interface does not import the engine, so src/ui/compat/panelSchemas.js has its own table of the channels.
+  const section = MAPPERS_PANEL_SCHEMA.sections.find((entry) => entry.id === 'labels');
+  assert.deepEqual(
+    section.items.map((item) => [item.key, item.label]),
+    Object.entries(LABEL_CHANNELS).map(([channel, label]) => [`mappers.label.${channel}`, label]),
+  );
+});
+
+test('PanelId names the built-in views, each once', () => {
+  assert.deepEqual(Object.values(PanelId).sort(), BUILTIN_VIEWS.map((View) => View.id).sort());
+  for (const [name, id] of Object.entries(PanelId)) assert.equal(name.toLowerCase(), id);
 });
 
 test('(4) every key files 11 and 12 mark "to register" (engine change C5) is registered', (t) => {

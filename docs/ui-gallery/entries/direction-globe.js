@@ -39,7 +39,7 @@ export default {
       title: 'Bound to a key, in a group',
       build: ({ el }) => el(HeliosSettingGroup, { heading: 'Shading' },
         el(HeliosSetting, { key: 'demo.light' }),
-        el(HeliosSettingRow, { label: 'Same key' }, el(HeliosVectorField, { key: 'demo.light', normalize: true }))),
+        el(HeliosSettingRow, { label: 'Same key' }, el(HeliosVectorField, { key: 'demo.light', normalized: true }))),
     },
     basis: { title: 'A world axis seen by a turned camera', build: ({ el }) => el(HeliosDirectionGlobe, { mode: 'axis', value: [1, 0, 0], basis: QUARTER_TURN }) },
     disabled: { title: 'Disabled', build: ({ el }) => el(HeliosDirectionGlobe, { disabled: true }) },

@@ -45,13 +45,13 @@ for (const backend of ['webgl', 'webgpu']) {
 }
 
 test('Figure panel reports active effects for full SVG and clears the warning for hybrid and PNG', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&dataset=parallel-edges&session=0');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&dataset=parallel-edges&session=0&interface=studio&documents=0');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  const panel = page.locator('helios-panel[heading="Data"]').first();
-  await panel.getByRole('button', { name: 'Figure', exact: true }).click();
-  const format = panel.locator('.helios-ui-row', { hasText: 'Format' }).locator('select').last();
-  const warning = panel.getByRole('img', { name: /SVG export warning/ });
-  await format.selectOption('svg');
+  await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+  const panel = page.locator('helios-panel[panel-id="export"]');
+  await panel.getByRole('tab', { name: 'Figure', exact: true }).click();
+  const warning = panel.getByRole('img', { name: /preserve these effects/ });
+  await panel.getByRole('radio', { name: 'SVG', exact: true }).click();
   await page.evaluate(() => {
     window.__helios.edgeTransparencyMode('alpha');
     window.__helios.shadedEnabled(false);
@@ -75,11 +75,11 @@ test('Figure panel reports active effects for full SVG and clears the warning fo
   await expect(tooltip).toContainText('node lighting');
   await warning.press('Escape');
   await expect(tooltip).toBeHidden();
-  await panel.getByLabel('SVG content', { exact: true }).selectOption('hybrid');
+  await panel.getByRole('combobox', { name: 'SVG content', exact: true }).selectOption({ label: 'Hybrid' });
   await expect(warning).toBeHidden();
-  await panel.getByLabel('SVG content', { exact: true }).selectOption('vector');
+  await panel.getByRole('combobox', { name: 'SVG content', exact: true }).selectOption({ label: 'Vector' });
   await expect(warning).toBeVisible();
-  await format.selectOption('png');
+  await panel.getByRole('radio', { name: 'PNG', exact: true }).click();
   await expect(warning).toBeHidden();
 });
 

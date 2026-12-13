@@ -48,17 +48,15 @@ test.describe('legends overlay', () => {
   });
 
   test('continuous legend ramps preserve the native colormap between ticks', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32&interface=studio');
     await waitForHelios(page);
+    await page.evaluate(() => window.__heliosUI?.ready);
 
     await page.evaluate(async () => {
-      const { ColormapPickerControl } = await import('/src/ui/controls/ColormapPickerControl.js');
-      const entries = ['cmasher:prinsenvlag', 'cmasher:iceburn', 'CET_L08-NeonBurst']
-        .map((key) => ({ key, label: key, group: 'other' }));
-      window.__legendColormapPicker = new ColormapPickerControl({
-        catalog: { entries, byKey: new Map(entries.map((entry) => [entry.key, entry])) },
-        value: entries[0].key,
-      });
+      // The palette picker of the interface (the 0.12 colormap picker), showing the colormap of each step.
+      const picker = document.createElement('helios-palette-picker');
+      picker.value = 'cmasher:prinsenvlag';
+      window.__legendColormapPicker = { element: picker, setValue: (value) => { picker.value = value; } };
       document.body.appendChild(window.__legendColormapPicker.element);
       window.__helios.legends({ showNodeColor: false, continuousHeight: 256 });
     });
@@ -144,22 +142,11 @@ test.describe('legends overlay', () => {
     await page.screenshot({ path: 'test-results/native-legend-colormap.png' });
   });
 
-  test('legends panel binds to LegendsBehavior instead of owning legend policy', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800');
-    await waitForHelios(page);
-
-    await expect.poll(async () => page.evaluate(() => ({
-      sameInstance: window.__heliosUI?._lastLegendsPanel?.legendsBehavior === window.__helios?.behavior?.legends,
-      exposedState: window.__heliosUI?._lastLegendsPanel?.legendsBehavior?.state === window.__heliosUI?._lastLegendsPanel?.state,
-    }))).toEqual({
-      sameInstance: true,
-      exposedState: true,
-    });
-  });
-
   test('renders default node color legend and keeps density legend inside the dock-adjusted view', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800&interface=studio&documents=0');
     await waitForHelios(page);
+    await page.waitForFunction(() => Boolean(window.__heliosUI));
+    await page.evaluate(() => window.__heliosUI.ready);
 
     await page.waitForFunction(() => {
       const legends = Array.from(document.querySelectorAll('svg.helios-layer-svg .helios-legends-layer .helios-legend'));
@@ -184,25 +171,32 @@ test.describe('legends overlay', () => {
 
     const metrics = await page.evaluate(() => ({
       width: window.__helios.size.width,
-      insets: window.__heliosUI.panelManager.getDockInsets(),
+      // What the workspace tells the engine its docks cover.
+      insets: window.__heliosUI.insets,
     }));
     expect(densityLegend.x + densityLegend.width).toBeLessThanOrEqual(metrics.width - metrics.insets.right + 1);
   });
 
   test('legend visibility can be toggled from the legends panel', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=800&interface=studio&documents=0');
     await waitForHelios(page);
+    await page.waitForFunction(() => Boolean(window.__heliosUI));
+    // The Legends section of Mapping & style, as a panel of its own.
+    await page.evaluate(async () => {
+      await window.__heliosUI.ready;
+      window.__heliosUI.open('legends');
+    });
 
     await page.waitForFunction(() => {
       const legends = Array.from(document.querySelectorAll('svg.helios-layer-svg .helios-legends-layer .helios-legend'));
       return legends.length > 0;
     });
 
-    const legendsPanel = page.locator('helios-panel[heading="Legends"]').first();
+    const legendsPanel = page.locator('helios-panel').filter({ has: page.getByRole('heading', { name: 'Legends', exact: true }) }).first();
     await expect(legendsPanel).toBeVisible();
 
-    const visibleRow = legendsPanel.locator('.helios-ui-row', { hasText: 'Visible' }).first();
-    await visibleRow.getByRole('switch').click();
+    const visibleRow = legendsPanel.getByRole('switch', { name: 'Show legends', exact: true });
+    await visibleRow.click();
 
     await page.waitForFunction(() => {
       const legends = Array.from(document.querySelectorAll('svg.helios-layer-svg .helios-legends-layer .helios-legend'));

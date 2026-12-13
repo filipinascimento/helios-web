@@ -5,6 +5,8 @@ async function waitForDiagnostics(page) {
     const diag = window.__HELIOS_DIAGNOSTICS__;
     return diag && diag.ready;
   });
+  await page.waitForFunction(() => Boolean(window.__heliosUI));
+  await page.evaluate(() => window.__heliosUI.ready);
   return page.evaluate(() => window.__HELIOS_DIAGNOSTICS__);
 }
 
@@ -17,13 +19,11 @@ function formatBrowserErrors(errors) {
   }).join('\n\n');
 }
 
+// The Mapping & style panel.
 async function ensureMappersPanelVisible(page) {
-  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
-  if (await panel.isVisible()) return panel;
+  const panel = page.locator('helios-panel[panel-id="mapping"]').first();
   await page.evaluate(() => {
-    const behavior = window.__helios?.behavior?.interface;
-    behavior?.openControlsSurface?.();
-    behavior?.activateControl?.('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'nodes' });
   });
   await expect(panel).toBeVisible();
   return panel;
@@ -42,7 +42,7 @@ test.describe('mappers panel', () => {
       errors.push(new Error(`console.error: ${msg.text()}`));
     });
 
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1&layout=none');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&layout=none&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.ready).toBe(true);
 
@@ -50,40 +50,21 @@ test.describe('mappers panel', () => {
 
     const panel = await ensureMappersPanelVisible(page);
 
-    const edgesTab = panel.getByRole('button', { name: 'Edges' }).first();
+    const edgesTab = panel.getByRole('tab', { name: 'Edges', exact: true });
     await expect(edgesTab).toBeVisible();
     await edgesTab.click();
 
-    const selectLocator = panel.locator('select');
+    // The colour channel, chosen on the mapping board of the edges.
+    await panel.getByRole('button', { name: 'Color channel', exact: true }).click();
+    const editor = panel.getByRole('group', { name: 'Color mapping', exact: true });
+    await expect(editor).toBeVisible();
 
-    const channelSelectIndex = await selectLocator.evaluateAll((selects) => {
-      const isChannelSelect = (sel) => {
-        const labels = new Set(Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim()));
-        return labels.has('Color') && labels.has('Width') && labels.has('Opacity');
-      };
-      return selects.findIndex(isChannelSelect);
-    });
-    expect(channelSelectIndex).toBeGreaterThanOrEqual(0);
-    await selectLocator.nth(channelSelectIndex).selectOption({ label: 'Color' });
+    const endpointsSelect = editor.getByRole('radiogroup', { name: 'Endpoints' });
+    await expect(endpointsSelect.getByRole('radio')).toHaveText(['Both', 'Source', 'Target']);
 
-    const endpointsSelectIndex = await selectLocator.evaluateAll((selects) => {
-      const isEndpointsSelect = (sel) => {
-        const labels = new Set(Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim()));
-        return labels.has('Both') && labels.has('Source') && labels.has('Target');
-      };
-      return selects.findIndex(isEndpointsSelect);
-    });
-    expect(endpointsSelectIndex).toBeGreaterThanOrEqual(0);
-
-    const applyButton = panel.getByRole('button', { name: 'Apply' }).first();
-    await expect(applyButton).toBeVisible();
-
-    const endpointsSelect = selectLocator.nth(endpointsSelectIndex);
-    await endpointsSelect.selectOption({ label: 'Source' });
-    await expect(applyButton).toBeEnabled();
-
-    await endpointsSelect.selectOption({ label: 'Target' });
-    await expect(applyButton).toBeEnabled();
+    // The channel editor of the view writes each change as it is made: there is no Apply button.
+    await endpointsSelect.getByRole('radio', { name: 'Source', exact: true }).click();
+    await endpointsSelect.getByRole('radio', { name: 'Target', exact: true }).click();
 
     const readColorChannel = async () => page.evaluate(() => {
       const helios = window.__helios;
@@ -107,15 +88,15 @@ test.describe('mappers panel', () => {
     const initial = await readColorChannel();
     expect(initial).toBeTruthy();
 
-    await endpointsSelect.selectOption({ label: 'Source' });
-    await applyButton.click();
+    await endpointsSelect.getByRole('radio', { name: 'Source', exact: true }).click();
+    await expect.poll(async () => (await readColorChannel()).endpoints).toBe('source');
     const afterSource = await readColorChannel();
     expect(['nodeAttribute', 'nodeToEdge']).toContain(afterSource.type);
     expect(isNodeSourced(afterSource)).toBe(true);
     expect(afterSource.endpoints).toBe('source');
 
-    await endpointsSelect.selectOption({ label: 'Target' });
-    await applyButton.click();
+    await endpointsSelect.getByRole('radio', { name: 'Target', exact: true }).click();
+    await expect.poll(async () => (await readColorChannel()).endpoints).toBe('destination');
     const afterTarget = await readColorChannel();
     expect(['nodeAttribute', 'nodeToEdge']).toContain(afterTarget.type);
     expect(isNodeSourced(afterTarget)).toBe(true);

@@ -20,6 +20,7 @@ function nowMs(scheduler = null) {
 /**
  * Limit how often a control calls its handler while retaining the latest pending arguments.
  * @public
+ * @apiSection Interface
  * @template {any[]} Args
  * @param {(...args: Args) => void} callback - Handler to throttle.
  * @param {number|{fps?: number, maxFps?: number, scheduler?: object}} [fps] - Maximum updates per second or scheduling options. Zero disables throttling.
@@ -173,6 +174,66 @@ export function debounce(callback, delay) {
     pending = null;
   };
   return debounced;
+}
+
+/**
+ * Calls `callback` once `delayMs` after the first of a burst of calls, with
+ * the arguments of the last one: at most once per `delayMs`, and always
+ * after the last call. Moved from the 0.12 camera panel.
+ * @public
+ * @template {any[]} Args
+ * @param {(...args: Args) => void} callback
+ * @param {number} [delayMs=0]
+ * @param {{ scheduler?: { scheduleTimeout?: Function, clearScheduledTimeout?: Function } | null }} [options] - A timer scheduler, in place of `setTimeout`.
+ * @returns {((...args: Args) => void) & { flush: () => void, cancel: () => void }} `flush()` calls the pending call now; `cancel()` drops it.
+ * @example
+ * const sync = createTrailingThrottle((event) => show(event.distance), 240);
+ */
+export function createTrailingThrottle(callback, delayMs = 0, options = {}) {
+  const scheduler = options.scheduler ?? null;
+  let timerId = null;
+  let lastArgs = null;
+  let lastThis = null;
+
+  const invoke = () => {
+    timerId = null;
+    if (!lastArgs) return;
+    const args = lastArgs;
+    const context = lastThis;
+    lastArgs = null;
+    lastThis = null;
+    callback.apply(context, args);
+  };
+
+  const throttled = function throttled(...args) {
+    lastArgs = args;
+    lastThis = this;
+    if (timerId != null) return;
+    timerId = typeof scheduler?.scheduleTimeout === 'function'
+      ? scheduler.scheduleTimeout(invoke, delayMs)
+      : setTimeout(invoke, Math.max(0, delayMs));
+  };
+
+  throttled.flush = () => {
+    if (timerId != null) {
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(timerId);
+      else clearTimeout(timerId);
+      timerId = null;
+    }
+    invoke();
+  };
+
+  throttled.cancel = () => {
+    if (timerId != null) {
+      if (typeof scheduler?.clearScheduledTimeout === 'function') scheduler.clearScheduledTimeout(timerId);
+      else clearTimeout(timerId);
+      timerId = null;
+    }
+    lastArgs = null;
+    lastThis = null;
+  };
+
+  return throttled;
 }
 
 /**

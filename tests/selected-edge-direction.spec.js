@@ -18,16 +18,29 @@ for (const renderer of ['webgl', 'webgpu']) {
       const { probeParallelEdges } = await import('/tests/fixtures/parallel-edge-probe.js');
       return probeParallelEdges('offset');
     });
-    const selection = page.getByRole('combobox', { name: 'Selected edge direction', includeHidden: true });
-    await expect(selection).toHaveValue('both');
+    // "Direction" in the fold "Connected edges" of the Interaction styles tab of the Inspector panel
+    // (0.12: "Selected edge direction" of the Selection panel).
+    await page.evaluate(async () => {
+      await window.__heliosUI.ready;
+      window.__heliosUI.open('inspect', { tab: 'states' });
+    });
+    const inspect = page.locator('helios-panel[panel-id="inspect"]').first();
+    await inspect.getByText('Connected edges', { exact: true }).click();
+    const selection = inspect.getByRole('combobox', { name: 'Direction', exact: true });
+    // The options of the select are named, not keyed: "Outgoing", "Incoming", "Both".
+    const directionLabel = direction => direction[0].toUpperCase() + direction.slice(1);
+    await expect(selection).toHaveValue(directionLabel('both'));
     // Keep node size and geometry constant while recording each edge's pick coordinates.
+    // With "On selection" off the row is hidden and keeps its value (0.12 disabled the select).
     await page.evaluate(() => { window.__helios.behavior.selection.update({ selectedConnectedEdges: false }); });
-    await expect(selection).toBeDisabled();
+    await expect(selection).toBeHidden();
     const baseline = await probe();
     expect(baseline.ids).toEqual([0, 2]);
     await page.evaluate(() => { window.__helios.behavior.selection.update({ selectedConnectedEdges: true }); });
+    await expect(selection).toBeVisible();
+    await expect(selection).toHaveValue(directionLabel('both'));
     for (const [direction, visible] of [['outgoing', [2]], ['incoming', [0]], ['both', []]]) {
-      await selection.selectOption(direction, { force: true });
+      await selection.selectOption({ label: directionLabel(direction) }, { force: true });
       const result = await probe();
       expect(result.ids, direction).toEqual(visible);
       expect(result.misses, direction).toEqual([]);
@@ -45,7 +58,7 @@ for (const renderer of ['webgl', 'webgpu']) {
       }, [baseline.pickPoints[0], baseline.pickPoints[2]]);
       expect(picked).toEqual([0, 2].map(id => visible.includes(id) ? id : -1));
     }
-    await selection.selectOption('outgoing', { force: true });
+    await selection.selectOption({ label: directionLabel('outgoing') }, { force: true });
     await page.evaluate(() => { window.__helios.behavior.selection.selectEdges([2]); });
     expect((await probe()).ids).toEqual([]);
     await page.evaluate(() => {

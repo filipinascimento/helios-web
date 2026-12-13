@@ -661,17 +661,19 @@ test.describe('the workspace and panels with content of a host', () => {
     expect(watch.warnings.length).toBe(before);
   });
 
-  test('options that are not applied yet are named once; the 0.12 name of an option is read', async ({ page }) => {
+  test('the 0.12 options are read: allowDrag, persistenceIndicators and labelColumn apply and say once that they are deprecated; an unknown option is named once', async ({ page }) => {
     await openGallery(page);
-    const result = await page.evaluate(() => {
+    const result = await page.evaluate(async () => {
       const { lib } = window.__ui;
       const host = document.createElement('div');
       Object.assign(host.style, { inlineSize: '400px', blockSize: '300px' });   // not positioned
       window.__ui.stage.append(host);
       lib.HeliosUI.deprecations = 'warn';
-      const ui = new lib.HeliosUI({ preset: 'panels', container: host, allowDrag: false, persistenceIndicators: false, styles: 'default', marks: true, labelColumn: 120 });
-      const again = new lib.HeliosUI({ preset: 'panels', container: host, persistenceIndicators: false });
-      const out = [ui.arrangeable, again.arrangeable, host.querySelectorAll('helios-workspace').length];
+      const ui = new lib.HeliosUI({ preset: 'panels', container: host, allowDrag: false, persistenceIndicators: false, styles: 'default', marks: true, labelColumn: 120, lab: 1 });
+      const again = new lib.HeliosUI({ preset: 'panels', container: host, persistenceIndicators: false, lab: 2 });
+      await Promise.all([ui.ready, again.ready]);
+      const out = [ui.arrangeable, again.arrangeable, host.querySelectorAll('helios-workspace').length,
+        [ui.element.marks, again.element.marks, ui.element.labelColumn, getComputedStyle(ui.element).getPropertyValue('--helios-ui-label-col').trim()]];
       ui.destroy();
       again.destroy();
       lib.HeliosUI.deprecations = 'throw';
@@ -681,13 +683,16 @@ test.describe('the workspace and panels with content of a host', () => {
       host.remove();
       return out;
     });
-    expect(result).toEqual([false, true, 2, '[helios-web] The option allowDrag of HeliosUI is deprecated and will be removed in 1.0. Use arrangeable. See https://heliosweb.io/docs/ui/migrating', 0]);
+    expect(result).toEqual([false, true, 2, [true, false, '120px', '120px'], '[helios-web] The option allowDrag of HeliosUI is deprecated and will be removed in 1.0. Use arrangeable. See https://heliosweb.io/docs/ui/migrating', 0]);
     expect(watch.warnings.filter((text) => text.includes('is not applied in this version'))).toEqual([
-      'Helios UI: the option "persistenceIndicators" of HeliosUI is not applied in this version of the interface.',
-      'Helios UI: the option "labelColumn" of HeliosUI is not applied in this version of the interface.',
+      'Helios UI: the option "lab" of HeliosUI is not applied in this version of the interface.',
+    ]);
+    expect(watch.warnings.filter((text) => text.startsWith('[helios-web] The option'))).toEqual([
+      '[helios-web] The option allowDrag of HeliosUI is deprecated and will be removed in 1.0. Use arrangeable. See https://heliosweb.io/docs/ui/migrating',
+      '[helios-web] The option persistenceIndicators of HeliosUI is deprecated and will be removed in 1.0. Use marks. See https://heliosweb.io/docs/ui/migrating',
+      '[helios-web] The option labelColumn of HeliosUI is deprecated and will be removed in 1.0. Use the token --helios-ui-label-col. See https://heliosweb.io/docs/ui/migrating',
     ]);
     expect(watch.warnings.filter((text) => text.includes('not positioned'))).toHaveLength(1);
-    expect(watch.warnings.filter((text) => text.includes('allowDrag'))).toHaveLength(1);
   });
 
   test('a workspace written in a page is the scope of its content, and a subclass is a workspace', async ({ page }) => {

@@ -42,11 +42,11 @@ export class NoticeService {
    * @param {string} message - One line of text.
    * @param {object} [options]
    * @param {'info' | 'success' | 'warning' | 'error'} [options.kind='info'] - Sets the colour of the border. An error is announced at once.
-   * @param {number} [options.duration] - How long it stays, in milliseconds; `0` to stay until it is closed. Default: 3200, 8000 with an action, 6000 for an error.
+   * @param {number} [options.duration] - How long it stays, in milliseconds; `0` to stay until it is closed, with a button "Dismiss". Default: 3200, 8000 with an action, 6000 for an error.
    * @param {{ label: string, run: () => unknown }} [options.action] - One button. It runs once and closes the notice.
    * @param {string} [options.id] - A notice with the id of the one that is shown changes that one in place, instead of taking its place as a new notice.
    * @param {Function} [options.noticeClass] - The class to create, when it is not the one of the service: a subclass of `HeliosNotice`.
-   * @returns {HTMLElement} The notice, a `HeliosNotice`. It fires `helios-close` with the reason: `'timeout'`, `'action'`, `'replaced'` or `'api'`.
+   * @returns {HTMLElement} The notice, a `HeliosNotice`. It fires `helios-close` with the reason: `'timeout'`, `'action'`, `'dismiss'` (the button of a notice that stays), `'replaced'` or `'api'`.
    */
   show(message, { kind = 'info', duration = -1, action = null, id = null, noticeClass = null } = {}) {
     const props = { text: String(message ?? ''), kind, action, duration };

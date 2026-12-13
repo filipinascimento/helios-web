@@ -209,7 +209,7 @@ export class NetworkTableSource {
 
   /**
    * Whether an element is selected.
-   * @param {number} id - The index of the node or the edge.
+   * @param {number | string} id - The id this source gave the row (`TableSource`): the index of the node or the edge.
    * @returns {boolean}
    */
   isSelected(id) {
@@ -218,7 +218,7 @@ export class NetworkTableSource {
 
   /**
    * Selects an element.
-   * @param {number} id - The index of the node or the edge.
+   * @param {number | string} id - The id this source gave the row (`TableSource`): the index of the node or the edge.
    * @param {'replace' | 'add' | 'remove'} [mode='replace'] - `'replace'`: it becomes the selection. `'add'` and `'remove'`: it joins or leaves it.
    */
   select(id, mode = 'replace') {

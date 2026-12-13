@@ -1,6 +1,2 @@
-export function isPublicAttributeName(name) {
-  if (typeof name !== 'string') return false;
-  if (name.startsWith('_')) return false;
-  return true;
-}
-
+// A 0.12 path, kept until 1.0 as a re-export (docs/ui/spec/14_compatibility.md, section 9).
+export { isPublicAttributeName } from '../core/values.js';

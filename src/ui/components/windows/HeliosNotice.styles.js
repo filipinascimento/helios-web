@@ -32,7 +32,7 @@ export const noticeStyles = css`
     top: 12px;
     bottom: auto;
   }
-  .helios-notice:where([data-action]) {
+  .helios-notice:where([data-action], [data-stays]) {
     padding-inline-end: 4px;
     pointer-events: auto;
   }
@@ -50,7 +50,8 @@ export const noticeStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .helios-notice__action {
+  .helios-notice__action,
+  .helios-notice__dismiss {
     flex: none;
   }
 `;

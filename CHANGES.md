@@ -1,6 +1,37 @@
 # Changes
 
-## Unreleased
+## 0.13.0
+
+- Workspaces: `ui.documents.saveCopy(name?)` and the button "Save a copy" of "Manage workspace" save what is shown as a new workspace and keep the open one open (0.12's "Save Session"). A document catalogue's `write` takes a fifth argument `{ beside: true }` for it.
+- Storage: `storage.saveSession({ id })` for a session that is not the current one, without `activate`, writes a copy beside it; the current session keeps what it still has to save and stays the one offered for resuming.
+- `helios-notice`: a notice that stays until it is closed (`duration: 0`) has a button "Dismiss" (`helios-close` reason `'dismiss'`, `dismissElement`). The offer to resume earlier work can be closed.
+- `helios-panel`: the property `panelIcon` (the 0.12 name of `icon`) is back beside the attribute `panel-icon`.
+- Theme: `ui.restoreState({ theme })` keeps the theme as a choice also when it is the theme shown, so the theme of the page no longer replaces a restored one.
+- Inspector: "Direction" of the connected edges is shown only while "On selection" is on.
+- Rendering: `WebGLAttributeRenderer.destroy()` no longer leaves one of its deleted programs current (WebKit logged "attempt to use a deleted object" after a network was replaced while a GPU layout ran).
+- Mapping board: each list is one tab stop from the start (every row button was a stop until the first focus); a draw writes a cable's attributes only when they change. A test measures a scroll with eight cables: one draw a frame, no element created or removed, about half a millisecond a frame (`tests/ui-editors-cords-scroll.spec.js`).
+- Compatibility: sessions and `.zxnet` files written by helios-web 0.12.1 open in the new interface with their network, mapping, camera and panel arrangement. Checked against fixtures written by the 0.12.1 build itself (`tests/fixtures/compat-0.12.1/`, `scripts/ui-compat-fixtures.mjs`, `tests/ui-compat-state.spec.js`).
+- Tests: generated checks of the 0.12 compatibility layer. `scripts/ui-compat-list.mjs` extracts the kept and deprecated names of the compatibility specification and `tests/ui-compat-names.test.js` resolves them; `tests/ui-compat-groups.test.js` keeps the unchanged 0.12 tests identical and records the changed assertions of the ported ones (`scripts/ui-port-diff.mjs`, `tests/ui-port-diff.json`).
+- Docs: `docs/UI.md` is the entry page of the interface; `docs/ui/migrating.md` describes 0.13 as built; the themes guide states where a host sets a token.
+- **The interface of an instance is the new workspace interface.** `new Helios(network, { ui: true })`, a `ui` object, and an instance without the option (unless `debug` is `false`) now build `HeliosUI` of `helios-web/ui` with the `studio` preset: the navigation rail, the docks, the canvas toolbar, the eight panels and, in a page with storage, workspaces. `ui: { preset: 'viewer' }` is the canvas toolbar alone, `ui: { preset: 'panels' }` docks whose panels code opens (the 0.12 panel names in `ui.panels` still choose them), `ui: false` no interface. Code written for 0.12 keeps working through a deprecated layer until 1.0: `docs/ui/migrating.md`.
+
+- `HeliosUI` exported by `helios-web` is the new class. The interface names 0.12 exported from `helios-web` are still exported there, from the interface library: `HeliosUI`, `createFpsThrottle`, the seven `*_PANEL_SCHEMA` constants and the schema helpers, and, deprecated, `LogSliderControls`, `PanelStack`, `TabbedPanel`, `TwoHandleRange`, `UIAttribute`, `createPanelSchemaIndicator`, `createTooltipManager`, `defineHeliosWebComponents` and `ensureDefaultStyles`. New code imports interface names from `helios-web/ui`.
+
+- The 0.12 interface implementation (about 27,000 lines under `src/ui/HeliosUI.js`, `src/ui/panelIcons.js`, `src/ui/controls/`, `src/ui/panels/`, `src/ui/state/`, `src/ui/web-components/`, `src/ui/style/` and `src/ui/utils/`) is removed. Each of these source paths stays until 1.0 as a module that re-exports from the interface library and its deprecated layer. Removed with it: the internal panel classes `CameraPanel`, `LayoutPanel`, `LegendsPanel`, `MappersPanel`, `SelectionPanel` and the module function `createInspectorPanel`, which the package never exported (the `ui.create<Name>Panel()` factories remain, deprecated), the files `src/ui/panels/InspectorPanel.js`, `LegendsPanel.js` and `SelectionPanel.js`, and `defaultStylesText` and `DEFAULT_STYLE_ELEMENT_ID` of `src/ui/style/defaultStyles.js`.
+
+- The package's ES build is three files that must be deployed together: `dist/helios-web.es.js` (the engine), `dist/helios-web-ui.es.js` (the interface library, the entry `helios-web/ui`) and `dist/helios-web-ui-base.es.js` (what both share: the canvas toolbar and the core under it). They are one copy of the code, so a page that uses the engine's interface and imports `helios-web/ui` gets the same classes and the same registry. `dist/helios-web.umd.cjs` is still one file. `package.json` marks the two interface files as free of side effects: a bundler project that never asks for an interface loads the workspace only when an instance builds one.
+
+- Types: `src/index.d.ts` gives the interface names it re-exports the types of `helios-web/ui`. `HeliosUIAutoOptions` (the `ui` option as an object) documents `preset` and `theme`; `panels` and `panelOptions` are deprecated.
+
+- The app (`docs/app`) shows the studio. `?interface=<preset>` chooses another preset, `?interface=off` no interface, `?documents=0` turns workspaces off and `?debugPanel=1` shows the debug tools. The panels it built with the 0.12 factories are gone.
+
+- New option `isolate: true` of `HeliosUI`: the interface is built inside a shadow root, so the styles of the page do not reach it and its styles do not reach the page. `ui.isolationHost` is the element that holds the root. The themes declare their tokens on `:host` beside `:root`. `shortcuts: 'host'` is the way to hear shortcuts from outside the root. See "Embedding in a page with hostile styles" in `docs/ui/workspace.md`. New export `activeElementOf(node)`: the focused element of the document or shadow root a node is in.
+
+- Renamed, so that the declarations of `helios-web/ui` compile (none of these existed in 0.12): `HeliosVectorField` `normalize` (property and attribute) is `normalized`; `HeliosMappingBoard.attributes` is `sources`; `HeliosAttributeList.attributes` is `listed`; `HeliosDrawer.placement` is `side`. `HeliosMenu.open(anchor, content, options)` also takes popover content, whose `<helios-menu-item>` elements are the items. The collections of `UIRegistry` and the registry getters of `HeliosUI` are typed with their entry types. `npm run types:check` passes with both declaration files.
+
+- New constant `PanelId` (`helios-web/ui`, and `helios-web`): the ids of the eight built-in panels. `HeliosUIPanelName`, the 0.12 names, is deprecated; the names are still read.
+
+- Tests: the 0.12 chrome tests `interfaceMobileUi.test.js`, `toggleControl.test.js` and `segmentedToggleControl.test.js`, the six `LayoutPanel` cases of `layoutBehavior.test.js` and the source-text case of `labelsUiSchema.test.js` are replaced by tests of the new library. The cases nothing else covered are in `tests/ui-compat-replaced.test.js` and `tests/ui-compat-replaced.spec.js`.
 
 - The quick controls are now the canvas toolbar of the interface library (`<helios-canvas-toolbar>`): the same tools, drawn with the theme of the interface. `quickControls: false` and the `autoFit`, `layout`, `zoom`, `areaSelection`, `reserveLegendSpace`, `legendOffset`, `zoomFactor` and `theme` options work as before. The class `helios-quick-controls`, `data-theme` and `data-helios-quick-control` stay on the new elements for one release.
 
@@ -82,6 +113,76 @@
 - The document model of `helios-web/ui`: `DocumentController` (open, save, switch, rename, duplicate, remove, revert, export and import documents, with the save states `saved`, `dirty`, `draft`, `saving` and `error`), the `DocumentCatalog` interface, `MemoryCatalog` and `SessionCatalog` (the sessions of `helios.storage` as documents). `new HeliosUI({ documents })` takes `true`, a catalogue or `{ catalog, drafts, confirmLeave }`; the interface then has `ui.documents`, the save state in the rail, and the commands `workspace.save` (`Mod+S`), `workspace.open` and `workspace.new`. `ui.ready` settles when the document to show is open.
 
 - Dialogs "Generate network", "Import tables" and "New workspace" (`network.generate`, `network.import-tables`, `workspace.new`; `openGenerateDialog`, `openImportTablesDialog`, `openNewWorkspaceDialog`). The table parser (`parseTable`, `readTable`) and `tableNetwork` are exported.
+
+- 0.12 compatibility of the interface: the new `HeliosUI` keeps the 0.12 API working with one notice per name: the panel factories (`createDemoPanel` to `createDebugPanel`, `createTabbedPanel`), `ui.panelManager`, `registerStateControl`, `writeStateControl`, `createStateIndicator`, `bindHeliosAccessor`, `bindBehaviorAccessor`, and the options `labelColumn`, `persistenceIndicators` (now `marks`) and `interface`. `serializeState()` and `restoreState()` read and write both the new and the 0.12 state shapes, and `getViewportWidth()` and `applyInterfaceBehaviorState()` connect the engine's interface behavior. `HeliosUI.deprecations` (`'warn'`, `'silent'`, `'throw'`) is page-wide and validated.
+
+- The panel names and panel ids of 0.12 (`demo`, `mappers`, `filter`, `metrics`, `selection`, `inspector`, `debug`, `helios-ui-*`) and the names of the mockup open the panels, sections and tabs they became, in `ui.open`, `ui.arrange` and the option `panels`; saved 0.12 states and sessions restore their panels instead of leaving them pending. `createDefaultUIState()` returns `{ theme, arrangement, interface }` and still reads `{ theme, panels, dockOrder, interface }`.
+
+- New built-in arrangement `classic` (the standard set of 0.12 in the two side docks), new capability `debug` (the Workspace view shows Diagnostics on a page without documents, and `ui.open('workspace', { tab: 'debug' })` opens it), and new view properties `HeliosInspectView.editable`, `HeliosMappingView.defaultNodeChannel` and `defaultEdgeChannel`, settable on the view or through `params` of `ui.open`.
+
+- Accessibility: a popover without a heading is named by its anchor; the search field of the mapping board keeps its boundary in forced colours. Two new browser specs walk every state of the gallery and every tab of every view for names, ARIA references, the Tab order, forced colours, reduced motion and 200 % zoom.
+
+- 0.12 compatibility of the interface: the standalone controls (`createToggleControl`, `createSegmentedToggleControl`, `createSelectControl`, `createSliderRow`, `SuggestedSliderControls`, `TwoHandleRange`, `createAlignedRowEl`, `createDirtyIndicator`, `createTooltipManager`, `ColormapPickerControl`, `createLightDirectionControl`, `createCategoryAssignments`, `createRangeAssignments`, `createAttributeRuleEditor`), `TabbedPanel`, `PanelStack`, `createPanelSchemaIndicator`, `defineHeliosWebComponents` and `ensureDefaultStyles` exist as deprecated adapters over the new components in `src/ui/compat/`; each logs one deprecation notice naming its replacement (`HeliosUI.deprecations` = `'warn'` | `'silent'` | `'throw'`). `LogSliderControls` keeps its native inputs. They are removed in 1.0.
+
+- `createFpsThrottle` lives in `src/ui/core/timing.js` (same signature), with `createTrailingThrottle`; the pure helpers of the 0.12 panels and of `src/ui/utils/` moved to `src/ui/core/` and `src/ui/views/viewHelpers.js`, and the old import paths re-export them. The 0.12 mappers panel now lists a category with an empty label as "None", as the new assignment editors do.
+
+- 0.12 compatibility of the interface: the class names hosts style and read are kept on the new components: `.helios-ui` with `data-theme` on the workspace and every `helios-scope`; `.helios-ui-panel` with `data-panel-id`, and `__header`, `__title`, `__actions`, `__body`, on panels; `.helios-ui-row`, `.helios-ui-label`, `.helios-ui-label__title` on setting rows; `.helios-ui-button`, `-select`, `-number`, `-text` on controls. A standalone `helios-panel` inside `div.helios-ui[data-theme]` takes that theme, and the deprecated `panel.bodyEl` works before the panel is attached. New workspace properties `marks` (no setting marks) and `labelColumn` (`--helios-ui-label-col`) back the deprecated options `persistenceIndicators` and `labelColumn`. `--helios-ui-range2-thumb` is honoured by the interval. New exports `DEPRECATED_TOKENS` and `deprecatedTokensSet()`. All of these are deprecated and removed in 1.0.
+
+- The app page offers two sample networks in the studio's list of workspaces (Karate club and Les Misérables); each opens as a workspace of its own.
+
+- `registerPanel(spec)` is exported from `helios-web/ui`: it registers a panel in the default registry, which every workspace inherits (the first example of the extension guide).
+
+- A direction shown by a row of a registered key (the light direction and the orbit axis of the Scene view) keeps its choice between XYZ and Az·El under `<key>.representation`, so it is saved with the workspace.
+
+- Fixed: a legend could lie under a panel that was moved from the top row to the bottom row; the insets are measured again when a row dock changes size.
+
+- Mapping & style: `showDistributions` (view property and `ui.open('mapping', { params: { showDistributions } })`) and `HeliosChannelEditor.distributions` hide the histogram behind the domain of a scale and skip reading it; the deprecated `createMappersPanel({ showDistributions: false })` has its 0.12 effect.
+
+- The storage has a switch for its automatic session writes: `helios.storage.setSessionAutosave(on)`, `helios.storage.sessionAutosave`, and the state key `session.autosave`. Off, changes are tracked but nothing is written until an explicit save or sync; on again, what is pending is written.
+
+- Mapping & style: the palette picker and the channel editor recognise the engine's colormap nicknames, so a mapping set to `colormap: 'viridis'` shows and selects the Viridis palette. New helpers `paletteKey` and `paletteKeyIn` in `helios-web/ui`; the engine's `colormaps` object carries its name resolution as the non-enumerable `colormaps.keyOf`.
+
+- Mapping & style: after `replaceNetwork`, a scale domain that was fitted to the data is refitted to the new network and written to the engine while the channel is open in the view; a domain typed by hand is kept.
+
+- Mapping & style: the assignment table draws only the category rows in view and has a "Find a category" search from 21 categories; edits survive scrolling and searching. A range bound typed past its neighbour is marked invalid and is not applied; it returns to the last valid bound when the field loses focus. "Add range break" gives the new interval the next decoration and keeps the value of the last interval.
+
+- Mapping & style: density "Background: Match" puts back the previous background when switched to Manual or when the density is turned off.
+
+- Storage: the first `restoreActiveSession()` of a `BrowserStorageManager` no longer loads a session that was restored, or saved explicitly, before it. An interface that keeps sessions as its documents opens the session of the visit while the instance starts; the instance then loaded the same session a second time, which replaced the network under the open workspace and made it read "Unsaved changes" right after start. Without such an earlier restore or explicit save the call restores as in 0.12, and so does any later call.
+
+- `helios.setHostHooks({ openNetworkFile })`: a host that opens network files itself is handed a file dropped on the canvas, and the instance asks nothing and loads nothing. The workspace interface uses it when it keeps saved workspaces: a dropped network opens as a new workspace and the one that was shown is kept.
+
+- Workspaces: "Keep a local recovery draft" also turns the engine's own autosave off and on for workspaces kept as engine sessions, so with drafts off nothing is written until "Save workspace". A network opened as a new workspace starts from the default mappings; state the file carries is applied on top.
+
+- Without saved workspaces (`documents: false`), the Workspace view shows the session's "Auto sync network persistence" switch, its sync status and "Sync now", and the interface asks "Open Network" before an opened or dropped network replaces a session with unsynced work, as the 0.12 Data panel did.
+
+- The interface entry `helios-web/ui` is typed: `npm run types:generate` also writes `src/ui/index.d.ts` from the JSDoc under `src/ui`. Element classes list their reactive properties, typed from their `static properties` tables, and every tag of the library is in `HTMLElementTagNameMap`. `exports["./ui"]` names the file under `types`, and `npm run types:check` checks both declaration files and a typed consumer of each entry.
+
+- `InterfaceBehavior.setViewportSize(width, height, { mode })` and `viewportHeight()`: an interface that decides its layout from its own container reports its size with the mode it shows, and `helios.behavior.interface.mode()`, the `viewport` change and the stored viewport class then agree with it. The workspace interface reports `fullscreen` for its phone layout, `compact` for a narrow desktop and `desktop` otherwise, so a low and wide container (900 by 480) is `fullscreen` where the width breakpoints said `compact`. With `interface: { compactBreakpoint, fullscreenBreakpoint }` the behavior decides from the width and sets the layout, as before. `setViewportWidth` is unchanged.
+
+- Inspect & select: "Recall" is bound to `behaviors.selection.savedSelectionAttribute` (choosing a saved name restores it). A style of the Interaction tab that takes its colours from the background shows the colours the engine draws with. The 0.12 tokens `--helios-inspector-pressed-bg` and `-fg` colour the pressed option of the Inspector's Nodes/Edges switch (deprecated, removed in 1.0).
+
+- Tests: the 0.12 browser tests `basic-selection-panel`, `inspector`, `controls-filter` and `docs-basic-metrics-panel` drive the workspace interface; the cases the Inspect and Analyze views do not cover are marked `fixme` with their reasons.
+
+- Tests: the 0.12 browser tests of the appearance, mapping, label, legend, figure export and network file panels drive the workspace interface (`interface=studio`); the open checks of the specifications have tests in `tests/ui-checks-*.spec.js`.
+
+- Export view: "Download network" writes the full file for bxnet, zxnet and xnet (the network with the state of the view and the current positions, through `helios.storage.saveNetworkSnapshot`), and writes the positions of a running layout to the network before a gml or gt file. A warning mark beside the format select says that gml and gt may leave things out. `helios.networkFileFormats()` entries have `complete`.
+
+- Export view: the figure preview and the SVG warning follow changes of the graph (camera, layout, effects), as the 0.12 Figure tab did; previews pause while the graph is pressed. The SVG warning mark can be focused. Export and previews go through the exporter behavior.
+
+- Scene view: Blending lists the eight modes of `EdgeTransparencyMode` and Supersampling "2×" applies. The engine entry `behaviors.appearance.edgeTransparencyMode` lists all modes; `behaviors.appearance.supersampling` lists `off`, `auto`, `2x`; `helios.supersampling('on')` is the 2x preset, as documented.
+
+- Settings rows: `HeliosSettingRow.markFor` (attribute `mark-for`; `mark` in `SettingsBuilder.row`) gives the row's mark a settings key when the control is not bound to it. The Dimension row of the Scene view uses it: its mark follows `scene.dimension`.
+
+- Fixed: `helios.destroy()` never returned when the Layout panel of the workspace interface was open. The engine detached its behaviors while the interface still listened, and the view attached the layout behavior again each time. The interface is now destroyed before the behaviors, and a destroyed instance no longer creates a behavior on demand (`helios.getBehavior(name)` and `helios.behavior.<name>` give `null` for one that is not attached).
+
+- The engine's `ui` option on the workspace interface: `ui.panelOptions` (deprecated) is handed to the 0.12 factory of each listed panel that has options; `Helios({ ui: { preset: 'panels' } })` shows the `classic` arrangement unless one is named; the engine option `debug` sets the capability `debug`. A deprecated factory given `dock` moves a panel that is already open to that dock.
+
+- A network added, imported or opened as a new workspace can no longer reach the workspace shown before: the session catalogue is told the new workspace's id before the engine takes the content (`catalog.begin(id, { name })`, optional for custom catalogues), so an autosave of the engine in between belongs to the new one. A new workspace that fails to load leaves no session behind.
+
+- The drop overlay of `networkFileDrop` no longer depends on the 0.12 interface style sheet: it looks the same with `ui: false`.
+
+- The first workspace of an interface the engine builds (`ui: { preset: 'studio' }` with `session`) is the session the engine began, under its id; it used to be a second session beside it. The offer to resume earlier work now stands until the person edits: what the page writes at its start no longer dismisses it. `DocumentController` sends `helios-document-edit` for every edit.
 
 - Sessions keep an explicit save apart from the autosaved draft. `helios.storage.saveSession({ explicit: true })` writes the explicit save and discards the draft; from then on the autosave (and any save without `explicit`) writes the draft, which stores no second copy of network bytes or positions that did not change, and whose failure never touches the explicit save. `restoreSession(id, { slot: 'saved' | 'draft' })` and `getSession(id, { slot })` choose; without `slot` the newest state is restored as before. `discardSessionDraft(id)` drops a draft. Session summaries add `savedAt`, `draftAt`, `draftNetworkSource`, `empty`, `draftEmpty` and `draftBytes`. `saveSession({ empty: true })` records a session with no network, which later autosaves keep empty. A scheduled autosave belongs to the session that was current when the change happened and is dropped when another session becomes current. `deleteSession` emits `change` (`session-delete`). Sessions stored by 0.12 read as an explicit save with no draft, and nothing changes without the new options. `SessionCatalog` now keeps drafts (`capabilities.drafts: true`) and stores empty documents.
 

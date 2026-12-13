@@ -80,7 +80,7 @@ test.describe('scene view', () => {
       const options = (key) => [...panel.querySelectorAll('.helios-setting')].find((row) => row.key === key).controlElement.options.map((option) => `${option.value}=${option.label}`);
       return [options('behaviors.appearance.edgeTransparencyMode'), options('behaviors.appearance.ambientOcclusionMode'), options('behaviors.appearance.ambientOcclusionQuality'), options('ui.theme').slice(0, 3)];
     })).toEqual([
-      ['weighted=Smooth', 'alpha=Alpha', 'max=Max'],
+      ['alpha=Alpha', 'weighted=Smooth', 'additive=Additive', 'screen=Screen', 'max=Max', 'additive-normalized=Additive (normalized)', 'additive-tonemapped=Additive (tonemapped)', 'additive-normalized-bright=Additive (normalized bright)'],
       ['fast=Fast SSAO', 'smooth=Smooth SSAO'],
       ['low=Low', 'medium=Medium', 'high=High', 'ultra=Ultra'],
       ['auto=Auto', 'light=Light', 'dark=Dark'],
@@ -115,7 +115,7 @@ test.describe('scene view', () => {
     expect(await page.evaluate(() => {
       const options = [...window.__shell.panel('scene').querySelectorAll('.helios-setting')].find((row) => row.key === 'behaviors.appearance.supersampling').controlElement.options;
       return options.map((option) => `${option.value}=${option.label}`);
-    })).toEqual(['auto=Auto', 'off=Off', 'on=2×']);
+    })).toEqual(['off=Off', 'auto=Auto', '2x=2×']);
     watch.assertClean();
   });
 

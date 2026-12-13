@@ -145,6 +145,10 @@ export class PanelCollection extends RegistryCollection {
     return this.#apply(super.get(id));
   }
 
+  /**
+   * Every visible panel as `[id, spec]`, with the groups added to its tabs.
+   * @returns {Array<[string, import('./panelSpec.js').PanelSpec]>}
+   */
   entries() {
     return super.entries().map(([id, spec]) => [id, this.#apply(spec)]);
   }

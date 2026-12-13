@@ -62,9 +62,22 @@ test.describe('files and the host', () => {
       releaseFirst();
       const dropped = await helios._handleNetworkFileDrop(new File([blob], 'dropped.bxnet'));
       releaseSecond();
+      // A host that opens network files itself is handed the dropped file: nothing is asked, nothing is loaded.
+      const taken = [];
+      const releaseAsk = helios.setHostHooks({ confirmNetworkLoad: () => { asked.push('with openNetworkFile'); return true; } });
+      const releaseOpen = helios.setHostHooks({ openNetworkFile: (detail) => { taken.push(detail); return 'opened by the host'; } });
+      const handed = await helios._handleNetworkFileDrop(new File([blob], 'handed.bxnet'));
+      const ignored = await helios._handleNetworkFileDrop(new File(['x'], 'notes.txt'));
+      releaseOpen();
+      releaseAsk();
       let refused = '';
       try { helios.setHostHooks({ confirmNetworkLoad: 'yes' }); } catch (error) { refused = error.constructor.name; }
       return {
+        handed,
+        ignored,
+        taken: taken.map(({ source, ...rest }) => ({ ...rest, file: source instanceof File ? source.name : null })),
+        fileAfterHanded: helios.networkFile().name,
+        leftOpen: helios._openNetworkFileFromUi ?? null,
         ids: formats.map((format) => format.id),
         extensions: formats.map((format) => format.extensions.join(' ')),
         frozen: Object.isFrozen(formats) && formats.every((format) => Object.isFrozen(format) && typeof format.description === 'string' && format.description.length > 0),
@@ -87,6 +100,11 @@ test.describe('files and the host', () => {
     expect(facts.after).toEqual({ name: 'Karate Club.bxnet', baseName: 'Karate Club', format: 'bxnet' });
     expect(facts.sameNodes).toBe(true);
     expect(facts.asked).toEqual(['second']);
+    expect(facts.handed).toBe('opened by the host');
+    expect(facts.ignored).toBeNull();
+    expect(facts.taken).toEqual([{ sourceName: 'handed.bxnet', format: 'bxnet', trigger: 'drop', file: 'handed.bxnet' }]);
+    expect(facts.fileAfterHanded).toBe('Karate Club.bxnet');
+    expect(facts.leftOpen).toBeNull();
     expect(facts.dropped).toBe(true);
     expect(facts.left).toBeNull();
     expect(facts.refused).toBe('TypeError');

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helios UI with isolate: true in a page with hostile global styles</title>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      body { background: #0d1217; }
+      #canvas { inline-size: 640px; block-size: 420px; }
+      /* Hostile global styles (docs/ui/spec/16_testing.md): with isolate: true they must not reach the interface. */
+      * { box-sizing: content-box; font: 20px serif; }
+      button { all: unset; }
+    </style>
+  </head>
+  <body>
+    <div id="canvas"></div>
+    <script type="module">
+      // As ui-engine.html: a page that makes Helios instances with the options a test gives
+      // (?renderer=webgl&mode=2d, then `await window.__ui.create({ ... })`), here under hostile global styles.
+      import { lib, createHelios, AttributeType } from '../../docs/ui-gallery/states.js';
+      import { registerColormap } from '../../src/index.js';
+
+      const params = new URLSearchParams(location.search);
+      const ui = { lib, helios: null, AttributeType, registerColormap };
+      window.__ui = ui;
+      // Never returns the instance: a test reads it from `window.__ui.helios`.
+      ui.create = async (options = {}, { width = 640, height = 420 } = {}) => {
+        ui.helios?.destroy?.();
+        const container = document.getElementById('canvas');
+        container.style.inlineSize = `${width}px`;
+        container.style.blockSize = `${height}px`;
+        ui.helios = await createHelios(container, {
+          renderer: params.get('renderer'),
+          mode: params.get('mode') === '3d' ? '3d' : '2d',
+          options: { ui: false, storage: false, session: false, warnOnUnsavedChanges: false, ...options },
+        });
+        return true;
+      };
+      ui.ready = true;
+    </script>
+  </body>
+</html>

@@ -159,16 +159,12 @@ export {
   StateTransaction,
 } from './state/index.js';
 
-// Optional UI layer.
-export { HeliosUI } from './ui/HeliosUI.js';
-export { createFpsThrottle } from './ui/controls/createFpsThrottle.js';
-export { LogSliderControls } from './ui/controls/LogSliderControls.js';
-export { TwoHandleRange } from './ui/controls/TwoHandleRange.js';
-export { createTooltipManager } from './ui/controls/createTooltipManager.js';
-export { UIAttribute } from './ui/state/UIAttribute.js';
-export { TabbedPanel } from './ui/panels/TabbedPanel.js';
-export { PanelStack } from './ui/panels/PanelStack.js';
+// The interface is the library `helios-web/ui`. This entry keeps the interface names 0.12 exported, as
+// re-exports of that library, until 1.0: import them from `helios-web/ui` (docs/ui/migrating.md).
 export {
+  HeliosUI,
+  PanelId,
+  createFpsThrottle,
   FILTERS_PANEL_SCHEMA,
   LABELS_PANEL_SCHEMA,
   LAYOUT_PANEL_SCHEMA,
@@ -176,7 +172,6 @@ export {
   MAPPERS_PANEL_SCHEMA,
   SCENE_PANEL_SCHEMA,
   SELECTION_PANEL_SCHEMA,
-  createPanelSchemaIndicator,
   humanizeControlLabel,
   normalizePanelSchema,
   panelSchemaKeys,
@@ -184,6 +179,14 @@ export {
   panelSchemaSectionStatus,
   panelSchemaStatus,
   resolvePanelItemLabel,
-} from './ui/panels/panelSchema.js';
-export { defineHeliosWebComponents } from './ui/web-components/defineHeliosWebComponents.js';
-export { ensureDefaultStyles } from './ui/style/defaultStyles.js';
+  // Deprecated since 0.13, removed in 1.0. Each logs one notice on first use.
+  LogSliderControls,
+  PanelStack,
+  TabbedPanel,
+  TwoHandleRange,
+  UIAttribute,
+  createPanelSchemaIndicator,
+  createTooltipManager,
+  defineHeliosWebComponents,
+  ensureDefaultStyles,
+} from './ui/index.js';

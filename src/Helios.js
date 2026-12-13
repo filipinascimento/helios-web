@@ -35,8 +35,8 @@ import { DEFAULT_NODE_OUTLINE_WIDTH, DEFAULT_NODE_SIZE, VISUAL_ATTRIBUTE_NAMES }
 import { SvgLegendController } from './legends/SvgLegendController.js';
 import { HeliosFilter } from './filters/HeliosFilter.js';
 import { DensityLayer } from './rendering/engine/DensityLayer.js';
-import { HeliosUI } from './ui/HeliosUI.js';
-import { mountQuickControls } from './ui/compat/quickControls.js';
+import { deprecate } from './ui/compat/deprecate.js';
+import { mountQuickControls } from './ui/quickControls.js';
 import { BEHAVIOR_IDS, Behavior, BehaviorManager, createDefaultBehaviorRegistry } from './behaviors/index.js';
 import {
   DEFAULT_EDGE_HOVER_STYLE,
@@ -406,13 +406,14 @@ function serializeMapperCollectionState(collection) {
 }
 
 // The network file formats `loadNetwork` reads and `saveNetwork` writes, in the order an interface lists them.
-// The first extension of a format is the one a saved file gets.
+// The first extension of a format is the one a saved file gets. A format that is not `complete` is one for
+// other tools: a file of it may leave out, rename or stringify what the other tool has no place for.
 const NETWORK_FILE_FORMATS = Object.freeze([
-  Object.freeze({ id: 'bxnet', extensions: Object.freeze(['.bxnet']), binary: true, description: 'Binary, smallest, keeps every attribute.' }),
-  Object.freeze({ id: 'zxnet', extensions: Object.freeze(['.zxnet']), binary: true, description: 'Compressed, random access to attributes, keeps every attribute.' }),
-  Object.freeze({ id: 'xnet', extensions: Object.freeze(['.xnet']), binary: false, description: 'Text, readable, keeps every attribute.' }),
-  Object.freeze({ id: 'gml', extensions: Object.freeze(['.gml']), binary: false, description: 'Text, read by most network tools.' }),
-  Object.freeze({ id: 'gt', extensions: Object.freeze(['.gt', '.gt.zst']), binary: true, description: 'Binary, the format of graph-tool.' }),
+  Object.freeze({ id: 'bxnet', extensions: Object.freeze(['.bxnet']), binary: true, complete: true, description: 'Binary, smallest, keeps every attribute.' }),
+  Object.freeze({ id: 'zxnet', extensions: Object.freeze(['.zxnet']), binary: true, complete: true, description: 'Compressed, random access to attributes, keeps every attribute.' }),
+  Object.freeze({ id: 'xnet', extensions: Object.freeze(['.xnet']), binary: false, complete: true, description: 'Text, readable, keeps every attribute.' }),
+  Object.freeze({ id: 'gml', extensions: Object.freeze(['.gml']), binary: false, complete: false, description: 'Text, read by most network tools.' }),
+  Object.freeze({ id: 'gt', extensions: Object.freeze(['.gt', '.gt.zst']), binary: true, complete: false, description: 'Binary, the format of graph-tool.' }),
 ]);
 
 function inferNetworkFormatFromName(name) {
@@ -2430,15 +2431,19 @@ export const EVENTS = Object.freeze({
  * @param {number} [options.quickControls.buttonSize] - The size of a tool in pixels (28 to 96). Default: that of the theme.
  * @param {number} [options.quickControls.margin] - The distance from the edge of the canvas in pixels. Default: that of the toolbar (8).
  * @param {string} [options.quickControls.theme] - The theme of the toolbar while the instance has no interface.
- * @param {boolean|object} [options.ui=false] - Optional HeliosUI creation.
- * Pass `true` to create the standard panel set, or an object with HeliosUI
- * options and `panels` set to a panel name, array of names, `true`, or `false`.
- * An object that names a `preset` (`'studio'`, `'viewer'`, `'panels'`,
- * `'none'` or a registered one) creates the workspace interface of
- * `helios-web/ui` instead: `ui: { preset: 'studio' }`. Its code is loaded
- * when it is asked for, and `helios.ui` is then that interface, with the
- * options of its constructor (`panels`, `theme`, `layout`, `toolbar`, ...).
- * Without `preset` the 0.12 interface is created.
+ * @param {boolean|object} [options.ui] - The interface: the workspace of
+ * `helios-web/ui`. `true` creates it with the `studio` preset (the rail with
+ * every panel and the canvas toolbar); `false` creates none. An object holds
+ * the options of the `HeliosUI` constructor (`preset`, `panels`, `theme`,
+ * `layout`, `toolbar`, `documents`, ...): `ui: { preset: 'viewer' }`. The
+ * presets are `'studio'` (the default), `'viewer'`, `'panels'` (the 0.12
+ * standard set in two docks, with no rail), `'none'`, and any registered
+ * one. `panels` lists the panels of the rail; the 0.12 names are accepted.
+ * The code of the interface is loaded when an instance asks for it, and
+ * `helios.ui` is the interface once `helios.ready` resolves. Without the
+ * option the interface is created unless `debug` is `false`, as in 0.12.
+ * Until 0.13 this option created the eight panels of the 0.12 interface;
+ * `docs/ui/migrating.md` says what the same code shows now.
  * @param {object} [options.networkSource] - Metadata for the active network,
  * such as `name`, `baseName`, `format`, and provenance fields used by
  * persistence and file actions.
@@ -4035,12 +4040,18 @@ export class Helios extends EventTarget {
     overlay.style.textAlign = 'center';
     overlay.style.font = '600 14px/1.35 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     overlay.style.padding = '18px';
+    overlay.style.backdropFilter = 'blur(2px)';
 
     const title = doc.createElement('div');
     title.className = 'helios-network-drop-overlay__title';
+    title.style.fontSize = '20px';
+    title.style.lineHeight = '1.2';
     title.textContent = this._networkFileDropOptions?.overlayTitle ?? 'Drop a network file here';
     const subtitle = doc.createElement('div');
     subtitle.className = 'helios-network-drop-overlay__subtitle';
+    subtitle.style.fontSize = '12px';
+    subtitle.style.fontWeight = '500';
+    subtitle.style.opacity = '0.84';
     subtitle.textContent = this._networkFileDropOptions?.overlaySubtitle ?? 'Supported formats: .bxnet, .zxnet, .xnet, .gml, .gt, .gt.zst';
     overlay.appendChild(title);
     overlay.appendChild(subtitle);
@@ -4062,6 +4073,11 @@ export class Helios extends EventTarget {
     if (!format || !supported.includes(format)) {
       console.warn('Helios: dropped file ignored because its format is unsupported.', { name: file.name, format });
       return null;
+    }
+    // A host that opens network files itself (an interface that keeps each as a saved workspace) is handed the
+    // file: the instance asks nothing and loads nothing.
+    if (typeof this._openNetworkFileFromUi === 'function') {
+      return this._openNetworkFileFromUi({ source: file, sourceName: file.name, format, trigger: 'drop' });
     }
     const replaceOptions = this._networkFileDropOptions?.replaceOptions ?? {};
     const confirmNetworkLoad = replaceOptions.confirmNetworkLoad ?? this._confirmNetworkLoadFromUi;
@@ -4152,6 +4168,9 @@ export class Helios extends EventTarget {
     if (!id) return null;
     const existing = this.behaviors?.get?.(id) ?? null;
     if (existing) return existing;
+    // A destroyed instance creates nothing: a listener that reads `helios.behavior.layout` while the behaviors
+    // are detached one by one would attach it again, and the detaching would never end.
+    if (this._destroyed) return null;
     if (this.behaviors?.registry?.has?.(id)) {
       return this.useBehavior(id);
     }
@@ -7550,11 +7569,14 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Network And Persistence
-   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, description: string }>}
+   * @returns {ReadonlyArray<{ id: 'bxnet'|'zxnet'|'xnet'|'gml'|'gt', extensions: ReadonlyArray<string>, binary: boolean, complete: boolean, description: string }>}
    * One frozen entry per format: `id` is the name `loadNetwork` and
    * `saveNetwork` take, `extensions` the file endings with their dot (the
    * first one is what a saved file gets), `binary` whether the file is not
-   * text, `description` one line in English.
+   * text, `complete` whether a file keeps every attribute and the state of
+   * the view (`false` for the formats of other tools, whose files may leave
+   * out, rename or stringify what the format has no place for),
+   * `description` one line in English.
    * @example
    * const accept = helios.networkFileFormats().flatMap((format) => format.extensions).join(',');
    */
@@ -7603,8 +7625,9 @@ export class Helios extends EventTarget {
    * Gives the instance the questions of its host or of its interface: what
    * to ask before a dropped file replaces the shown network, and before a
    * session with changes that are not synced is left. The instance asks them
-   * where it would otherwise go on without asking. Only the hooks that are
-   * named change; `null` removes one.
+   * where it would otherwise go on without asking. A host can also take the
+   * dropped file itself (`openNetworkFile`). Only the hooks that are named
+   * change; `null` removes one.
    *
    * @public
    * @apiSection Network And Persistence
@@ -7617,6 +7640,13 @@ export class Helios extends EventTarget {
    * Asked before a dropped file replaces a session whose changes are not
    * synced. `detail` is what `storage.startNewSession` gives its
    * `confirmUnsyncedSession` option, with `sourceName` and `trigger` added.
+   * @param {((detail: { source: File, sourceName: string, format: string, trigger: 'drop' }) => unknown)|null} [hooks.openNetworkFile]
+   * Takes a network file dropped on the canvas in place of the instance.
+   * While it is set, a dropped file of a supported format is given to it and
+   * the instance asks neither question and loads nothing: the hook opens
+   * the file, for example as a new saved workspace beside the one that was
+   * shown. What it returns (or the promise it returns) is the result of the
+   * drop.
    * @returns {() => void} Takes back the hooks of this call. Each question is
    * then asked by the hook of the newest call that has not been taken back,
    * in whatever order the calls are taken back.
@@ -7626,7 +7656,11 @@ export class Helios extends EventTarget {
    * release();
    */
   setHostHooks(hooks = {}) {
-    const fields = { confirmNetworkLoad: '_confirmNetworkLoadFromUi', confirmUnsyncedSession: '_confirmUnsyncedSessionFromUi' };
+    const fields = {
+      confirmNetworkLoad: '_confirmNetworkLoadFromUi',
+      confirmUnsyncedSession: '_confirmUnsyncedSessionFromUi',
+      openNetworkFile: '_openNetworkFileFromUi',
+    };
     const given = Object.entries(fields).filter(([name]) => hooks && name in hooks);
     for (const [name] of given) {
       if (hooks[name] !== null && typeof hooks[name] !== 'function') throw new TypeError(`Helios: the host hook "${name}" must be a function or null.`);
@@ -11791,8 +11825,8 @@ export class Helios extends EventTarget {
    *
    * @public
    * @apiSection Appearance
-   * @param {'auto'|'on'|'off'|boolean} [value] - Supersampling preset or legacy boolean.
-   * @returns {string|Helios} Current preset when omitted; otherwise this Helios instance.
+   * @param {'auto'|'2x'|'on'|'off'|boolean|number} [value] - Supersampling preset (`'on'` is `'2x'`), legacy boolean, or scale factor.
+   * @returns {string|Helios} Current preset (`'off'`, `'auto'` or `'2x'`) when omitted; otherwise this Helios instance.
    */
   supersampling(value) {
     if (arguments.length === 0) {
@@ -16158,24 +16192,16 @@ export class Helios extends EventTarget {
     const themeOption = this._hasExplicitThemeOption && !hasUiTheme
       ? { theme: this._initialTheme ?? 'dark' }
       : {};
-    // A `ui` object that names a preset asks for the workspace interface.
-    if (hasOwnStringOption(uiOptions, 'preset')) return this._initializeWorkspaceUI(uiOptions, themeOption);
-    const ui = new HeliosUI({ helios: this, ...themeOption, ...uiOptions });
-    this.ui = ui;
-    this._applyAutoThemeDefaults(this._autoThemeDefaults?.currentTheme ?? this._initialTheme ?? 'dark');
-    this._syncQuickControlsTheme(ui.theme);
-    const panels = Object.prototype.hasOwnProperty.call(uiOptions, 'panels')
-      ? uiOptions.panels
-      : (requested === true ? true : false);
-    this._createOptionalUIPanels(ui, panels, uiOptions.panelOptions ?? uiOptions.panelsOptions ?? {});
-    this._refreshPersistenceBaselineAfterUiInit();
-    return ui;
+    // The interface is the workspace of `helios-web/ui`. An option that names no preset gets the `studio` one:
+    // 0.12 built its own panels here (`ui: true` the standard set, a `ui` object the listed ones).
+    const options = hasOwnStringOption(uiOptions, 'preset') ? uiOptions : { ...uiOptions, preset: 'studio' };
+    return this._initializeWorkspaceUI(options, themeOption);
   }
 
   /**
-   * Creates the workspace interface of `helios-web/ui` for a `ui` option that
-   * names a preset. The code of the interface is loaded here, so that an
-   * instance without it does not wait for it.
+   * Creates the workspace interface of `helios-web/ui`. The code of the
+   * interface is loaded here, so that an instance without it does not wait
+   * for it.
    * @param {object} uiOptions - The `ui` option: the options of the interface's constructor.
    * @param {{ theme?: string }} themeOption - The theme of the instance, when the host chose one and the `ui` option names none.
    * @returns {Promise<object | null>} The interface, or `null` when the instance was destroyed meanwhile.
@@ -16184,8 +16210,17 @@ export class Helios extends EventTarget {
     const { HeliosUI: WorkspaceUI, registerPalettes } = await import('./ui/index.js');
     if (this._destroyed) return null;
     if (this.ui) return this.ui;
-    // `panelOptions` are the options of the 0.12 panel factories: the panels of a workspace are registered views.
-    const { panelOptions: _panelOptions, panelsOptions: _panelsOptions, ...options } = uiOptions;
+    // `panelOptions` are the options of the 0.12 panel factories, per panel name. The panels of a workspace are
+    // registered views, so they are handed to the deprecated factories once the interface is ready.
+    const { panelOptions, panelsOptions, ...options } = uiOptions;
+    const perPanel = panelOptions ?? panelsOptions ?? null;
+    // An interface the engine builds with the `panels` preset shows the standard set of 0.12, in the two side docks.
+    if (options.preset === 'panels' && !Object.prototype.hasOwnProperty.call(options, 'arrangement')) {
+      options.arrangement = 'classic';
+    }
+    // The engine option `debug` (on unless it is `false`) added the Debug panel to the panels of 0.12: it shows
+    // the Diagnostics of the Workspace view.
+    if (this.debugEnabled) options.capabilities = { debug: true, ...options.capabilities };
     const ui = new WorkspaceUI({ helios: this, ...themeOption, ...options });
     this.ui = ui;
     // The palettes of the interface are the colormaps the engine draws with, also those a project adds later
@@ -16201,6 +16236,11 @@ export class Helios extends EventTarget {
     };
     await ui.ready;
     if (this._destroyed) return null;
+    if (perPanel && typeof perPanel === 'object') {
+      deprecate('The option ui.panelOptions', 'ui.open(id, { params }) and ui.panels.configure(id, options)');
+      const listed = Object.prototype.hasOwnProperty.call(options, 'panels') ? options.panels : true;
+      this._createOptionalUIPanels(ui, listed, perPanel, { onlyWithOptions: true });
+    }
     // The interface shows the theme the instance read from the page, unless one was chosen.
     this._applyAutoThemeDefaults(this._autoThemeDefaults?.currentTheme ?? this._initialTheme ?? 'dark');
     this._syncQuickControlsTheme(ui.theme);
@@ -16217,7 +16257,16 @@ export class Helios extends EventTarget {
     this.storage.setOverrideTrackingReady(true);
   }
 
-  _createOptionalUIPanels(ui, panels, panelOptions = {}) {
+  /**
+   * Calls the 0.12 panel factory of each listed panel name with the options given for that name.
+   * @param {object} ui - The interface.
+   * @param {boolean | string | string[]} panels - `true`, `'default'` and `'all'` are the standard set of 0.12.
+   * @param {Record<string, object>} [panelOptions] - Options per panel name.
+   * @param {{ onlyWithOptions?: boolean }} [how] - `onlyWithOptions`: only the panels that have options. A
+   *   workspace shows its panels by itself; a factory is called there only to apply what the host asked for.
+   * @returns {void}
+   */
+  _createOptionalUIPanels(ui, panels, panelOptions = {}, { onlyWithOptions = false } = {}) {
     if (!ui || panels === false || panels == null) return;
     const fullPanelList = ['demo', 'metrics', 'mappers', 'layout', 'legends', 'filter', 'camera', 'selection'];
     const normalizedBase = panels === true || panels === 'default' || panels === 'all'
@@ -16246,7 +16295,9 @@ export class Helios extends EventTarget {
       const key = String(entry ?? '').trim().toLowerCase();
       const method = creators[key];
       if (!method || typeof ui[method] !== 'function') continue;
-      ui[method](panelOptions?.[key] ?? {});
+      const given = panelOptions?.[key];
+      if (onlyWithOptions && !(given && typeof given === 'object' && Object.keys(given).length > 0)) continue;
+      ui[method](given ?? {});
     }
   }
 
@@ -16277,6 +16328,12 @@ export class Helios extends EventTarget {
     }
     this.scheduler.stop();
     if (this.renderer) this._emitRendererWillChange('destroy');
+    // The interface reads the behaviors and the states, so it goes before them: nothing of it is left to answer
+    // the changes their teardown announces.
+    this._releaseWorkspacePalettes?.();
+    this._releaseWorkspacePalettes = null;
+    this.ui?.destroy?.();
+    this.ui = null;
     this.behaviors?.destroy?.();
     this._clearEdgeAdaptiveTimer('cameraIdleTimer');
     this._clearEdgeAdaptiveTimer('probeTimer');
@@ -16307,10 +16364,6 @@ export class Helios extends EventTarget {
     this.indexPickingTracker?.destroy?.();
     this.indexPickingTracker = null;
     this.storage?.destroy?.();
-    this._releaseWorkspacePalettes?.();
-    this._releaseWorkspacePalettes = null;
-    this.ui?.destroy?.();
-    this.ui = null;
     if (this.debugEnabled && typeof window !== 'undefined' && window.__helios === this) {
       delete window.__helios;
     }

@@ -1,6 +1,6 @@
 # Helios UI
 
-`helios-web/ui` is the interface library of Helios Web: a set of web components (custom elements without shadow DOM), the panels that control a Helios instance, and the workspace shell that holds them. It replaces the `HeliosUI` class of 0.12, which the root entry `helios-web` still exports until the switch (see [Migrating from 0.12](migrating.md)).
+`helios-web/ui` is the interface library of Helios Web: a set of web components (custom elements without shadow DOM), the panels that control a Helios instance, and the workspace shell that holds them. Since 0.13 it is the interface the engine builds. The root entry `helios-web` re-exports `HeliosUI` and the other interface names 0.12 exported; the 0.12 API runs through a deprecated layer until 1.0 (see [Migrating from 0.12](migrating.md)).
 
 Importing the library defines nothing and draws nothing. Elements are defined when a page calls `defineHeliosUI()`, when it defines single classes with `defineElement()`, or when the library creates an element itself.
 
@@ -8,13 +8,15 @@ Importing the library defines nothing and draws nothing. Elements are defined wh
 import { HeliosUI, defineHeliosUI, defineElement, HeliosSwitch } from 'helios-web/ui';
 ```
 
+The entry is typed: the `"./ui"` export of `package.json` names `src/ui/index.d.ts`, which `npm run types:generate` writes from the JSDoc of the files under `src/ui` (it is never edited by hand). Each element class lists the reactive properties of its `static properties` table as instance properties, typed from the table (`String` is `string`, or the union of its `values`; `Number`, `Boolean`; `Object` and `Array` take the entry's `@type`, else `unknown` and `unknown[]`; an entry whose `default` is `null`, or that has none, adds `| null` or `| undefined`), and a `declare global` block maps each tag the library defines to its class in `HTMLElementTagNameMap`, so that `document.createElement('helios-switch')` is a `HeliosSwitch`.
+
 Every control edits one value. Bound to a state key of the engine (`key="behaviors.labels.mode"`), it reads the key, writes it as the user edits, follows changes made elsewhere, shows whether the value differs from its default, and is saved with the session like every other engine setting. No panel code reads or writes the engine directly for a setting.
 
 ## Three ways to use it
 
 | Use | You write | You get |
 | --- | --- | --- |
-| The whole workspace | `new Helios(network, { ui: { preset: 'studio' } })`, or `new HeliosUI({ helios })` | A navigation rail, docks on four sides of the graph, a canvas toolbar, the built-in panels, commands and shortcuts, and (when you ask for them) saved workspaces. |
+| The whole workspace | `new Helios(network, { ui: true })` (or no `ui` option), or `new HeliosUI({ helios })` | A navigation rail, docks on four sides of the graph, a canvas toolbar, the built-in panels, commands and shortcuts, and (when you ask for them) saved workspaces. |
 | Panels in your own layout | `ui.mount(id, element)`, or `<helios-scope>` with `<helios-panel view="…">` | The built-in panels, or your own, standing in elements of your page and bound to the same state. |
 | Single controls and components | `defineHeliosUI()` or `defineElement(Class)`, then markup such as `<helios-setting key="…">` | One switch, one slider, one data table or one chart on any page, with or without a Helios instance. |
 
@@ -35,7 +37,7 @@ await helios.ready;
 helios.ui.open('scene');
 ```
 
-A `ui` object with a `preset` loads the library on demand and keeps the interface as `helios.ui`. The other keys of the object are the options of `HeliosUI` (see [The workspace](workspace.md)). A `ui` option without `preset` still creates the 0.12 interface in this version.
+The engine loads the library when an instance asks for an interface and keeps it as `helios.ui` once `helios.ready` resolves. `ui: true`, a `ui` object without `preset`, and no `ui` option (unless the engine option `debug` is `false`) give the `studio` preset; `ui: { preset: 'viewer' }` names another; `ui: false` builds none. The other keys of the object are the options of `HeliosUI` (see [The workspace](workspace.md)).
 
 Or create it yourself:
 

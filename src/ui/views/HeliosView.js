@@ -8,7 +8,7 @@
 import { HeliosButton } from '../components/controls/HeliosButton.js';
 import { HeliosSettingGroup } from '../components/settings/HeliosSettingGroup.js';
 import { ImplicitSettings, SettingsBuilder } from '../components/settings/SettingsBuilder.js';
-import { focusableElements } from '../core/focus.js';
+import { activeElementOf, focusableElements } from '../core/focus.js';
 import { HeliosElement } from '../core/HeliosElement.js';
 import { followReasons } from '../core/reasons.js';
 import { setInternal } from '../core/properties.js';
@@ -652,7 +652,7 @@ export class HeliosView extends HeliosElement {
     const folds = new Map();
     for (const fold of body.querySelectorAll('.helios-disclosure')) folds.set(this.#foldKey(fold), Boolean(fold.isOpen ?? fold.open));
     let focus = null;
-    const active = this.ownerDocument.activeElement;
+    const active = activeElementOf(this);
     if (active && body.contains(active)) {
       const setting = active.closest('.helios-setting');
       const group = active.closest('.helios-setting-group');
@@ -704,7 +704,7 @@ export class HeliosView extends HeliosElement {
   #restoreFocus(body, tab, place) {
     if (!place.focus) return;
     // The user went elsewhere meanwhile: focus stays where they put it.
-    const active = this.ownerDocument.activeElement;
+    const active = activeElementOf(this);
     if (active && active !== this.ownerDocument.body && !body.contains(active) && !this.#frame().contains(active)) return;
     let target = null;
     if (place.focus.key) {

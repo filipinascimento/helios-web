@@ -3,14 +3,14 @@ import { test, expect } from '@playwright/test';
 for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d'], ['webgpu', '3d']]) {
   test(`${renderer === 'webgpu' ? '@webgpu ' : ''}${mode} four straight-edge styles draw and pick their shafts, gaps and heads`, async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
-    await page.goto(`/?dataset=edge-styles&mode=${mode}&session=0&renderer=${renderer}`);
+    await page.goto(`/?dataset=edge-styles&mode=${mode}&session=0&renderer=${renderer}&interface=studio`);
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-    // The dock resizes the graph after the UI is mounted; wait for the
-    // camera viewport and the canvas to agree before taking pixel samples.
+    // Wait for the camera viewport and the canvas to agree before taking pixel samples. (The 0.12 dock
+    // moved the canvas to the right; the workspace's rail and docks lie over it, so its left stays at 0.)
     await page.waitForFunction(() => {
       const h = window.__helios;
       const rect = h.layers.canvas.getBoundingClientRect();
-      return !h._pendingFrameNetwork && rect.left > 0 && rect.width === h.size.width
+      return !h._pendingFrameNetwork && rect.width === h.size.width
         && rect.width === h.renderer.camera.getUniforms().viewport.width;
     });
     const rows = await page.evaluate(async () => {
@@ -68,7 +68,7 @@ for (const [renderer, mode] of [['webgl', '2d'], ['webgpu', '2d'], ['webgl', '3d
 for (const renderer of ['webgl', 'webgpu']) {
   test(`${renderer === 'webgpu' ? '@webgpu ' : ''}global arrowhead shape and scale update all arrows and their pick masks`, async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
-    await page.goto(`/?dataset=edge-styles&mode=2d&renderer=${renderer}`);
+    await page.goto(`/?dataset=edge-styles&mode=2d&renderer=${renderer}&interface=studio&documents=0`);
     await page.waitForFunction(() => {
       const h = window.__helios;
       return window.__HELIOS_DIAGNOSTICS__?.ready && !h._pendingFrameNetwork
@@ -102,42 +102,41 @@ for (const renderer of ['webgl', 'webgpu']) {
 
 
 test('edit a relationship category and switch to existing flags in the edge mapper', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl');
-  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl&interface=studio');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && window.__heliosUI);
+  // The Edges tab of Mapping & style, with the decoration channel chosen on the board.
   await page.evaluate(() => {
-    const controls = window.__helios.behavior.interface;
-    controls.openControlsSurface();
-    controls.activateControl('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'edges', params: { channel: 'decoration' } });
   });
-  const panel = page.locator('[data-panel-id="helios-ui-mappers"]').first();
-  await panel.getByRole('button', { name: 'Edges', exact: true }).click();
-  const channel = panel.locator('select:visible').filter({ has: page.locator('option[value="decoration"]') });
-  await channel.selectOption('decoration');
+  const panel = page.locator('helios-panel[panel-id="mapping"]');
+  await expect(panel.getByRole('tab', { name: 'Edges', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const channel = panel.getByRole('group', { name: 'Decoration mapping' });
+  await expect(channel).toBeVisible();
+  await channel.getByText('Category assignments', { exact: true }).click();
   const category = panel.getByRole('combobox', { name: 'tentative', exact: true });
-  await expect(category).toHaveValue('dashed');
-  await category.selectOption('arrow');
-  const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
-  await apply.click();
+  // The choices are named: `dashed` is "Dashed", `arrow` is "Arrow".
+  await expect(category).toHaveValue('Dashed');
+  await category.selectOption({ label: 'Arrow' });
+  // The channel editor of the board applies each change as it is made: there is no Apply button.
   const flags = () => page.evaluate(() => {
     const net = window.__helios.network;
     return net.withBufferAccess(() => net.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[1] >>> 28 & 3);
   });
   await expect.poll(flags).toBe(2);
-  const source = panel.locator('select:visible').filter({ has: page.locator('option[value="_helios_visuals_edge_state"]') });
-  await source.selectOption('_helios_visuals_edge_state');
-  await apply.click();
+  const source = channel.getByRole('combobox', { name: 'Source attribute' });
+  await source.selectOption({ label: 'Edge state flags' });
   await expect.poll(() => page.evaluate(() => window.__helios.network.__heliosVisualConfig.edge.decoration.writesState)).toBe(false);
   expect(await flags()).toBe(2);
 });
 
 
 test('portable network restores the attribute mapping into a fresh view', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl');
+  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl&interface=studio');
   await page.waitForFunction(() => window.__helios?.network?.__heliosVisualConfig?.edge?.decoration?.writesState);
   const bytes = await page.evaluate(async () => Array.from(await window.__helios.savePortableNetwork('bxnet', {
     output: 'uint8array', includeVisualization: true,
   })));
-  await page.goto('/?nodes=8&mode=2d&layout=none&session=0&renderer=webgl');
+  await page.goto('/?nodes=8&mode=2d&layout=none&session=0&renderer=webgl&interface=studio');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
   await page.evaluate(async (data) => {
     await window.__helios.loadNetwork(new File([new Uint8Array(data)], 'relationships.bxnet'));
@@ -150,29 +149,37 @@ test('portable network restores the attribute mapping into a fresh view', async 
 });
 
 test('edit numeric decoration ranges and restore them from a portable network', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl');
-  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.goto('/?dataset=edge-styles&mode=2d&session=0&renderer=webgl&interface=studio');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && window.__heliosUI);
+  // The Edges tab of Mapping & style, with the decoration channel chosen on the board.
   await page.evaluate(() => {
-    const controls = window.__helios.behavior.interface;
-    controls.openControlsSurface();
-    controls.activateControl('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'edges', params: { channel: 'decoration' } });
   });
-  const panel = page.locator('[data-panel-id="helios-ui-mappers"]').first();
-  await panel.getByRole('button', { name: 'Edges', exact: true }).click();
-  await panel.locator('select:visible').filter({ has: page.locator('option[value="decoration"]') }).selectOption('decoration');
-  await expect(panel.getByRole('table', { name: 'Category assignments' })).toBeVisible();
-  await panel.locator('select:visible').filter({ has: page.locator('option[value="_helios_visuals_edge_state"]') }).selectOption('weight');
-  const table = panel.getByRole('table', { name: 'Range assignments' });
+  const panel = page.locator('helios-panel[panel-id="mapping"]');
+  await expect(panel.getByRole('tab', { name: 'Edges', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const channel = panel.getByRole('group', { name: 'Decoration mapping' });
+  await channel.getByText('Category assignments', { exact: true }).click();
+  await expect(panel.getByRole('group', { name: 'Category assignments' })).toBeVisible();
+  await channel.getByRole('combobox', { name: 'Source attribute' }).selectOption({ label: 'weight' });
+  const table = panel.getByRole('group', { name: 'Range assignments' });
   await expect(table).toBeVisible();
-  const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
-  await table.getByLabel('Upper bound for range 1').fill('0.3');
-  await panel.getByRole('button', { name: 'Add range' }).click();
-  await table.getByLabel('Upper bound for range 2').fill('0.1');
-  await expect(apply).toBeDisabled();
-  await table.getByLabel('Upper bound for range 2').fill('0.65');
-  await table.getByLabel('Decoration for range 1').selectOption('dashed');
-  await table.getByLabel('Decoration for range 3').selectOption('dashed-arrow');
-  await apply.click();
+  // The editor applies each edit as it is made: a bound out of order is refused by the field, not by an Apply button.
+  const domain = () => page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('edge', 'decoration')?.domain ?? null);
+  await table.getByRole('spinbutton', { name: 'Upper bound 1' }).fill('0.3');
+  await table.getByRole('spinbutton', { name: 'Upper bound 1' }).press('Enter');
+  await panel.getByRole('button', { name: 'Add range break' }).click();
+  await expect.poll(async () => (await domain())?.length).toBe(2);
+  const valid = await domain();
+  expect(valid[0]).toBe(0.3);
+  await table.getByRole('spinbutton', { name: 'Upper bound 2' }).fill('0.1');
+  await table.getByRole('spinbutton', { name: 'Upper bound 2' }).press('Enter');
+  await expect(table.getByRole('spinbutton', { name: 'Upper bound 2' })).toHaveAttribute('aria-invalid', 'true');
+  expect(await domain()).toEqual(valid);
+  await table.getByRole('spinbutton', { name: 'Upper bound 2' }).fill('0.65');
+  await table.getByRole('spinbutton', { name: 'Upper bound 2' }).press('Enter');
+  // A range's choice is named after its bounds: range 1 is "Below 0.3", range 3 "Above last bound".
+  await table.getByRole('combobox', { name: 'Below 0.3' }).selectOption({ label: 'Dashed' });
+  await table.getByRole('combobox', { name: 'Above last bound' }).selectOption({ label: 'Dashed arrow' });
   const codes = () => page.evaluate(() => {
     const net = window.__helios.network;
     return net.withBufferAccess(() => Array.from(net.edgeIndices, i => net.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[i] >>> 28 & 3));
@@ -181,8 +188,7 @@ test('edit numeric decoration ranges and restore them from a portable network', 
   const bytes = await page.evaluate(async () => Array.from(await window.__helios.savePortableNetwork('bxnet', {
     output: 'uint8array', includeVisualization: true,
   })));
-  await table.getByRole('button', { name: 'Remove range 2' }).click();
-  await apply.click();
+  await panel.getByRole('button', { name: 'Remove last break' }).click();
   await expect.poll(codes).toEqual([1, 3, 3, 3]);
   await page.evaluate(async data => window.__helios.loadNetwork(new File([new Uint8Array(data)], 'ranges.bxnet')).then(() => true), bytes);
   await expect.poll(codes).toEqual([1, 2, 2, 3]);
@@ -191,8 +197,8 @@ test('edit numeric decoration ranges and restore them from a portable network', 
 });
 
 test('large category tables scroll and keep edits made to filtered rows', async ({ page }) => {
-  await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=250&layout=none&mappers=1');
-  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=250&layout=none&interface=studio&size=1300x800');
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && window.__heliosUI);
   await page.evaluate(() => {
     const h = window.__helios;
     const net = h.network;
@@ -200,25 +206,29 @@ test('large category tables scroll and keep edits made to filtered rows', async 
     for (let i = 0; i < 200; i++) net.setEdgeStringAttribute('kind', i, 'Kind ' + String(i).padStart(3, '0'));
     net.categorizeEdgeAttribute('kind');
     h.behavior.mappers.setChannelConfig('edge', 'decoration', { attributes: 'kind', type: 'categorical', domain: [1], range: ['solid'] });
-    h.behavior.interface.openControlsSurface();
-    h.behavior.interface.activateControl('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'edges', params: { channel: 'decoration' } });
   });
-  const panel = page.locator('[data-panel-id="helios-ui-mappers"]').first();
-  await panel.getByRole('button', { name: 'Edges', exact: true }).click();
-  await panel.locator('select:visible').filter({ has: page.locator('option[value="decoration"]') }).selectOption('decoration');
-  const viewport = panel.getByRole('region', { name: 'Category assignments' });
+  const panel = page.locator('helios-panel[panel-id="mapping"]');
+  await panel.getByRole('group', { name: 'Decoration mapping' }).getByText('Category assignments', { exact: true }).click();
+  const viewport = panel.getByRole('group', { name: 'Category assignments' });
   const search = panel.getByRole('searchbox', { name: 'Find a category' });
+  // A category table lists at most "Maximum categories" (64 by default, spec 10 section 7 decision 7): the person
+  // raises it above the 201 categories (the 200 kinds and the network's "__NA__" of the other 50 edges), all of which
+  // the 0.12 table listed without a cap.
+  const cap = panel.getByRole('spinbutton', { name: 'Maximum categories' });
+  await cap.fill('250');
+  await cap.press('Enter');
   expect(await viewport.getByRole('combobox').count()).toBeLessThan(25);
   await viewport.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await expect(viewport.getByLabel('Kind 199', { exact: true })).toBeVisible();
   await search.fill('Kind 199');
-  await viewport.getByLabel('Kind 199', { exact: true }).selectOption('dashed-arrow');
+  await viewport.getByLabel('Kind 199', { exact: true }).selectOption({ label: 'Dashed arrow' });
   await search.fill('Kind 002');
   await search.fill('Kind 199');
-  await expect(viewport.getByLabel('Kind 199', { exact: true })).toHaveValue('dashed-arrow');
-  await panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true }).click();
+  await expect(viewport.getByLabel('Kind 199', { exact: true })).toHaveValue('Dashed arrow');
   await expect.poll(() => page.evaluate(() => {
     const net = window.__helios.network;
     return net.withBufferAccess(() => net.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[199] >>> 28 & 3);
   })).toBe(3);
 });
+

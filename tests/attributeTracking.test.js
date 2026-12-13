@@ -731,6 +731,48 @@ test('WebGLAttributeRenderer resolves integer tracked attributes for shader-side
   assert.equal(index, null);
 });
 
+test('WebGLAttributeRenderer.destroy() leaves none of its programs current', () => {
+  const make = (current) => {
+    const calls = [];
+    const gl = new Proxy({ CURRENT_PROGRAM: 35725 }, {
+      get(target, name) {
+        if (name in target) return target[name];
+        if (name === 'getParameter') return (which) => (which === 35725 ? current.program : null);
+        return (...args) => {
+          calls.push([name, ...args]);
+          if (name === 'useProgram') current.program = args[0];
+        };
+      },
+    });
+    return { gl, calls };
+  };
+  const own = { id: 'tracking program' };
+  const other = { id: 'a program of the graph layer' };
+
+  // Its own program is current: the binding is cleared before the program is deleted.
+  const current = { program: own };
+  const first = make(current);
+  const renderer = new WebGLAttributeRenderer({}, null, null);
+  renderer.gl = first.gl;
+  renderer.programs.node = own;
+  renderer.destroy();
+  const names = first.calls.map(([name, value]) => `${name}:${value?.id ?? value}`);
+  assert.ok(names.indexOf('useProgram:null') >= 0, 'the binding is cleared');
+  assert.ok(names.indexOf('useProgram:null') < names.indexOf('deleteProgram:tracking program'), 'before the program is deleted');
+  assert.equal(current.program, null);
+
+  // Another program is current: its binding is left as it is.
+  const kept = { program: other };
+  const second = make(kept);
+  const again = new WebGLAttributeRenderer({}, null, null);
+  again.gl = second.gl;
+  again.programs.node = own;
+  again.destroy();
+  assert.equal(second.calls.some(([name]) => name === 'useProgram'), false);
+  assert.equal(kept.program, other);
+  assert.deepEqual(second.calls.filter(([name]) => name === 'deleteProgram').map(([, program]) => program), [own]);
+});
+
 test('WebGLAttributeRenderer uses quad geometry for node occlusion and edge tracking in quad mode', () => {
   const drawModes = [];
   const uniformInts = new Map();

@@ -140,6 +140,34 @@ test('theme: the manager follows and writes the settings key', () => {
   manager.destroy();
 });
 
+test('theme: a theme that is shown without being a choice becomes one when it is set again, whatever the source', () => {
+  // A store that says what it was asked, with the key at its default until a write.
+  const writes = [];
+  let state = 'default';
+  let value = 'light';
+  const settings = {
+    entry: (key) => (key === 'ui.theme' ? { type: 'string', default: 'light' } : null),
+    get: () => value,
+    status: () => ({ state }),
+    subscribe: () => () => {},
+    set(key, next, options) { writes.push([key, next, options]); value = next; state = 'changed'; },
+  };
+  const manager = new ThemeManager({ name: 'light', settings });
+  // Shown and not kept: nothing is written.
+  manager.set('light', { persist: false });
+  assert.deepEqual(writes, []);
+  // Set to be kept, by a restore: the key is written as a choice, although the name is the one shown.
+  manager.set('light', { source: 'restore' });
+  assert.deepEqual(writes, [['ui.theme', 'light', { source: 'restore', reason: 'theme', trackOverride: true }]]);
+  // It is a choice now: the same name again writes nothing.
+  manager.set('light', { source: 'restore' });
+  assert.equal(writes.length, 1);
+  // Another name is written as before.
+  manager.set('dark');
+  assert.deepEqual(writes[1], ['ui.theme', 'dark', { source: 'ui', reason: 'theme', trackOverride: true }]);
+  manager.destroy();
+});
+
 test('theme: with defaults off, the manager keeps its theme until the key holds a choice, and a moved default is not a choice', () => {
   const entries = () => ({ 'ui.theme': { type: 'string', default: 'light' } });
   const settings = new MemorySettings(entries());
@@ -218,4 +246,53 @@ test('theme-20 (rule 9): glass opacity rises to the floor over a canvas of the o
   assert.equal(surface.resolved, 'glass');
   surface.destroy();
   theme.destroy();
+});
+
+// The old token names of 0.12 that stay as aliases: docs/ui/spec/02_themes_and_tokens.md, section 11, and
+// docs/ui/spec/14_compatibility.md, section 10.
+test('theme (14, section 10): the interval reads the 0.12 thumb size --helios-ui-range2-thumb before its own', async () => {
+  const { intervalStyles } = await import('../src/ui/components/controls/HeliosInterval.styles.js');
+  const text = String(intervalStyles.cssText ?? intervalStyles.text ?? intervalStyles);
+  assert.match(text, /--h-thumb: var\(--helios-ui-range2-thumb, clamp\(/);
+});
+
+test('theme (14, section 10): the deprecated token names, and which of them an element has', async () => {
+  const { DEPRECATED_TOKENS, deprecatedTokensSet } = await import('../src/ui/index.js');
+  assert.deepEqual(Object.keys(DEPRECATED_TOKENS), [
+    '--helios-ui-text', '--helios-ui-range2-thumb', '--helios-ui-range2-marker-w', '--helios-inspector-pressed-bg', '--helios-inspector-pressed-fg',
+  ]);
+  assert.ok(Object.isFrozen(DEPRECATED_TOKENS));
+  // None of them is declared by the themes: a value on an element is the host's.
+  for (const name of Object.keys(DEPRECATED_TOKENS)) assert.doesNotMatch(themeCss(), new RegExp(`${name}:`));
+  // Without computed styles (Node) nothing is found; with them, each name that has a value is reported, once.
+  assert.deepEqual(deprecatedTokensSet(null), []);
+  assert.deepEqual(deprecatedTokensSet({ ownerDocument: {} }), []);
+  let reads = 0;
+  const values = { '--helios-ui-text': ' #fff ', '--helios-inspector-pressed-bg': '#38bdf8' };
+  const element = {
+    ownerDocument: {
+      defaultView: {
+        getComputedStyle: () => {
+          reads += 1;
+          return { getPropertyValue: (name) => values[name] ?? '' };
+        },
+      },
+    },
+  };
+  assert.deepEqual(deprecatedTokensSet(element), [
+    { name: '--helios-ui-text', instead: '--helios-ui-fg' },
+    { name: '--helios-inspector-pressed-bg', instead: '--helios-ui-selected-bg' },
+  ]);
+  assert.equal(reads, 1);
+});
+
+test('theme (14, section 7): a host root .helios-ui[data-theme] has the tokens of that theme, and the scopes keep theirs', () => {
+  const css = themeCss();
+  for (const name of themeNames()) {
+    const host = css.indexOf(`:where(.helios-ui[data-theme="${name}"]:not(.helios-workspace, .helios-scope))`);
+    const scope = css.indexOf(`:where([data-helios-theme="${name}"])`);
+    assert.ok(host > 0, `no rule for a host root with data-theme="${name}"`);
+    // Earlier in the sheet: a scope inside a host root wins at the same specificity.
+    assert.ok(host < scope, `the host root rule of ${name} comes after the scope rule`);
+  }
 });

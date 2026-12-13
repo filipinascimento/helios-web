@@ -17,7 +17,7 @@ const EDGE = 5;          // least distance from the top of the scope
  * Pressing the trigger opens the drawer and closes it again. A press outside
  * and Escape close it; `close()` is for the item that was chosen. With a
  * pointer the drawer opens beside its trigger; in the phone layout it opens
- * above it.
+ * above it. `side` fixes one of the two.
  *
  * @public
  * @fires helios-open - after the drawer was shown and placed. Draw its content on `helios-before-open`, or just before `open()`.
@@ -36,9 +36,10 @@ export class HeliosDrawer extends HeliosPopover {
     /**
      * Where the drawer opens: `'end'` (beside the trigger), `'above'` (above
      * it, from the start edge of the scope) or `'auto'`: beside the trigger
-     * with a pointer, above it in the phone layout.
+     * with a pointer, above it in the phone layout. The `placement` of a
+     * popover does not apply to a drawer.
      */
-    placement: { type: String, default: 'auto', values: ['auto', 'end', 'above'] },
+    side: { type: String, default: 'auto', values: ['auto', 'end', 'above'] },
   };
 
   static get observedAttributes() {
@@ -105,6 +106,7 @@ export class HeliosDrawer extends HeliosPopover {
   update(changed) {
     super.update(changed);
     if (changed.has('anchor')) this.#watchTrigger();
+    if (changed.has('side') && this.opened) this.reposition();
   }
 
   applyHeading(heading) {
@@ -133,9 +135,9 @@ export class HeliosDrawer extends HeliosPopover {
     return {
       // The place of the specification: beside the trigger, or above it.
       place: ({ anchor, size, bounds, rtl }) => {
-        const mode = this.placement === 'auto'
+        const mode = this.side === 'auto'
           ? (this.context('layout')?.mode === 'phone' ? 'above' : 'end')
-          : this.placement;
+          : this.side;
         const fit = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)));
         if (mode === 'above') {
           const x = rtl ? bounds.right - INSET - size.width : bounds.left + INSET;
@@ -152,6 +154,11 @@ export class HeliosDrawer extends HeliosPopover {
     };
   }
 
+  /**
+   * Shows the drawer: called by `open()`.
+   * @param {object} [options] - What `open()` was given.
+   * @returns {Promise<void>}
+   */
   showSurface(options) {
     // What the drawer lists is drawn when it opens, not kept up to date while it is closed.
     if (this.anchorElement?.isConnected) this.emit('helios-before-open');
@@ -166,6 +173,11 @@ export class HeliosDrawer extends HeliosPopover {
     return shown;
   }
 
+  /**
+   * Hides the surface: called when it closes.
+   * @param {string} reason - Why it closes.
+   * @param {boolean} [wasShown] - `false` when the surface was still waiting to be shown.
+   */
   hideSurface(reason, wasShown) {
     this.#hints?.release();
     this.#hints = null;

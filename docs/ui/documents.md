@@ -52,6 +52,7 @@ At start the controller opens the active document of the catalogue (its draft if
 | `loadFile(file, format)` | Loads a network file into the current document and saves it. |
 | `openExample(example)` | Opens an example's document, creating it the first time. |
 | `rename(name, id)`, `duplicate(id)`, `remove(id)` | Rename; a copy named "{name} copy" that becomes current; delete a document that is not the current one. |
+| `saveCopy(name)` | Saves what is shown as a new document, "{name} copy" by default, and keeps the current one open with its unsaved changes. The button "Save a copy" of "Manage workspace". |
 | `revert()` | Back to the last save; the draft is discarded. |
 | `previous()` | Swaps the last save and the one before it, and shows the one before (when the catalogue keeps it). |
 | `exportFile(id)` | A promise of the portable file of a document (see [The portable file](#the-portable-file)). |
@@ -89,7 +90,7 @@ Dispatched on the controller, on `ui` and, bubbling, on the workspace element.
 
 | Event | Detail |
 | --- | --- |
-| `helios-document-change` | `{ reason, id }`, `reason` one of `'open'`, `'rename'`, `'save'`, `'revert'`, `'create'`, `'remove'`. On `ui` the detail also has `document`, the current summary. |
+| `helios-document-change` | `{ reason, id }`, `reason` one of `'open'`, `'rename'`, `'save'`, `'revert'`, `'create'`, `'copy'`, `'remove'`. `'copy'` gives the id of a copy saved beside the open document. On `ui` the detail also has `document`, the current summary. |
 | `helios-save-state` | `{ state, previous }` on every change of `state`. |
 | `helios-document-error` | `{ error, operation }` when a recovery draft written by the timer failed (`operation: 'draft'`). Errors of the methods are thrown to their callers instead. |
 
@@ -120,6 +121,10 @@ One document is one session of the engine's storage: `new SessionCatalog({ helio
 
 In this version the engine saves the current session automatically as it changes, so a document of this catalogue goes from `dirty` to `saved` and not to `draft`, and `revert()` returns to what the engine last wrote.
 
+"Keep a local recovery draft" drives that automatic saving. A catalogue may have the optional method `automatic(on)`: the controller calls it at `init()` and whenever whether it writes recovery drafts changes (the setting `workspace.drafts`, the `drafts` option, the catalogue's `capabilities.drafts`), and `destroy()` turns it on again. `SessionCatalog` implements it with `storage.setSessionAutosave(on)` (the engine key `session.autosave`): with drafts off an edit gives `dirty`, nothing is written until "Save workspace", and leaving the page asks first.
+
+Without a document model (`documents: false`) the Workspace view shows the engine's session instead: the group "Session" with the switch "Auto sync network persistence" (`network.persistence.autosave`), the sync status and "Sync now".
+
 ### A catalogue of your own
 
 A catalogue implements the `DocumentCatalog` interface. Every method returns a promise. `isDocumentCatalog(value)` checks the shape.
@@ -128,7 +133,7 @@ A catalogue implements the `DocumentCatalog` interface. Every method returns a p
 | --- | --- |
 | `list()` | Every document's summary: `{ id, name, icon, saved, draft, previous?, thumbnail? }`, where `saved`, `draft` and `previous` are `{ modified, nodes, edges }` or `null`. |
 | `read(id, which)` | One snapshot (`'saved'`, `'draft'` or `'previous'`), or `null`. |
-| `write(id, which, snapshot, summary)` | Writes `'saved'` or `'draft'` and the `name` and `icon` of `summary`; creates the document when the id is new. Writing `'saved'` moves the last save to `previous` (when kept) and discards the draft, in one atomic step. |
+| `write(id, which, snapshot, summary, options)` | Writes `'saved'` or `'draft'` and the `name` and `icon` of `summary`; creates the document when the id is new. Writing `'saved'` moves the last save to `previous` (when kept) and discards the draft, in one atomic step. `options.beside` is `true` for a copy saved beside the open document (`saveCopy()`): a catalogue that writes through the engine leaves the engine on the open document; one that stores the snapshot it is given ignores it. |
 | `rename(id, name)`, `remove(id)`, `discardDraft(id)` | |
 | `activeId()`, `setActiveId(id)` | The document to open at start, remembered across reloads. |
 | `capabilities` | `{ drafts, previous, thumbnails }`: what the views show. |
@@ -255,7 +260,9 @@ await ui.files.save(new Blob(['id,degree\n'], { type: 'text/csv' }), 'degrees.cs
 
 `purpose` is `'network'`, `'workspace'`, `'table'` or `'figure'`. With an `open` hook the interface never creates a file input; with a `save` hook it never creates a download link. Figures from the Export panel, portable files from the manage dialog and network files all go through it. `<helios-scope files>` sets the hooks for a scope. `ui.capabilities.set('files', false)` hides everything that opens or saves files.
 
-The engine's own decisions about loading go through `helios.setHostHooks({ confirmNetworkLoad, confirmUnsyncedSession })`, which returns the function that removes the hooks.
+The engine's own decisions about loading go through `helios.setHostHooks({ confirmNetworkLoad, confirmUnsyncedSession })`, which returns the function that removes the hooks. An interface without a document model registers them itself when it is built and removes them when it is destroyed: a network dropped on the canvas, or opened with "Open network", first asks "Open Network" when the current session has work that is not synced ("Not synced yet." or "Last synced {time}.", and why), and asks again before going on if the engine cannot sync it. With a document model nothing is asked: the network becomes a new document and the previous one is kept. A file dropped on the canvas goes the same way: the interface sets the hook `openNetworkFile`, the engine hands it the dropped file and loads nothing itself, and the file is opened by the command `workspace.open`. A host with its own list of documents can set the same hook: `helios.setHostHooks({ openNetworkFile: ({ source, sourceName, format }) => myDocuments.open(source) })`.
+
+A network file opened as a new document (`importFile`, `addNetwork`, `openExample`) starts from the default mappings of the view, not from those of the document shown before; the state a file carries is applied on top.
 
 ## The portable file
 

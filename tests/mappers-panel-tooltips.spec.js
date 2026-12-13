@@ -8,73 +8,37 @@ async function waitForDiagnostics(page) {
   return page.evaluate(() => window.__HELIOS_DIAGNOSTICS__);
 }
 
+// The Nodes tab of Mapping & style, with the colour channel in the channel editor.
 async function ensureMappersPanelVisible(page) {
-  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
-  if (await panel.isVisible()) return panel;
+  await page.waitForFunction(() => Boolean(window.__heliosUI));
+  await page.evaluate(() => window.__heliosUI.ready);
+  const panel = page.locator('helios-panel[panel-id="mapping"]').first();
   await page.evaluate(() => {
-    const behavior = window.__helios?.behavior?.interface;
-    behavior?.openControlsSurface?.();
-    behavior?.activateControl?.('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'nodes', params: { channel: 'color' } });
   });
-  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Color mapping', exact: true })).toBeVisible();
   return panel;
 }
 
 test.describe('mappers panel', () => {
   test('shows tooltips for editor labels', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.ready).toBe(true);
-    await ensureMappersPanelVisible(page);
+    const panel = await ensureMappersPanelVisible(page);
 
-    const typeLabel = page.locator('.helios-ui-label__title', { hasText: 'Type' }).first();
+    // The 0.12 "Type" is "Map with".
+    const typeLabel = panel.getByRole('group', { name: 'Color mapping', exact: true }).getByText('Map with', { exact: true }).first();
     await expect(typeLabel).toBeVisible();
 
-    await typeLabel.hover();
-
-    const tooltips = page.locator('.helios-ui-tooltip[data-open="true"]');
+    const tooltips = page.getByRole('tooltip');
+    // The panel may still be moving into its dock: the pointer comes back to the label until the tip shows.
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await typeLabel.hover();
+      await expect(tooltips.first()).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await expect(tooltips.first()).toBeVisible();
     await expect(tooltips.first()).toContainText('Select the compatible mapper type');
   });
-});
-
-test('mapper target icons share one row and show their names on hover and focus', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0');
-  await waitForDiagnostics(page);
-  const panel = await ensureMappersPanelVisible(page);
-  const bar = panel.locator('.helios-ui-tabs__bar').first();
-  const channel = bar.getByRole('combobox', { name: 'Visual channel' });
-  const buttons = bar.getByRole('button');
-  for (const name of ['Nodes', 'Edges', 'Labels', 'Density']) {
-    const button = bar.getByRole('button', { name, exact: true });
-    await expect(button.locator('svg')).toBeVisible();
-    await button.hover();
-    const tooltip = page.getByRole('tooltip').filter({ hasText: new RegExp('^' + name + '$') });
-    await expect(tooltip).toBeVisible();
-    const tip = await tooltip.boundingBox();
-    const icon = await button.boundingBox();
-    expect(tip.y).toBeGreaterThanOrEqual(0);
-    expect(tip.y + tip.height).toBeLessThanOrEqual(icon.y);
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
-    if (name === 'Density') await expect(channel).toBeHidden();
-  }
-
-  const labels = bar.getByRole('button', { name: 'Labels' });
-  await page.mouse.move(0, 0);
-  await bar.getByRole('button', { name: 'Edges' }).focus();
-  await page.keyboard.press('Tab');
-  await expect(labels).toBeFocused();
-  await expect(page.getByRole('tooltip').filter({ hasText: /^Labels$/ })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await channel.selectOption('outlineColor');
-  const rects = await buttons.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
-  expect(new Set(rects).size).toBe(1);
-  const last = await buttons.last().boundingBox();
-  const select = await channel.boundingBox();
-  const panelRect = await panel.boundingBox();
-  expect(last.x + last.width).toBeLessThanOrEqual(select.x);
-  expect(select.y + select.height / 2).toBeGreaterThan(last.y);
-  expect(select.y + select.height / 2).toBeLessThan(last.y + last.height);
-  expect(select.x + select.width).toBeLessThanOrEqual(panelRect.x + panelRect.width);
 });

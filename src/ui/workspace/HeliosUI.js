@@ -11,17 +11,27 @@ import { clampPanelWidth, PANEL_DEFAULT_WIDTH, PANEL_WIDTH_RANGE, resolvePanel }
 import { UIRegistry, defaultRegistry } from '../core/registry.js';
 import { resolveString } from '../core/strings.js';
 import { MemorySettings } from '../core/settings/MemorySettings.js';
+import { createIsolationHost } from '../core/isolation.js';
 import { HeliosPanel } from '../components/surfaces/HeliosPanel.js';
-import { HeliosWindow } from '../components/windows/HeliosWindow.js';
-import { PanelFacade } from '../compat/PanelFacade.js';
-import { deprecate } from '../compat/deprecate.js';
+import { PanelFacade, legacyDockPlace, panelFacadeHost } from '../compat/PanelFacade.js';
+import { PanelManagerFacade } from '../compat/PanelManagerFacade.js';
+import { deprecate, deprecateOn, getDeprecations, setDeprecations } from '../compat/deprecate.js';
+import { createLegacyPanel, createTabbedPanel } from '../compat/factories.js';
+import { applyInterfaceBehaviorState, getViewportWidth, interfaceOptions, INTERFACE_LAYOUT_OPTIONS } from '../compat/interface.js';
+import { legacyPanelList, legacyPanelName } from '../compat/names.js';
+import {
+  bindBehaviorAccessor, bindHeliosAccessor, createStateIndicator, registerStateControl, releaseStateHelpers,
+  restoreState, serializeState, writeStateControl,
+} from '../compat/state.js';
 import { defineHeliosUI } from '../defineHeliosUI.js';
 import { registerBuiltinViews } from '../views/builtinViews.js';
 import { isDocumentCatalog } from './documents/DocumentCatalog.js';
 import { DocumentController } from './documents/DocumentController.js';
 import { SessionCatalog } from './documents/SessionCatalog.js';
+import { registerNetworkConfirmations } from './networkConfirm.js';
 import { HeliosWorkspace } from './HeliosWorkspace.js';
 import { DEFAULT_PRESET, resolvePreset } from './presets.js';
+import { deprecatedTokensSet } from '../theme/Theme.js';
 
 /** The preset of an interface that named none and made its panels itself, as a 0.12 page does. */
 const LEGACY_PRESET = 'panels';
@@ -30,7 +40,9 @@ const LEGACY_PRESET = 'panels';
 const EDGE = 12;
 
 // The options this version applies, and the 0.12 names that are read as one of them.
-const APPLIED = ['helios', 'container', 'layerName', 'document', 'theme', 'layout', 'arrangeable', 'arrangement', 'registry', 'strings', 'preset', 'capabilities', 'shortcuts', 'toolbar', 'tools', 'rail', 'panels', 'documents', 'files', 'storageKey', 'examples'];
+const APPLIED = ['helios', 'container', 'layerName', 'document', 'theme', 'layout', 'arrangeable', 'arrangement', 'registry', 'strings', 'preset', 'capabilities', 'shortcuts', 'toolbar', 'tools', 'rail', 'panels', 'documents', 'files', 'storageKey', 'examples', 'marks', 'styles', 'interface', 'behaviors', 'isolate'];
+// The 0.12 options that are read as one of the options above (14, section 4).
+const DEPRECATED_OPTIONS = ['allowDrag', 'labelColumn', 'persistenceIndicators'];
 // The tool groups of the row and of the column of the canvas toolbar, by the name the `tools` option has for them.
 const ROW_GROUPS = ['edit', 'select'];
 const COLUMN_GROUPS = ['view'];
@@ -64,19 +76,12 @@ function keepsSession(helios) {
 }
 
 const QUICK_CONTROL_TOOLS = { autoFit: ['view.fit'], layout: ['view.layout'], zoom: ['view.zoom-in', 'view.zoom-out'] };
-// Options whose given value asks for what happens anyway.
-const SAME_AS_DEFAULT = {
-  styles: (value) => value === true || value === 'default',
-  marks: (value) => value === true,
-  persistenceIndicators: (value) => value === true,
-};
 
-// A 0.12 dock mode as a place of the arrangement. Corners are read as their side, as resolveDockTarget of 0.12 did.
-function placeOf(mode) {
-  if (mode === 'right' || mode.endsWith('-right')) return 'right';
-  if (mode === 'left' || mode.endsWith('-left')) return 'left';
-  if (mode === 'top' || mode === 'bottom') return mode;
-  return 'float';
+// The value of the 0.12 option `labelColumn` as a CSS length, or `null` for one that is not a length.
+function labelColumnOf(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return `${value}px`;
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  return null;
 }
 
 // A host's panel id as an id the panel registry takes.
@@ -114,11 +119,19 @@ function registryId(id) {
  */
 export class HeliosUI extends EventTarget {
   /**
-   * What a use of a deprecated 0.12 name does: `'warn'` logs one notice per
-   * name and page, `'silent'` logs nothing, `'throw'` throws.
-   * @type {'warn' | 'silent' | 'throw'}
+   * What a use of a deprecated 0.12 name does in this page: `'warn'`
+   * (default) logs one notice per name and page, `'silent'` logs nothing,
+   * `'throw'` throws. The deprecated controls and classes that stand alone
+   * read the same setting.
+   * @returns {'warn' | 'silent' | 'throw'}
    */
-  static deprecations = 'warn';
+  static get deprecations() { return getDeprecations(); }
+
+  /**
+   * @param {'warn' | 'silent' | 'throw'} mode
+   * @throws {RangeError} For another value.
+   */
+  static set deprecations(mode) { setDeprecations(mode); }
 
   #workspace;
   #registry;
@@ -132,12 +145,22 @@ export class HeliosUI extends EventTarget {
   #stopModel = null;
   #documents = null;
   #stopDocuments = null;
+  #releaseConfirmations = null; // takes back the engine's host hooks: "Open Network" without documents, the dropped file with them
   #destroyed = false;
   #preset;
   #allowed = null;            // the ids the option `panels` lists; `null` for all
   #ready;
   #undecided = null;          // while no preset is chosen yet: what the choice needs
   #defaulted = false;         // whether the interface has the default preset because none was named
+  #legacy = new Map();        // the id a 0.12 factory gave a panel (or the host's `id`) to what the interface keeps for it
+  #made = new Map();          // the name of a 0.12 factory to the object it returned
+  #legacyHost = null;
+  #panelManager = null;
+  #interfaceBehavior = null;
+  #drivesLayout = false;      // whether the modes of the interface behavior set the layout mode
+  #styles;
+  #marks;
+  #isolationHost = null;      // with `isolate: true`: the element whose shadow root holds the workspace
 
   /**
    * @param {object} [options]
@@ -148,7 +171,7 @@ export class HeliosUI extends EventTarget {
    * @param {string} [options.theme='auto'] - A theme name, or `'auto'`, which follows the system.
    * @param {'auto' | 'desktop' | 'phone'} [options.layout='auto'] - Forces a layout mode. `'auto'` follows the size of the workspace.
    * @param {boolean} [options.arrangeable=true] - `false`: the user cannot move or resize panels. The 0.12 name `allowDrag` is read too.
-   * @param {string | import('../components/docks/ArrangementModel.js').ArrangementSpec} [options.arrangement] - The arrangement of an interface that has none yet, and what "Reset arrangement" returns to: the id of a registered arrangement (`'explore'`, `'inspect-data'`, `'design-figure'`, or one of the host's), or `{ panels: [{ key, dock }] }`. Default: no panels.
+   * @param {string | import('../components/docks/ArrangementModel.js').ArrangementSpec} [options.arrangement] - The arrangement of an interface that has none yet, and what "Reset arrangement" returns to: the id of a registered arrangement (`'explore'`, `'inspect-data'`, `'design-figure'`, `'classic'`, or one of the host's), or `{ panels: [{ key, dock }] }`. Default: no panels.
    * @param {import('../core/registry.js').UIRegistry} [options.registry] - A registry to use. Default: a child of the default registry, which holds the built-ins.
    * @param {Record<string, string>} [options.strings] - Replacements for built-in strings.
    * @param {string | import('./presets.js').PresetSpec} [options.preset] - Which parts the interface has: the id of a registered preset, or a preset. `'studio'`: the navigation rail, the docks, the canvas toolbar, and shortcuts heard anywhere in the page. `'panels'`: docks and toolbar, panels opened by code. `'viewer'`: the canvas toolbar only. `'none'`: no docks, rows and sheet, for a host that places panels in its own layout with `mount`; a panel that is opened then floats in a window. Each of the options below wins over what the preset says. Without the option the preset is `'studio'`, unless `createPanel` is called in the task that constructs the interface, as a page written for 0.12 does: then it is `'panels'`. The parts that differ are made when that task ends.
@@ -162,6 +185,11 @@ export class HeliosUI extends EventTarget {
    * @param {boolean | import('./documents/DocumentCatalog.js').DocumentCatalog | { catalog?: import('./documents/DocumentCatalog.js').DocumentCatalog, drafts?: boolean, confirmLeave?: boolean, draftDelay?: number }} [options.documents] - The document model. `true`: the sessions of the instance's storage are the documents (`SessionCatalog`), when that storage keeps sessions; when it does not, the interface has no documents. A catalogue (`MemoryCatalog`, `SessionCatalog`, or a host's own) stores the documents itself. `{ catalog, drafts, confirmLeave }` adds options: `drafts: false` writes no recovery draft, `confirmLeave: false` asks nothing when the page is left with unsaved changes; without `catalog` it is as `true`. With documents the interface has `ui.documents`, the save state in the rail and the commands that save and open workspaces. `false`: the interface shows one network and keeps no documents. Without the option the preset decides: the `studio` has documents, as `true`, when the instance keeps a session of its own (its option `session`), and no other preset has.
    * @param {Array<{ id: string, name: string, icon?: string, nodes?: number, edges?: number, load(): Promise<{ network: object, configure?: (helios: object) => void }> }>} [options.examples] - Sample networks the document list offers until each is opened (`ui.documents.examples`). They are data of the app; the library ships none. Read only with `documents`.
    * @param {string} [options.storageKey='helios-ui'] - The prefix of what the interface keeps in the browser outside the documents.
+   * @param {boolean} [options.marks=true] - `false`: no setting marks are drawn. The 0.12 name `persistenceIndicators` is read too.
+   * @param {'default' | boolean | null} [options.styles='default'] - Read and kept (`ui.styles`). The elements of the library always adopt their style sheets: `false` and `null` are ignored, with a notice.
+   * @param {number | string} [options.labelColumn] - Deprecated: the width of the label column of setting rows, a number of pixels or a CSS length. Sets `--helios-ui-label-col` on the workspace.
+   * @param {object} [options.interface] - Options of the engine's `InterfaceBehavior`, which the interface binds to (the 0.12 form `behaviors.options.interface` is read too). With `compactBreakpoint` or `fullscreenBreakpoint`, and no `layout`, the mode of the behavior sets the layout mode: `fullscreen` is `phone`, `desktop` and `compact` are `desktop`.
+   * @param {boolean} [options.isolate=false] - Puts the whole workspace in one open shadow root, on a host element (`ui.isolationHost`, a `<div class="helios-ui-isolate">`) that goes where the workspace would go: in `container`, or as the engine layer. The page's style sheets then do not reach the interface (a global `button { all: unset }` leaves its buttons alone), and the interface's sheets are adopted into the shadow root, so they do not reach the page; only the one-class sheet of the host's box is adopted into the document. What it costs: `document.querySelector` and the page's selectors no longer find the interface's elements (`ui.isolationHost.shadowRoot` reaches them); page style sheets do not style them (custom properties set on an ancestor of the host still inherit into the interface; the theme tokens a theme declares are set on the workspace as without the option, so change those with a theme); no `::part` is offered. The body element a deprecated `createPanel` is given moves into the shadow root with its panel: it still works, but a page style sheet written for that body no longer applies. Without `helios` and `container` the host places `ui.isolationHost`, not `ui.element`.
    * @throws {Error} When `helios` has a layer named `layerName` already: an instance has one interface.
    */
   constructor(options = {}) {
@@ -173,6 +201,8 @@ export class HeliosUI extends EventTarget {
     this.#document = given.document ?? given.container?.ownerDocument ?? globalThis.document;
     this.#layerName = given.layerName ?? 'ui';
     this.#arrangeable = (given.arrangeable ?? given.allowDrag) !== false;
+    this.#styles = Object.hasOwn(given, 'styles') ? given.styles : 'default';
+    this.#marks = (given.marks ?? given.persistenceIndicators) !== false;
     this.#theme = typeof given.theme === 'string' && given.theme ? given.theme : 'auto';
     this.#registry = given.registry ?? new UIRegistry({ parent: defaultRegistry });
     defineHeliosUI({ registry: this.#document.defaultView?.customElements ?? globalThis.customElements });
@@ -211,6 +241,8 @@ export class HeliosUI extends EventTarget {
       theme: this.#theme,
       layoutMode: given.layout ?? 'auto',
       arrangeable: this.#arrangeable,
+      ...(this.#marks ? {} : { marks: false }),
+      ...(labelColumnOf(given.labelColumn) ? { labelColumn: labelColumnOf(given.labelColumn) } : {}),
       // A panel that createPanel made keeps its element for as long as it lives.
       panelFactory: (id) => this.#recordOf(id)?.panel ?? null,
       ...this.#parts(preset, given, quick),
@@ -227,11 +259,19 @@ export class HeliosUI extends EventTarget {
     this.#ready = !helios ? built : built.then(() => {
       const documents = given.documents !== undefined ? asked
         : this.#preset.documents === true && keepsSession(helios) ? documentOptions(true, helios) : null;
-      return documents ? this.#startDocuments(documents, given) : undefined;
+      if (documents) return this.#startDocuments(documents, given);
+      // Without documents a network replaces the engine's session: the engine asks first, through the host hooks.
+      if (!this.#destroyed) this.#releaseConfirmations = registerNetworkConfirmations(this.#workspace);
+      return undefined;
     });
     // A start-up that fails is told by the notice; a host that does not await `ready` is not left with an
     // unhandled rejection.
     this.#ready.catch(() => {});
+    // The token names of 0.12 that the page still sets are named once, when the workspace has its styles (14, section 10).
+    built.then(() => {
+      if (this.#destroyed) return;
+      for (const { name, instead } of deprecatedTokensSet(this.#workspace)) deprecateOn(this, `The token ${name}`, instead);
+    });
     // The events of the workspace that a host hears in one place.
     this.#workspace.addEventListener('helios-ui-ready', (event) => {
       if (event.target === this.#workspace) this.dispatchEvent(new CustomEvent('helios-ui-ready', { detail: {} }));
@@ -239,18 +279,19 @@ export class HeliosUI extends EventTarget {
     for (const [name, value] of Object.entries(given.capabilities ?? {})) {
       if (typeof value === 'boolean') this.#workspace.capabilities.set(name, value);
     }
-    this.#mount(given.container ?? null);
+    this.#mount(given.container ?? null, given.isolate === true);
     // A created panel is told when it stands in another dock.
     const model = this.#workspace.arrangement;
     this.#stopModel = model.subscribe(() => {
-      for (const record of [...this.#records.values()]) {
-        const dock = model.dockOf(record.panelId) ?? null;
+      for (const record of [...this.#records.values(), ...this.#legacy.values()]) {
+        const dock = model.dockOf(record.panelId ?? record.key) ?? null;
         if (dock === record.dock) continue;
         const before = record.dock;
         record.dock = dock;
         if (before !== null && dock !== null) record.onDockChange?.(record.facade);
       }
     });
+    this.#bindInterfaceBehavior(given);
   }
 
   // --- what the interface is made of ------------------------------------------
@@ -279,8 +320,26 @@ export class HeliosUI extends EventTarget {
    */
   get ready() { return this.#ready; }
 
-  /** The element the workspace is mounted in, or `null` while it is not in the page. @returns {HTMLElement | null} */
-  get container() { return this.#workspace.parentElement; }
+  /**
+   * The element the interface is mounted in, or `null` while it is not in the
+   * page. With `isolate: true` it is the element the isolation host stands
+   * in, not the host.
+   * @returns {HTMLElement | null}
+   */
+  get container() { return (this.#isolationHost ?? this.#workspace).parentElement; }
+
+  /**
+   * The element whose open shadow root holds the workspace, with
+   * `isolate: true`: a `<div class="helios-ui-isolate">` that fills the
+   * container. `ui.isolationHost.shadowRoot` reaches the elements of the
+   * interface, which `document.querySelector` does not find. `null` without
+   * the option.
+   * @returns {HTMLElement | null}
+   * @example
+   * const ui = new HeliosUI({ helios, isolate: true });
+   * ui.isolationHost.shadowRoot.querySelector('helios-navigation-rail');
+   */
+  get isolationHost() { return this.#isolationHost; }
 
   /** The name of the engine layer the workspace is mounted in. @returns {string} */
   get layerName() { return this.#layerName; }
@@ -288,13 +347,13 @@ export class HeliosUI extends EventTarget {
   /** The registry of this interface. @returns {import('../core/registry.js').UIRegistry} */
   get registry() { return this.#registry; }
 
-  /** The registered panels. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The registered panels. @returns {import('../core/registry.js').UIRegistry['panels']} */
   get panels() { return this.#registry.panels; }
 
   /**
    * The tools: `register({ id, group, label, icon, run })` adds a button to
    * every toolbar that shows the group.
-   * @returns {import('../core/registry.js').RegistryCollection}
+   * @returns {import('../core/registry.js').UIRegistry['tools']}
    */
   get tools() { return this.#registry.tools; }
 
@@ -348,25 +407,25 @@ export class HeliosUI extends EventTarget {
    */
   get documents() { return this.#documents; }
 
-  /** The control classes by the type of a setting, and by name. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The control classes by the type of a setting, and by name. @returns {import('../core/registry.js').UIRegistry['controls']} */
   get controls() { return this.#registry.controls; }
 
-  /** The component classes by role: `'dialog'`, `'window'`, `'notice'`, `'menu'`. Replace one to change what the interface creates. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The component classes by role: `'dialog'`, `'window'`, `'notice'`, `'menu'`. Replace one to change what the interface creates. @returns {import('../core/registry.js').UIRegistry['components']} */
   get components() { return this.#registry.components; }
 
-  /** The analysis methods. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The analysis methods. @returns {import('../core/registry.js').UIRegistry['analysis']} */
   get analysis() { return this.#registry.analysis; }
 
-  /** The network generators. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The network generators. @returns {import('../core/registry.js').UIRegistry['generators']} */
   get generators() { return this.#registry.generators; }
 
-  /** The themes by name. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The themes by name. @returns {import('../core/registry.js').UIRegistry['themes']} */
   get themes() { return this.#registry.themes; }
 
-  /** The texts of the interface by key: `set({ 'panel.close': 'Dismiss {name}' })` replaces some. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The texts of the interface by key: `set({ 'panel.close': 'Dismiss {name}' })` replaces some. @returns {import('../core/registry.js').UIRegistry['strings']} */
   get strings() { return this.#registry.strings; }
 
-  /** The icons by name. @returns {import('../core/registry.js').RegistryCollection} */
+  /** The icons by name. @returns {import('../core/registry.js').UIRegistry['icons']} */
   get icons() { return this.#registry.icons; }
 
   /**
@@ -412,7 +471,7 @@ export class HeliosUI extends EventTarget {
   /**
    * The named arrangements: `register({ id, name, caption?, panels })` adds
    * one to the "Arrange workspace" dialog, and `arrange(id)` applies it.
-   * @returns {import('../core/registry.js').RegistryCollection}
+   * @returns {import('../core/registry.js').UIRegistry['arrangements']}
    */
   get arrangements() { return this.#registry.arrangements; }
 
@@ -498,7 +557,7 @@ export class HeliosUI extends EventTarget {
    */
   arrange(arrangement) {
     this.#assertAlive();
-    this.#workspace.arrange(arrangement);
+    this.#workspace.arrange(this.#renamed(arrangement, 'ui.arrange()'));
     return this;
   }
 
@@ -538,7 +597,10 @@ export class HeliosUI extends EventTarget {
    */
   open(id, options) {
     this.#assertAlive();
-    return this.#workspace.open(id, options);
+    const entry = this.#legacyName(id, 'ui.open()');
+    if (!entry) return this.#workspace.open(id, options);
+    const wanted = options && typeof options === 'object' ? options : {};
+    return this.#workspace.open(entry.section ?? entry.id, entry.tab && !entry.section && wanted.tab === undefined ? { ...wanted, tab: entry.tab } : wanted);
   }
 
   /**
@@ -734,11 +796,7 @@ export class HeliosUI extends EventTarget {
    */
   createPanel(options) {
     this.#assertAlive();
-    // A page that names no preset and creates its panels itself has panels alone, as in 0.12.
-    if (this.#undecided) this.#settle(true);
-    else if (this.#defaulted) {
-      warnOnce('ui-preset:late-panel', `Helios UI: createPanel was called on an interface that has the "${DEFAULT_PRESET}" preset, because no preset was named and no panel was created in the task that constructed it. The panel opens in that workspace. Pass preset: "${LEGACY_PRESET}" to HeliosUI for panels alone, as in 0.12, or preset: "${DEFAULT_PRESET}" when the workspace is what is meant.`);
-    }
+    this.#begin('createPanel');
     const id = options?.id;
     if (typeof id !== 'string' || !id.trim()) throw new TypeError('Helios UI: createPanel needs an id.');
     if (this.#records.has(id)) throw new Error(`Helios UI: a panel with the id "${id}" exists already.`);
@@ -785,7 +843,13 @@ export class HeliosUI extends EventTarget {
       minWidth: least,
       onDockChange: typeof options.onDockChange === 'function' ? options.onDockChange : null,
     };
-    record.facade = new PanelFacade({ id, panel, body, host: this.#facadeHost(record), onDestroy: options.onDestroy ?? null });
+    record.facade = new PanelFacade({
+      id,
+      panel,
+      body,
+      host: panelFacadeHost(this, { key: panelId, panel: () => panel, minWidth: least, destroy: () => this.#endPanel(record) }),
+      onDestroy: options.onDestroy ?? null,
+    });
     this.#records.set(id, record);
 
     // Registering the panel opens it where a restored session had it. Otherwise it opens where the call says.
@@ -795,7 +859,7 @@ export class HeliosUI extends EventTarget {
       model.setPinned(panelId, true);
     } else {
       const mode = typeof options.dock === 'string' && options.dock.trim() ? options.dock.trim() : 'free';
-      const place = placeOf(mode);
+      const place = legacyDockPlace(mode);
       const at = place === 'float'
         ? {
           x: Number.isFinite(options.position?.x) ? Number(options.position.x) : EDGE,
@@ -816,7 +880,11 @@ export class HeliosUI extends EventTarget {
    */
   panel(id) {
     const record = this.#records.get(id) ?? this.#recordOf(id);
-    return this.#workspace.panel(record ? record.panelId : id);
+    if (record) return this.#workspace.panel(record.panelId);
+    const made = this.#legacy.get(id);
+    if (made) return this.#workspace.panel(made.key);
+    const entry = legacyPanelName(id);
+    return this.#workspace.panel(entry ? (entry.section ?? entry.id) : id);
   }
 
   /**
@@ -825,10 +893,16 @@ export class HeliosUI extends EventTarget {
    */
   destroy() {
     if (this.#destroyed) return;
-    for (const record of [...this.#records.values()]) record.facade.destroy();
+    for (const record of [...this.#records.values(), ...this.#legacy.values()]) record.facade.destroy();
+    releaseStateHelpers(this);
+    if (this.helios?.behaviors?.ui === this) this.helios.behaviors.setUI?.(null);
+    this.#interfaceBehavior?.bindUI?.(null);
+    this.#interfaceBehavior = null;
     this.#destroyed = true;
     this.#stopDocuments?.();
     this.#stopDocuments = null;
+    this.#releaseConfirmations?.();
+    this.#releaseConfirmations = null;
     this.#documents?.destroy();
     this.#documents = null;
     this.#undecided = null;
@@ -837,6 +911,319 @@ export class HeliosUI extends EventTarget {
     if (this.#layered) this.helios?.layers?.removeLayer?.(this.#layerName);
     this.#workspace.unscope();
     this.#workspace.remove();
+    this.#isolationHost?.remove();
+  }
+
+  // --- the engine's contract ---------------------------------------------------------
+
+  /**
+   * The state of the interface, for a session: `{ theme, arrangement,
+   * interface }`, with the panels and the order of the side docks also in the
+   * shape 0.12 wrote (`panels`, `dockOrder`), so that 0.12 restores it. In
+   * that part a panel a 0.12 factory made is named by its 0.12 id.
+   * @returns {{ theme: string, arrangement: object, interface: object, panels: Record<string, { id: string, dock: string, position: { x: number, y: number }, lastFreePosition: { x: number, y: number }, width: number | null, collapsed: boolean }>, dockOrder: { left: string[], right: string[] } }}
+   * @example
+   * const saved = ui.serializeState();
+   * // ... later, or in another page
+   * ui.restoreState(saved);
+   */
+  serializeState() {
+    return serializeState(this, { legacyIdOf: (key) => this.#legacyIdOf(key), behavior: this.#interfaceBehavior });
+  }
+
+  /**
+   * Applies a state `serializeState()` wrote, in this version or in 0.12:
+   * `{ theme, arrangement, interface }`, or `{ theme, panels, dockOrder,
+   * interface }`. The panels of the 0.12 shape are read under their 0.12 ids
+   * (`helios-ui-layout`), their 0.12 names, or the ids they have now. A theme
+   * is applied when it is not the one shown.
+   * @param {object} [state]
+   * @returns {this}
+   */
+  restoreState(state = {}) {
+    this.#assertAlive();
+    restoreState(this, state, { keyOf: (id) => this.#keyOfLegacy(id), behavior: this.#interfaceBehavior });
+    return this;
+  }
+
+  /**
+   * The engine's `InterfaceBehavior` this interface is bound to. One the
+   * instance does not have yet is attached when this is first read.
+   * @returns {object | null} `null` without a Helios instance.
+   */
+  get interfaceBehavior() {
+    if (!this.#interfaceBehavior && !this.#destroyed && typeof this.helios?.useBehavior === 'function') {
+      const behavior = this.helios.useBehavior('interface');
+      if (behavior) this.#adoptInterfaceBehavior(behavior);
+    }
+    return this.#interfaceBehavior;
+  }
+
+  /**
+   * The width the interface behavior decides its mode from: of the element
+   * the workspace is mounted in, else of the workspace, of the canvas, or of
+   * the window.
+   * @returns {number} Width in CSS pixels; 0 when nothing has one.
+   */
+  getViewportWidth() {
+    return getViewportWidth(this);
+  }
+
+  /**
+   * Takes the state the interface behavior publishes. With the breakpoints of
+   * the behavior in the option `interface`, and no `layout`, its mode sets the
+   * layout mode: `fullscreen` is `phone`, `desktop` and `compact` are
+   * `desktop`. Otherwise the workspace decides the layout from its own box
+   * and reports it to the behavior, whose mode is then the one that goes with
+   * the layout. The mode is kept on the workspace as `data-interface-mode`.
+   * @param {{ mode?: 'desktop' | 'compact' | 'fullscreen', dockSide?: string, controlsOpen?: boolean, activePanelId?: string | null, focused?: boolean, interfaceVisible?: boolean }} [state]
+   * @returns {this}
+   */
+  applyInterfaceBehaviorState(state = {}) {
+    if (!this.#destroyed) applyInterfaceBehaviorState(this, state, this.#drivesLayout);
+    return this;
+  }
+
+  // --- deprecated: the 0.12 surface (14, sections 4 to 8) ------------------------------
+
+  /**
+   * The option `styles` as it was given: `'default'` when none was.
+   * @deprecated The elements of the library always adopt their style sheets.
+   * @returns {'default' | boolean | null | string}
+   */
+  get styles() {
+    deprecateOn(this, 'ui.styles', '');
+    return this.#styles;
+  }
+
+  /**
+   * Whether setting marks are drawn: `false` when the option `marks` (or
+   * `persistenceIndicators`) was `false`.
+   * @deprecated Read the option `marks`.
+   * @returns {boolean}
+   */
+  get persistenceIndicators() {
+    deprecateOn(this, 'ui.persistenceIndicators', 'the option marks');
+    return this.#marks;
+  }
+
+  /**
+   * The 0.12 panel manager, over the arrangement and the panels of this
+   * interface: `getPanel(id)` finds a panel a factory or `createPanel` made
+   * by the id it was made with.
+   * @deprecated Use `ui.arrangement`, `ui.panel(id)` and `ui.insets`.
+   * @returns {PanelManagerFacade}
+   */
+  get panelManager() {
+    deprecateOn(this, 'ui.panelManager', 'ui.arrangement, ui.panel(id) and ui.insets');
+    this.#panelManager ??= new PanelManagerFacade(this, this.#legacyPanels());
+    return this.#panelManager;
+  }
+
+  /**
+   * Registers a value with the state manager of the instance, with the scope
+   * and the delay 0.12 gave its path.
+   * @deprecated Use `helios.states.register(owner, prefix, entries)`.
+   * @param {string} path - A state path.
+   * @param {{ defaultValue?: *, scope?: string, type?: string, label?: string, controller?: string, debounceMs?: number }} [options]
+   * @returns {(() => void) | null} What undoes the registration; `null` without a state manager.
+   */
+  registerStateControl(path, options = {}) {
+    deprecateOn(this, 'ui.registerStateControl()', 'helios.states.register(owner, prefix, entries)');
+    return registerStateControl(this, path, options);
+  }
+
+  /**
+   * Writes a value through the state manager of the instance.
+   * @deprecated Use `ui.settings.set(path, value, options)`.
+   * @param {string} path - A state path.
+   * @param {*} value
+   * @param {{ scope?: string, source?: string, reason?: string, autosave?: boolean, applyBinding?: boolean, debounceMs?: number, journal?: boolean, trackOverride?: boolean }} [options]
+   * @returns {*} What the state manager returned; `null` without one.
+   */
+  writeStateControl(path, value, options = {}) {
+    deprecateOn(this, 'ui.writeStateControl()', 'ui.settings.set(path, value, options)');
+    return writeStateControl(this, path, value, options);
+  }
+
+  /**
+   * A setting mark for a state path, or, with `options.mode: 'scope'`, for
+   * every key under a prefix. It shows the state once it is inside the
+   * interface (in a panel, or in an element given to `ui.scope()`).
+   * @deprecated Use a `helios-setting-mark` element with `key` (and `scope` for a prefix).
+   * @param {string} [path=''] - The state path, or the prefix.
+   * @param {string | null} [scope=null] - The prefix the mark covers, when it is not `path`.
+   * @param {{ mode?: 'scope', register?: boolean, defaultValue?: *, persistenceScope?: string, debounceMs?: number }} [options]
+   * @returns {HTMLElement | null} The mark; `null` with `marks: false`.
+   */
+  createStateIndicator(path = '', scope = null, options = {}) {
+    deprecateOn(this, 'ui.createStateIndicator()', 'a helios-setting-mark element with key');
+    return createStateIndicator(this, path, scope, options, this.#marks);
+  }
+
+  /**
+   * A `UIAttribute` over an accessor of the engine. Its value is the setting
+   * the accessor is registered under (`nodeSizeScale`:
+   * `behaviors.appearance.nodeSizeScale`), so the mark, reset and saving
+   * behave as for a bound control. An accessor with no setting is bound
+   * directly, and the engine event `ui:binding-change` keeps it current.
+   * @deprecated Bind a control to the settings key: `<helios-setting key="behaviors.appearance.nodeSizeScale">`, or `ui.settings.get(key)` and `ui.settings.set(key, value)`.
+   * @param {string} accessorName - The name of the accessor method: `'nodeSizeScale'`.
+   * @param {object} [options] - `id`, `label`, `type`, `defaultValue`, `readOnly`, `min`, `max`, `step`, `domain`, `recommendedRange`, `meta`, `persistenceScope`, `persistenceDebounceMs`.
+   * @returns {import('../compat/UIAttribute.js').UIAttribute}
+   * @throws {Error} Without an instance, or for a name that is not an accessor.
+   */
+  bindHeliosAccessor(accessorName, options = {}) {
+    deprecateOn(this, 'ui.bindHeliosAccessor()', 'the settings key of the accessor, with ui.settings or a control with key');
+    return bindHeliosAccessor(this, accessorName, options);
+  }
+
+  /**
+   * A `UIAttribute` over an accessor of a behavior: its value is the setting
+   * `behaviors.<id>.<name>`, or the accessor when no such setting exists.
+   * @deprecated Bind a control to the settings key `behaviors.<id>.<name>`.
+   * @param {object} behavior - A behavior of the instance.
+   * @param {string} accessorName - The name of its accessor method.
+   * @param {object} [options] - As for `bindHeliosAccessor`, and `persistencePath`.
+   * @returns {import('../compat/UIAttribute.js').UIAttribute}
+   * @throws {Error} For a name that is not an accessor of the behavior.
+   */
+  bindBehaviorAccessor(behavior, accessorName, options = {}) {
+    deprecateOn(this, 'ui.bindBehaviorAccessor()', 'the settings key behaviors.<id>.<name>, with ui.settings or a control with key');
+    return bindBehaviorAccessor(this, behavior, accessorName, options);
+  }
+
+  /**
+   * Shows a panel of the host's whose content is a `TabbedPanel`: a tab bar
+   * over the tabs it is given. A call in the task that constructed an
+   * interface that named no preset gives it the `panels` preset.
+   * @deprecated Register a view with tabs: `ui.panels.register({ id, name, tabs, render })`, then `ui.open(id)`.
+   * @param {object} [options] - As for `createPanel` (`id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `icon`, `onDestroy`), and `tabs` (`[{ id, title, icon, content }]`), `activeId`, `barRight`, `variant`, `onActiveChanged`.
+   * @returns {PanelFacade} The panel object; its `tabs` is the `TabbedPanel`.
+   * @throws {TypeError} Without an id.
+   */
+  createTabbedPanel(options = {}) {
+    return createTabbedPanel(this, (name, instead) => deprecateOn(this, name, instead), options);
+  }
+
+  /**
+   * Opens the Scene panel, and, unless `includeDataPanel` is `false`, the
+   * Network data panel with the Export and Workspace panels collapsed beside
+   * it, where the 0.12 Scene and Data panels were.
+   * @deprecated Use `ui.open('scene')` and `ui.open('data')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`; `includeDataPanel`, `dataPanelId`, `dataPanelTitle`, `dataPanelPosition`, `dataPanelDock`; `showNetworkFileActions: false` takes the capability `files` away, `showPersistenceSync: false` the capability `sync`, `showSessionTab: false` the capability `sessions`.
+   * @returns {PanelFacade} The object of the Scene panel; its `dataPanel` is the object of the Data panel.
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createDemoPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'demo', options);
+  }
+
+  /**
+   * Opens the Mapping & style panel where the 0.12 Mappers panel was.
+   * @deprecated Use `ui.open('mapping')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createMappersPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'mappers', options);
+  }
+
+  /**
+   * Opens the Layout panel where the 0.12 Layout panel was.
+   * @deprecated Use `ui.open('layout')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createLayoutPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'layout', options);
+  }
+
+  /**
+   * Opens the section Legends of the Mapping & style panel as a panel of its
+   * own, where the 0.12 Legends panel was.
+   * @deprecated Use `ui.open('legends')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createLegendsPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'legends', options);
+  }
+
+  /**
+   * Opens the section Camera of the Scene panel as a panel of its own, where
+   * the 0.12 Camera panel was.
+   * @deprecated Use `ui.open('camera')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createCameraPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'camera', options);
+  }
+
+  /**
+   * Opens the Inspect & select panel at its Selection tab, where the 0.12
+   * Selection panel was. With `createInspectorPanel` it gives a second object
+   * over the same panel.
+   * @deprecated Use `ui.open('inspect', { tab: 'select' })`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createSelectionPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'selection', options);
+  }
+
+  /**
+   * Opens the Inspect & select panel at its Inspector tab, where the 0.12
+   * Inspector panel was. With `createSelectionPanel` it gives a second object
+   * over the same panel.
+   * @deprecated Use `ui.open('inspect', { tab: 'inspect' })`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createInspectorPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'inspector', options);
+  }
+
+  /**
+   * Opens the section Filters of the Inspect & select panel as a panel of its
+   * own, where the 0.12 Filter panel was.
+   * @deprecated Use `ui.open('filters')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed`, `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createFilterPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'filter', options);
+  }
+
+  /**
+   * Opens the Analyze panel, collapsed, where the 0.12 Metrics panel was.
+   * @deprecated Use `ui.open('analyze')`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed` (default `true`), `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createMetricsPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'metrics', options);
+  }
+
+  /**
+   * Sets the capability `debug` and opens the Workspace panel at its History
+   * tab with Diagnostics open, collapsed, where the 0.12 Debug panel was.
+   * @deprecated Use `ui.capabilities.set('debug', true)` and `ui.open('workspace', { tab: 'debug' })`.
+   * @param {object} [options] - `id`, `title`, `position`, `dock`, `width`, `minWidth`, `collapsed` (default `true`), `onDestroy`, `onDockChange`.
+   * @returns {PanelFacade}
+   * @throws {Error} When the interface is not in the page, or the panel cannot be shown.
+   */
+  createDebugPanel(options = {}) {
+    return createLegacyPanel(this, this.#legacyPanels(), 'debug', options);
   }
 
   // --- inside --------------------------------------------------------------------
@@ -882,6 +1269,13 @@ export class HeliosUI extends EventTarget {
     }
     if (this.#destroyed) return;
     workspace.documents = controller;
+    // A network file dropped on the canvas becomes a document, as one opened from the menu does: the engine hands
+    // the file over and neither asks nor loads (the document that was shown is kept in the list).
+    if (typeof this.helios?.setHostHooks === 'function') {
+      this.#releaseConfirmations = this.helios.setHostHooks({
+        openNetworkFile: ({ source }) => workspace.commands.run('workspace.open', { file: source }),
+      });
+    }
     // The network of the host is shown, as the session of this visit: the work of an earlier visit is offered, not
     // opened. It is not part of the start, so a storage that cannot answer leaves the interface ready.
     if (own !== null && own !== '' && controller.current()?.id === String(own)) {
@@ -919,7 +1313,7 @@ export class HeliosUI extends EventTarget {
     const page = workspace.ownerDocument;
     let touched = false;
     const touch = (event) => {
-      if (!notice.contains(event.target)) touched = true;
+      if (!notice.contains(event.composedPath()[0] ?? event.target)) touched = true;
     };
     page.addEventListener('pointerdown', touch, { capture: true, passive: true, signal });
     page.addEventListener('keydown', touch, { capture: true, passive: true, signal });
@@ -938,7 +1332,7 @@ export class HeliosUI extends EventTarget {
   // The properties of the workspace that a preset decides, with the options of the host over them.
   #parts(preset, given, quick) {
     const listed = given.panels !== undefined ? given.panels : preset.panels;
-    this.#allowed = listed === false ? [] : Array.isArray(listed) ? listed.map((id) => registryId(id)) : null;
+    this.#allowed = listed === false ? [] : this.#listedPanels(listed);
     const presetToolbar = preset.toolbar && typeof preset.toolbar === 'object' ? preset.toolbar : null;
     const quickToolbar = preset.toolbar === false && given.toolbar === undefined ? false
       : !quick ? presetToolbar
@@ -958,7 +1352,7 @@ export class HeliosUI extends EventTarget {
     return {
       // A workspace without a frame is what the element calls "none", whatever the preset is named.
       preset: preset.frame === false ? 'none' : preset.id,
-      defaultArrangement: given.arrangement ?? preset.arrangement ?? null,
+      defaultArrangement: given.arrangement ?? this.#arrangementFor(preset.arrangement ?? null, given.panels),
       // A panel the host made itself may always open.
       allowedPanels: this.#allowed ? (id) => this.#allows(id) : null,
       files: given.files && typeof given.files === 'object' ? given.files : null,
@@ -988,6 +1382,31 @@ export class HeliosUI extends EventTarget {
     Object.assign(this.#workspace, parts);
   }
 
+  // The ids the option `panels` lets open: those of the new library, and the 0.12 and mockup names as the ids and
+  // sections they have now (14, section 6.2). `null` for every panel.
+  #listedPanels(listed) {
+    if (listed === true) return null;
+    const list = legacyPanelList(listed);
+    if (!list) return null;
+    const ids = [];
+    for (const { name, key, entry } of list) {
+      if (entry && !entry.current) deprecate(`The panel name "${name}" (in the option panels)`, `"${key}"`, { mode: this.constructor.deprecations });
+      ids.push(entry ? key : registryId(key), ...(entry?.also ?? []));
+    }
+    return [...new Set(ids)];
+  }
+
+  // The default arrangement of an interface whose option `panels` lists panels: the preset's, when it shows one of
+  // them; else the first listed panel in the right dock (14, section 2).
+  #arrangementFor(arrangement, listed) {
+    const allowed = this.#allowed;
+    if (arrangement === null || !allowed?.length || listed === undefined || listed === false) return arrangement;
+    const spec = typeof arrangement === 'string' ? this.#registry.arrangements.get(arrangement) : arrangement;
+    const keys = Array.isArray(spec?.panels) ? spec.panels.map((item) => item?.key) : [];
+    if (keys.some((key) => this.#allows(key))) return arrangement;
+    return { panels: [{ key: allowed[0], dock: 'right' }] };
+  }
+
   // Whether the option `panels` lists a panel, or the panel of a section. A panel the host created is its own.
   #allows(id) {
     if (this.#recordOf(id)) return true;
@@ -997,9 +1416,16 @@ export class HeliosUI extends EventTarget {
     return Boolean(owner) && allowed.includes(owner);
   }
 
-  #mount(container) {
+  #mount(container, isolate) {
+    // Isolated, the workspace stands in the shadow root of one host, and the host goes where the workspace would.
+    let placed = this.#workspace;
+    if (isolate) {
+      this.#isolationHost = createIsolationHost(this.#document);
+      this.#isolationHost.shadowRoot.append(this.#workspace);
+      placed = this.#isolationHost;
+    }
     if (container) {
-      container.append(this.#workspace);
+      container.append(placed);
       const view = this.#document.defaultView;
       if (view?.getComputedStyle?.(container).position === 'static') {
         warnOnce('ui-container-static', 'Helios UI: the container of the interface is not positioned, so the interface fills the nearest positioned element around it. Give the container "position: relative".');
@@ -1011,16 +1437,29 @@ export class HeliosUI extends EventTarget {
     if (layers.layers?.has?.(this.#layerName)) {
       throw new Error(`Helios UI: this Helios instance has a layer named "${this.#layerName}" already. An instance has one interface: destroy the first, or give this one a container.`);
     }
-    layers.addLayer(this.#layerName, this.#workspace);
+    layers.addLayer(this.#layerName, placed);
     this.#layered = true;
   }
 
   #readDeprecatedOptions(given) {
-    const note = (name, instead) => deprecate(name, instead, { mode: this.constructor.deprecations });
+    const note = (name, instead, options) => deprecate(name, instead, { ...options, mode: this.constructor.deprecations });
     if (Object.hasOwn(given, 'allowDrag')) note('The option allowDrag of HeliosUI', 'arrangeable');
+    if (Object.hasOwn(given, 'persistenceIndicators')) note('The option persistenceIndicators of HeliosUI', 'marks');
+    if (Object.hasOwn(given, 'labelColumn')) {
+      if (labelColumnOf(given.labelColumn)) note('The option labelColumn of HeliosUI', 'the token --helios-ui-label-col');
+      else note('The option labelColumn of HeliosUI with a value that is not a length', 'the token --helios-ui-label-col', { ignored: true });
+    }
+    // The elements of the library adopt their style sheets themselves (14, section 4).
+    if (Object.hasOwn(given, 'styles') && (given.styles === false || given.styles === null)) {
+      warnOnce('ui-option:styles', `Helios UI: the option styles: ${given.styles} of HeliosUI is ignored: the elements of the interface always adopt their style sheets. Style them with the --helios-ui-* tokens.`);
+    }
+    const behavior = interfaceOptions(given);
+    for (const name of Object.keys(behavior ?? {})) {
+      if (INTERFACE_LAYOUT_OPTIONS.includes(name)) continue;
+      note(`The option interface.${name} of HeliosUI`, '', { ignored: true });
+    }
     for (const name of Object.keys(given)) {
-      if (APPLIED.includes(name) || name === 'allowDrag') continue;
-      if (SAME_AS_DEFAULT[name]?.(given[name])) continue;
+      if (APPLIED.includes(name) || DEPRECATED_OPTIONS.includes(name)) continue;
       warnOnce(`ui-option:${name}`, `Helios UI: the option "${name}" of HeliosUI is not applied in this version of the interface.`);
     }
   }
@@ -1033,58 +1472,127 @@ export class HeliosUI extends EventTarget {
     return null;
   }
 
-  // What the 0.12 panel object asks: all of it goes through the arrangement.
-  #facadeHost(record) {
-    const { panelId } = record;
-    const model = () => this.#workspace.arrangement;
-    // A panel that an arrangement closed is shown again before it is placed.
-    const shown = () => {
-      if (!model().isOpen(panelId)) model().open(panelId, { pin: true });
+  // Ends a panel createPanel made: the arrangement forgets it, the page loses its element, and the id is free again.
+  #endPanel(record) {
+    if (this.#records.get(record.id) !== record) return;
+    this.#records.delete(record.id);
+    this.#workspace.arrangement.forget(record.panelId);
+    record.panel.remove();
+    this.#registry.panels.unregister(record.panelId);
+  }
+
+  // What every call that creates a panel the 0.12 way does first. A page that names no preset and creates its
+  // panels in the task that constructed the interface has panels alone, as in 0.12 (14, section 2).
+  #begin(method) {
+    if (this.#undecided) {
+      this.#settle(true);
+    } else if (this.#defaulted) {
+      warnOnce('ui-preset:late-panel', `Helios UI: ${method} was called on an interface that has the "${DEFAULT_PRESET}" preset, because no preset was named and no panel was created in the task that constructed it. The panel opens in that workspace. Pass preset: "${LEGACY_PRESET}" to HeliosUI for panels alone, as in 0.12, or preset: "${DEFAULT_PRESET}" when the workspace is what is meant.`);
+    }
+  }
+
+  // An earlier panel name given by code: what it stands for, after its notice. `null` for an id of this version.
+  #legacyName(id, where) {
+    const entry = legacyPanelName(id);
+    if (!entry || entry.current) return null;
+    deprecate(`The panel name "${id}" (in ${where})`, entry.instead, { mode: this.constructor.deprecations });
+    return entry;
+  }
+
+  // An arrangement given by code, with the earlier names of its panels as the ids they have now.
+  #renamed(arrangement, where) {
+    if (!arrangement || typeof arrangement !== 'object' || !Array.isArray(arrangement.panels)) return arrangement;
+    let changed = false;
+    const panels = arrangement.panels.map((item) => {
+      const entry = item && typeof item === 'object' ? this.#legacyName(item.key, where) : null;
+      if (!entry) return item;
+      changed = true;
+      return { ...item, key: entry.section ?? entry.id, ...(entry.tab && !entry.section && item.tab === undefined ? { tab: entry.tab } : {}) };
+    });
+    return changed ? { ...arrangement, panels } : arrangement;
+  }
+
+  // The interface behavior of the instance: bound to this interface, as in 0.12. With options of the host it is
+  // attached now, and the breakpoints among them decide the layout mode; else it is attached when it is first asked
+  // for, or found when the instance has one.
+  #bindInterfaceBehavior(given) {
+    const helios = this.helios;
+    if (!helios) return;
+    helios.behaviors?.setUI?.(this);
+    const options = interfaceOptions(given);
+    const forced = given.layout === 'desktop' || given.layout === 'phone';
+    this.#drivesLayout = !forced && Boolean(options) && INTERFACE_LAYOUT_OPTIONS.some((name) => options[name] !== undefined);
+    const behavior = options ? (helios.useBehavior?.('interface', options) ?? null) : (helios.behaviors?.get?.('interface') ?? null);
+    if (behavior) this.#adoptInterfaceBehavior(behavior);
+    // The behavior is told the size of the interface when it changes, and when the interface first has one.
+    this.#workspace.addEventListener('helios-layout-change', (event) => {
+      if (event.target === this.#workspace) this.#reportLayout();
+    });
+    this.#ready.then(() => this.#reportLayout());
+  }
+
+  #adoptInterfaceBehavior(behavior) {
+    this.#interfaceBehavior = behavior;
+    behavior.bindUI?.(this);
+    this.#reportLayout();
+  }
+
+  // Tells the interface behavior the size of the interface. With the host's breakpoints the behavior decides
+  // its mode from the width, and that mode sets the layout. Otherwise the workspace decides its layout from
+  // its own box, and the behavior publishes the mode that goes with it: `phone` is its `fullscreen`, a narrow
+  // desktop its `compact` (14, section 11), so that the two never disagree (01, section 12.2).
+  #reportLayout() {
+    const behavior = this.#interfaceBehavior;
+    const layout = this.#workspace.layout;
+    if (!behavior || !layout || this.#destroyed) return;
+    if (this.#drivesLayout) {
+      behavior.setViewportSize(this.getViewportWidth(), layout.height, { silent: true });
+      return;
+    }
+    const mode = layout.mode === 'phone' ? 'fullscreen' : (layout.narrow ? 'compact' : 'desktop');
+    behavior.setViewportSize(layout.width, layout.height, { mode, silent: true });
+  }
+
+  // What the 0.12 factories are given: how they report themselves and where the panels they made are kept.
+  #legacyPanels() {
+    if (this.#legacyHost) return this.#legacyHost;
+    this.#legacyHost = {
+      note: (name, instead, options) => deprecateOn(this, name, instead, options),
+      begin: (method) => this.#begin(method),
+      made: (name) => this.#made.get(name) ?? null,
+      remember: (name, facade) => { this.#made.set(name, facade); },
+      add: (record) => {
+        this.#legacy.delete(record.id);
+        this.#legacy.set(record.id, { ...record, dock: this.#workspace.arrangement.dockOf(record.key) ?? null });
+      },
+      remove: (id, facade) => {
+        if (this.#legacy.get(id)?.facade === facade) this.#legacy.delete(id);
+        for (const [name, made] of this.#made) if (made === facade) this.#made.delete(name);
+      },
+      find: (id) => {
+        const own = this.#records.get(id) ?? this.#recordOf(id);
+        if (own) return own.facade;
+        const made = this.#legacy.get(id);
+        if (made) return made.facade;
+        // A panel by the id it has now: the last object made over it.
+        const records = [...this.#legacy.values()].filter((record) => record.key === id || record.key === legacyPanelName(id)?.section || record.key === legacyPanelName(id)?.id);
+        return records.at(-1)?.facade ?? null;
+      },
+      list: () => [...new Set([...[...this.#records.values()].map((record) => record.facade), ...[...this.#legacy.values()].map((record) => record.facade)])],
     };
-    // Where the panel is in the workspace: its window, or its place in a dock. A panel that is not shown is at the corner.
-    const placeOfPanel = () => {
-      const panel = record.panel;
-      const frame = panel.parentElement instanceof HeliosWindow ? panel.parentElement : panel;
-      if (!frame.isConnected) return { x: 0, y: 0 };
-      const origin = this.#workspace.getBoundingClientRect();
-      const box = frame.getBoundingClientRect();
-      return { x: Math.round(box.left - origin.left), y: Math.round(box.top - origin.top) };
-    };
-    return {
-      dock: () => {
-        const dock = model().dockOf(panelId);
-        return dock === 'left' || dock === 'right' || dock === 'top' || dock === 'bottom' ? dock : 'free';
-      },
-      position: () => placeOfPanel(),
-      lastFreePosition: () => {
-        const state = model().panel(panelId);
-        return Number.isFinite(state?.x) && Number.isFinite(state?.y) ? { x: state.x, y: state.y } : placeOfPanel();
-      },
-      minWidth: () => record.minWidth,
-      draggable: () => this.#arrangeable && record.panel.arrangeable,
-      moveTo: (x, y) => {
-        shown();
-        model().move(panelId, 'float', { x, y });
-      },
-      resizeTo: (width) => {
-        const dock = model().dockOf(panelId);
-        const wanted = Math.max(record.minWidth, width);
-        if (dock === 'float') model().resizeWindow(panelId, { width: wanted });
-        else if (dock === 'left' || dock === 'right') model().resizeSide(dock, wanted);
-      },
-      setDock: (mode) => {
-        shown();
-        model().move(panelId, placeOf(mode));
-      },
-      destroy: () => {
-        if (this.#records.get(record.id) !== record) return;
-        this.#records.delete(record.id);
-        // The arrangement forgets the panel, the page loses its element, and the id is free again.
-        model().forget(panelId);
-        record.panel.remove();
-        this.#registry.panels.unregister(panelId);
-      },
-      note: (name, instead, options = {}) => deprecate(name, instead, { ...options, mode: this.constructor.deprecations }),
-    };
+    return this.#legacyHost;
+  }
+
+  // The 0.12 id the saved state of 0.12 names a panel by: the id a factory gave it, else its id.
+  #legacyIdOf(key) {
+    let id = key;
+    for (const record of this.#legacy.values()) if (record.key === key) id = record.id;
+    for (const record of this.#records.values()) if (record.panelId === key) id = record.id;
+    return id;
+  }
+
+  // The key of a panel the interface made, by the id it was made with.
+  #keyOfLegacy(id) {
+    return this.#legacy.get(id)?.key ?? this.#records.get(id)?.panelId ?? null;
   }
 }

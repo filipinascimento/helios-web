@@ -400,6 +400,26 @@ export const colormaps = {
 };
 
 /**
+ * The key under which `colormaps` lists the colormap a name resolves to: `colormapKey('viridis')` is
+ * `'interpolateViridis'`, as a mapper configuration resolves it ({@link resolveColormap}).
+ *
+ * @public
+ * @apiSection Colormaps
+ * @param {string} name - A key, or a nickname the engine accepts (`viridis`, `d3:RdBu`, `cet:L08-NeonBurst`).
+ * @returns {string|null} The key, or `null` when no colormap has that name.
+ * @example
+ * colormapKey('tableau10'); // 'schemeTableau10'
+ */
+export function colormapKey(name) {
+  if (typeof name !== 'string') return null;
+  return resolveColormap(name)?.name ?? null;
+}
+
+// The interface, which receives `colormaps` from its host and imports nothing from the engine, reads the
+// engine's names through it. Not enumerable: the families stay the only entries.
+Object.defineProperty(colormaps, 'keyOf', { value: colormapKey, enumerable: false });
+
+/**
  * Add a colormap. A mapper configuration, `helios.density()` and every function of this module can then name
  * it, and it is listed in `colormaps.custom`.
  *

@@ -40,6 +40,8 @@ export async function createHelios(container, { renderer = null, mode = '2d', op
     layout: { type: 'static', options: { bounds: [-100, -100, 100, 100] } },
     mode,
     renderer,
+    // The pages of the gallery mount their own parts over the instance; the engine builds no interface of its own.
+    ui: false,
     ...options,
   });
   await helios.ready;

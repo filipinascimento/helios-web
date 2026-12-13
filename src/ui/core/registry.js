@@ -41,6 +41,38 @@ export const KEYED_COLLECTIONS = Object.freeze(['controls', 'components', 'setti
  * registry.panels.register({ id: 'lab.counts', name: 'Counts', render({ body }) { body.textContent = '42'; } });
  */
 export class UIRegistry {
+  // The collections are made in the constructor, from SPEC_COLLECTIONS and KEYED_COLLECTIONS; these declare their types.
+  /** Panel specifications by id. @type {PanelCollection} */
+  panels;
+  /** Tool specifications by id: the buttons of the canvas toolbar. @type {RegistryCollection<import('./toolSpec.js').ToolSpec>} */
+  tools;
+  /** Commands by id. @type {CommandCollection} */
+  commands;
+  /** Arrangements of the docks by id. @type {RegistryCollection<Readonly<import('../components/docks/ArrangementModel.js').ArrangementSpec>>} */
+  arrangements;
+  /** Analysis methods by id. @type {AnalysisCollection} */
+  analysis;
+  /** The ways an attribute drives a visual channel, by id. @type {RegistryCollection<import('../components/editors/channelMethodRegistry.js').ChannelMethod>} */
+  channelMethods;
+  /** Network generators by id. @type {RegistryCollection<Readonly<import('./generatorSpec.js').NetworkGenerator>>} */
+  generators;
+  /** Presets of an interface by id. @type {RegistryCollection<import('../workspace/presets.js').PresetSpec>} */
+  presets;
+  /** Control classes by the type of a setting, and by name. @type {RegistryCollection<typeof import('./HeliosElement.js').HeliosElement>} */
+  controls;
+  /** Component classes by role: `'dialog'`, `'window'`, `'notice'`, `'menu'`. @type {RegistryCollection<typeof import('./HeliosElement.js').HeliosElement>} */
+  components;
+  /** Renderers of the `custom` items of a settings schema, by item id. @type {RegistryCollection<(item: object, context: object) => Node | null>} */
+  settingRenderers;
+  /** Colour palettes by key. @type {RegistryCollection<import('../components/editors/palettes.js').PaletteEntry>} */
+  palettes;
+  /** Icons by name. @type {RegistryCollection<import('./icons.js').IconData>} */
+  icons;
+  /** Texts of the interface by key. @type {RegistryCollection<string>} */
+  strings;
+  /** Themes by name. @type {RegistryCollection<import('../theme/Theme.js').ThemeDefinition>} */
+  themes;
+
   /**
    * @param {{ parent?: UIRegistry | null }} [options]
    */
@@ -48,7 +80,6 @@ export class UIRegistry {
     this.parent = parent;
     for (const name of SPEC_COLLECTIONS) {
       const Own = OWN_CLASS[name];
-      /** @type {RegistryCollection<any>} */
       this[name] = Own
         ? new Own({ parent: parent?.[name] ?? null })
         : new RegistryCollection(name, { parent: parent?.[name] ?? null, prepare: PREPARE[name] ?? null });
@@ -65,3 +96,30 @@ export class UIRegistry {
  * @public
  */
 export const defaultRegistry = new UIRegistry();
+
+/**
+ * Registers a panel in the default registry, which every workspace inherits:
+ * the panel gets a button in the navigation and opens like a built-in one.
+ * `ui.panels.register(spec)` registers for one workspace only.
+ * @public
+ * @param {import('./panelSpec.js').PanelSpec} spec - `{ id, name, … }` with a `view`, a `render` function or a `schema`.
+ * @param {UIRegistry} [registry] - Default: the default registry.
+ * @returns {() => void} Removes the panel.
+ * @throws {TypeError} When the specification is not valid.
+ * @throws {Error} When the id is taken in that registry.
+ * @example
+ * import { registerPanel } from 'helios-web/ui';
+ * registerPanel({
+ *   id: 'network-counts', name: 'Network counts', shortName: 'Counts', group: 'Data',
+ *   render({ body, helios, signal }) {
+ *     const counts = document.createElement('output');
+ *     const update = () => { counts.textContent = `${helios.network.nodeCount} nodes · ${helios.network.edgeCount} edges`; };
+ *     update();
+ *     body.append(counts);
+ *     helios.network.on('topology:changed', update, { signal });
+ *   },
+ * });
+ */
+export function registerPanel(spec, registry = defaultRegistry) {
+  return registry.panels.register(spec);
+}

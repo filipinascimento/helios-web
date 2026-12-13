@@ -6,6 +6,7 @@
  */
 import { DIMENSIONS, DIMENSION_KEY, fitActive, switchDimension } from '../components/bars/canvasActions.js';
 import { readColor, writeColor } from '../components/controls/color.js';
+import { activeElementOf } from '../core/focus.js';
 import { frameThrottle } from '../core/timing.js';
 import { HeliosView } from './HeliosView.js';
 
@@ -50,7 +51,7 @@ const QUALITY_NAMES = Object.freeze({
   high: 'scene.occlusion.quality.high',
   ultra: 'scene.occlusion.quality.ultra',
 });
-const SUPERSAMPLING_NAMES = Object.freeze({ off: 'scene.supersampling.off', auto: 'scene.supersampling.auto', on: 'scene.supersampling.on' });
+const SUPERSAMPLING_NAMES = Object.freeze({ off: 'scene.supersampling.off', auto: 'scene.supersampling.auto', '2x': 'scene.supersampling.on' });
 
 const unit = (vector, fallback) => {
   const [x, y, z] = [Number(vector?.[0]), Number(vector?.[1]), Number(vector?.[2])];
@@ -343,7 +344,22 @@ export class HeliosSceneView extends HeliosView {
       if (control.value !== mode) control.value = mode;
     };
     this.watch([DIMENSION_KEY], sync, signal);
-    return ui.row(this.t('scene.dimension'), control);
+    // The switch is not bound to the key, since a write of the key would not wait for the camera: the mark
+    // of the row follows the key all the same, and restores the default the way a choice is made.
+    const row = ui.row(this.t('scene.dimension'), control, { mark: DIMENSION_KEY });
+    row.addEventListener('helios-before-reset', (event) => {
+      if (event.detail?.key !== DIMENSION_KEY) return;
+      const initial = this.settings?.entry?.(DIMENSION_KEY)?.default;
+      // At the default already (a choice that was made and taken back): the reset of the store forgets the choice.
+      if (!DIMENSIONS.includes(initial) || shown() === initial) return;
+      event.preventDefault();
+      if (event.target?.matches?.(':focus')) control.focus();
+      // The switch reports a failure itself. Once the view has the default, the store forgets the choice.
+      Promise.resolve(control.commit(initial)).then(() => {
+        if (!signal.aborted && this.helios?.mode?.() === initial) this.settings?.reset?.(DIMENSION_KEY);
+      }, () => {});
+    }, { signal });
+    return row;
   }
 
   // Settles when the view has the dimension. In a workspace the command switches, as the toolbar and the
@@ -416,7 +432,7 @@ export class HeliosSceneView extends HeliosView {
     const follow = () => {
       timer = null;
       last = performance.now();
-      if (signal.aborted || row.hidden || control.contains(this.ownerDocument.activeElement)) return;
+      if (signal.aborted || row.hidden || control.contains(activeElementOf(this))) return;
       const value = read();
       if (value !== null && control.value !== value) control.value = value;
     };

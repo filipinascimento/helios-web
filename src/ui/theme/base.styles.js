@@ -8,7 +8,11 @@
  * Specification: docs/ui/spec/02_themes_and_tokens.md, sections 2, 4.2, 6 to 8.
  */
 export const baseStylesText = `
-:where(:root, .helios-ui, [data-helios-theme]) {
+/* \`:root\` is the root of the document; \`:host\`, beside it, the host of a shadow root the sheet is adopted into (an
+   interface made with \`isolate: true\`), where \`:root\` matches nothing. */
+/* A scope without a theme of its own carries \`.helios-ui\` too (a name kept from 0.12) and is left out: it would
+   set the material and the target size back to these values inside a workspace that changed them. */
+:where(:root, .helios-ui:not(.helios-scope), [data-helios-theme]), :host {
   --helios-ui-accent-hover: color-mix(in srgb, var(--helios-ui-accent) 88%, var(--helios-ui-mix-toward));
   --helios-ui-accent-active: color-mix(in srgb, var(--helios-ui-accent) 78%, var(--helios-ui-mix-toward));
   --helios-ui-accent-soft: color-mix(in srgb, var(--helios-ui-accent) 18%, transparent);
@@ -36,7 +40,7 @@ export const baseStylesText = `
   --helios-ui-chrome-bg: var(--helios-ui-bg);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :where(:root, .helios-ui, [data-helios-theme], [data-material="glass"]) {
+  :where(:root, .helios-ui, [data-helios-theme], [data-material="glass"]), :host {
     --helios-ui-surface-bg: color-mix(in srgb, var(--helios-ui-bg-solid) 94%, transparent);
     --helios-ui-surface-filter: none;
     --helios-ui-chrome-bg: color-mix(in srgb, var(--helios-ui-chrome) 94%, transparent);
@@ -61,7 +65,7 @@ export const baseStylesText = `
   --helios-ui-tool-corner: 43px;
 }
 @media (pointer: coarse) {
-  :where(:root, [data-helios-theme]:not([data-layout])) {
+  :where(:root, [data-helios-theme]:not([data-layout])), :host {
     --helios-ui-target-min: var(--helios-ui-touch-target);
     --helios-ui-control-height: 34px;
     --helios-ui-field-height: 34px;
@@ -73,7 +77,7 @@ export const baseStylesText = `
   }
 }
 @media (forced-colors: active) {
-  :where(:root, .helios-ui, [data-helios-theme]) {
+  :where(:root, .helios-ui, [data-helios-theme]), :host {
     --helios-ui-border: CanvasText;
     --helios-ui-border-strong: CanvasText;
     --helios-ui-control-border: CanvasText;

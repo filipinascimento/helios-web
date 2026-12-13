@@ -60,6 +60,8 @@
             mode,
             renderer,
             suppressBrowserGestures,
+            // A pick test of the canvas alone: no interface over it.
+            ui: false,
           });
           await helios.ready;
           helios.renderer?.camera?.setTarget?.([0, 0, 0]);

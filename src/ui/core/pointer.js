@@ -25,7 +25,7 @@ function scopeOf(element) {
  * @param {number} [options.threshold=4] - Pixels of movement before the drag starts.
  * @param {boolean | ((event: PointerEvent) => boolean)} [options.immediate=false] - Start the session at the press, with no threshold: for a track whose thumb jumps to the pointer. A function decides per press.
  * @param {string} [options.touchAction] - A `touch-action` value for the handle. Pass `'none'` to take over touch gestures.
- * @param {(info: { x: number, y: number, event: PointerEvent }) => boolean | void} [options.start] - Return `false` to refuse the drag.
+ * @param {(info: { x: number, y: number, event: PointerEvent, target: EventTarget | null }) => boolean | void} [options.start] - Return `false` to refuse the drag. `target` is what was pressed, as the handle saw it at the press: read it rather than `event.target`, which the browser clears once the press was dispatched when the handle is in a shadow root (an interface made with `isolate: true`).
  * @param {(info: { x: number, y: number, dx: number, dy: number, event: PointerEvent }) => void} [options.move]
  * @param {(info: { x: number, y: number, dx: number, dy: number, cancelled: boolean, reason: 'release' | 'cancel' | 'escape' | 'blur' | 'abort' }) => void} [options.end] - `reason` tells a release from a `pointercancel` (the system took the gesture), Escape, the window losing focus and the owner going away.
  * @param {AbortSignal} [options.signal] - Used in place of `host.signal`.
@@ -77,7 +77,7 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
   };
 
   const begin = (current) => {
-    if (start?.({ x: current.x0, y: current.y0, event: current.downEvent }) === false) {
+    if (start?.({ x: current.x0, y: current.y0, event: current.downEvent, target: current.downTarget }) === false) {
       session = null;
       current.listeners.abort();
       return false;
@@ -123,6 +123,8 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
       scope: null,
       event,
       downEvent: event,
+      // Kept now: the target of an event in a shadow root is cleared when its dispatch ends, before a drag starts.
+      downTarget: event.target,
       listeners,
     };
     const options = { capture: true, signal: listeners.signal };

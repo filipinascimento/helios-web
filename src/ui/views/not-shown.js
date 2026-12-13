@@ -35,4 +35,5 @@ export const NOT_SHOWN_KEYS = Object.freeze({
   'network.persistence.enabled': 'set from code only',
   'positions.persistence.enabled': 'set from code only',
   'positions.persistence.autosave': 'set from code only',
+  'session.autosave': 'driven by the drafts setting (workspace.drafts) through the session catalogue; set from code otherwise',
 });

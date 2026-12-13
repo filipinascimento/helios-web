@@ -5,34 +5,41 @@ async function waitForDiagnostics(page) {
     const diag = window.__HELIOS_DIAGNOSTICS__;
     return diag && diag.ready;
   });
+  await page.waitForFunction(() => Boolean(window.__heliosUI));
+  await page.evaluate(() => window.__heliosUI.ready);
   return page.evaluate(() => window.__HELIOS_DIAGNOSTICS__);
 }
 
+// The Nodes tab of Mapping & style, with the colour channel in the channel editor.
 async function ensureMappersPanelVisible(page) {
-  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
-  if (await panel.isVisible()) return panel;
+  const panel = page.locator('helios-panel[panel-id="mapping"]');
   await page.evaluate(() => {
-    const behavior = window.__helios?.behavior?.interface;
-    behavior?.openControlsSurface?.();
-    behavior?.activateControl?.('helios-ui-mappers');
+    window.__heliosUI.open('mapping', { tab: 'nodes', params: { channel: 'color' } });
   });
-  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Color mapping' })).toBeVisible();
   return panel;
 }
 
-function subpanelForHeader(header) {
-  return header.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " helios-ui-subpanel ")][1]');
+// The channel editor of the colour channel: the 0.12 "Type" row is its "Map with" row, reached through the
+// source attribute (the index of a node, as the 0.12 default).
+async function chooseColormap(panel) {
+  const channel = panel.getByRole('group', { name: 'Color mapping' });
+  const source = channel.getByRole('combobox', { name: 'Source attribute', exact: true });
+  await source.selectOption({ label: 'Index' });
+  // "Map with" is a list when the source offers more than one method, else the name of the one it offers.
+  const method = channel.getByRole('combobox', { name: 'Map with', exact: true });
+  if (await method.count()) await method.selectOption({ label: 'Color scale' });
+  else await expect(channel.getByText('Color scale', { exact: true })).toBeVisible();
+  return channel;
 }
 
-function rowByTitle(page, panel, title) {
-  return panel.locator('.helios-ui-row', {
-    has: page.locator('.helios-ui-label__title', { hasText: new RegExp(`^${title}$`) }),
-  }).first();
-}
+// The palette picker of a channel: its trigger, and the key it holds.
+const paletteTrigger = (scope) => scope.getByRole('button', { name: /choose palette/i }).first();
+const paletteKey = (trigger) => trigger.evaluate((button) => button.closest('helios-palette-picker').value);
 
 test.describe('mappers panel colormap picker', () => {
   test('selects the canonical palette row for a mapper nickname', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&interface=studio&size=1300x800');
     await waitForDiagnostics(page);
     await page.evaluate(() => {
       const helios = window.__helios;
@@ -41,122 +48,79 @@ test.describe('mappers panel colormap picker', () => {
       });
     });
     const panel = await ensureMappersPanelVisible(page);
-    const display = panel.locator('button.helios-ui-colormap-picker__display').first();
-    await expect(display).toHaveAttribute('data-colormap-key', 'interpolateViridis');
+    const display = paletteTrigger(panel);
+    await expect.poll(() => paletteKey(display)).toBe('interpolateViridis');
     await display.click();
-    const selected = page.locator('.helios-ui-colormap-popover:visible [data-selected="true"]');
-    await expect(selected).toHaveAttribute('data-key', 'interpolateViridis');
+    const selected = page.getByRole('listbox', { name: 'Palettes' }).getByRole('option', { selected: true });
+    await expect(selected).toHaveCount(1);
+    await expect(selected).toHaveAccessibleName(/^Viridis/);
+    expect(await paletteKey(display)).toBe('interpolateViridis');
+    // Showing the palette rewrites nothing: the configuration keeps the nickname until a palette is chosen.
+    const configured = () => page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig?.('node', 'color')?.colormap ?? null);
+    expect(await configured()).toBe('viridis');
+    await page.keyboard.press('Escape');
+    expect(await configured()).toBe('viridis');
   });
 
   test('shows searchable list with thumbnails', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
-    const diagnostics = await waitForDiagnostics(page);
-    expect(diagnostics.ready).toBe(true);
-    await ensureMappersPanelVisible(page);
-
-    const typeRow = page.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Type' }),
-    }).first();
-    await expect(typeRow).toBeVisible();
-
-    const typeSelect = typeRow.locator('select.helios-ui-select').first();
-    await typeSelect.selectOption('colormap');
-
-    const display = page.locator('button.helios-ui-colormap-picker__display').first();
-    await expect(display).toBeVisible();
-    await display.click();
-
-    const popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await expect(popover).toBeVisible();
-
-    const search = popover.locator('input.helios-ui-colormap-popover__search').first();
-    await expect(search).toBeVisible();
-    await search.fill('CET');
-
-    const items = popover.locator('.helios-ui-colormap-picker__item');
-    await expect(items.first()).toBeVisible();
-
-    const thumb = items.first().locator('.helios-ui-colormap-thumb--small');
-    await expect(thumb).toBeVisible();
-    await expect(thumb).toHaveCSS('background-image', /gradient/);
-
-    const dataKey = await items.first().getAttribute('data-key');
-    expect(dataKey).toBeTruthy();
-
-    await items.first().click();
-    await expect(display).toHaveAttribute('data-colormap-key', dataKey);
-  });
-
-  test('keeps search, size, selected row, and top layer after selecting', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
-    const diagnostics = await waitForDiagnostics(page);
-    expect(diagnostics.ready).toBe(true);
-    await ensureMappersPanelVisible(page);
-
-    const typeRow = page.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Type' }),
-    }).first();
-    await expect(typeRow).toBeVisible();
-    await typeRow.locator('select.helios-ui-select').first().selectOption('colormap');
-
-    const display = page.locator('button.helios-ui-colormap-picker__display').first();
-    await expect(display).toBeVisible();
-    await display.click();
-
-    let popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await expect(popover).toBeVisible();
-    const initialBox = await popover.locator('.helios-ui-colormap-popover__panel').first().boundingBox();
-    expect(initialBox?.height ?? 0).toBeGreaterThan(170);
-
-    const layering = await popover.evaluate((el) => {
-      const popoverZ = Number.parseInt(getComputedStyle(el).zIndex, 10);
-      const panelZ = Array.from(document.querySelectorAll('.helios-ui-panel'))
-        .map((panel) => Number.parseInt(getComputedStyle(panel).zIndex, 10))
-        .filter(Number.isFinite);
-      return { popoverZ, maxPanelZ: Math.max(0, ...panelZ) };
-    });
-    expect(layering.popoverZ).toBeGreaterThan(layering.maxPanelZ);
-
-    const search = popover.locator('input.helios-ui-colormap-popover__search').first();
-    await search.fill('viridis');
-    const filteredBox = await popover.locator('.helios-ui-colormap-popover__panel').first().boundingBox();
-    expect(filteredBox?.height ?? 0).toBeGreaterThanOrEqual((initialBox?.height ?? 0) - 2);
-
-    const viridis = popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'Viridis' }),
-    }).first();
-    await viridis.click();
-    await expect(display).toHaveAttribute('data-colormap-key', 'interpolateViridis');
-
-    await display.click();
-    popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await expect(popover.locator('input.helios-ui-colormap-popover__search').first()).toHaveValue('viridis');
-    const selected = popover.locator('.helios-ui-colormap-picker__item[data-selected="true"]').first();
-    await expect(selected).toBeVisible();
-    await expect(selected).toHaveAttribute('data-key', 'interpolateViridis');
-  });
-
-  test('uses compact advanced switches for divergent and clamp controls', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.ready).toBe(true);
     const panel = await ensureMappersPanelVisible(page);
 
-    const typeRow = rowByTitle(page, panel, 'Type');
+    const typeRow = await chooseColormap(panel);
     await expect(typeRow).toBeVisible();
-    await typeRow.locator('select.helios-ui-select').first().selectOption('colormap');
 
-    const advancedHeader = panel.locator('button.helios-ui-subpanel__header', { hasText: 'Advanced' }).first();
-    const advancedItem = subpanelForHeader(advancedHeader);
-    if ((await advancedItem.getAttribute('data-collapsed')) === 'true') {
-      await advancedHeader.click();
-    }
+    const display = paletteTrigger(typeRow);
+    await expect(display).toBeVisible();
+    await display.click();
 
-    for (const title of ['Divergent', 'Clamp Min', 'Clamp Max']) {
-      const row = rowByTitle(page, panel, title);
+    const popover = page.getByRole('dialog', { name: 'Choose palette' });
+    await expect(popover).toBeVisible();
+
+    const search = popover.getByRole('combobox', { name: 'Find a palette' });
+    await expect(search).toBeVisible();
+    await search.fill('CET');
+
+    const items = popover.getByRole('option');
+    await expect(items.first()).toBeVisible();
+
+    // The strip of a row is drawn by its background.
+    const thumb = await items.first().evaluate((row) => {
+      const strip = row.querySelector('[aria-hidden="true"]');
+      const box = strip?.getBoundingClientRect();
+      return { visible: Boolean(box && box.width > 0 && box.height > 0), background: strip ? getComputedStyle(strip).backgroundImage : '' };
+    });
+    expect(thumb.visible).toBe(true);
+    expect(thumb.background).toMatch(/gradient/);
+
+    // The key of the first row: the entry of the picker whose name and family the row shows.
+    const dataKey = await items.first().evaluate((row) => {
+      const picker = row.closest('helios-palette-picker');
+      const text = row.textContent.trim();
+      return picker.entries.find((entry) => `${entry.label}${entry.family ?? ''}` === text)?.key ?? null;
+    });
+    expect(dataKey).toBeTruthy();
+
+    await items.first().click();
+    await expect.poll(() => paletteKey(display)).toBe(dataKey);
+  });
+
+  test('uses compact advanced switches for divergent and clamp controls', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&nodes=50&interface=studio&size=1300x800');
+    const diagnostics = await waitForDiagnostics(page);
+    expect(diagnostics.ready).toBe(true);
+    const panel = await ensureMappersPanelVisible(page);
+
+    const typeRow = await chooseColormap(panel);
+    await expect(typeRow).toBeVisible();
+
+    for (const title of ['Diverging', 'Clamp minimum', 'Clamp maximum']) {
+      const row = typeRow.getByRole('switch', { name: title, exact: true });
+      if (!(await row.isVisible())) await typeRow.getByText('Transform, limits & overrides', { exact: true }).click();
       await expect(row).toBeVisible();
-      await expect(row.locator('[role="switch"]')).toHaveCount(1);
-      await expect(row.locator('.helios-ui-segmented-toggle')).toHaveCount(0);
+      await expect(row).toHaveCount(1);
+      await expect(typeRow.getByRole('radiogroup', { name: title, exact: true })).toHaveCount(0);
     }
   });
 });

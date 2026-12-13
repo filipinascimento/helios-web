@@ -98,27 +98,32 @@ test.describe('figure export', () => {
   });
 
   test('data panel exposes a Figure tab with export controls', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&interface=studio&documents=0');
     await page.waitForFunction(() =>
       Boolean(window.__helios && window.__helios.ready && window.__HELIOS_DIAGNOSTICS__?.ready === true),
     );
 
-    const dataPanel = page.locator('helios-panel[heading="Data"]').first();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+    const dataPanel = page.locator('helios-panel[panel-id="export"]');
     await expect(dataPanel).toBeVisible();
-    await expect(dataPanel.locator('button.helios-ui-tab', { hasText: 'Network' })).toBeVisible();
-    await expect(dataPanel.locator('button.helios-ui-tab', { hasText: 'Figure' })).toBeVisible();
+    await expect(dataPanel.getByRole('tab', { name: 'Network' })).toBeVisible();
+    await expect(dataPanel.getByRole('tab', { name: 'Figure' })).toBeVisible();
 
-    await dataPanel.locator('button.helios-ui-tab', { hasText: 'Figure' }).click();
-    await expect(dataPanel.locator('button', { hasText: 'Export' })).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-row', { hasText: 'Supersampling' })).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-row', { hasText: 'Interface' })).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-row', { hasText: 'Alpha' })).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-row', { hasText: 'Alpha' }).locator('select.helios-ui-select')).toBeVisible();
-    await expect(dataPanel.locator('.helios-ui-row', { hasText: 'Frame' })).toBeVisible();
+    await dataPanel.getByRole('tab', { name: 'Figure' }).click();
+    await expect(dataPanel.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+    await dataPanel.getByText('Layers & background').click();
+    await dataPanel.getByText('Resolution & framing').click();
+    await expect(dataPanel.getByRole('combobox', { name: 'Supersampling' })).toBeVisible();
+    await expect(dataPanel.getByRole('switch', { name: 'Respect panel margins' })).toBeVisible();
+    // "Alpha" is shown with a transparent background.
+    await dataPanel.getByRole('switch', { name: 'Transparent background' }).click();
+    await expect(dataPanel.getByRole('combobox', { name: 'Alpha' })).toBeVisible();
+    await expect(dataPanel.getByRole('combobox', { name: 'Alpha' })).toBeVisible();
+    await expect(dataPanel.getByRole('switch', { name: 'Show crop on graph' })).toBeVisible();
   });
 
   test('figure controls route config and export actions through ExporterBehavior', async ({ page }) => {
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&interface=studio&documents=0');
     await page.waitForFunction(() =>
       Boolean(window.__helios && window.__helios.ready && window.__HELIOS_DIAGNOSTICS__?.ready === true),
     );
@@ -139,12 +144,14 @@ test.describe('figure export', () => {
       };
     });
 
-    const dataPanel = page.locator('helios-panel[heading="Data"]').first();
-    await dataPanel.locator('button.helios-ui-tab', { hasText: 'Figure' }).click();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+    const dataPanel = page.locator('helios-panel[panel-id="export"]');
+    await dataPanel.getByRole('tab', { name: 'Figure' }).click();
 
-    await dataPanel.locator('.helios-ui-row', { hasText: 'Format' }).locator('select').selectOption('svg');
-    await dataPanel.locator('.helios-ui-row', { hasText: 'Interface' }).locator('[role="switch"]').click();
-    await dataPanel.locator('.helios-ui-row', { hasText: 'Labels' }).locator('[role="switch"]').click();
+    await dataPanel.getByRole('radio', { name: 'SVG', exact: true }).click();
+    await dataPanel.getByText('Layers & background').click();
+    await dataPanel.getByRole('switch', { name: 'Respect panel margins' }).click();
+    await dataPanel.getByRole('switch', { name: 'Labels', exact: true }).click();
 
     await expect.poll(async () => page.evaluate(() => ({
       format: window.__helios?.behavior?.exporter?.format?.(),
@@ -156,7 +163,7 @@ test.describe('figure export', () => {
       includeLabels: true,
     });
 
-    await dataPanel.locator('button', { hasText: 'Export' }).click();
+    await dataPanel.getByRole('button', { name: 'Export', exact: true }).click();
 
     await expect.poll(async () => page.evaluate(() => window.__exporterBlobCalls.length)).toBe(1);
     await expect.poll(async () => page.evaluate(() => window.__exporterUpdates.length)).toBeGreaterThan(0);
@@ -167,22 +174,24 @@ test.describe('figure export', () => {
 
   test('figure frame preview matches the chosen export aspect ratio', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&interface=studio&documents=0');
     await page.waitForFunction(() =>
       Boolean(window.__helios && window.__helios.ready && window.__HELIOS_DIAGNOSTICS__?.ready === true),
     );
 
-    const dataPanel = page.locator('helios-panel[heading="Data"]').first();
-    await dataPanel.locator('button.helios-ui-tab', { hasText: 'Figure' }).click();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+    const dataPanel = page.locator('helios-panel[panel-id="export"]');
+    await dataPanel.getByRole('tab', { name: 'Figure' }).click();
 
-    await dataPanel.locator('.helios-ui-row', { hasText: 'Size' }).locator('select').selectOption('custom');
-    const customInputs = dataPanel.locator('.helios-ui-row', { hasText: 'Custom' }).locator('input');
+    await dataPanel.getByRole('combobox', { name: 'Size' }).selectOption({ label: 'Custom' });
+    const customInputs = dataPanel.getByRole('spinbutton', { name: /^(Width|Height) \(px\)$/ });
     await customInputs.nth(0).fill('800');
     await customInputs.nth(1).fill('800');
     await customInputs.nth(1).blur();
-    await dataPanel.locator('button[aria-label="Show export frame"]').click();
+    await dataPanel.getByText('Resolution & framing').click();
+    await dataPanel.getByRole('switch', { name: 'Show crop on graph' }).click();
 
-    const frame = page.locator('.helios-ui-export-frame');
+    const frame = page.locator('.helios-export-view__frame');
     await expect(frame).toBeVisible();
 
     const metrics = await frame.evaluate((element) => {
@@ -203,20 +212,21 @@ test.describe('figure export', () => {
 
   test('figure tab renders a throttled thumbnail preview for the selected export size', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
-    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=128');
+    await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=128&interface=studio&documents=0');
     await page.waitForFunction(() =>
       Boolean(window.__helios && window.__helios.ready && window.__HELIOS_DIAGNOSTICS__?.ready === true),
     );
 
-    const dataPanel = page.locator('helios-panel[heading="Data"]').first();
-    await dataPanel.locator('button.helios-ui-tab', { hasText: 'Figure' }).click();
+    await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+    const dataPanel = page.locator('helios-panel[panel-id="export"]');
+    await dataPanel.getByRole('tab', { name: 'Figure' }).click();
 
-    await expect(dataPanel.locator('.helios-ui-subpanel__header', { hasText: 'Preview' })).toBeVisible();
-    await dataPanel.locator('.helios-ui-row', { hasText: 'Size' }).locator('select').selectOption('4k');
+    await expect(dataPanel.getByRole('img', { name: 'Export preview' })).toBeVisible();
+    await dataPanel.getByRole('combobox', { name: 'Size' }).selectOption({ label: '4K' });
 
-    const previewImage = dataPanel.locator('img.helios-ui-figure-preview__image');
+    const previewImage = dataPanel.getByRole('img', { name: 'Export preview' });
     await expect(previewImage).toHaveAttribute('src', /blob:/);
-    await expect(dataPanel.locator('.helios-ui-figure-preview__status')).toContainText('3840×2160', { timeout: 6000 });
+    await expect(dataPanel.getByRole('status', { name: 'Output' })).toContainText('3840×2160', { timeout: 6000 });
     await expect.poll(async () => previewImage.evaluate((element) => {
       if (!element.naturalWidth || !element.naturalHeight) return 0;
       return element.naturalWidth / element.naturalHeight;
@@ -231,7 +241,7 @@ test.describe('figure export', () => {
     expect(metrics.naturalHeight).toBeLessThanOrEqual(180);
     expect(metrics.naturalWidth / metrics.naturalHeight).toBeGreaterThan(1.7);
     expect(metrics.naturalWidth / metrics.naturalHeight).toBeLessThan(1.8);
-    await expect(dataPanel.locator('.helios-ui-figure-preview__status')).toHaveText('3840×2160');
+    await expect(dataPanel.getByRole('status', { name: 'Output' })).toHaveText('3840×2160');
   });
 
   test('preview export matches a scaled-down final export layout', async ({ page }) => {
@@ -1166,11 +1176,12 @@ test.describe('figure export', () => {
 });
 
 test('Figure preview holds the previous image throughout a drag, including an in-flight capture', async ({ page }) => {
-  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&session=0');
+  await page.goto('/?renderer=webgl&layout=none&mode=2d&nodes=64&session=0&interface=studio&documents=0');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  const panel = page.locator('helios-panel[heading="Data"]').first();
-  await panel.getByRole('button', { name: 'Figure', exact: true }).click();
-  const img = panel.getByAltText('Figure export preview');
+  await page.locator('helios-navigation-rail').getByRole('button', { name: 'Export' }).click();
+  const panel = page.locator('helios-panel[panel-id="export"]');
+  await panel.getByRole('tab', { name: 'Figure', exact: true }).click();
+  const img = panel.getByAltText('Export preview');
   await expect(img).toHaveAttribute('src', /^blob:/);
   const previous = await img.getAttribute('src');
   await page.evaluate(() => {

@@ -51,7 +51,7 @@ export default {
     above: {
       title: 'Above its trigger, from the start edge: the place it takes in the phone layout',
       build: ({ el }) => desk(el, 300, (box) => {
-        drawer(el, box, { insetBlockEnd: '12px', insetInlineStart: '40px' }, { placement: 'above' },
+        drawer(el, box, { insetBlockEnd: '12px', insetInlineStart: '40px' }, { side: 'above' },
           ...group(el, 'On this device', row(el, 'Research topics', 'Current'), row(el, 'Character study')));
       }),
     },

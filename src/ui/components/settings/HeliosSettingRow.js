@@ -40,6 +40,12 @@ export class HeliosSettingRow extends HeliosElement {
     layout: { type: String, default: 'columns', values: LAYOUTS },
     /** The control the label names: an element, or an id. Default: the first control among the children. */
     for: { type: Object, attribute: 'for', default: null },
+    /**
+     * The settings key the row's mark follows, for a row whose control is not bound to the key it shows (a
+     * control that applies its value through a command, a button that opens an editor). Default: the key of
+     * the row's control.
+     */
+    markFor: { type: String, attribute: 'mark-for', default: '' },
   };
 
   #label;
@@ -58,6 +64,10 @@ export class HeliosSettingRow extends HeliosElement {
     this.#text = this.el('span', { class: 'helios-setting-row__text', id: this.uid('label') });
     this.#label = this.el('span', { class: 'helios-setting-row__label' });
     this.#control = this.el('div', { class: 'helios-setting-row__control' });
+    // The 0.12 class names of a row, its label cell and its label text, kept for host style sheets until 1.0 (14, section 10).
+    this.classList.add('helios-ui-row');
+    this.#label.classList.add('helios-ui-label');
+    this.#text.classList.add('helios-ui-label__title');
     this.renderLabel(this.#label, this.#text);
     this.append(this.#label, this.#control);
     this.#control.append(...own);
@@ -137,7 +147,8 @@ export class HeliosSettingRow extends HeliosElement {
     const target = this.for;
     if (target && typeof target === 'object') return target;
     if (typeof target === 'string' && target) {
-      return this.#control.querySelector(`#${CSS.escape(target)}`) ?? this.ownerDocument.getElementById(target);
+      // Ids resolve in the tree of the row: its shadow root, in an interface made with `isolate: true`.
+      return this.#control.querySelector(`#${CSS.escape(target)}`) ?? this.getRootNode().getElementById?.(target) ?? this.ownerDocument.getElementById(target);
     }
     for (const child of this.#control.children) if (isControl(child)) return child;
     return this.#control.firstElementChild;
@@ -154,12 +165,13 @@ export class HeliosSettingRow extends HeliosElement {
   }
 
   /**
-   * The key the row's mark follows. The default is the key of the row's
-   * control, so a row shows a mark for any bound control.
+   * The key the row's mark follows: `markFor` when it is set, else the key
+   * of the row's control, so a row shows a mark for any bound control.
    * @protected
    * @returns {string}
    */
   get markKey() {
+    if (this.markFor) return this.markFor;
     const control = this.controlElement;
     return isControl(control) ? (control.bindingKey ?? control.key ?? '') : '';
   }

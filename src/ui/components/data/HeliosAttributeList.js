@@ -166,8 +166,8 @@ export class HeliosAttributeList extends HeliosElement {
     this.#draw();
   }
 
-  /** The attributes listed now, as `listAttributes` describes them. @returns {import('./attributes.js').AttributeDescription[]} */
-  get attributes() {
+  /** The attributes listed now, as `listAttributes` describes them: copies, in the order of the rows. @returns {import('./attributes.js').AttributeDescription[]} */
+  get listed() {
     return this.#attributes.map((attribute) => ({ ...attribute }));
   }
 

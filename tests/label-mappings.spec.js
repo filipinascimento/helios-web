@@ -118,53 +118,63 @@ for (const renderer of ['webgl', 'webgpu']) {
   });
 }
 
+// The Labels tab of Mapping & style, with a label channel chosen: its channel editor.
+async function openLabelChannel(page, channel, name) {
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && window.__heliosUI);
+  await page.evaluate(async (channel) => {
+    await window.__heliosUI.ready;
+    window.__heliosUI.open('mapping', { tab: 'labels', params: { channel } });
+  }, channel);
+  const panel = page.locator('helios-panel[panel-id="mapping"]').first();
+  await expect(panel.getByRole('tab', { name: 'Labels', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const editor = panel.getByRole('group', { name: `${name} mapping`, exact: true });
+  await expect(editor).toBeVisible();
+  return { panel, editor };
+}
+
 test('edit and clear a categorical font style in the label mapper tab', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0');
+  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0&interface=studio&documents=0');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
-  await page.evaluate(() => {
-    const ui = window.__helios.behavior.interface;
-    ui.openControlsSurface?.();
-    ui.activateControl?.('helios-ui-mappers');
-  });
-  await panel.getByRole('button', { name: 'Labels', exact: true }).click();
-  await panel.locator('select').first().selectOption('style');
-  const source = panel.locator('.helios-ui-row:visible').filter({ has: page.getByText('Attribute', { exact: true }) }).locator('select');
-  await source.selectOption('role');
-  const table = panel.getByRole('table', { name: 'Category assignments' });
-  await table.getByRole('combobox', { name: 'anchor', exact: true }).selectOption('italic');
-  const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
-  await apply.click();
+  const { editor: panel } = await openLabelChannel(page, 'style', 'Font style');
+  const source = panel.getByRole('combobox', { name: 'Source attribute', exact: true });
+  await source.selectOption({ label: 'role' });
+  await panel.getByText('Category assignments', { exact: true }).first().click();
+  const table = panel.getByRole('group', { name: 'Category assignments' });
+  await table.getByRole('combobox', { name: 'anchor', exact: true }).selectOption({ label: 'Italic' });
+  // The channel editor of the view writes each change as it is made: there is no Apply button.
   const config = () => page.evaluate(() => window.__helios.behavior.mappers.getSerializedChannelConfig('label', 'style'));
+  await expect.poll(async () => (await config())?.range ?? []).toEqual(expect.arrayContaining(['italic']));
   expect(await config()).toMatchObject({ type: 'categorical', attributes: 'role', range: expect.arrayContaining(['italic']) });
-  await source.selectOption('$label-default');
-  await apply.click();
+  await source.selectOption({ label: 'Label settings' });
+  await expect.poll(async () => (await config())?.type).toBe('constant');
   expect(await config()).toMatchObject({ type: 'constant', value: null });
 });
 
 test('choose Node color for either label color channel in the panel', async ({ page }) => {
-  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0');
+  await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0&interface=studio&documents=0');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
-  await page.evaluate(() => {
-    const ui = window.__helios.behavior.interface;
-    ui.openControlsSurface?.();
-    ui.activateControl?.('helios-ui-mappers');
-  });
-  const panel = page.locator('.helios-ui-panel[data-panel-id="helios-ui-mappers"]').first();
-  await panel.getByRole('button', { name: 'Labels', exact: true }).click();
+  const { panel } = await openLabelChannel(page, 'color', 'Text color');
+  const names = { color: 'Text color', outlineColor: 'Outline color', size: 'Font size' };
+  // The channel chosen on the mapping board of the labels.
+  const choose = async (channel) => {
+    await panel.getByRole('button', { name: `${names[channel]} channel`, exact: true }).click();
+    const editor = panel.getByRole('group', { name: `${names[channel]} mapping`, exact: true });
+    await expect(editor).toBeVisible();
+    return editor;
+  };
   for (const channel of ['color', 'outlineColor']) {
-    await panel.locator('select').first().selectOption(channel);
-    const source = panel.locator('.helios-ui-row:visible').filter({ has: page.getByText('Attribute', { exact: true }) }).locator('select');
+    const editor = await choose(channel);
+    const source = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
     await source.selectOption({ label: 'Node color' });
-    await panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true }).click();
+    await expect.poll(async () => (await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel))?.type).toBe('passthrough');
     const config = await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel);
     expect(config).toMatchObject({ type: 'passthrough', attributes: 'color' });
   }
-  const source = panel.locator('.helios-ui-row:visible').filter({ has: page.getByText('Attribute', { exact: true }) }).locator('select');
-  await source.selectOption({ label: 'Contrast with text color' });
-  await panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true }).click();
-  await panel.locator('select').first().selectOption('size');
-  await panel.locator('select').first().selectOption('outlineColor');
-  await expect(source.locator('option:checked')).toHaveText('Contrast with text color');
+  const source = panel.getByRole('group', { name: 'Outline color mapping', exact: true }).getByRole('combobox', { name: 'Source attribute', exact: true });
+  await source.selectOption({ label: 'Contrast with text' });
+  await expect.poll(async () => (await page.evaluate(() => window.__helios.behavior.mappers.getSerializedChannelConfig('label', 'outlineColor')))?.type).not.toBe('passthrough');
+  await choose('size');
+  const outline = await choose('outlineColor');
+  await expect(outline.getByRole('combobox', { name: 'Source attribute', exact: true }).locator('option:checked')).toHaveText('Contrast with text');
 
 });

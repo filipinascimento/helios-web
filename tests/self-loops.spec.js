@@ -7,7 +7,13 @@ for (const renderer of ['webgl', 'webgpu']) {
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(`/?dataset=parallel-edges&loops=1&mode=${mode}&session=0&renderer=${renderer}`);
       await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && !window.__helios._pendingFrameNetwork);
-      const control = page.locator('[aria-label="Show self-loops"]');
+      // "Show self-loops" in the group Geometry of the Edges tab of Mapping & style (0.12: the Edges panel).
+      await page.evaluate(async () => {
+        await window.__heliosUI.ready;
+        window.__heliosUI.open('mapping', { tab: 'edges' });
+      });
+      const control = page.locator('helios-panel[panel-id="mapping"]').first()
+        .getByRole('switch', { name: 'Show self-loops', exact: true });
       await expect(control).toBeChecked();
       await control.evaluate(input => input.click());
       expect(await page.evaluate(() => window.__helios.edgeSelfLoops())).toBe(false);

@@ -633,6 +633,41 @@ explicit save itself is written as in 0.12 (bytes first, then the manifest), so
 a store failure after the first of those writes is not rolled back. No earlier
 explicit save is kept.
 
+### The session of a visit is restored once
+
+When an instance starts with sessions on, `Helios.initialize` builds the
+interface and then calls `storage.restoreActiveSession()`. An interface that
+keeps sessions as its documents (the workspace interface with `documents`)
+opens the session of the visit while it is built, with `restoreSession(id, {
+slot })`, or creates it with `saveSession({ explicit: true })`. The first
+`restoreActiveSession()` then finds that session shown and returns the restored
+envelope (`null` after an explicit save) without reading or loading anything.
+Only that first call looks at what happened before it: a later call restores the
+active session, and an instance whose interface restored nothing restores at
+start as in 0.12.
+
+### Turning the automatic writes off
+
+`helios.storage.setSessionAutosave(false)` stops every write of the current
+session that the storage makes by itself: after a state change, a camera move,
+`markNetworkDirty` and `markPositionsDirty` (state, network, positions and
+thumbnail alike), including a write that was already scheduled. The changes
+are still tracked: the dirty flags of `persistenceStatus().networkData`,
+`pendingStateChangeCount()`, and `persistenceStatus().sessionSync.autosave` is
+`false`. An explicit `saveSession(...)`, `flush(...)` or `sync(...)` writes as
+before. `setSessionAutosave(true)` schedules what is still pending. The switch
+is the state key `session.autosave` (boolean, default `true`, scope
+`workspace`), so a settings row can bind it; `helios.storage.sessionAutosave`
+reads it, and the storage emits `change` with the reason `'session-autosave'`
+when it changes. `setSessionAutosave` records no state override unless it is
+passed `{ trackOverride: true }`. With the default on nothing changes.
+
+```js
+helios.storage.setSessionAutosave(false); // edits are tracked, nothing is written by itself
+await helios.storage.sync();              // writes what is pending
+helios.storage.setSessionAutosave(true);  // schedules what is still pending
+```
+
 ## Network And Position Persistence
 
 Network persistence and position persistence are separate developer controls:

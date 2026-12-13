@@ -44,7 +44,9 @@ test.describe('the builder template on the new panel', () => {
         toolbars: [document.querySelectorAll('.helios-quick-controls').length, ui.canvasToolbar === document.querySelector('.helios-quick-controls'), window.helios.quickControlsElement()],
         controlsBesidePanel: [...document.querySelectorAll('.helios-quick-controls [data-bar-item]')].filter((button) => button.getClientRects().length)
           .every((button) => button.getBoundingClientRect().right <= frame.getBoundingClientRect().left),
-        newPanel: [facade.element.localName, facade.element.constructor.name, document.querySelector('.helios-ui-panel')],
+        // The class name `helios-ui-panel` of 0.12 is kept, on the new element: the one panel of the page has it.
+        newPanel: [facade.element.localName, facade.element.constructor.name,
+          [...document.querySelectorAll('.helios-ui-panel')].map((panel) => panel === facade.element)],
         engineKeepsItsOwn: window.helios.ui ?? null,
       };
     });
@@ -61,7 +63,7 @@ test.describe('the builder template on the new panel', () => {
       insets: { top: 8, right: 312 + 40 + 8, bottom: 0, left: 0 },
       toolbars: [1, true, null],
       controlsBesidePanel: true,
-      newPanel: ['helios-panel', 'HeliosPanel', null],
+      newPanel: ['helios-panel', 'HeliosPanel', [true]],
       engineKeepsItsOwn: null,
     });
 
@@ -99,9 +101,9 @@ test.describe('the builder template on the new panel', () => {
       return [Math.round(rect.width), Math.round(rect.height)];
     })).toEqual([1200, 760]);
 
-    // The template names two 0.12 options: one is read under its new name, one is not applied yet. Both say so.
+    // The template names two 0.12 options: each is read under its new name (`draggable`, `marks`) and says so once.
     expect(watch.warnings.filter((text) => text.includes('allowDrag'))).toHaveLength(1);
-    expect(watch.warnings.filter((text) => text.includes('"persistenceIndicators"'))).toHaveLength(1);
+    expect(watch.warnings.filter((text) => text.includes('The option persistenceIndicators of HeliosUI'))).toHaveLength(1);
     watch.assertClean();
   });
 });

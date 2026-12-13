@@ -503,6 +503,40 @@ test('shell-doc-09: duplicate() creates "{name} copy" with the same counts and l
   documents.destroy();
 });
 
+test('saveCopy() saves what is shown as a new document and leaves the open one as it is, changes included', async () => {
+  const { documents, helios, catalog, events } = setup();
+  const original = await documents.init();
+  await documents.rename('Research');
+  helios.view = { size: 3 };
+  documents.markChanged('test');
+  const stateBefore = documents.state;
+  const savedBefore = (await catalog.list()).find((summary) => summary.id === original.id).saved;
+  events.length = 0;
+
+  const copy = await documents.saveCopy();
+  assert.equal(copy.name, 'Research copy');
+  assert.notEqual(copy.id, original.id);
+  // The open document: the same id, the same state, the same save.
+  assert.equal(documents.current().id, original.id);
+  assert.equal(await catalog.activeId(), original.id);
+  assert.equal(documents.state, stateBefore);
+  assert.equal(documents.changed, true);
+  assert.deepEqual((await catalog.list()).find((summary) => summary.id === original.id).saved, savedBefore);
+  assert.deepEqual(events.filter(([kind, reason]) => kind === 'change' && reason === 'copy').map(([, , id]) => id), [copy.id]);
+  assert.deepEqual(events.filter(([kind]) => kind === 'state'), []);
+
+  const named = await documents.saveCopy('  Before the filter  ');
+  assert.equal(named.name, 'Before the filter');
+  assert.equal((await catalog.list()).length, 3);
+  assert.equal(documents.current().id, original.id);
+
+  // The copy holds what was shown, the change included, as a save: opening it shows that.
+  helios.view = { size: 9 };
+  await documents.open(copy.id);
+  assert.deepEqual([helios.view.size, documents.state, documents.current().draft], [3, 'saved', null]);
+  documents.destroy();
+});
+
 test('rename, remove, newDocument, addNetwork, loadFile, openExample', async () => {
   const { documents, helios, catalog, events } = setup();
   const first = await documents.init();
@@ -652,12 +686,12 @@ test('exportFile and importFile go through helios.storage, and exporting another
   const imported = await documents.importFile(file);
   assert.deepEqual([imported.name, imported.saved.nodes, imported.saved.edges], ['study', 12, 12]);
   assert.equal(helios.view.size, 6);
-  assert.deepEqual(helios.calls.find(([name]) => name === 'restoreNetworkSnapshot')[1], { createSession: false });
+  assert.deepEqual(helios.calls.find(([name]) => name === 'restoreNetworkSnapshot')[1], { createSession: false, keepMappers: false });
 
   // A Blob without a name is read as the portable format and named "Imported workspace".
   const anonymous = await documents.importFile(blob);
   assert.equal(anonymous.name, 'Imported workspace');
-  assert.deepEqual(helios.calls.filter(([name]) => name === 'restoreNetworkSnapshot').at(-1)[1], { createSession: false, format: 'zxnet' });
+  assert.deepEqual(helios.calls.filter(([name]) => name === 'restoreNetworkSnapshot').at(-1)[1], { createSession: false, keepMappers: false, format: 'zxnet' });
 
   // Without storage: savePortableNetwork with the state attached.
   delete helios.storage;

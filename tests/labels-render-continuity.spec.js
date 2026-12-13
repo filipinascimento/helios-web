@@ -56,9 +56,15 @@ for (const mode of ['3d', '2d']) {
     test.setTimeout(90_000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0');
+    await page.goto(process.env.HELIOS_LABEL_TEST_URL ?? '/?session=0&interface=studio&documents=0');
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
     await page.evaluate(() => { window.__helios.labels({ mode: 'auto' }); });
+    // A docked panel whose dock the test resizes: the Labels tab of Mapping & style.
+    await page.evaluate(async () => {
+      await window.__heliosUI.ready;
+      window.__heliosUI.open('mapping', { tab: 'labels' });
+    });
+    await expect(page.locator('helios-panel[panel-id="mapping"]').first()).toBeVisible();
     await page.evaluate(async mode => { await window.__helios.setMode(mode, { animate: false }); }, mode);
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => window.__HELIOS_SYNTHETIC_DATASET__?.model)).toBe('watts-strogatz');
@@ -72,10 +78,11 @@ for (const mode of ['3d', '2d']) {
       await page.waitForTimeout(40);
     }
     await page.evaluate(() => { window.__labelVisualAudit.phase = 'panel-resize'; });
-    const handle = page.locator('.helios-ui-resize-handle:visible').first();
+    const handle = page.getByRole('separator', { name: /^Resize (left|right) dock$/ }).filter({ visible: true }).first();
     const box = await handle.boundingBox();
     expect(box).not.toBeNull();
-    const panelBefore = await handle.evaluate(n => n.parentElement.getBoundingClientRect().width);
+    const dockedPanel = page.locator('helios-panel[panel-id="mapping"]').first();
+    const panelBefore = await dockedPanel.evaluate(n => n.getBoundingClientRect().width);
     await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
     await page.mouse.down();
     for (let i = 1; i <= 24; i++) {
@@ -83,7 +90,7 @@ for (const mode of ['3d', '2d']) {
       await page.waitForTimeout(40);
     }
     await page.mouse.up();
-    const panelAfter = await handle.evaluate(n => n.parentElement.getBoundingClientRect().width);
+    const panelAfter = await dockedPanel.evaluate(n => n.getBoundingClientRect().width);
     expect(Math.abs(panelAfter - panelBefore)).toBeGreaterThan(20);
     await page.evaluate(() => { window.__labelVisualAudit.phase = 'layout-motion'; window.__helios.startLayout(); });
     const canvas = await page.locator('canvas.helios-layer-canvas3d').first().boundingBox();

@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["consumer.js"]
+  "include": ["consumer.js", "ui-consumer.js"]
 }

@@ -89,7 +89,8 @@
           options.renderer = renderer;
         }
 
-        const helios = new Helios(network, options);
+        // The gestures of the canvas alone: no interface over it unless a test asks for one.
+        const helios = new Helios(network, { ui: false, ...options });
         window.__helios = helios;
         await helios.ready;
         window.__HELIOS_DIAGNOSTICS__ = { ready: true };

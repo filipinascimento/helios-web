@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const UI = join(ROOT, 'src/ui');
 
-// The library lives in these folders and files of src/ui. The 0.12 interface
-// stays beside them until the switch (phase 11) and is not checked.
+// The library lives in these folders and files of src/ui. The 0.12 source
+// paths beside them (docs/ui/spec/14_compatibility.md, section 9) are modules
+// that re-export from the library until 1.0: `LEGACY_PATHS` below.
 const FOLDERS = ['theme', 'core', 'components', 'views', 'workspace', 'compat'];
-const ROOT_FILES = ['index.js', 'elements.js', 'defineHeliosUI.js', 'builtins.js'];
+const ROOT_FILES = ['index.js', 'elements.js', 'defineHeliosUI.js', 'builtins.js', 'quickControls.js'];
 
 function walk(folder) {
   const found = [];
@@ -362,9 +363,11 @@ test('rules-14: no browser storage', () => {
   report(each(/\b(localStorage|sessionStorage|indexedDB)\b/g, (file, match) => `uses ${match[1]}`));
 });
 
-test('rules-15 (panels-columns-07): only HeliosColumns attaches a shadow root, and it does', () => {
+test('rules-15 (panels-columns-07): only HeliosColumns attaches a shadow root of its own, and core/isolation.js the one of isolate: true', () => {
   const HOME = 'components/surfaces/HeliosColumns.js';
-  report(each(/\battachShadow\b/g, (file) => (file.name === HOME ? null : 'attaches a shadow root')));
+  // The option `isolate: true` puts the whole workspace in one shadow root, on a host the shell makes.
+  const ISOLATION = 'core/isolation.js';
+  report(each(/\battachShadow\b/g, (file) => (file.name === HOME || file.name === ISOLATION ? null : 'attaches a shadow root')));
   const home = files.find((file) => file.name === HOME);
   assert.ok(home, `${HOME} exists`);
   assert.equal([...withoutComments(home.source).matchAll(/\battachShadow\b/g)].length, 1);
@@ -375,6 +378,48 @@ test('rules-16 (data-source-06): no component keeps a buffer of the network in a
   // `withBufferAccess` call. docs/ui/spec/09_data_and_charts.md, section 1.
   const BUFFER = /this\s*\.\s*#?\w+\s*(?:\?\?=|\|\|=|=)(?!=)[^;]*?\b(get\w*AttributeBuffer\w*|get\w*MultiCategoryBuffers|nodeIndices|edgeIndices|edgesView|HEAP\w+|cellReader)\b/g;
   report(each(BUFFER, (file, match) => (isIn(file, 'components/', 'views/', 'workspace/') ? `a field keeps "${match[1]}"` : null)));
+});
+
+// The 0.12 source paths: each is a re-export, with no code of its own beyond what the two files named in
+// 18_as_built.md keep (`state/Store.js`, `utils/colormapPreview.js`).
+const LEGACY_FOLDERS = ['controls', 'panels', 'state', 'web-components', 'style', 'utils'];
+const LEGACY_ROOT_FILES = ['HeliosUI.js', 'panelIcons.js'];
+const legacyFiles = [
+  ...LEGACY_FOLDERS.flatMap((folder) => walk(join(UI, folder))),
+  ...LEGACY_ROOT_FILES.map((name) => join(UI, name)),
+].map((path) => ({ path, name: relative(UI, path).split('\\').join('/'), source: readFileSync(path, 'utf8') }));
+
+test('rules-17 (compat-layer-03): only the deprecated layer, HeliosUI.js, the entries and the 0.12 source paths import from compat/', () => {
+  // `compat/deprecate.js` is the notice every module warns through (the engine and its toolbar do), so anyone may
+  // import it. Everything else of the layer is reached through the class `HeliosUI` and the entry alone.
+  const MAY_IMPORT = new Set(['index.js', 'workspace/HeliosUI.js']);
+  const IMPORT = /(?:import|export)\s[^;]*?from\s+['"]([^'"]*compat\/([\w.-]+))['"]/g;
+  report(each(IMPORT, (file, match) => {
+    if (isIn(file, 'compat/') || MAY_IMPORT.has(file.name) || match[2] === 'deprecate.js') return null;
+    return `imports ${match[1]}`;
+  }));
+  // The engine: the notice alone.
+  const engine = [];
+  const ENGINE = join(ROOT, 'src');
+  for (const path of walk(ENGINE)) {
+    const name = relative(ENGINE, path).split('\\').join('/');
+    if (name.startsWith('ui/') || name === 'index.js') continue;
+    for (const match of withoutComments(readFileSync(path, 'utf8')).matchAll(IMPORT)) {
+      if (match[2] !== 'deprecate.js') engine.push(`${name}: imports ${match[1]}`);
+    }
+  }
+  report(engine);
+  // A 0.12 path has re-exports and nothing else that reaches further than the library: no import from the engine.
+  const legacy = [];
+  for (const file of legacyFiles) {
+    for (const match of withoutComments(file.source).matchAll(/from\s+['"]((?:\.\.\/)+)([^'"]+)['"]/g)) {
+      const up = match[1].length / 3;
+      const depth = file.name.split('/').length - 1;
+      if (up > depth && !(file.name === 'utils/colormapPreview.js' || file.name === 'utils/channelConfig.js')) legacy.push(`${file.name}: imports ${match[1]}${match[2]}`);
+    }
+  }
+  report(legacy);
+  assert.ok(legacyFiles.length >= 30, `only ${legacyFiles.length} files at the 0.12 paths`);
 });
 
 test('rules: the checked tree is not empty', () => {

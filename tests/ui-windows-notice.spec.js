@@ -128,6 +128,25 @@ test.describe('notice', () => {
     await page.evaluate(() => { window.__show('Stays', { duration: 0 }); });
     await page.clock.fastForward(60000);
     expect(await shown(page)).toEqual(['Stays']);
+    // Nothing else takes it away, so it has a button "Dismiss", after its text. A notice with a time has none.
+    const staying = page.locator('#desk .helios-notice');
+    const dismiss = staying.getByRole('button', { name: 'Dismiss' });
+    await expect(dismiss).toBeVisible();
+    expect(await staying.evaluate((notice) => [
+      notice.dismissElement === notice.lastElementChild,
+      notice.hasAttribute('data-stays'),
+      getComputedStyle(notice).pointerEvents,
+    ])).toEqual([true, true, 'auto']);
+    await page.evaluate(() => {
+      window.__reasons = [];
+      document.querySelector('#desk .helios-notice').addEventListener('helios-close', (event) => window.__reasons.push(event.detail.reason));
+    });
+    await dismiss.click();
+    expect(await shown(page)).toEqual([]);
+    expect(await page.evaluate(() => window.__reasons)).toEqual(['dismiss']);
+    await page.evaluate(() => { window.__show('Goes', { duration: 500 }); });
+    expect(await page.locator('#desk .helios-notice').evaluate((notice) => [notice.dismissElement, notice.hasAttribute('data-stays'), notice.querySelectorAll('button').length])).toEqual([null, false, 0]);
+    await page.clock.fastForward(600);
     await page.evaluate(() => { window.__show('Saving…', { id: 'save' }); });
     await page.clock.fastForward(2500);
     await page.evaluate(() => { window.__ui.lib.HeliosNotice.serviceFor(window.__desk).show('Saved', { id: 'save' }); });

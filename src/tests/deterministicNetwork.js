@@ -59,6 +59,8 @@ export async function createDeterministicHelios(container, renderer = 'webgl') {
     cameraControls: { autoFit: false },
     layout: { type: 'static', options: { bounds: [0, 0, 320, 320] } },
     mappers: null,
+    // The captures are of the canvas alone.
+    ui: false,
   });
   await helios.ready;
   helios.renderer?.camera?.setTarget?.([0, 0, 0]);

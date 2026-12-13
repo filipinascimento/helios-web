@@ -391,6 +391,39 @@ test.describe('inspect view', () => {
     watch.assertClean();
   });
 
+  test('a style that follows the background shows the colours the engine draws with, and a colour edit fixes them', async ({ page, browserName }) => {
+    test.fixme(browserName === 'webkit', 'WebKit crashes on helios.background(...) in the engine fixture, also without an interface: an engine issue.');
+    test.slow();
+    const watch = watchPage(page);
+    const panel = await openInspect(page, { open: { tab: 'states' } });
+    await panel.getByRole('combobox', { name: 'State' }).selectOption({ label: 'Selected' });
+    await panel.getByRole('radio', { name: 'Nodes' }).click();
+    await panel.getByText('Color & visibility').click();
+    const blend = panel.locator('[data-field="blend"] input[type="color"]');
+    const tint = panel.locator('[data-field="tint"] input[type="color"]');
+    const hex = (parts) => `#${parts.slice(0, 3).map((part) => Math.round(part * 255).toString(16).padStart(2, '0')).join('')}`;
+    const drawn = () => page.evaluate(() => window.__ui.helios.nodeStateStyle('SELECTED'));
+    expect('autoContrast' in await state(page, 'behaviors.selection.selectedNodeStyle')).toBe(true);
+    await page.evaluate(() => window.__ui.helios.background('#ffffff'));
+    await expect.poll(async () => hex((await drawn()).colorAdd)).toBe('#000000');
+    await expect(blend).toHaveValue('#000000');
+    await expect(tint).toHaveValue(hex((await drawn()).colorMul));
+    // A dark background: the engine adds a light tone, and the rows follow.
+    await page.evaluate(() => window.__ui.helios.background('#202020'));
+    await expect.poll(async () => hex((await drawn()).colorAdd)).not.toBe('#000000');
+    const dark = await drawn();
+    await expect(blend).toHaveValue(hex(dark.colorAdd));
+    await expect(tint).toHaveValue(hex(dark.colorMul));
+    // Editing Blend fixes both colours (the other one at its neutral value, as views-inspect-07 asserts for Tint alpha).
+    await blend.fill('#994422');
+    await blend.dispatchEvent('change');
+    await expect.poll(() => state(page, 'behaviors.selection.selectedNodeStyle').then((style) => [hex(style.colorAdd), hex(style.colorMul), 'autoContrast' in style]))
+      .toEqual(['#994422', '#ffffff', false]);
+    await page.evaluate(() => window.__ui.helios.background('#ffffff'));
+    await expect(blend).toHaveValue('#994422');
+    watch.assertClean();
+  });
+
   test('views-inspect-08: with "Use highlight style" on, the Hover rows are read-only and the note is shown', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openInspect(page, { open: { tab: 'states' } });
@@ -455,6 +488,29 @@ test.describe('inspect view', () => {
     await select(page, []);
     await recall.selectOption({ label: 'picked' });
     expect(await selected(page)).toEqual({ nodes: [7], edges: [] });
+    watch.assertClean();
+  });
+
+  test('Recall is bound to behaviors.selection.savedSelectionAttribute: a choice writes the key and restores, the key moves it', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openInspect(page, { open: { tab: 'select' } });
+    const key = 'behaviors.selection.savedSelectionAttribute';
+    await page.evaluate(() => {
+      const selection = window.__ui.helios.behavior.selection;
+      selection.selectNodes([4, 6], { mode: 'replace' });
+      selection.saveSelectionToAttribute('kept');
+    });
+    await select(page, []);
+    await panel.getByText('Saved selections').click();
+    const recall = panel.getByRole('combobox', { name: 'Recall' });
+    expect(await page.evaluate(() => window.__shell.panel('inspect').querySelector('[data-group="saved"] .helios-select')?.key)).toBe(key);
+    await expect(recall.locator('option:checked')).toHaveText('Current selection');
+    await recall.selectOption({ label: 'kept' });
+    expect(await state(page, key)).toBe('kept');
+    expect(await selected(page)).toEqual({ nodes: [4, 6], edges: [] });
+    // The key set from code moves the select.
+    await page.evaluate((key) => window.__ui.helios.states.set(key, '__current_selection__', { source: 'api' }), key);
+    await expect(recall.locator('option:checked')).toHaveText('Current selection');
     watch.assertClean();
   });
 
@@ -535,6 +591,86 @@ test.describe('inspect view', () => {
       return [panel.viewInstance.localName, [...panel.querySelectorAll('.helios-setting-group')].map((group) => group.resolvedGroupId), panel.querySelector('[data-group="picking"]').textContent.includes('Lab note')];
     });
     expect(ids).toEqual(['lab-inspect-view', ['picking', 'emphasis', 'connected', 'hover'], true]);
+    watch.assertClean();
+  });
+  test('editable: the option of the view sets whether the Inspector grid edits values, and a change patches the grid', async ({ page }) => {
+    const watch = watchPage(page);
+    // Given with the params of open, before the first draw.
+    const panel = await openInspect(page, { open: { tab: 'inspect', params: { editable: true } } });
+    await select(page, [3]);
+    await expect(panel.getByRole('heading', { name: 'Node 3' })).toBeVisible();
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('node 3');
+    expect(await page.evaluate(() => {
+      window.__grid = window.__shell.panel('inspect').querySelector('.helios-inspector-grid');
+      return [window.__shell.panel('inspect').viewInstance.editable, window.__grid.editable, window.__ui.helios.editing()];
+    })).toEqual([true, true, false]);
+    // A property of the view: the same grid shows values as text.
+    await page.evaluate(() => { window.__shell.panel('inspect').viewInstance.editable = false; });
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
+    await expect(panel.locator('.helios-inspector-grid')).toContainText('node 3');
+    // null hands the choice back to the grid, which follows the instance's editing state (off here).
+    await page.evaluate(() => { window.__shell.panel('inspect').viewInstance.editable = null; });
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => window.__grid.editable)).toBe(null);
+    await page.evaluate(() => { window.__shell.panel('inspect').viewInstance.editable = true; });
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('node 3');
+    await page.evaluate(() => { window.__shell.panel('inspect').viewInstance.editable = null; });
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
+    // The property changes patched the grid: nothing was drawn again.
+    expect(await page.evaluate(() => window.__grid === window.__shell.panel('inspect').querySelector('.helios-inspector-grid'))).toBe(true);
+    // Params of a later open (which draw the tab with them) that do not name the option leave it; params that name it set it.
+    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect', params: { focus: 'nothing' } }));
+    await frames(page);
+    expect(await page.evaluate(() => window.__shell.panel('inspect').viewInstance.editable)).toBe(null);
+    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect', params: { editable: true } }));
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('node 3');
+    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect', params: { editable: false } }));
+    await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => window.__shell.panel('inspect').querySelector('.helios-inspector-grid').editable)).toBe(false);
+    watch.assertClean();
+  });
+
+  test('the 0.12 tokens --helios-inspector-pressed-bg and -fg colour the pressed option of the Inspector\'s scope switch', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openInspect(page);
+    await select(page, [3, 4], [5]);
+    const pressed = panel.getByRole('radio', { name: 'Nodes' });
+    await expect(pressed).toHaveAttribute('aria-checked', 'true');
+    const colors = (locator) => locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.backgroundColor, style.color];
+    });
+    const theme = await colors(pressed);
+    await page.evaluate(() => {
+      const root = window.__shell.element;
+      root.style.setProperty('--helios-inspector-pressed-bg', 'rgb(200, 10, 20)');
+      root.style.setProperty('--helios-inspector-pressed-fg', 'rgb(1, 2, 3)');
+    });
+    await expect.poll(() => colors(pressed)).toEqual(['rgb(200, 10, 20)', 'rgb(1, 2, 3)']);
+    // The option that is not pressed, and the switch of another tab, keep the theme's colours.
+    expect((await colors(panel.getByRole('radio', { name: 'Edges' })))[0]).not.toBe('rgb(200, 10, 20)');
+    await tab(panel, 'Filters');
+    expect(await colors(panel.getByRole('radio', { name: 'Nodes' }))).toEqual(theme);
+    watch.assertClean();
+  });
+
+  test('the 0.12 names: selection and inspector open this panel at the tabs Selection and Inspector', async ({ page }) => {
+    const watch = watchPage(page);
+    await openInspect(page, { open: { tab: 'states' } });
+    const shown = () => page.evaluate(() => [window.__shell.isOpen('inspect'), window.__shell.panel('inspect')?.tab]);
+    // As tab ids of the view.
+    await page.evaluate(() => window.__shell.open('inspect', { tab: 'selection' }));
+    await expect.poll(shown).toEqual([true, 'select']);
+    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspector' }));
+    await expect.poll(shown).toEqual([true, 'inspect']);
+    // As panel names and 0.12 panel ids, through the workspace and its aliases.
+    for (const [name, tab] of [['selection', 'select'], ['inspector', 'inspect'], ['helios-ui-selection', 'select'], ['helios-ui-inspector', 'inspect']]) {
+      await page.evaluate(() => window.__shell.open('inspect', { tab: 'states' }));
+      await expect.poll(shown).toEqual([true, 'states']);
+      await page.evaluate((name) => window.__shell.element.open(name), name);
+      await expect.poll(shown, name).toEqual([true, tab]);
+    }
+    expect(await page.evaluate(() => window.__shell.arrangement.openKeys())).toEqual(['inspect']);
     watch.assertClean();
   });
 });

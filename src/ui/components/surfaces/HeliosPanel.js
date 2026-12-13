@@ -217,6 +217,7 @@ export class HeliosPanel extends HeliosSurface {
   #pendingRefresh = false;
   #scrollBack = 0;            // where the content was scrolled to before a redraw
   #redrawSoon = frameThrottle(() => this.#redraw());
+  #panelIdWritten = null;     // the value of `data-panel-id` the panel wrote; another value is the host's
 
   attributeChangedCallback(attribute, previous, value) {
     if (attribute === 'panel-icon') {
@@ -232,6 +233,12 @@ export class HeliosPanel extends HeliosSurface {
     this.#header = [...this.children].find((child) => child instanceof HeliosPanelHeader) ?? null;
     if (!this.#header) throw new TypeError('Helios UI: renderHeader() of a panel returns a HeliosPanelHeader.');
     this.#header.classList.add('helios-panel__header');
+    // The 0.12 class names of a panel and its parts, kept for host style sheets until 1.0 (14, section 10).
+    this.classList.add('helios-ui-panel');
+    this.#header.classList.add('helios-ui-panel__header');
+    this.#header.titleElement.classList.add('helios-ui-panel__title');
+    this.#header.actionsElement.classList.add('helios-ui-panel__actions');
+    this.#body?.classList.add('helios-ui-panel__body');
     this.#header.titleElement.id = this.uid('title');
     // The header, then the content: the order of the Tab key.
     this.#header.after(this.#content);
@@ -322,6 +329,7 @@ export class HeliosPanel extends HeliosSurface {
   update(changed) {
     super.update(changed);
     if (this.#stale || changed.has('view') || changed.has('section')) this.#resolve();
+    if (changed.has('panelId')) this.#writePanelIdAttribute();
     if (changed.has('implicit') && changed.get('implicit') !== undefined) this.#needsPaint = true;
     // Other params say what to show inside the tab: the tab is drawn with them.
     if (changed.has('params') && changed.get('params') !== undefined) this.#needsPaint = true;
@@ -378,6 +386,39 @@ export class HeliosPanel extends HeliosSurface {
   get bodyElement() {
     this.prepare();
     return this.#body;
+  }
+
+  /**
+   * The 0.12 name of `bodyElement`: the element content is appended to. It
+   * builds the panel's parts when they are not built yet, so content can be
+   * placed in a panel that is not in the document.
+   * @deprecated Since 0.13; removed in 1.0. Use `setContent(element)`, or `bodyElement`.
+   * @returns {HTMLElement}
+   * @example
+   * const panel = document.createElement('helios-panel');
+   * panel.setAttribute('heading', 'My Panel');
+   * panel.bodyEl.append('Hello!');
+   * hostRoot.append(panel);
+   */
+  get bodyEl() {
+    return this.bodyElement;
+  }
+
+  /**
+   * The 0.12 name of `icon`, as the attribute `panel-icon` is: both names
+   * read and write the one icon of the panel.
+   * @returns {string}
+   * @example
+   * const panel = document.createElement('helios-panel');
+   * panel.panelIcon = 'data';
+   * panel.icon;   // 'data'
+   */
+  get panelIcon() {
+    return this.icon;
+  }
+
+  set panelIcon(value) {
+    this.icon = value == null ? '' : String(value);
   }
 
   /**
@@ -1117,6 +1158,18 @@ export class HeliosPanel extends HeliosSurface {
     this.#scrollBack = 0;
     this.#body.maxColumns = 1;
     this.#body.replaceChildren(this.renderError(error));
+  }
+
+  // `data-panel-id`, the 0.12 attribute hosts select by, follows `panelId`, unless it holds a value the host wrote
+  // (the 0.12 id a factory gave the panel).
+  #writePanelIdAttribute() {
+    const current = this.getAttribute('data-panel-id');
+    if (current !== null && current !== this.#panelIdWritten) return;
+    const id = this.panelId || null;
+    if (id === current) return;
+    if (id) this.setAttribute('data-panel-id', id);
+    else this.removeAttribute('data-panel-id');
+    this.#panelIdWritten = id;
   }
 
   #showNote() {

@@ -127,9 +127,9 @@ export class DockDrag {
     });
   }
 
-  #start({ x, y, event }) {
+  #start({ x, y, target }) {
     const presenter = this.#presenter;
-    const panel = presenter.panelToDrag(event.target);
+    const panel = presenter.panelToDrag(target);
     if (!panel) return false;
     const key = panel.panelId;
     const host = this.#host.getBoundingClientRect();

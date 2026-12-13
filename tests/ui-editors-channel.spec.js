@@ -481,16 +481,29 @@ test.describe('HeliosAssignmentTable', () => {
     const watch = watchPage(page);
     const table = await mountTable(page, { mode: 'ranges', kind: 'choice', choices: SHAPES, bounds: [2, 5], values: ['circle', 'square', 'star'], extent: [0, 10] });
     const first = table.getByRole('spinbutton', { name: 'Upper bound 1' });
+    // A bound typed above the next one is not written: the field says it is invalid, with a message, and goes back
+    // to the last valid bound when it loses focus.
     await first.fill('9');
     await first.press('Enter');
-    await expect(first).toHaveValue('5');
+    await expect(first).toHaveAttribute('aria-invalid', 'true');
+    await expect(table.getByRole('alert')).toHaveText(/between the bounds before and after it/);
+    expect(await page.evaluate(() => window.__changes)).toEqual([]);
+    await first.blur();
+    await expect(first).toHaveValue('2');
+    await expect(first).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(table.getByRole('alert')).toBeHidden();
+    // A bound between its neighbours is written.
+    await first.fill('4');
+    await first.press('Enter');
     let last = (await page.evaluate(() => window.__changes)).at(-1);
-    expect(last.bounds[0]).toBeLessThanOrEqual(last.bounds[1]);
+    expect(last.bounds).toEqual([4, 5]);
     await table.getByRole('button', { name: 'Add range break' }).click();
     last = (await page.evaluate(() => window.__changes)).at(-1);
     expect(last.bounds).toHaveLength(3);
     expect(last.values).toHaveLength(4);
     expect(last.bounds[2]).toBe(7.5);
+    // The interval the break opens takes the next choice; "Above last bound" keeps its value.
+    expect(last.values).toEqual(['circle', 'square', 'circle', 'star']);
     await expect(table.getByRole('spinbutton', { name: 'Upper bound 3' })).toHaveValue('7.5');
     await table.getByRole('button', { name: 'Remove last break' }).click();
     last = (await page.evaluate(() => window.__changes)).at(-1);
@@ -562,6 +575,108 @@ test.describe('HeliosAssignmentTable', () => {
     await expect(table.getByRole('spinbutton', { name: 'Upper bound 1' })).toHaveCount(1);
     await expectValue(table.getByRole('combobox', { name: 'Below 3' }), 'circle');
     await expectValue(table.getByRole('combobox', { name: 'Above last bound' }), 'square');
+    watch.assertClean();
+  });
+});
+
+test.describe('HeliosChannelEditor distributions', () => {
+  test('distributions: false leaves the histogram behind the data domain unread and hidden; true reads and shows it, in place', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page);
+    const backdrop = () => page.evaluate(() => {
+      const element = document.querySelector('#editor .helios-channel-editor__backdrop');
+      return element ? { hidden: element.hidden, count: element.summary?.count ?? null } : null;
+    });
+    // Off before a scale is shown: the histogram is not read.
+    await page.evaluate(async () => {
+      const element = document.getElementById('editor');
+      element.distributions = false;
+      await element.updateComplete;
+    });
+    await show(page, 'node', 'size', { type: 'linear', attributes: 'score', domain: [0, 1], range: [1, 20], transformType: 'linear', transformPower: 1 });
+    await expect(editor.getByRole('spinbutton').first()).toBeVisible();
+    await frames(page, 6);
+    expect(await backdrop()).toEqual({ hidden: true, count: null });
+    await page.evaluate(() => { window.__row = document.querySelector('#editor .helios-channel-editor__domain'); });
+
+    // On: read then, and drawn behind the interval of the same row.
+    await page.evaluate(() => { document.getElementById('editor').distributions = true; });
+    await expect.poll(backdrop).toEqual({ hidden: false, count: 12 });
+    await expect(editor.locator('.helios-channel-editor__backdrop')).toBeVisible();
+
+    // Off again: hidden, nothing built again.
+    await page.evaluate(() => { document.getElementById('editor').distributions = false; });
+    await expect.poll(backdrop).toEqual({ hidden: true, count: 12 });
+    await expect(editor.locator('.helios-channel-editor__backdrop')).toBeHidden();
+    expect(await page.evaluate(() => window.__row === document.querySelector('#editor .helios-channel-editor__domain') && window.__row.isConnected)).toBe(true);
+    watch.assertClean();
+  });
+});
+
+test.describe('HeliosChannelEditor automatic domain', () => {
+  // A network of `count` nodes in a ring whose `score` is `id / 8` (exact in a Float), shown in place of the current one.
+  const replaceWithScores = (page, count) => page.evaluate(async (count) => {
+    const { helios, AttributeType } = window.__ui;
+    const Network = helios.network.constructor;
+    const network = await Network.create({ directed: false, initialNodes: 0 });
+    const nodes = network.addNodes(count);
+    network.addEdges(Array.from(nodes, (node, index) => [node, nodes[(index + 1) % nodes.length]]));
+    network.defineNodeAttribute('score', AttributeType.Float, 1);
+    // Allocate first, view second.
+    network.withBufferAccess(() => {
+      const view = network.getNodeAttributeBuffer('score').view;
+      for (let id = 0; id < count; id += 1) view[id] = id / 8;
+    });
+    await helios.replaceNetwork(network, { disposeOld: true, keepCamera: true });
+  }, count);
+  const domainShown = (editor) => editor.getByRole('group', { name: 'Data domain' }).getByRole('spinbutton')
+    .evaluateAll((inputs) => inputs.map((input) => Number(input.value)));
+
+  test('a domain fitted to the extent follows a replaced network and is written; a typed domain is kept', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page, { channel: 'size' });
+    // Fitted: the domain is the extent of score on the ring of 12 nodes, [0, 1].
+    await show(page, 'node', 'size', { type: 'linear', attributes: 'score', domain: [0, 1], range: [1, 20], transformType: 'linear', transformPower: 1 });
+    await expect.poll(() => domainShown(editor)).toEqual([0, 1]);
+    // The extent is read before the network is replaced.
+    await frames(page, 6);
+    await replaceWithScores(page, 32);
+    await page.waitForFunction(() => window.__ui.helios.network.nodeCount === 32);
+    await expect.poll(async () => (await config(page, 'node', 'size'))?.domain).toEqual([0, 3.875]);
+    await expect.poll(() => domainShown(editor)).toEqual([0, 3.875]);
+    // Drawn: the node with the greatest score has the end of the range again.
+    await expect.poll(async () => {
+      const sizes = await drawnSizes(page);
+      return sizes.length === 32 && Math.abs(sizes[31] - 20) < 1e-3 && Math.abs(sizes[0] - 1) < 1e-3;
+    }).toBe(true);
+
+    // Typed: the person types a domain that is not the extent; a replaced network leaves it.
+    const low = editor.getByRole('group', { name: 'Data domain' }).getByRole('spinbutton').first();
+    await low.fill('0.5');
+    await low.press('Enter');
+    await expect.poll(async () => (await config(page, 'node', 'size'))?.domain?.[0]).toBe(0.5);
+    const typed = (await config(page, 'node', 'size')).domain;
+    await frames(page, 6);
+    await replaceWithScores(page, 20);
+    await page.waitForFunction(() => window.__ui.helios.network.nodeCount === 20);
+    await frames(page, 10);
+    await page.waitForTimeout(200);
+    expect((await config(page, 'node', 'size')).domain).toEqual(typed);
+    expect(await domainShown(editor)).toEqual(typed);
+    watch.assertClean();
+  });
+
+  test('the engine\'s default domain of an index colour scale follows a replaced network', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page, { channel: 'color' });
+    // The engine's default fit of an index: [0, count].
+    await show(page, 'node', 'color', { type: 'colormap', attributes: '$index', colormap: 'interpolateViridis', domain: [0, 12] });
+    await expect.poll(() => domainShown(editor)).toEqual([0, 12]);
+    await frames(page, 6);
+    await replaceWithScores(page, 32);
+    await page.waitForFunction(() => window.__ui.helios.network.nodeCount === 32);
+    await expect.poll(async () => (await config(page, 'node', 'color'))?.domain).toEqual([0, 31]);
+    await expect.poll(() => domainShown(editor)).toEqual([0, 31]);
     watch.assertClean();
   });
 });

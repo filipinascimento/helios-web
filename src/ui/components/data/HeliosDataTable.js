@@ -4,6 +4,7 @@
  * Specification: docs/ui/spec/09_data_and_charts.md, section 4.
  */
 import { watchChildren } from '../../core/children.js';
+import { activeElementOf } from '../../core/focus.js';
 import { HeliosElement } from '../../core/HeliosElement.js';
 import { frameThrottle } from '../../core/timing.js';
 import { HeliosSearchField } from '../controls/HeliosSearchField.js';
@@ -431,7 +432,7 @@ export class HeliosDataTable extends HeliosElement {
     for (const [ordinal, row] of this.#drawn) {
       if (ordinal >= rows.first && ordinal < rows.end) continue;
       // Focus on a row that leaves stays in the table.
-      if (row.contains(this.ownerDocument.activeElement)) viewport.focus({ preventScroll: true });
+      if (row.contains(activeElementOf(this))) viewport.focus({ preventScroll: true });
       row.remove();
       this.#free.push(row);
       this.#drawn.delete(ordinal);

@@ -37,6 +37,14 @@ const LAYOUT_EDITS = Object.freeze(['start', 'stop', 'reheat']);
 /** The operations of the arrangement model that are not the user's: a restore and the panels a registration brought or a host placed. */
 const ARRANGEMENT_NOT_EDITS = Object.freeze(['restore', 'adopt', 'mount', 'forget']);
 
+/**
+ * What a network that becomes a new document is shown with: the default
+ * mappings of the view (`replaceNetwork`'s `keepMappers: false`), not those
+ * of the document shown before. A file whose attached state names mappings
+ * gets them on top (the engine imports that state after the network).
+ */
+const NEW_DOCUMENT_NETWORK = Object.freeze({ keepMappers: false });
+
 /** Settings scopes a document does not carry. */
 const SCOPES_NOT_CARRIED = Object.freeze(['user', 'session']);
 
@@ -133,7 +141,7 @@ function listen(target, type, handler, signal) {
  * the notices ("Saved workspace") and the save button.
  *
  * @public
- * @fires helios-document-change - `detail: { reason, id }`, `reason` one of `'open'`, `'rename'`, `'save'`, `'revert'`, `'create'`, `'remove'`. A revert to the previous save gives `'revert'`; a network added to or loaded into the current document gives `'save'`.
+ * @fires helios-document-change - `detail: { reason, id }`, `reason` one of `'open'`, `'rename'`, `'save'`, `'revert'`, `'create'`, `'copy'`, `'remove'`. `'copy'` names a copy that was saved beside the open document, which stays open. A revert to the previous save gives `'revert'`; a network added to or loaded into the current document gives `'save'`.
  * @fires helios-save-state - `detail: { state, previous }` on every change of `state`.
  * @fires helios-document-edit - `detail: { reason }` for every edit that marks the document changed, also while it is already `dirty`.
  * @fires helios-document-error - `detail: { error, operation }` when a recovery draft written by the timer failed (`operation: 'draft'`); the state stays `dirty`. Errors of the methods are thrown to their callers instead.
@@ -169,6 +177,7 @@ export class DocumentController extends EventTarget {
   #removeDraftSetting = null;
   #unload = null;
   #destroyed = false;
+  #automatic = null;    // what the catalogue's `automatic` was last told, or null before `init()`
 
   /**
    * @param {object} options
@@ -178,7 +187,7 @@ export class DocumentController extends EventTarget {
    * @param {object | null} [options.settings] - The settings store of the workspace: its writes with source `ui` are edits, and it holds "Keep a local recovery draft" (`workspace.drafts`), which the controller registers when the store has no such entry.
    * @param {object | null} [options.strings] - A strings collection for the texts of errors and names.
    * @param {string} [options.storageKey='helios.documents'] - The key a browser catalogue keeps its records under. The active document is remembered by the catalogue (`setActiveId`), not by the controller.
-   * @param {boolean} [options.drafts=true] - `false`: no recovery draft is written after an edit, whatever the setting says.
+   * @param {boolean} [options.drafts=true] - `false`: no recovery draft is written after an edit, whatever the setting says. Whether drafts are written (this option, the setting `workspace.drafts` and the catalogue's `capabilities.drafts`) is also what the catalogue's optional `automatic(on)` is told, at `init()` and on every change, so that a catalogue over the engine's sessions writes nothing by itself when drafts are off; `destroy()` turns it on again.
    * @param {boolean} [options.confirmLeave=true] - `false`: leaving the page with the state `dirty` asks nothing.
    * @param {{ addEventListener: Function, removeEventListener: Function } | null} [options.window] - Where the `beforeunload` listener is added. Default: `globalThis`.
    * @param {number} [options.draftDelay=1500] - Milliseconds after the last edit before a recovery draft is written.
@@ -283,6 +292,7 @@ export class DocumentController extends EventTarget {
   init() {
     return this.#serial(() => this.#transition(async () => {
       if (this.#current) return this.#current;
+      this.#syncAutomatic();
       const id = await this.#catalog.activeId();
       const summary = id == null ? null : await this.#summary(id);
       const newest = summary ? await this.#newest(summary.id) : null;
@@ -375,6 +385,29 @@ export class DocumentController extends EventTarget {
   }
 
   /**
+   * Saves what the workspace shows as a new document, and keeps the current
+   * one open: its save, its draft and its unsaved changes stay as they are.
+   * `duplicate()` is the call that opens the copy.
+   * @param {string} [name] - Default: "{name} copy".
+   * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>} The copy. The event `helios-document-change` has the reason `'copy'` and its id.
+   * @example
+   * const copy = await ui.documents.saveCopy('Before the filter');
+   * ui.documents.current().id !== copy.id;   // true: the open workspace is the one it was
+   */
+  saveCopy(name) {
+    return this.#serial(async () => {
+      const original = this.#need();
+      const title = String(name ?? '').trim() || this.#t('documents.copyName', { name: original.name });
+      const id = newDocumentId();
+      const icon = typeof original.icon === 'string' && original.icon ? original.icon : 'network';
+      const snapshot = await this.#capture();
+      await this.#catalog.write(id, 'saved', snapshot, { name: title, icon }, { beside: true });
+      this.#announce('copy', id);
+      return (await this.#summary(id)) ?? summaryOf({ id, name: title, icon, saved: snapshot });
+    });
+  }
+
+  /**
    * Deletes a document that is not the current one. It cannot be undone.
    * @param {string} id
    * @returns {Promise<void>}
@@ -396,17 +429,22 @@ export class DocumentController extends EventTarget {
    * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>}
    */
   newDocument(name) {
-    return this.#serial(() => this.#transition(() => this.#switching(async () => {
-      this.#empty = true;
-      await this.#create(String(name ?? '').trim() || this.#t('documents.untitled'), await this.#capture());
-      return this.#current;
-    })));
+    return this.#serial(() => this.#transition(() => {
+      const id = newDocumentId();
+      const title = String(name ?? '').trim() || this.#t('documents.untitled');
+      return this.#switching(async () => {
+        this.#empty = true;
+        await this.#create(title, await this.#capture(), { id });
+        return this.#current;
+      }, { id, name: title });
+    }));
   }
 
   /**
    * Shows a network: into an empty current document, fills it and saves it;
    * otherwise creates a new document with that name. The network replaces
-   * the engine's with `helios.replaceNetwork(network)`.
+   * the engine's with `helios.replaceNetwork(network, { keepMappers: false })`:
+   * the document starts from the default mappings of the view.
    * @param {string} name - The name of a new document.
    * @param {object} network - A `helios-network` instance.
    * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>}
@@ -415,13 +453,15 @@ export class DocumentController extends EventTarget {
     return this.#serial(() => this.#transition(() => {
       this.#need();
       const intoBlank = this.#empty;
+      const id = newDocumentId();
+      const title = String(name ?? '').trim() || this.#t('documents.untitled');
       return this.#switching(async () => {
-        await this.#helios.replaceNetwork(network);
+        await this.#helios.replaceNetwork(network, { ...NEW_DOCUMENT_NETWORK });
         this.#empty = false;
         if (intoBlank) await this.#save();
-        else await this.#create(String(name ?? '').trim() || this.#t('documents.untitled'), await this.#capture());
+        else await this.#create(title, await this.#capture(), { id });
         return this.#current;
-      });
+      }, intoBlank ? null : { id, name: title });
     }));
   }
 
@@ -445,7 +485,8 @@ export class DocumentController extends EventTarget {
 
   /**
    * Opens an example's document, creating it from `example.load()` the first
-   * time, with the example's id.
+   * time, with the example's id, from the default mappings of the view and
+   * then the example's `configure(helios)`.
    * @param {{ id: string, name: string, icon?: string, load(): Promise<{ network: object, configure?: (helios: object) => void }> }} example
    * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>}
    */
@@ -457,12 +498,12 @@ export class DocumentController extends EventTarget {
       }
       return this.#switching(async () => {
         const { network, configure } = await example.load();
-        await this.#helios.replaceNetwork(network);
+        await this.#helios.replaceNetwork(network, { ...NEW_DOCUMENT_NETWORK });
         this.#empty = false;
         configure?.(this.#helios);
         await this.#create(String(example.name), await this.#capture(), { id: example.id, icon: example.icon });
         return this.#current;
-      });
+      }, { id: String(example.id), name: String(example.name) });
     }));
   }
 
@@ -528,7 +569,9 @@ export class DocumentController extends EventTarget {
    * visualization state it carries (`helios.storage.restoreNetworkSnapshot`,
    * else `helios.loadNetwork`) and named after the file; or a
    * `.helios-workspace` file of the design preview, read with
-   * `readStudioWorkspace`.
+   * `readStudioWorkspace`. A network file starts from the default mappings
+   * of the view, so that one without attached state opens with the
+   * defaults; the state a file carries is applied on top of them.
    * @param {Blob} file - A `File`, or a `Blob`; a `Blob` without a name is read as `.zxnet`.
    * @returns {Promise<import('./DocumentCatalog.js').DocumentSummary>} The new document.
    */
@@ -538,22 +581,24 @@ export class DocumentController extends EventTarget {
       const fileName = typeof file?.name === 'string' ? file.name : '';
       if (fileName.toLowerCase().endsWith(STUDIO_WORKSPACE_EXTENSION)) {
         const studio = await readStudioWorkspace(file, { strings: this.#strings });
+        const id = newDocumentId();
         return this.#switching(async () => {
           await this.#apply({ ...studio, format: 'bxnet' });
-          await this.#create(studio.name, await this.#capture(), { icon: studio.icon });
+          await this.#create(studio.name, await this.#capture(), { id, icon: studio.icon });
           return this.#current;
-        });
+        }, { id, name: studio.name });
       }
+      const id = newDocumentId();
       return this.#switching(async () => {
-        const options = { createSession: false, ...(fileName ? {} : { format: DOCUMENT_PORTABLE_FORMAT }) };
+        const options = { createSession: false, ...NEW_DOCUMENT_NETWORK, ...(fileName ? {} : { format: DOCUMENT_PORTABLE_FORMAT }) };
         const storage = this.#helios.storage;
         if (typeof storage?.restoreNetworkSnapshot === 'function') await storage.restoreNetworkSnapshot(file, options);
         else await this.#helios.loadNetwork(file, { ...options, restoreVisualizationState: true });
         this.#empty = false;
         const name = (fileName && this.#helios.networkFile?.()?.baseName) || this.#t('documents.imported');
-        await this.#create(name, await this.#capture());
+        await this.#create(name, await this.#capture(), { id });
         return this.#current;
-      });
+      }, { id });
     }));
   }
 
@@ -592,6 +637,9 @@ export class DocumentController extends EventTarget {
     this.#unload = null;
     this.#removeDraftSetting?.();
     this.#removeDraftSetting = null;
+    // The engine writes by itself again once nothing drives the switch.
+    if (this.#automatic === false) this.#catalog.automatic?.(true);
+    this.#automatic = null;
   }
 
   // --- inside ------------------------------------------------------------------------
@@ -692,12 +740,24 @@ export class DocumentController extends EventTarget {
   }
 
   // Runs a step that shows something else, after a draft of the current document; on failure goes back.
-  async #switching(run) {
+  // `creating` names the document the step creates, when it creates one: the catalogue is told before the content
+  // changes (`begin`), so that what an engine writes by itself in between belongs to the new document and not to
+  // the one shown before. When the step fails, what such a write left under the new id is removed.
+  async #switching(run, creating = null) {
     await this.#writeDraft();
+    const begun = creating !== null && typeof this.#catalog.begin === 'function';
     try {
+      if (begun) await this.#catalog.begin(creating.id, creating.name ? { name: creating.name } : {});
       return await run();
     } catch (error) {
       await this.#goBack();
+      if (begun && this.#current?.id !== creating.id) {
+        try {
+          await this.#catalog.remove(creating.id);
+        } catch {
+          // Nothing was stored under the id: the error of the step is the one that is thrown.
+        }
+      }
       throw error;
     }
   }
@@ -774,6 +834,7 @@ export class DocumentController extends EventTarget {
 
   async #adopt(summary, kind, reason) {
     await this.#catalog.setActiveId(summary.id);
+    this.#syncAutomatic();
     this.#current = summary;
     this.#revision += 1;
     this.#changed = kind === 'draft';
@@ -886,7 +947,17 @@ export class DocumentController extends EventTarget {
     }
   }
 
+  // Tells the catalogue whether its storage may write by itself: the same answer as `#draftsOn()`.
+  #syncAutomatic() {
+    if (this.#destroyed || typeof this.#catalog.automatic !== 'function') return;
+    const on = this.#draftsOn();
+    if (on === this.#automatic) return;
+    this.#automatic = on;
+    this.#catalog.automatic(on);
+  }
+
   #draftSettingChanged() {
+    this.#syncAutomatic();
     if (!this.#draftsOn()) {
       clearTimeout(this.#timer);
       this.#timer = null;

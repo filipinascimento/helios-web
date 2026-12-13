@@ -10,14 +10,20 @@
  * Four builds, none of which touches `dist/`:
  *   engine          `src/index.js`, the engine entry as it is: the entry file
  *                   and every chunk it imports statically, which is what a
- *                   page loads before it asks for more
- *   engineOnDemand  what the engine entry loads with `import()`: the
- *                   workspace interface, for `ui: { preset }`
+ *                   page that loads the file directly gets. Since 0.13 that
+ *                   includes the interface file: the entry re-exports the
+ *                   interface names 0.12 exported.
  *   engineNoUi      the same with every module under `src/ui/` replaced by an
- *                   empty one: the entry without any interface code
+ *                   empty one: the engine without any interface code, which
+ *                   is `dist/helios-web.es.js` alone
  *   interface       `src/ui/index.js`, the component library
+ *                   (`dist/helios-web-ui.es.js`)
  *   oneControl      a page that imports `HeliosSwitch` and `HeliosScope` alone
  *                   from the built interface entry, as a host's bundler does
+ *
+ * `legacyInterfaceShare` is not built: it is what the 0.12 interface weighed
+ * inside the engine entry, measured the same way before its files were
+ * removed (the engine entry minus `engineNoUi`, at 1acc661).
  */
 import { build } from 'vite';
 import { gzipSync } from 'node:zlib';
@@ -33,6 +39,12 @@ const uiDirectory = join(root, 'src', 'ui') + sep;
 /** A change larger than this, in either direction, must be explained. */
 const TOLERANCE = 0.03;
 
+/** The share of the 0.12 interface in the engine entry, in bytes: the reference of the first budget. */
+const LEGACY_INTERFACE_SHARE = Object.freeze({ bytes: 706475, gzip: 156593 });
+
+const ENGINE_ENTRY = join(root, 'src', 'index.js');
+const INTERFACE_ENTRY = join(root, 'src', 'ui', 'index.js');
+
 // Replaces every module under src/ui with an empty one. Names that the
 // engine imports from them are shimmed by Rollup (`shimMissingExports`).
 const withoutInterface = {
@@ -43,12 +55,12 @@ const withoutInterface = {
   },
 };
 
-async function measure(name, { mode, entry, plugins = [], shim = false }) {
+async function measure(name, { entry, plugins = [], shim = false }) {
   const outDir = join(work, name);
   rmSync(outDir, { recursive: true, force: true });
   const result = await build({
     root,
-    mode,
+    mode: 'production',
     logLevel: 'error',
     plugins,
     build: {
@@ -56,10 +68,10 @@ async function measure(name, { mode, entry, plugins = [], shim = false }) {
       emptyOutDir: true,
       sourcemap: false,
       reportCompressedSize: false,
-      lib: { ...(entry ? { entry } : {}), formats: ['es'], fileName: () => 'entry.js' },
-      // The published engine build inlines what it loads with `import()` (vite.config.js). The report measures
-      // the code split, so that the engine without the interface and the interface alone are both known.
-      rollupOptions: { output: { inlineDynamicImports: false }, ...(shim ? { shimMissingExports: true, onwarn() {} } : {}) },
+      // One entry per build, with the settings of the package's ES build (vite.config.js): the modules under
+      // `src/ui` go to a file of their own, which the report counts with the entry when the entry imports it.
+      lib: { entry, formats: ['es'], fileName: () => 'entry.js' },
+      rollupOptions: { ...(shim ? { shimMissingExports: true, onwarn() {} } : {}) },
     },
   });
   const chunks = new Map();
@@ -90,12 +102,12 @@ async function measure(name, { mode, entry, plugins = [], shim = false }) {
 
 mkdirSync(work, { recursive: true });
 const plain = ({ bytes, gzip }) => ({ bytes, gzip });
-const engine = await measure('engine', { mode: 'production' });
+const engine = await measure('engine', { entry: ENGINE_ENTRY });
 const sizes = {
   engine: plain(engine),
   ...(engine.onDemand ? { engineOnDemand: engine.onDemand } : {}),
-  engineNoUi: plain(await measure('engine-no-ui', { mode: 'production', plugins: [withoutInterface], shim: true })),
-  interface: plain(await measure('interface', { mode: 'ui' })),
+  engineNoUi: plain(await measure('engine-no-ui', { entry: ENGINE_ENTRY, plugins: [withoutInterface], shim: true })),
+  interface: plain(await measure('interface', { entry: INTERFACE_ENTRY })),
 };
 // The host's page imports the file a package user gets, not the sources.
 const oneControlEntry = join(work, 'one-control.js');
@@ -105,8 +117,8 @@ writeFileSync(oneControlEntry, [
   'defineElement(HeliosSwitch);',
   '',
 ].join('\n'));
-sizes.oneControl = plain(await measure('one-control', { mode: 'ui', entry: oneControlEntry }));
-sizes.interfaceShareOfEngine = { bytes: sizes.engine.bytes - sizes.engineNoUi.bytes, gzip: sizes.engine.gzip - sizes.engineNoUi.gzip };
+sizes.oneControl = plain(await measure('one-control', { entry: oneControlEntry }));
+sizes.legacyInterfaceShare = { ...LEGACY_INTERFACE_SHARE };
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
 const percent = (part, whole) => `${((part / whole) * 100).toFixed(1)}%`;
@@ -117,8 +129,8 @@ for (const [name, size] of Object.entries(sizes)) console.log(`${name.padEnd(24)
 const budgets = [
   {
     name: 'the interface entry is no larger than the interface share of the 0.12 engine entry',
-    passes: sizes.interface.bytes <= sizes.interfaceShareOfEngine.bytes,
-    detail: `${kb(sizes.interface.bytes)} of ${kb(sizes.interfaceShareOfEngine.bytes)}`,
+    passes: sizes.interface.bytes <= sizes.legacyInterfaceShare.bytes,
+    detail: `${kb(sizes.interface.bytes)} of ${kb(sizes.legacyInterfaceShare.bytes)}`,
   },
   {
     name: 'a page with one control is under 10% of the interface entry',

@@ -346,4 +346,64 @@ test.describe('workspace view', () => {
     await expect(panel.getByRole('tab', { selected: true })).toHaveText('Import');
     watch.assertClean();
   });
+  test('the capability debug shows Diagnostics without documents, at the end of the Overview tab, and "debug" opens it there', async ({ page }) => {
+    const watch = watchPage(page);
+    // Without documents and without debug: no Diagnostics (no History tab either); the engine's session instead.
+    let panel = await openWorkspace(page, { documents: false, storage: true });
+    await expect(panel.getByRole('tab')).toHaveText(['Overview', 'Import']);
+    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions', 'session']);
+    // The capability is the host's to set: Diagnostics stands at the end of Overview, closed.
+    await page.evaluate(() => window.__shell.capabilities.set('debug', true));
+    await expect.poll(() => groups(page)).toEqual([['names', true], ['measures', true], ['actions', true], ['session', true], ['diagnostics', true]]);
+    const fold = panel.locator('.helios-disclosure').filter({ hasText: 'Diagnostics' });
+    expect(await fold.evaluate((element) => element.isOpen)).toBe(false);
+    // "debug" gives the Overview tab where History is not available, and opens the fold in place.
+    expect(await page.evaluate(() => {
+      const panel = window.__shell.panel('workspace');
+      return window.__ui.lib.HeliosWorkspaceView.resolveTab('debug', { settings: window.__shell.settings, panel });
+    })).toBe('contents');
+    await page.evaluate(() => { window.__overview = window.__shell.panel('workspace').bodyElement.querySelector('.helios-setting-group'); });
+    await page.evaluate(() => window.__shell.element.open('debug'));
+    await expect.poll(() => fold.evaluate((element) => element.isOpen)).toBe(true);
+    await expect(panel.getByRole('tab', { selected: true })).toHaveText('Overview');
+    await expect(fold.getByText('Tracked states', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.__overview === window.__shell.panel('workspace').bodyElement.querySelector('.helios-setting-group'))).toBe(true);
+    await page.evaluate(() => window.__shell.capabilities.set('debug', null));
+    await expect.poll(async () => (await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions', 'session']);
+
+    // Opened with debug on a page without documents: Overview with Diagnostics open.
+    panel = await openWorkspace(page, { documents: false, storage: true, capabilities: { debug: true }, open: { tab: 'debug' } });
+    await expect(panel.getByRole('tab', { selected: true })).toHaveText('Overview');
+    expect(await groups(page)).toEqual([['names', true], ['measures', true], ['actions', true], ['session', true], ['diagnostics', true]]);
+    expect(await panel.locator('.helios-disclosure').filter({ hasText: 'Diagnostics' }).evaluate((element) => element.isOpen)).toBe(true);
+
+    // With documents nothing changes: History, and Diagnostics there, with or without debug.
+    panel = await openWorkspace(page, { storage: true, capabilities: { debug: true }, open: { tab: 'debug' } });
+    await expect(panel.getByRole('tab', { selected: true })).toHaveText('History');
+    expect(await groups(page)).toEqual([['revisions', true], ['diagnostics', true]]);
+    await page.evaluate(() => window.__shell.open('workspace', { tab: 'contents' }));
+    await frames(page);
+    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions']);
+    watch.assertClean();
+  });
+
+  test('a view on its own: activate with the tab "debug" shows History, or Overview without documents, with Diagnostics open', async ({ page }) => {
+    const watch = watchPage(page);
+    await openWorkspace(page, { documents: false, storage: true, capabilities: { debug: true } });
+    const facts = await page.evaluate(async () => {
+      const { lib } = window.__ui;
+      const view = new lib.HeliosWorkspaceView();
+      // In the same scope as the workspace, without a panel.
+      window.__shell.element.append(view);
+      await view.updateComplete;
+      view.activate({ tab: 'debug' });
+      await view.updateComplete;
+      const fold = view.querySelector('.helios-disclosure');
+      const result = [view.tab, Boolean(fold?.isOpen)];
+      view.remove();
+      return result;
+    });
+    expect(facts).toEqual(['contents', true]);
+    watch.assertClean();
+  });
 });

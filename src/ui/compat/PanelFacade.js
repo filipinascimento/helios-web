@@ -3,6 +3,8 @@
  *
  * Specification: docs/ui/spec/14_compatibility.md, section 7.
  */
+import { HeliosWindow } from '../components/windows/HeliosWindow.js';
+import { deprecate } from './deprecate.js';
 
 /**
  * @typedef {object} PanelFacadeHost
@@ -21,6 +23,86 @@
  */
 
 const IGNORED = { ignored: true };
+
+// A 0.12 dock mode as a place of the arrangement. Corners are read as their side, as resolveDockTarget of 0.12 did.
+function placeOfMode(mode) {
+  if (mode === 'right' || mode.endsWith('-right')) return 'right';
+  if (mode === 'left' || mode.endsWith('-left')) return 'left';
+  if (mode === 'top' || mode === 'bottom') return mode;
+  return 'float';
+}
+
+/**
+ * A 0.12 dock mode as a place of the arrangement: `'free'` is `'float'`, a
+ * corner such as `'top-right'` is its side.
+ * @public
+ * @param {string} mode - `'free'`, `'left'`, `'right'`, `'top'`, `'bottom'` or a corner.
+ * @returns {'left' | 'right' | 'top' | 'bottom' | 'float'}
+ * @example
+ * legacyDockPlace('top-left');   // 'left'
+ */
+export function legacyDockPlace(mode) {
+  return placeOfMode(String(mode ?? 'free').trim() || 'free');
+}
+
+/**
+ * The host of a `PanelFacade` over a panel of an interface: every member goes
+ * through the public API of `HeliosUI` (`arrangement`, `element`,
+ * `arrangeable`) and of the panel element.
+ * @public
+ * @param {object} ui - The `HeliosUI`.
+ * @param {object} record
+ * @param {string} record.key - The id the panel is kept under in the arrangement: a panel id, or a section id.
+ * @param {() => HTMLElement | null} record.panel - Gives the `helios-panel` element.
+ * @param {number} [record.minWidth=240] - The least width the panel was created with.
+ * @param {() => void} record.destroy - What `destroy()` of the facade does after `onDestroy`.
+ * @returns {PanelFacadeHost}
+ */
+export function panelFacadeHost(ui, { key, panel, minWidth = 240, destroy }) {
+  const model = () => ui.arrangement;
+  // A panel that an arrangement closed is shown again before it is placed.
+  const shown = () => {
+    if (!model().isOpen(key)) model().open(key, { pin: true });
+  };
+  // Where the panel is in the workspace: its window, or its place in a dock. A panel that is not shown is at the corner.
+  const placeOfPanel = () => {
+    const element = panel();
+    const frame = element?.parentElement instanceof HeliosWindow ? element.parentElement : element;
+    if (!frame?.isConnected) return { x: 0, y: 0 };
+    const origin = ui.element.getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
+    return { x: Math.round(box.left - origin.left), y: Math.round(box.top - origin.top) };
+  };
+  return {
+    dock: () => {
+      const dock = model().dockOf(key);
+      return dock === 'left' || dock === 'right' || dock === 'top' || dock === 'bottom' ? dock : 'free';
+    },
+    position: () => placeOfPanel(),
+    lastFreePosition: () => {
+      const state = model().panel(key);
+      return Number.isFinite(state?.x) && Number.isFinite(state?.y) ? { x: state.x, y: state.y } : placeOfPanel();
+    },
+    minWidth: () => minWidth,
+    draggable: () => ui.arrangeable && panel()?.arrangeable !== false,
+    moveTo: (x, y) => {
+      shown();
+      model().move(key, 'float', { x, y });
+    },
+    resizeTo: (width) => {
+      const dock = model().dockOf(key);
+      const wanted = Math.max(minWidth, width);
+      if (dock === 'float') model().resizeWindow(key, { width: wanted });
+      else if (dock === 'left' || dock === 'right') model().resizeSide(dock, wanted);
+    },
+    setDock: (mode) => {
+      shown();
+      model().move(key, legacyDockPlace(mode));
+    },
+    destroy,
+    note: (name, instead, options = {}) => deprecate(name, instead, { ...options, mode: ui.constructor.deprecations }),
+  };
+}
 
 /**
  * A panel as 0.12 code holds it. It keeps the names of the 0.12 `Panel`: the

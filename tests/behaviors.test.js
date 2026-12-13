@@ -911,6 +911,32 @@ test('helios.behavior exposes named and dynamic public access for built-in behav
   assert.equal(helios.hasBehavior('missing-behavior'), false);
 });
 
+test('a destroyed instance creates no behavior on demand, so detaching the behaviors ends even when a listener asks for one', () => {
+  const helios = createHeliosBehaviorHarness();
+  const appearance = helios.behavior.appearance;
+  assert.ok(appearance instanceof AppearanceBehavior);
+  // What a view of the interface does when a detaching behavior announces a change: it reads a behavior that
+  // is not attached, which used to create and attach it, in the collection that was being emptied.
+  let asked = 0;
+  const detach = appearance.detach.bind(appearance);
+  appearance.detach = () => {
+    detach();
+    asked += 1;
+    void helios.behavior.layout;
+    void helios.getBehavior('labels');
+  };
+
+  helios._destroyed = true;
+  helios.behaviors.detachAll();
+
+  assert.equal(asked, 1);
+  assert.equal(helios.behaviors.values().length, 0);
+  assert.equal(helios.getBehavior('layout'), null);
+  assert.equal(helios.behavior.layout ?? null, null);
+  // What was attached before is no longer returned either.
+  assert.equal(helios.getBehavior('appearance'), null);
+});
+
 test('constructor-style behavior config object can be initialized through _initializeBehaviors', () => {
   const helios = createHeliosBehaviorHarness();
 

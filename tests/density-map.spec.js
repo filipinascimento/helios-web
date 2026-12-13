@@ -21,72 +21,60 @@ function captureBrowserErrors(page) {
 }
 
 async function ensurePanelVisible(page, panelId) {
-  const panel = page.locator(`.helios-ui-panel[data-panel-id="${panelId}"]`).first();
+  const panel = page.locator(`helios-panel[panel-id="${panelId}"]`).first();
   if (await panel.isVisible()) return panel;
 
+  await page.waitForFunction(() => Boolean(window.__heliosUI));
   await page.evaluate((id) => {
-    const behavior = window.__helios?.behavior?.interface;
-    behavior?.openControlsSurface?.();
-    behavior?.activateControl?.(id);
+    window.__heliosUI.open(id);
   }, panelId);
 
   await expect(panel).toBeVisible();
   return panel;
 }
 
-async function ensureToggleEnabled(scope, selector) {
-  const segmented = scope.locator(`${selector} [role="radiogroup"]`).first();
-  if (await segmented.count()) {
-    await expect(segmented).toBeVisible();
-    const onOption = segmented.locator('[role="radio"][data-value="true"]').first();
-    await expect(onOption).toBeVisible();
-    if ((await onOption.getAttribute('aria-checked')) !== 'true') await onOption.click();
-    await expect(onOption).toHaveAttribute('aria-checked', 'true');
-    return;
-  }
-  const toggle = scope.locator(`${selector} [role="switch"], ${selector} input[type="checkbox"]`).first();
+// A switch (`role="switch"`) or a choice of a two-way segmented control (`role="radio"`): the "on" side.
+async function ensureToggleEnabled(toggle) {
   await expect(toggle).toBeVisible();
-  const tag = await toggle.evaluate((el) => el.tagName.toLowerCase());
-  if (tag === 'input') {
-    if (!(await toggle.isChecked())) await toggle.check();
-    return;
-  }
   if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 }
 
-async function ensureToggleDisabled(scope, selector) {
-  const segmented = scope.locator(`${selector} [role="radiogroup"]`).first();
-  if (await segmented.count()) {
-    await expect(segmented).toBeVisible();
-    const offOption = segmented.locator('[role="radio"][data-value="false"]').first();
-    await expect(offOption).toBeVisible();
-    if ((await offOption.getAttribute('aria-checked')) !== 'true') await offOption.click();
-    await expect(offOption).toHaveAttribute('aria-checked', 'true');
-    return;
-  }
-  const toggle = scope.locator(`${selector} [role="switch"], ${selector} input[type="checkbox"]`).first();
+// A switch is turned off; for a segmented control the "off" choice is given and checked.
+async function ensureToggleDisabled(toggle) {
   await expect(toggle).toBeVisible();
-  const tag = await toggle.evaluate((el) => el.tagName.toLowerCase());
-  if (tag === 'input') {
-    if (await toggle.isChecked()) await toggle.uncheck();
+  const role = await toggle.getAttribute('role');
+  if (role === 'radio') {
+    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     return;
   }
   if ((await toggle.getAttribute('aria-checked')) !== 'false') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
 }
 
-async function enableDensityFromPanel(page) {
-  const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
+// The fold "Sampling & relief" of the Density tab, opened.
+async function openSamplingFold(densityTab) {
+  const summary = densityTab.getByText('Sampling & relief', { exact: true });
+  await expect(summary).toBeVisible();
+  if (!(await densityTab.getByRole('combobox', { name: 'Focus' }).isVisible())) await summary.click();
+  await expect(densityTab.getByRole('combobox', { name: 'Focus' })).toBeVisible();
+}
 
-  const densityTabButton = panel.getByRole('button', { name: 'Density', exact: true });
+// The palette picker of the Density tab that is shown now: three palette rows take turns.
+function densityPalette(densityTab) {
+  return densityTab.getByRole('button', { name: /^Choose palette/ }).filter({ visible: true }).first();
+}
+
+async function enableDensityFromPanel(page) {
+  const panel = await ensurePanelVisible(page, 'mapping');
+
+  const densityTabButton = panel.getByRole('tab', { name: 'Density', exact: true });
   await densityTabButton.click();
 
-  const enabledRow = panel.locator('.helios-ui-row', {
-    has: page.locator('.helios-ui-label__title', { hasText: 'Enabled' }),
-  }).first();
+  const enabledRow = panel.getByRole('switch', { name: 'Show density' });
   await expect(enabledRow).toBeVisible();
-  await ensureToggleEnabled(enabledRow, ':scope');
+  await ensureToggleEnabled(enabledRow);
 
   await expect.poll(
     () => page.evaluate(() => window.__helios?.density?.().enabled === true),
@@ -123,17 +111,19 @@ test('constructor forwards density options to the rendering layer', async ({ pag
 test.describe('density map panel', () => {
   test('exposes density focus interaction filter control', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
 
     const panel = await enableDensityFromPanel(page);
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
-    const focusSelect = densityTab.locator('select[aria-label="Density Focus"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
+    await openSamplingFold(densityTab);
+    const focusSelect = densityTab.getByRole('combobox', { name: 'Focus' });
     await expect(focusSelect).toBeVisible();
-    await expect(focusSelect).toHaveValue('auto');
+    // The select's options are named; `auto` is "Auto", `off` is "All active" (file 12, section 2.5).
+    await expect(focusSelect).toHaveValue('Auto');
 
-    await focusSelect.selectOption('off');
+    await focusSelect.selectOption({ label: 'All active' });
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().interactionFilter ?? null),
       { timeout: 5000 },
@@ -144,42 +134,24 @@ test.describe('density map panel', () => {
 
   test('applies Map BG only while density is enabled', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
     expect(String(diagnostics.renderer).toLowerCase()).toContain('webgl');
 
-    const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
-    await panel.getByRole('button', { name: 'Density', exact: true }).click();
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const panel = await ensurePanelVisible(page, 'mapping');
+    await panel.getByRole('tab', { name: 'Density', exact: true }).click();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const enabledRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Enabled' }),
-    }).first();
-    const mapBgRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Map BG' }),
-    }).first();
+    const enabledRow = densityTab.getByRole('switch', { name: 'Show density' });
+    const mapBgRow = densityTab.getByRole('radiogroup', { name: 'Background' }).getByRole('radio', { name: 'Match' });
     await expect(enabledRow).toBeVisible();
-    await expect(mapBgRow).toBeVisible();
+    // The settings of the layer, "Background" with them, are shown while the density is on (file 12, section 2.5).
+    await expect(mapBgRow).toBeHidden();
 
     const manualBackground = await page.evaluate(() => window.__helios?.clearColor?.() ?? null);
-    await ensureToggleEnabled(mapBgRow, ':scope');
-
-    const colormapDisplay = densityTab.locator('button.helios-ui-colormap-picker__display').first();
-    await expect(colormapDisplay).toBeVisible();
-    await colormapDisplay.click();
-
-    const popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await expect(popover).toBeVisible();
-    const colormapSearch = popover.locator('input.helios-ui-colormap-popover__search').first();
-    await expect(colormapSearch).toBeVisible();
-    await colormapSearch.fill('viridis');
-    await popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'Viridis' }),
-    }).first().click();
-
-    await expect.poll(() => page.evaluate((expected) => {
+    const isManual = () => page.evaluate((expected) => {
       const current = window.__helios?.clearColor?.() ?? null;
       if (!Array.isArray(current) || !Array.isArray(expected)) return false;
       return (
@@ -188,11 +160,8 @@ test.describe('density map panel', () => {
         && Math.abs(Number(current[2] ?? 0) - Number(expected[2] ?? 0)) <= 0.02
         && Math.abs(Number(current[3] ?? 0) - Number(expected[3] ?? 0)) <= 0.02
       );
-    }, manualBackground), { timeout: 5000 }).toBe(true);
-
-    await ensureToggleEnabled(enabledRow, ':scope');
-
-    await expect.poll(async () => page.evaluate(async () => {
+    }, manualBackground);
+    const isViridis = () => page.evaluate(async () => {
       const { resolveColormap } = await import('/src/colors/colormaps.js');
       const expected = resolveColormap('interpolateViridis')?.interpolate?.(0) ?? [0, 0, 0, 1];
       const actual = window.__helios?.clearColor?.() ?? [0, 0, 0, 1];
@@ -202,55 +171,67 @@ test.describe('density map panel', () => {
         && Math.abs(Number(expected[1] ?? 0) - Number(actual[1] ?? 0)) <= 0.02
         && Math.abs(Number(expected[2] ?? 0) - Number(actual[2] ?? 0)) <= 0.02
       );
-    }), { timeout: 5000 }).toBe(true);
+    });
 
-    await ensureToggleDisabled(enabledRow, ':scope');
+    await ensureToggleEnabled(enabledRow);
+    await openSamplingFold(densityTab);
+    await expect(mapBgRow).toBeVisible();
+    await ensureToggleEnabled(mapBgRow);
 
-    await expect.poll(() => page.evaluate((expected) => {
-      const current = window.__helios?.clearColor?.() ?? null;
-      if (!Array.isArray(current) || !Array.isArray(expected)) return false;
-      return (
-        Math.abs(Number(current[0] ?? 0) - Number(expected[0] ?? 0)) <= 0.02
-        && Math.abs(Number(current[1] ?? 0) - Number(expected[1] ?? 0)) <= 0.02
-        && Math.abs(Number(current[2] ?? 0) - Number(expected[2] ?? 0)) <= 0.02
-        && Math.abs(Number(current[3] ?? 0) - Number(expected[3] ?? 0)) <= 0.02
-      );
-    }, manualBackground), { timeout: 5000 }).toBe(true);
+    const colormapDisplay = densityPalette(densityTab);
+    await expect(colormapDisplay).toBeVisible();
+    await colormapDisplay.click();
+
+    const popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
+    await expect(popover).toBeVisible();
+    const colormapSearch = popover.getByRole('combobox', { name: 'Find a palette' });
+    await expect(colormapSearch).toBeVisible();
+    await colormapSearch.fill('viridis');
+    await popover.getByRole('option', { name: 'Viridis' }).first().click();
+
+    // Matched while the density is on.
+    await expect.poll(isViridis, { timeout: 5000 }).toBe(true);
+
+    // Off: the background from before Match is back, with Match still chosen.
+    await ensureToggleDisabled(enabledRow);
+    await expect.poll(isManual, { timeout: 5000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__heliosUI.settings.get('mapping.density.matchBackground'))).toBe('match');
+
+    // On again: matched again; off: back again.
+    await ensureToggleEnabled(enabledRow);
+    await expect.poll(isViridis, { timeout: 5000 }).toBe(true);
+    await ensureToggleDisabled(enabledRow);
+    await expect.poll(isManual, { timeout: 5000 }).toBe(true);
 
     expect(errors).toHaveLength(0);
   });
 
   test('enables density in WebGL renderer', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
     expect(String(diagnostics.renderer).toLowerCase()).toContain('webgl');
 
     const panel = await enableDensityFromPanel(page);
 
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const resolutionRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Resolution' }),
-    }).first();
+    await openSamplingFold(densityTab);
+    const resolutionRow = densityTab.getByRole('combobox', { name: 'Resolution' });
     await expect(resolutionRow).toBeVisible();
-    const resolutionSlider = resolutionRow.locator('input[type="range"]').first();
-    await expect(resolutionSlider).toBeVisible();
-    await resolutionSlider.evaluate((el) => {
-      el.value = '4';
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    // The fifth resolution preset (index 4 of the 0.12 slider) is 1/3.
+    await resolutionRow.selectOption({ label: '1/3' });
 
     await expect.poll(
       () => page.evaluate(() => Number(window.__helios?.density?.().qualityScale ?? 0)),
       { timeout: 5000 },
     ).toBeCloseTo(1 / 3, 3);
 
-    const zoomRow = densityTab.locator('.helios-ui-row').filter({ hasText: 'Zoom' }).first();
+    const zoomRow = densityTab.getByRole('radiogroup', { name: 'Bandwidth on zoom' });
     await expect(zoomRow).toBeVisible();
-    await ensureToggleEnabled(zoomRow, ':scope');
+    await ensureToggleEnabled(zoomRow.getByRole('radio', { name: 'Scale' }));
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().scaleWithZoom === true),
       { timeout: 5000 },
@@ -268,7 +249,7 @@ test.describe('density map panel', () => {
       return layer.resolveSplatBandwidthPx?.(camera, uniforms) ?? null;
     });
 
-    await ensureToggleDisabled(zoomRow, ':scope');
+    await ensureToggleDisabled(zoomRow.getByRole('radio', { name: 'Fixed' }));
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().scaleWithZoom === false),
       { timeout: 5000 },
@@ -290,24 +271,20 @@ test.describe('density map panel', () => {
 
     const manualBackground = await page.evaluate(() => window.__helios?.clearColor?.() ?? null);
 
-    const autoBgRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Map BG' }),
-    }).first();
+    const autoBgRow = densityTab.getByRole('radiogroup', { name: 'Background' });
     await expect(autoBgRow).toBeVisible();
-    await ensureToggleEnabled(autoBgRow, ':scope');
+    await ensureToggleEnabled(autoBgRow.getByRole('radio', { name: 'Match' }));
 
-    const colormapDisplay = densityTab.locator('button.helios-ui-colormap-picker__display').first();
+    const colormapDisplay = densityPalette(densityTab);
     await expect(colormapDisplay).toBeVisible();
     await colormapDisplay.click();
 
-    const popover = page.locator('.helios-ui-colormap-popover:visible').first();
+    const popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
     await expect(popover).toBeVisible();
-    const colormapSearch = popover.locator('input.helios-ui-colormap-popover__search').first();
+    const colormapSearch = popover.getByRole('combobox', { name: 'Find a palette' });
     await expect(colormapSearch).toBeVisible();
     await colormapSearch.fill('viridis');
-    await popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'Viridis' }),
-    }).first().click();
+    await popover.getByRole('option', { name: 'Viridis' }).first().click();
 
     await expect.poll(async () => page.evaluate(async () => {
       const { resolveColormap } = await import('/src/colors/colormaps.js');
@@ -329,21 +306,7 @@ test.describe('density map panel', () => {
       );
     }), { timeout: 5000 }).toBe(true);
 
-    const autoBgSegmented = autoBgRow.locator('[role="radiogroup"]').first();
-    if (await autoBgSegmented.count()) {
-      const manualOption = autoBgSegmented.locator('[role="radio"][data-value="false"]').first();
-      if ((await manualOption.getAttribute('aria-checked')) !== 'true') await manualOption.click();
-      await expect(manualOption).toHaveAttribute('aria-checked', 'true');
-    } else {
-      const autoBgToggle = autoBgRow.locator('[role="switch"], input[type="checkbox"]').first();
-      const autoBgTag = await autoBgToggle.evaluate((el) => el.tagName.toLowerCase());
-      if (autoBgTag === 'input') {
-        await autoBgToggle.uncheck();
-      } else {
-        if ((await autoBgToggle.getAttribute('aria-checked')) === 'true') await autoBgToggle.click();
-        await expect(autoBgToggle).toHaveAttribute('aria-checked', 'false');
-      }
-    }
+    await ensureToggleDisabled(autoBgRow.getByRole('radio', { name: 'Manual' }));
 
     await expect.poll(() => page.evaluate((expected) => {
       const current = window.__helios?.clearColor?.() ?? null;
@@ -361,33 +324,27 @@ test.describe('density map panel', () => {
 
   test('switches the density panel into log-ratio mode without breaking WebGL rendering', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
     expect(String(diagnostics.renderer).toLowerCase()).toContain('webgl');
 
     const panel = await enableDensityFromPanel(page);
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const propertyRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Density' }),
-    }).first();
+    const propertyRow = densityTab.getByRole('combobox', { name: 'Property' });
     await expect(propertyRow).toBeVisible();
-    await propertyRow.locator('select').selectOption('Degree');
+    await propertyRow.selectOption({ label: 'Degree' });
 
-    const compareRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'vs' }),
-    }).first();
+    const compareRow = densityTab.getByRole('combobox', { name: 'Compare with' });
     await expect(compareRow).toBeVisible();
-    await expect(compareRow.locator('option[value="Degree"]')).toHaveCount(0);
-    await compareRow.locator('select').selectOption('Uniform');
+    await expect(compareRow.getByRole('option', { name: 'Degree', exact: true })).toHaveCount(0);
+    await compareRow.selectOption({ label: 'Uniform' });
 
-    const modeRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Mode' }),
-    }).first();
+    const modeRow = densityTab.getByRole('radiogroup', { name: 'Comparison' });
     await expect(modeRow).toBeVisible();
-    await modeRow.locator('select').selectOption('logRatio');
+    await modeRow.getByRole('radio', { name: 'Log ratio' }).click();
 
     await expect.poll(
       () => page.evaluate(() => {
@@ -407,46 +364,40 @@ test.describe('density map panel', () => {
       valueDomain: [-3, 3],
     });
 
-    const weightRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Weight' }),
-    }).first();
-    const epsilonRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Epsilon' }),
-    }).first();
-    const zScoreRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Z-score' }),
-    }).first();
-    const supportRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Support' }),
-    }).first();
-    await expect(weightRow).toHaveCSS('opacity', '0.55');
-    await expect(epsilonRow).toHaveCSS('opacity', '1');
+    const weightRow = densityTab.getByRole('spinbutton', { name: 'Weight', exact: true });
+    const epsilonRow = densityTab.getByRole('spinbutton', { name: 'Epsilon', exact: true });
+    const zScoreRow = densityTab.getByRole('switch', { name: 'Z-score' });
+    const supportRow = densityTab.getByRole('switch', { name: 'Support correction' });
+    // 0.12 dimmed the Weight row (opacity 0.55) in log-ratio mode; the Density tab hides it (file 12, section 2.5).
+    await expect(weightRow).toBeHidden();
+    await densityTab.getByText('Log ratio settings', { exact: true }).click();
+    await expect(epsilonRow).toBeVisible();
     await expect(zScoreRow).toBeVisible();
     await expect(supportRow).toBeVisible();
 
-    await ensureToggleEnabled(zScoreRow, ':scope');
+    await ensureToggleEnabled(zScoreRow);
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().logRatioZScore === true),
       { timeout: 5000 },
     ).toBe(true);
-    await ensureToggleDisabled(zScoreRow, ':scope');
+    await ensureToggleDisabled(zScoreRow);
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().logRatioZScore === false),
       { timeout: 5000 },
     ).toBe(true);
 
-    await ensureToggleDisabled(supportRow, ':scope');
+    await ensureToggleDisabled(supportRow);
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().logRatioSupportCorrection === false),
       { timeout: 5000 },
     ).toBe(true);
-    await ensureToggleEnabled(supportRow, ':scope');
+    await ensureToggleEnabled(supportRow);
     await expect.poll(
       () => page.evaluate(() => window.__helios?.density?.().logRatioSupportCorrection === true),
       { timeout: 5000 },
     ).toBe(true);
 
-    await compareRow.locator('select').selectOption('None');
+    await compareRow.selectOption({ label: 'None' });
 
     await expect.poll(
       () => page.evaluate(() => {
@@ -467,7 +418,7 @@ test.describe('density map panel', () => {
     });
 
     await expect(modeRow).toBeHidden();
-    await expect(weightRow).toHaveCSS('opacity', '1');
+    await expect(weightRow).toBeVisible();
     await expect(epsilonRow).toBeHidden();
     await expect(zScoreRow).toBeHidden();
     await expect(supportRow).toBeHidden();
@@ -477,50 +428,40 @@ test.describe('density map panel', () => {
 
   test('restores the previous difference colormap when leaving log-ratio mode', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
 
     const panel = await enableDensityFromPanel(page);
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const propertyRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Density' }),
-    }).first();
-    await propertyRow.locator('select').selectOption('Degree');
+    const propertyRow = densityTab.getByRole('combobox', { name: 'Property' });
+    await propertyRow.selectOption({ label: 'Degree' });
 
-    const compareRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'vs' }),
-    }).first();
-    await compareRow.locator('select').selectOption('Uniform');
+    const compareRow = densityTab.getByRole('combobox', { name: 'Compare with' });
+    await compareRow.selectOption({ label: 'Uniform' });
 
-    const colormapDisplay = densityTab.locator('button.helios-ui-colormap-picker__display').first();
+    const colormapDisplay = densityPalette(densityTab);
     await colormapDisplay.click();
-    let popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await popover.locator('input.helios-ui-colormap-popover__search').first().fill('rdbu');
-    await popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'RdBu' }),
-    }).first().click();
+    let popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
+    await popover.getByRole('combobox', { name: 'Find a palette' }).fill('rdbu');
+    await popover.getByRole('option', { name: 'RdBu' }).first().click();
 
     await expect.poll(() => page.evaluate(() => window.__helios?.density?.().activeColormap ?? null)).toBe('interpolateRdBu');
 
-    const modeRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Mode' }),
-    }).first();
-    await modeRow.locator('select').selectOption('logRatio');
+    const modeRow = densityTab.getByRole('radiogroup', { name: 'Comparison' });
+    await modeRow.getByRole('radio', { name: 'Log ratio' }).click();
     await expect.poll(() => page.evaluate(() => window.__helios?.density?.().activeColormap ?? null)).toBe('cmasher:prinsenvlag');
 
     await colormapDisplay.click();
-    popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await popover.locator('input.helios-ui-colormap-popover__search').first().fill('spectral');
-    await popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'Spectral' }),
-    }).first().click();
+    popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
+    await popover.getByRole('combobox', { name: 'Find a palette' }).fill('spectral');
+    await popover.getByRole('option', { name: 'Spectral' }).first().click();
 
     await expect.poll(() => page.evaluate(() => window.__helios?.density?.().activeColormap ?? null)).toBe('interpolateSpectral');
 
-    await modeRow.locator('select').selectOption('difference');
+    await modeRow.getByRole('radio', { name: 'Difference' }).click();
     await expect.poll(
       () => page.evaluate(() => ({
         activeColormap: window.__helios?.density?.().activeColormap ?? null,
@@ -539,75 +480,73 @@ test.describe('density map panel', () => {
 
   test('filters density comparison colormaps to divergent maps inside the picker', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
 
     const panel = await enableDensityFromPanel(page);
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const propertyRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Density' }),
-    }).first();
-    await propertyRow.locator('select').selectOption('Degree');
+    const propertyRow = densityTab.getByRole('combobox', { name: 'Property' });
+    await propertyRow.selectOption({ label: 'Degree' });
 
-    const compareRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'vs' }),
-    }).first();
-    await compareRow.locator('select').selectOption('Uniform');
+    const compareRow = densityTab.getByRole('combobox', { name: 'Compare with' });
+    await compareRow.selectOption({ label: 'Uniform' });
 
-    const colormapDisplay = densityTab.locator('button.helios-ui-colormap-picker__display').first();
-    await colormapDisplay.click();
-
-    const popover = page.locator('.helios-ui-colormap-popover:visible').first();
-    await expect(popover).toBeVisible();
-    const divergentFilter = popover.locator('.helios-ui-colormap-popover__filter', { hasText: 'Diverging' }).first();
+    // The switch "Diverging palettes" (fold "Sampling & relief", file 12 section 2.5) decides which palettes the
+    // picker lists: a comparison turns it on, and the picker then lists only diverging palettes.
+    await openSamplingFold(densityTab);
+    const divergentFilter = densityTab.getByRole('switch', { name: 'Diverging palettes' });
     await expect(divergentFilter).toBeVisible();
-    await expect(divergentFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(divergentFilter).toHaveAttribute('aria-checked', 'true');
 
-    await popover.locator('input.helios-ui-colormap-popover__search').first().fill('viridis');
-    await expect(popover.locator('.helios-ui-colormap-picker__note', { hasText: 'No matches.' })).toBeVisible();
+    let colormapDisplay = densityPalette(densityTab);
+    await colormapDisplay.click();
+    let popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
+    await expect(popover).toBeVisible();
+    await popover.getByRole('combobox', { name: 'Find a palette' }).fill('viridis');
+    await expect(popover.getByRole('status').filter({ hasText: 'No matching palettes' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
 
+    // Off: the picker lists the other palettes.
     await divergentFilter.click();
-    await expect(divergentFilter).toHaveAttribute('aria-pressed', 'false');
-    await expect(popover.locator('.helios-ui-colormap-picker__item', {
-      has: page.locator('.helios-ui-colormap-picker__item-title', { hasText: 'Viridis' }),
-    }).first()).toBeVisible();
+    await expect(divergentFilter).toHaveAttribute('aria-checked', 'false');
+    colormapDisplay = densityPalette(densityTab);
+    await colormapDisplay.click();
+    popover = page.getByRole('dialog', { name: 'Choose palette' }).filter({ visible: true }).first();
+    await expect(popover).toBeVisible();
+    await popover.getByRole('combobox', { name: 'Find a palette' }).fill('viridis');
+    await expect(popover.getByRole('option', { name: 'Viridis' }).first()).toBeVisible();
 
     expect(errors).toHaveLength(0);
   });
 
   test('enables density in WebGPU renderer @webgpu', async ({ page }) => {
     const errors = captureBrowserErrors(page);
-    await page.goto('/tests/fixtures/demo.html?renderer=webgpu&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgpu&layout=none&nodes=120&interface=studio&size=1300x800');
     const diagnostics = await waitForDiagnostics(page);
     expect(diagnostics.error ?? null).toBeNull();
     const renderer = String(diagnostics.renderer).toLowerCase();
     expect(renderer).toContain('webgpu');
 
     const panel = await enableDensityFromPanel(page);
-    const densityTab = panel.locator('.helios-ui-tabpanel[data-tab-id="density"][data-active="true"]').first();
+    const densityTab = panel.getByRole('tabpanel', { name: 'Density' });
     await expect(densityTab).toBeVisible();
 
-    const propertyRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Density' }),
-    }).first();
+    const propertyRow = densityTab.getByRole('combobox', { name: 'Property' });
     await expect(propertyRow).toBeVisible();
-    await propertyRow.locator('select').selectOption('Degree');
+    await propertyRow.selectOption({ label: 'Degree' });
 
-    const compareRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'vs' }),
-    }).first();
+    const compareRow = densityTab.getByRole('combobox', { name: 'Compare with' });
     await expect(compareRow).toBeVisible();
-    await expect(compareRow.locator('option[value="Degree"]')).toHaveCount(0);
-    await compareRow.locator('select').selectOption('Uniform');
+    await expect(compareRow.getByRole('option', { name: 'Degree', exact: true })).toHaveCount(0);
+    await compareRow.selectOption({ label: 'Uniform' });
 
-    const modeRow = densityTab.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Mode' }),
-    }).first();
+    const modeRow = densityTab.getByRole('radiogroup', { name: 'Comparison' });
     await expect(modeRow).toBeVisible();
-    await modeRow.locator('select').selectOption('logRatio');
+    await modeRow.getByRole('radio', { name: 'Log ratio' }).click();
 
     await expect.poll(
       () => page.evaluate(() => {

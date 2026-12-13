@@ -1,6 +1,7 @@
 import { contextOf } from '../../core/context.js';
 import { HeliosElement } from '../../core/HeliosElement.js';
 import { HeliosButton } from '../controls/HeliosButton.js';
+import { HeliosIconButton } from '../controls/HeliosIconButton.js';
 import { NoticeService } from './NoticeService.js';
 import { noticeStyles } from './HeliosNotice.styles.js';
 
@@ -19,8 +20,11 @@ const DURATION_ERROR = 6000;
  * sheet covers the bottom). A notice written in the page stays where it was
  * written.
  *
+ * A notice that stays until it is closed (`duration: 0`) has a button
+ * "Dismiss", since nothing else would take it away.
+ *
  * @public
- * @fires helios-close - `{ reason }`: `'timeout'`, `'action'`, `'replaced'`, `'removed'` or `'api'`
+ * @fires helios-close - `{ reason }`: `'timeout'`, `'action'`, `'dismiss'`, `'replaced'`, `'removed'` or `'api'`
  * @example
  * HeliosNotice.show(scope, 'Imported 3 attributes');
  * HeliosNotice.show(scope, 'Removed 12 nodes', { action: { label: 'Undo', run: () => helios.undo() } });
@@ -77,6 +81,7 @@ export class HeliosNotice extends HeliosElement {
 
   #text = null;
   #button = null;
+  #dismiss = null;
   #timer = 0;
   #deadline = 0;
   #remaining = 0;
@@ -109,6 +114,7 @@ export class HeliosNotice extends HeliosElement {
     this.setAttribute('role', this.kind === 'error' ? 'alert' : 'status');
     this.setAttribute('data-kind', this.kind);
     this.#syncAction();
+    this.#syncDismiss();
     this.#syncPlace();
     if (['text', 'kind', 'action', 'duration'].some((name) => changed.has(name))) this.restart();
   }
@@ -127,6 +133,11 @@ export class HeliosNotice extends HeliosElement {
   /** The button of the action, when there is one. @returns {HTMLElement | null} */
   get actionElement() {
     return this.#button;
+  }
+
+  /** The button "Dismiss" of a notice that stays until it is closed, else `null`. @returns {HTMLElement | null} */
+  get dismissElement() {
+    return this.#dismiss;
   }
 
   /** Shows a closed notice again, and starts its time again. */
@@ -166,6 +177,23 @@ export class HeliosNotice extends HeliosElement {
       this.append(this.#button);
     }
     this.#button.label = action.label ?? '';
+  }
+
+  // A notice that no time takes away is taken away by the person. The button is last, after the action.
+  #syncDismiss() {
+    const stays = this.timeout === 0;
+    this.toggleAttribute('data-stays', stays);
+    if (!stays) {
+      this.#dismiss?.remove();
+      this.#dismiss = null;
+      return;
+    }
+    if (!this.#dismiss) {
+      this.#dismiss = this.el(HeliosIconButton, { class: 'helios-notice__dismiss', icon: 'close', size: 'control' });
+      this.#dismiss.addEventListener('click', () => this.close('dismiss'));
+    }
+    this.#dismiss.label = this.t('notice.dismiss');
+    if (this.lastElementChild !== this.#dismiss) this.append(this.#dismiss);
   }
 
   // Shown by the service: near the bottom edge, and near the top in the phone layout.

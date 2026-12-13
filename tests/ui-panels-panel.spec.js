@@ -309,6 +309,18 @@ test.describe('panel', () => {
       return [panel.collapsed, panel.icon, panel.querySelector('.helios-panel-header__icon').dataset.icon, panel.dock, panel.getAttribute('data-dock'),
         panel.spec, panel.ensureBuilt() === panel, panel.querySelector('p').parentNode === panel.bodyElement];
     })).toEqual([true, 'data', 'data', 'float', 'float', null, true, true]);
+    // The properties of the 0.12 element: `panelIcon` is `icon`, `panelId` the attribute `panel-id`, `bodyEl` the body.
+    expect(await page.evaluate(async () => {
+      const panel = document.querySelector('helios-panel');
+      const read = panel.panelIcon;
+      panel.panelIcon = 'layout';
+      panel.panelId = 'notes';
+      await panel.updateComplete;
+      const out = [read, panel.icon, panel.panelIcon, panel.querySelector('.helios-panel-header__icon').dataset.icon, panel.getAttribute('panel-id'), panel.heading, panel.bodyEl === panel.bodyElement];
+      panel.panelIcon = 'data';
+      await panel.updateComplete;
+      return out;
+    })).toEqual(['data', 'layout', 'layout', 'layout', 'notes', 'Notes', true]);
     await page.evaluate(() => document.querySelector('helios-panel').setCollapsed(false));
     await expect(panel.getByText('Body text')).toBeVisible();
     await page.evaluate(() => document.querySelector('helios-panel').toggleCollapsed());

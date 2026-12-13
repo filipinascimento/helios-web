@@ -245,13 +245,18 @@ export class MappingCords {
       kept.add(spec.id);
       const { group } = chain;
       if (group.parentNode !== this.#svg) this.#svg.append(group);
-      group.dataset.loose = String(Boolean(spec.loose));
-      group.dataset.channel = spec.channel ?? '';
-      group.dataset.sourceEdge = spec.a.side ?? '';
-      group.dataset.targetEdge = spec.b.side ?? '';
-      if (spec.color) group.style.setProperty('--helios-ui-cable-color', spec.color);
-      else group.style.removeProperty('--helios-ui-cable-color');
-      chain.plug.style.display = spec.tip ? '' : 'none';
+      // Written only when it changes: a draw of a scrolling list repeats most of what the last one said.
+      const said = `${Boolean(spec.loose)}|${spec.channel ?? ''}|${spec.a.side ?? ''}|${spec.b.side ?? ''}|${spec.color ?? ''}|${spec.tip ? 1 : 0}`;
+      if (chain.said !== said) {
+        chain.said = said;
+        group.dataset.loose = String(Boolean(spec.loose));
+        group.dataset.channel = spec.channel ?? '';
+        group.dataset.sourceEdge = spec.a.side ?? '';
+        group.dataset.targetEdge = spec.b.side ?? '';
+        if (spec.color) group.style.setProperty('--helios-ui-cable-color', spec.color);
+        else group.style.removeProperty('--helios-ui-cable-color');
+        chain.plug.style.display = spec.tip ? '' : 'none';
+      }
       if (spec.tip) {
         chain.plug.setAttribute('cx', String(spec.tip.x));
         chain.plug.setAttribute('cy', String(spec.tip.y));

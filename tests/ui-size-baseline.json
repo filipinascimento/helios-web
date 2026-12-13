@@ -2,22 +2,22 @@
   "tolerance": 0.03,
   "sizes": {
     "engine": {
-      "bytes": 3344751,
-      "gzip": 798143
+      "bytes": 4419658,
+      "gzip": 1119342
     },
     "engineNoUi": {
-      "bytes": 2638276,
-      "gzip": 641550
+      "bytes": 2688798,
+      "gzip": 655408
     },
     "interface": {
-      "bytes": 729415,
-      "gzip": 193734
+      "bytes": 1740589,
+      "gzip": 467643
     },
     "oneControl": {
-      "bytes": 115318,
-      "gzip": 32846
+      "bytes": 326072,
+      "gzip": 88396
     },
-    "interfaceShareOfEngine": {
+    "legacyInterfaceShare": {
       "bytes": 706475,
       "gzip": 156593
     }

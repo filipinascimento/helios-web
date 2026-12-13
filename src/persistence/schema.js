@@ -143,18 +143,39 @@ export function createDefaultPreferencesState(value = {}) {
 }
 
 /**
- * Normalize a UI payload into the current serializable UI state shape.
+ * Normalize a UI payload into the current serializable UI state shape:
+ * `{ theme, arrangement, interface }`, where `arrangement` is what the
+ * interface keeps under the settings key `ui.arrangement` (an
+ * `ArrangementModel` snapshot), or `null` when the payload has none.
+ *
+ * The shape 0.12 wrote is read too: `{ theme, panels, dockOrder, interface }`
+ * becomes `{ theme, arrangement: { panels, dockOrder }, interface }`, which
+ * `ArrangementModel.restore()` reads as the 0.12 shape (its panel ids are
+ * aliases of the panels they became).
  *
  * @public
- * @param {object} [value] - Partial UI state from a session or app shell.
- * @returns {object} UI state with panel, dock-order, and interface records.
+ * @param {object} [value] - Partial UI state from a session or app shell, in either shape.
+ * @returns {{ theme: string | null, arrangement: object | null, interface: object }} UI state with the
+ * theme name, the arrangement of the panels, and the responsive-interface record.
+ * @example
+ * createDefaultUIState({ theme: 'dark', panels: { 'helios-ui-layout': { dock: 'top-right' } }, dockOrder: { right: ['helios-ui-layout'] } });
+ * // { theme: 'dark', arrangement: { panels: { 'helios-ui-layout': { dock: 'top-right' } }, dockOrder: { right: ['helios-ui-layout'] } }, interface: {} }
  */
 export function createDefaultUIState(value = {}) {
   const source = value && typeof value === 'object' ? value : {};
+  let arrangement = null;
+  if (isPlainObject(source.arrangement)) {
+    arrangement = cloneSerializable(source.arrangement);
+  } else if (isPlainObject(source.panels)) {
+    // The shape of 0.12: the panels by id, and the order of the side docks.
+    arrangement = {
+      panels: cloneSerializable(source.panels),
+      dockOrder: isPlainObject(source.dockOrder) ? cloneSerializable(source.dockOrder) : {},
+    };
+  }
   return {
     theme: typeof source.theme === 'string' ? source.theme : null,
-    panels: source.panels && typeof source.panels === 'object' ? cloneSerializable(source.panels) : {},
-    dockOrder: source.dockOrder && typeof source.dockOrder === 'object' ? cloneSerializable(source.dockOrder) : {},
+    arrangement,
     interface: source.interface && typeof source.interface === 'object' ? cloneSerializable(source.interface) : {},
   };
 }

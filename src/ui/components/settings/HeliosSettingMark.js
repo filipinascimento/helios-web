@@ -46,6 +46,7 @@ export class HeliosSettingMark extends HeliosElement {
   #stale = false;
   #releaseTip = null;
   #shownState = null;
+  #drawn = true;
 
   render() {
     this.setAttribute('role', 'button');
@@ -73,10 +74,26 @@ export class HeliosSettingMark extends HeliosElement {
   }
 
   contextChanged(key) {
-    if (key === 'settings') this.requestUpdate();
+    if (key === 'settings' || key === 'marks') this.requestUpdate();
+  }
+
+  /**
+   * Whether the mark is drawn: `false` inside a workspace whose `marks` is
+   * `false` (the context `marks`). A mark that is not drawn is hidden and
+   * follows no settings.
+   * @returns {boolean}
+   */
+  get drawn() {
+    return this.context('marks') !== false;
   }
 
   update() {
+    const drawn = this.drawn;
+    // Written when it changes only: a mark a host hid stays hidden.
+    if (drawn !== this.#drawn) {
+      this.#drawn = drawn;
+      this.hidden = !drawn;
+    }
     this.#bind();
     if (this.#stale) {
       this.#stale = false;
@@ -88,7 +105,7 @@ export class HeliosSettingMark extends HeliosElement {
       }
     }
     const state = this.state;
-    const shown = state !== 'default';
+    const shown = drawn && state !== 'default';
     if (shown) {
       this.tabIndex = 0;
       this.removeAttribute('aria-hidden');
@@ -208,7 +225,7 @@ export class HeliosSettingMark extends HeliosElement {
 
   #bind() {
     const items = this.#items();
-    const settings = items.length ? this.context('settings') ?? null : null;
+    const settings = items.length && this.drawn ? this.context('settings') ?? null : null;
     const wanted = settings ? `${this.covering ? 's' : 'k'}:${items.join('\n')}` : null;
     if (settings === this.#settings && wanted === this.#boundTo) return;
     this.#unbind();

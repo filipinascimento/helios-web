@@ -104,12 +104,11 @@ const addPath = (page, name, count) => page.evaluate(async ([name, count, source
 
 // Known engine issue, reported to the lead: every `helios.loadNetwork` (which a session restore calls) logs
 // "Scheduler lifecycle listener failed RangeError: Paused duration must rebase the transition clock" from
-// LabelTransitionManager.rebaseTime. Two notes are the browser's, not the page's: the GPU driver's performance notes
-// (Chromium), and Firefox's parser note about the 0.12 file src/ui/HeliosUI.js, which the fixture's library imports.
+// LabelTransitionManager.rebaseTime. One note is the browser's, not the page's: the GPU driver's performance notes
+// (Chromium).
 function expectOnlyKnownWarnings(watch) {
   const engineIssue = (text) => text.startsWith('Scheduler lifecycle listener failed ');
-  const browserNote = (text) => text.startsWith('[.WebGL-')
-    || (text.includes('unreachable code after return statement') && text.includes('/src/ui/HeliosUI.js'));
+  const browserNote = (text) => text.startsWith('[.WebGL-');
   if (watch.warnings.some(engineIssue)) test.info().annotations.push({ type: 'engine-issue', description: 'LabelTransitionManager.rebaseTime warns on loadNetwork' });
   expect(watch.warnings.filter((text) => !engineIssue(text) && !browserNote(text))).toEqual([]);
 }
@@ -401,6 +400,82 @@ test.describe('SessionCatalog: the document model over the engine sessions', () 
   });
 
   // S2 (docs/ui/spec/13_shell_and_documents.md, section 6) is not built: the engine keeps no earlier explicit save.
+  test('a network added as a new document never reaches the document shown before, even when the engine autosaves before the first write', async ({ page }, testInfo) => {
+    const watch = watchPage(page);
+    const names = storageNames(testInfo);
+    await start(page, names);
+    const first = await read(page);
+    expect(first).toMatchObject({ nodes: 12, state: 'saved' });
+
+    // The engine saves by itself after a change. Here it does so at the worst moment: after the new network
+    // replaced the engine's and before the catalogue wrote the new document (the capture is that moment).
+    const second = await page.evaluate(async ([count, source]) => {
+      const { documents, catalog } = window.__documents;
+      const storage = window.__ui.helios.storage;
+      const capture = catalog.capture.bind(catalog);
+      let during = null;
+      catalog.capture = async (...args) => {
+        during = storage.sessionId;
+        storage.markNetworkDirty?.('test');
+        await storage.flushAutosync();
+        return capture(...args);
+      };
+      const network = await (0, eval)(`(${source})`)(count);
+      const summary = await documents.addNetwork('Second', network);
+      catalog.capture = capture;
+      return { id: summary.id, during };
+    }, [5, makePath.toString()]);
+    expect(second.id).not.toBe(first.id);
+    // The catalogue was told first: the engine's own save went to the new document.
+    expect(second.during).toBe(second.id);
+    expect(await read(page)).toMatchObject({ id: second.id, nodes: 5, state: 'saved' });
+    expect(await page.evaluate((id) => window.__ui.helios.storage.getSession(id, { slot: 'draft' }), first.id)).toBe(null);
+
+    await page.evaluate((id) => window.__documents.documents.open(id), first.id);
+    expect(await read(page)).toMatchObject({ id: first.id, nodes: 12, edges: 12, state: 'saved' });
+    expect((await list(page)).map((entry) => entry.id).sort()).toEqual([first.id, second.id].sort());
+
+    await page.evaluate(() => window.__documents.documents.destroy());
+    expectOnlyKnownWarnings(watch);
+    watch.assertClean();
+  });
+
+  test('a new document whose content cannot be shown leaves nothing behind under its id', async ({ page }, testInfo) => {
+    const watch = watchPage(page);
+    const names = storageNames(testInfo);
+    await start(page, names);
+    const first = await read(page);
+
+    const failed = await page.evaluate(async () => {
+      const { documents } = window.__documents;
+      try {
+        await documents.openExample({
+          id: 'example-that-fails',
+          name: 'Broken example',
+          load: async () => { throw new Error('the example could not be fetched'); },
+        });
+        return null;
+      } catch (error) {
+        return error.message;
+      }
+    });
+    expect(failed).toBe('the example could not be fetched');
+    expect(await read(page)).toMatchObject({ id: first.id, session: first.id, nodes: 12, state: 'saved' });
+    expect((await list(page)).map((entry) => entry.id)).toEqual([first.id]);
+    // The engine writes to the first document again.
+    await page.evaluate(async () => {
+      const { settings, key } = window.__documents;
+      settings.set(key, 3, { source: 'ui' });
+      await window.__ui.helios.storage.flushAutosync();
+    });
+    expect(await storedSize(page, first.id, 'draft')).toBe(3);
+    expect((await list(page)).map((entry) => entry.id)).toEqual([first.id]);
+
+    await page.evaluate(() => window.__documents.documents.destroy());
+    expectOnlyKnownWarnings(watch);
+    watch.assertClean();
+  });
+
   test('shell-doc-08 without S2: the catalogue keeps no previous save, so previous() does nothing and lists have no previous row', async ({ page }, testInfo) => {
     const watch = watchPage(page);
     const names = storageNames(testInfo);

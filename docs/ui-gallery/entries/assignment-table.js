@@ -11,6 +11,9 @@ const FIELDS = [
   { id: 6, label: 'Sociology', count: 1 },
 ];
 
+// Enough categories for the field "Find a category" and the windowed rows.
+const MANY = Array.from({ length: 200 }, (_, id) => ({ id, label: `Kind ${String(id).padStart(3, '0')}`, count: 200 - id }));
+
 const COLORS = ['#ef8fa7ff', '#ffaf64ff', '#bb9af7ff', '#69cdb6ff', '#78afffff', '#e0d36bff', '#9aa5b1ff'];
 
 const inGroup = (el, props, heading = 'Category assignments') => el(HeliosSettingGroup, { heading }, el(HeliosAssignmentTable, props));
@@ -33,6 +36,10 @@ export default {
     manual: {
       title: 'Shapes in a manual order, with the buttons that move a row and its grip',
       build: ({ el }) => inGroup(el, { kind: 'choice', choices: SHAPES, order: 'manual', manual: [2, 0, 1], entries: FIELDS.slice(0, 4) }),
+    },
+    many: {
+      title: '200 categories: "Find a category" above the rows, and only the rows in view drawn',
+      build: ({ el }) => inGroup(el, { kind: 'choice', choices: SHAPES, order: 'frequency', cap: 200, entries: MANY }),
     },
     numbers: {
       title: 'Numbers, alphabetical',

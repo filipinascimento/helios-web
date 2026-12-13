@@ -1,6 +1,6 @@
 import { contextOf } from '../../core/context.js';
 import { createElement } from '../../core/HeliosElement.js';
-import { firstFocusable } from '../../core/focus.js';
+import { activeElementOf, firstFocusable } from '../../core/focus.js';
 import { HeliosSurface } from '../surfaces/HeliosSurface.js';
 import { popoverStyles } from './HeliosPopover.styles.js';
 
@@ -72,6 +72,7 @@ export class HeliosPopover extends HeliosSurface {
   #stack = null;
   #leaveStack = null;
   #bound = null;              // the anchor that shows the state
+  #namedBy = null;            // the id of the anchor, while the anchor names the popover
   #observers = [];
   #focusBack = null;
 
@@ -102,6 +103,11 @@ export class HeliosPopover extends HeliosSurface {
     queueMicrotask(() => {
       if (!this.isConnected) this.dismiss('removed');
     });
+  }
+
+  applyHeading(heading) {
+    super.applyHeading(heading);
+    this.#nameByAnchor();
   }
 
   update(changed) {
@@ -167,8 +173,9 @@ export class HeliosPopover extends HeliosSurface {
     }
     if (!this.id) this.id = this.uid('popover');
     this.#bind(anchor);
+    this.#nameByAnchor();
     const doc = anchor.ownerDocument;
-    const active = doc.activeElement;
+    const active = activeElementOf(anchor);
     this.#focusBack = active && active !== doc.body ? active : null;
     // Shown before it is placed: a hidden element has no size.
     this.hidden = false;
@@ -197,10 +204,10 @@ export class HeliosPopover extends HeliosSurface {
 
   hideSurface(reason) {
     const anchor = this.#bound;
-    const doc = this.ownerDocument;
+    const active = activeElementOf(this);
     // Focus that was in the popover, or in one opened from it, goes back to the
     // anchor. A press elsewhere then moves it on to what was pressed.
-    const inside = this.contains(doc.activeElement) || Boolean(this.#stack?.owns(this, doc.activeElement));
+    const inside = this.contains(active) || Boolean(this.#stack?.owns(this, active));
     this.#stack = null;
     for (const observer of this.#observers.splice(0)) observer.disconnect();
     const leave = this.#leaveStack;
@@ -223,7 +230,7 @@ export class HeliosPopover extends HeliosSurface {
     if (inside && reason !== 'focus') {
       // To the anchor; to what had focus before when the anchor does not take focus.
       if (anchor?.isConnected) anchor.focus?.({ preventScroll: true });
-      if (doc.activeElement !== anchor && back?.isConnected) back.focus({ preventScroll: true });
+      if (activeElementOf(anchor) !== anchor && back?.isConnected) back.focus({ preventScroll: true });
     }
   }
 
@@ -262,6 +269,19 @@ export class HeliosPopover extends HeliosSurface {
     if (!anchor) return;
     if (!anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-haspopup', this.constructor.popupKind);
     if (!anchor.hasAttribute('aria-expanded')) anchor.setAttribute('aria-expanded', 'false');
+  }
+
+  // A dialog needs a name. A popover without a heading, and without a name its host gave, is named by its anchor,
+  // as a menu is by the button that opens it. A subclass with another role names itself.
+  #nameByAnchor() {
+    if (this.#namedBy !== null && this.getAttribute('aria-labelledby') === this.#namedBy) this.removeAttribute('aria-labelledby');
+    this.#namedBy = null;
+    const anchor = this.#bound;
+    if (!anchor || this.getAttribute('role') !== 'dialog') return;
+    if (this.heading || this.hasAttribute('aria-label') || this.hasAttribute('aria-labelledby')) return;
+    if (!anchor.id) anchor.id = this.uid('anchor');
+    this.setAttribute('aria-labelledby', anchor.id);
+    this.#namedBy = anchor.id;
   }
 
   // Follows the anchor: placed again when it or the popover changes size, closed when it leaves the view.

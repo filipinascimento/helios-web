@@ -22,6 +22,20 @@ export const inspectViewStyles = css`
     font-weight: 620;
     font-variant-numeric: tabular-nums;
   }
+  /*
+   * The pressed option of the Inspector's scope switch. The 0.12 tokens --helios-inspector-pressed-bg and
+   * --helios-inspector-pressed-fg (a 0.12 name, kept until 1.0) are read first, with the theme's tokens as the
+   * fallback. They are resolved on the group, where the theme's tokens have their own values, and handed to the
+   * switch as the tokens its pressed option reads.
+   */
+  .helios-inspect-view__scope {
+    --helios-inspect-view-pressed-bg: var(--helios-inspector-pressed-bg, var(--helios-ui-selected-bg));
+    --helios-inspect-view-pressed-fg: var(--helios-inspector-pressed-fg, var(--helios-ui-selected-fg));
+  }
+  .helios-inspect-view__scope-switch {
+    --helios-ui-selected-bg: var(--helios-inspect-view-pressed-bg);
+    --helios-ui-selected-fg: var(--helios-inspect-view-pressed-fg);
+  }
   .helios-inspect-view__grid {
     min-inline-size: 0;
   }

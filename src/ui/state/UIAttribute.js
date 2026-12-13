@@ -1,2 +1,2 @@
-// The attribute class of 0.12 lives with the deprecated layer; this path is kept until 1.0.
+// A 0.12 path, kept until 1.0 as a re-export (docs/ui/spec/14_compatibility.md, section 9).
 export { UIAttribute } from '../compat/UIAttribute.js';

@@ -18,6 +18,7 @@ import { readColor } from '../controls/color.js';
  * @property {'sequential' | 'diverging' | 'categorical'} kind
  * @property {(count?: number) => string[]} colors - CSS colours, for a strip.
  * @property {(count?: number) => Array<number[] | string>} values - The same colours as a mapper configuration of the engine takes them: `[r, g, b, a]` with parts from 0 to 1.
+ * @property {(name: string) => string | null} [keyOf] - Present on the entries of `registerPalettes`: the key the engine's catalogue resolves a name to, so that a nickname such as `viridis` finds `interpolateViridis`. It is the engine's own resolution (`colormaps.keyOf`), not a list kept here.
  */
 
 const DIVERGING_KEYS = Object.freeze([
@@ -85,11 +86,13 @@ export function paletteColorToValue(color) {
  * @param {string} key
  * @param {{ isScheme?: boolean, scheme(count?: number): Array<string | number[]> }} descriptor - The engine's descriptor.
  * @param {string} [family]
+ * @param {((name: string) => string | null) | null} [keyOf] - The engine's resolution of a name to a key (`colormaps.keyOf`), kept on the entry as `keyOf`.
  * @returns {PaletteEntry}
  */
-export function paletteEntry(key, descriptor, family = '') {
+export function paletteEntry(key, descriptor, family = '', keyOf = null) {
   return Object.freeze({
     key,
+    ...(typeof keyOf === 'function' ? { keyOf } : {}),
     family,
     label: paletteLabel(key),
     kind: descriptor?.isScheme ? 'categorical' : (isDivergingPalette(key) ? 'diverging' : 'sequential'),
@@ -122,8 +125,10 @@ export function colorListPalette(key, label, colors, { family = '', kind = 'cate
  */
 export function paletteEntries(colormaps) {
   const entries = [];
+  // The engine's names: `colormaps.keyOf` resolves a nickname as a mapper configuration does.
+  const keyOf = typeof colormaps?.keyOf === 'function' ? colormaps.keyOf : null;
   for (const [family, maps] of Object.entries(colormaps ?? {})) {
-    for (const [key, descriptor] of Object.entries(maps ?? {})) entries.push(paletteEntry(key, descriptor, family));
+    for (const [key, descriptor] of Object.entries(maps ?? {})) entries.push(paletteEntry(key, descriptor, family, keyOf));
   }
   return entries;
 }
@@ -131,7 +136,10 @@ export function paletteEntries(colormaps) {
 /**
  * Gives the interface the engine's palettes. Call it once, with the
  * `colormaps` export of `helios-web`. Palettes that are already registered
- * under the same key are replaced.
+ * under the same key are replaced. The entries also record how the engine
+ * resolves a name (its nicknames: `viridis`, `d3:RdBu`, `tableau10`), so that
+ * `paletteKey` finds the registered palette of a mapper configuration that
+ * names a colormap by a nickname.
  *
  * @public
  * @param {Record<string, Record<string, object>>} colormaps
@@ -155,6 +163,44 @@ export function registerPalettes(colormaps, registry = defaultRegistry) {
  */
 export function paletteCatalog(registry = defaultRegistry) {
   return registry.palettes.list();
+}
+
+/**
+ * The registered key of a palette name: the name itself when a palette is
+ * registered under it, else the key the engine resolves the name to (a
+ * nickname such as `viridis` gives `interpolateViridis`) when that key is
+ * registered. The engine's names come with `registerPalettes`.
+ * @public
+ * @param {string} name - A key or a nickname, as a mapper configuration holds it.
+ * @param {import('../../core/registry.js').UIRegistry} [registry]
+ * @returns {string | null} The registered key, or `null` when no registered palette has that name.
+ * @example
+ * paletteKey('viridis'); // 'interpolateViridis'
+ */
+export function paletteKey(name, registry = defaultRegistry) {
+  const text = typeof name === 'string' ? name.trim() : '';
+  if (!text || !registry?.palettes) return null;
+  if (registry.palettes.has(text)) return text;
+  const resolver = registry.palettes.list().find((entry) => typeof entry.keyOf === 'function');
+  const key = resolver?.keyOf(text) ?? null;
+  return key && registry.palettes.has(key) ? key : null;
+}
+
+/**
+ * The key of the entry of a list that a name selects: the entry with that key,
+ * else the entry the engine resolves the name to (see `paletteKey`).
+ * @public
+ * @param {string} name
+ * @param {PaletteEntry[]} entries
+ * @returns {string | null}
+ */
+export function paletteKeyIn(name, entries) {
+  const text = typeof name === 'string' ? name.trim() : '';
+  if (!text || !entries?.length) return null;
+  if (entries.some((entry) => entry.key === text)) return text;
+  const resolver = entries.find((entry) => typeof entry.keyOf === 'function');
+  const key = resolver?.keyOf(text) ?? null;
+  return key && entries.some((entry) => entry.key === key) ? key : null;
 }
 
 /**

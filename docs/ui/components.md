@@ -58,7 +58,7 @@ All controls extend `HeliosControl` and share `value`, `key`, `label`, `hint`, `
 | `<helios-search-field>` | `HeliosSearchField` | A search box that commits after a pause. | `value`, `delay`, `count` |
 | `<helios-color-field>` | `HeliosColorField` | A colour, with an optional opacity. | `value`, `format`, `alpha`, `hideAlpha`, `swatches` |
 | `<helios-check-list>` | `HeliosCheckList` | Several choices from a list, with "All". | `options`, `value` (an array), `min`, `max`, `allLabel` |
-| `<helios-vector-field>` | `HeliosVectorField` | A vector of numbers. | `value`, `size`, `labels`, `min`, `max`, `step`, `normalize` |
+| `<helios-vector-field>` | `HeliosVectorField` | A vector of numbers. | `value`, `size`, `labels`, `min`, `max`, `step`, `normalized` |
 
 `options` is a list of values, of `[value, label]` pairs, or of `{ value, label }` objects.
 
@@ -85,7 +85,7 @@ Composite controls for one kind of value. They extend `HeliosControl` (the first
 | `<helios-layout-monitor>` | `HeliosLayoutMonitor` | The state of a layout (running, paused) with run and reheat buttons and a trace. | `layout`, `quantity` |
 | `<helios-channel-editor>` | `HeliosChannelEditor` | Edits how an attribute drives one visual channel (colour, size, …). | `scope`, `channel`, `attribute`, `methods`; `helios-draft-change`, `helios-apply`, `helios-select` |
 | `<helios-assignment-table>` | `HeliosAssignmentTable` | A value per category, or per range of a number. | `mode`, `entries`, `values`, `bounds`, `palette`, `kind`; `helios-change` |
-| `<helios-mapping-board>` | `HeliosMappingBoard` | Attributes and channels in two columns, joined by cables the user draws. | `scope`, `channels`, `attributes`, `connections`, `selected`; `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
+| `<helios-mapping-board>` | `HeliosMappingBoard` | Attributes and channels in two columns, joined by cables the user draws. | `scope`, `channels`, `sources`, `connections`, `selected`; `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
 
 The palette picker offers the palettes of `registry.palettes`. A host that makes its own `HeliosUI` registers the engine's colour maps with `registerPalettes(colormaps, ui.registry)`; the engine does this for an interface it creates.
 
@@ -124,11 +124,11 @@ Popups lie in the overlay layer of their scope, above its panels, with its theme
 | `<helios-window>` | `HeliosWindow` | A window that floats, moves and resizes. | `x`, `y`, `width`, `height`, `movable`, `resizable`, `closable`; static `open(scope, content, options)`; `helios-window-move`, `helios-window-resize` |
 | `<helios-sheet>` | `HeliosSheet` | The bottom sheet of the phone layout: peek, half, tall or a dragged height. | `size`, `height`, `panel`, `beside`; `helios-sheet-resize` |
 | `<helios-popover>` | `HeliosPopover` | Content placed against an anchor; closes on a press outside and on Escape. | `anchor`, `placement`, `offset`, `dismissal`, `matchWidth`; static `open(anchor, content, options)` |
-| `<helios-menu>` | `HeliosMenu` | A menu of items, radio items, check boxes, links and submenus. | `items`, `label`; static `open(anchor, items, options)`; `helios-select` |
+| `<helios-menu>` | `HeliosMenu` | A menu of items, radio items, check boxes, links and submenus. | `items`, `label`; static `open(anchor, items, options)`, where `items` is a list of item specifications or, as for a popover, content whose `<helios-menu-item>` elements are the items; `helios-select` |
 | `<helios-menu-item>` | `HeliosMenuItem` | One item of a menu. | `itemId`, `label`, `icon`, `hint`, `type`, `checked`, `disabled`, `href` |
-| `<helios-drawer>` | `HeliosDrawer` | A popover list that opens from a trigger, above it on a phone. | `trigger`, `placement`; `helios-before-open` |
+| `<helios-drawer>` | `HeliosDrawer` | A popover list that opens from a trigger, above it on a phone. | `trigger`, `side`; `helios-before-open` |
 | `<helios-tooltip>` | `HeliosTooltip` | Gives another element a tooltip, from markup. | `anchor`, `text`, `kind` (`hint`, `name`), `placement`, `disabled` |
-| `<helios-notice>` | `HeliosNotice` | One line that reports what happened, with an optional action. | `text`, `kind`, `action`, `duration`; static `show(scope, message, options)` |
+| `<helios-notice>` | `HeliosNotice` | One line that reports what happened, with an optional action. With `duration: 0` it stays and has a button "Dismiss". | `text`, `kind`, `action`, `duration`; static `show(scope, message, options)` |
 
 `WindowManager`, `NoticeService`, `OverlayLayer`, `PopoverStack` and `TooltipService` are the services behind them.
 

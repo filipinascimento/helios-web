@@ -1,3 +1,4 @@
+import { activeElementOf } from '../../core/focus.js';
 import { icon, setIcon } from '../../core/icons.js';
 import { hasString } from '../../core/strings.js';
 import { attachScrollHints } from '../surfaces/scrollHints.js';
@@ -169,6 +170,11 @@ export class HeliosNavigationRail extends HeliosBar {
   #stateKey = '';
   #announced = null;         // the state the last `helios-rail-toggle` told, or the first one
 
+  /**
+   * Builds the items of the bar. Called once, by `render()`.
+   * @protected
+   * @returns {Node[]}
+   */
   renderItems() {
     this.classList.add('helios-navigation-rail');
     this.#markIcon = icon('helios', { document: this.ownerDocument });
@@ -539,7 +545,7 @@ export class HeliosNavigationRail extends HeliosBar {
     }
     // Tab enters at the panel in focus, unless the keyboard is in the rail already.
     const current = focus ? this.#panels.get(focus)?.button : null;
-    if (current && !current.disabled && !this.contains(this.ownerDocument.activeElement)) this.setTabStop(current);
+    if (current && !current.disabled && !this.contains(activeElementOf(this))) this.setTabStop(current);
   }
 
   // What cannot be pressed now: a panel while the instance has no network, an action or Arrange whose command

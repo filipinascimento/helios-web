@@ -59,6 +59,8 @@ export class HeliosTextField extends HeliosControl {
 
   renderControl() {
     this.classList.add('helios-text-field');
+    // The 0.12 class name, kept for host style sheets until 1.0 (14, section 10).
+    this.classList.add('helios-ui-text');
     this.#buildInput();
   }
 

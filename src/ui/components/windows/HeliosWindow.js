@@ -207,7 +207,7 @@ export class HeliosWindow extends HeliosSurface {
     this.listen(this.#grip, 'keydown', (event) => this.#onGripKeydown(event));
     // The title bar moves the window: the header of the panel inside, or the window's own.
     dragSession(this, this, {
-      start: ({ event }) => (this.movable && this.#isHandle(event.target) && this.#mayMove() ? this.#beginMove() : false),
+      start: ({ target }) => (this.movable && this.#isHandle(target) && this.#mayMove() ? this.#beginMove() : false),
       move: ({ dx, dy }) => this.#moveBy(dx, dy),
       end: ({ cancelled }) => this.#endMove(cancelled),
     });

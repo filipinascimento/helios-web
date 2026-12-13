@@ -48,8 +48,10 @@ const SNAPSHOT_PATHS = Object.freeze([
   'src/rendering/engine/RenderTargetPool.js',
   'src/rendering/engine/WebGPUDevice.js',
   'src/scheduler/Scheduler.js',
-  'src/ui/HeliosUI.js',
-  'src/ui/panels/panelSchema.js',
+  // The interface since 0.13: the class, and the panel schemas of the deprecated layer (the 0.12 paths
+  // `src/ui/HeliosUI.js` and `src/ui/panels/panelSchema.js` are re-exports of these).
+  'src/ui/workspace/HeliosUI.js',
+  'src/ui/compat/panelSchemas.js',
   'tests/fixtures/demo.html',
   'tests/fixtures/harness.js',
   'tests/helpers/labelExperimentHarness.js',

@@ -87,6 +87,37 @@ await helios.ready;
 helios.frameNetwork({ animate: false });
 ```
 
+## The interface
+
+Without a `ui` option, as above, Helios shows its interface over the graph: the
+`studio` preset of the library `helios-web/ui`, with a navigation rail, docks for
+the panels and a canvas toolbar. `ui: false` shows the graph alone, and
+`ui: { preset: 'viewer' }` the canvas toolbar only. The interface is
+`helios.ui` once `helios.ready` resolves:
+
+```js
+const helios = new Helios(network, {
+  container: document.querySelector('#app'),
+  ui: { preset: 'studio', theme: 'dark' },
+});
+await helios.ready;
+helios.ui.open('mapping', { tab: 'nodes' });
+```
+
+The package has two entries. `helios-web` is the engine; it also re-exports
+`HeliosUI` and the other interface names 0.12 exported. `helios-web/ui` is the
+interface library: the workspace, the panels and every component, for an
+interface you build yourself or for single controls on any page. The 0.12
+interface API is kept as a deprecated layer until 1.0.
+
+- [The interface](docs/UI.md) and its [guides](docs/ui/README.md)
+- [Migrating from 0.12](docs/ui/migrating.md)
+
+The ES build is three files that are deployed together:
+`dist/helios-web.es.js`, `dist/helios-web-ui.es.js` (the entry
+`helios-web/ui`) and `dist/helios-web-ui-base.es.js`. The UMD build is the
+single file `dist/helios-web.umd.cjs` (global `HeliosWeb`).
+
 ## Documentation
 
 The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:

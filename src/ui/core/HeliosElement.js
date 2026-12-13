@@ -37,7 +37,7 @@ export class HeliosElement extends Base {
   /** The tag name. Required on every concrete class. @type {string | null} */
   static tag = null;
 
-  /** Style sheets made with `css`. A subclass's sheets are adopted after its parent's. */
+  /** Style sheets made with `css`. A subclass's sheets are adopted after its parent's. @type {import('./styles.js').StyleHolder | import('./styles.js').StyleHolder[]} */
   static styles = [];
 
   /** Property declarations, merged with the parent's. */

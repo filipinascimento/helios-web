@@ -335,6 +335,7 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
       ['Explore', 'Workspace contents'],
       ['Inspect data', 'Table and inspector'],
       ['Design a figure', 'Mapping and figure preview'],
+      ['Classic', 'Every setting in two side docks'],
       ['Reset arrangement', 'Restore the default panel positions and widths'],
       ['Undo arrangement', ''],
     ]);
@@ -350,7 +351,7 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
       window.__ws.openArrangeDialog();
     });
     // In the order of the registry: its own entries, then the ones it inherits.
-    expect((await listed()).map(([label]) => label)).toEqual(['Compare', 'Explore', 'Inspect data', 'Design a figure', 'Reset arrangement', 'Undo arrangement']);
+    expect((await listed()).map(([label]) => label)).toEqual(['Compare', 'Explore', 'Inspect data', 'Design a figure', 'Classic', 'Reset arrangement', 'Undo arrangement']);
     await dialog.getByRole('button', { name: 'Compare', exact: true }).click();
     await expect(dialogOf(page)).toHaveCount(0);
     await frames(page, 4);
@@ -367,7 +368,7 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
       return out;
     })).toEqual([
       ['export'], false,
-      'RangeError', 'Helios UI: no arrangement is registered as "lab.missing". Registered: lab.compare, explore, inspect-data, design-figure.',
+      'RangeError', 'Helios UI: no arrangement is registered as "lab.missing". Registered: lab.compare, explore, inspect-data, design-figure, classic.',
       'TypeError', 'RangeError', 'TypeError',
     ]);
   });

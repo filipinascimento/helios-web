@@ -42,7 +42,7 @@ export default {
     hint: {
       title: 'A hint, above what it explains, at most 260 pixels wide',
       build: ({ el }) => desk(el, 110, (box) => {
-        const label = el('span', { text: 'Edge opacity', tabIndex: 0, style: { position: 'absolute', insetBlockEnd: '14px', insetInlineStart: '60px' } });
+        const label = el('button', { type: 'button', text: 'Edge opacity', style: { ...plain, insetBlockEnd: '14px', insetInlineStart: '60px' } });
         box.append(label, shown(el(HeliosTooltip, { anchor: label, text: 'How much of each edge shows. Lower values let dense regions read as a shade instead of a block of lines.' })));
       }),
     },

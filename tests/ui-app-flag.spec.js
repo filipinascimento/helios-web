@@ -1,4 +1,5 @@
-// The app flag `?interface=studio`: docs/ui/spec/17_phases_and_tasks.md, task P6.7.
+// The interface of the app and its flag `?interface=<preset>`: docs/ui/spec/17_phases_and_tasks.md, tasks P6.7 and
+// P11.4 (the app shows the studio by default).
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -29,8 +30,10 @@ const read = (page) => page.evaluate((expectedRailSource) => {
     preset: window.__heliosUI?.preset?.id ?? null,
     rail: rail ? [...rail.querySelectorAll('button')].map((button) => button.textContent.trim()).filter(Boolean) : null,
     toolbars: document.querySelectorAll('helios-canvas-toolbar').length,
-    factories: typeof window.__heliosUI?.createCameraPanel,
-    selectionPanel: Boolean(window.__heliosSelectionPanel),
+    docks: [...document.querySelectorAll('helios-dock')].filter((dock) => dock.getBoundingClientRect().width > 0).length,
+    panels: [...document.querySelectorAll('helios-panel')].map((panel) => panel.getAttribute('panel-id')),
+    ui: window.__heliosUI != null,
+    engineUi: window.__helios?.ui != null,
   };
 }, expectedRail.toString());
 
@@ -43,7 +46,7 @@ test.describe('the app flag for the workspace interface', () => {
     await ready(page);
     const app = await read(page);
     expect(app.error).toBeNull();
-    expect([app.workspace, app.preset, app.toolbars, app.selectionPanel]).toEqual([1, 'studio', 1, false]);
+    expect([app.workspace, app.preset, app.toolbars, app.ui]).toEqual([1, 'studio', 1, true]);
     // Every registered panel is in the rail, in the order of the groups.
     expect(app.rail).toEqual(app.expectedRail);
     expect(app.rail).toEqual(expect.arrayContaining(['Mapping', 'Layout', 'Scene', 'Arrange']));
@@ -58,14 +61,33 @@ test.describe('the app flag for the workspace interface', () => {
     watch.assertClean();
   });
 
-  test('without the flag the app has its standard panels, and a preset nobody registered is reported', async ({ page }) => {
-    test.setTimeout(90000);
+  test('without the flag the app shows the studio; the flag names another preset or turns the interface off; a preset nobody registered is reported', async ({ page }) => {
+    test.setTimeout(120000);
+    const watch = watchPage(page);
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto('/?session=0&nodes=200&renderer=webgl');
     await ready(page);
     const standard = await read(page);
     expect(standard.error).toBeNull();
-    expect([standard.workspace, standard.preset, standard.rail, standard.factories, standard.selectionPanel]).toEqual([0, null, null, 'function', true]);
+    expect([standard.workspace, standard.preset, standard.toolbars, standard.ui]).toEqual([1, 'studio', 1, true]);
+    expect(standard.rail).toEqual(standard.expectedRail);
+
+    // The `panels` preset: the standard set of 0.12 in the two side docks, with no rail.
+    await page.goto('/?session=0&nodes=200&renderer=webgl&interface=panels');
+    await ready(page);
+    const panels = await read(page);
+    expect(panels.error).toBeNull();
+    expect([panels.workspace, panels.preset, panels.rail, panels.docks]).toEqual([1, 'panels', null, 2]);
+    expect(panels.panels).toEqual(expect.arrayContaining(['scene', 'data', 'mapping', 'layout', 'legends']));
+
+    // No interface at all: the canvas and its toolbar.
+    await page.goto('/?session=0&nodes=200&renderer=webgl&interface=off');
+    await ready(page);
+    const off = await read(page);
+    expect(off.error).toBeNull();
+    expect([off.workspace, off.preset, off.ui, off.engineUi]).toEqual([0, null, false, false]);
+    await expect(page.locator('.helios-quick-controls, helios-canvas-toolbar').first()).toBeVisible();
+    watch.assertClean();
 
     await page.goto('/?session=0&nodes=200&renderer=webgl&interface=nothing');
     await ready(page);

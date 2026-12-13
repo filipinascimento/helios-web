@@ -14,6 +14,10 @@ import { ScopeContexts } from './scopeContexts.js';
  * A scope overrides only what it is given: a scope with only `theme` set
  * leaves `settings` to the scope or workspace around it.
  *
+ * It carries the 0.12 class `helios-ui` and the attribute `data-theme`: the
+ * theme in effect in the scope (its own, else the one around it), never
+ * `'auto'`. Both are for host style sheets and readers, until 1.0.
+ *
  * @public
  * @example
  * <helios-scope id="controls" theme="light">
@@ -50,6 +54,13 @@ export class HeliosScope extends HeliosElement {
   };
 
   #contexts = new ScopeContexts(this, { detached: true });
+  #themeSource = null;          // the theme manager `data-theme` follows
+  #stopThemeSource = null;
+
+  render() {
+    // The 0.12 root class, kept for host style sheets and readers until 1.0 (14, section 10).
+    this.classList.add('helios-ui');
+  }
 
   connected() {
     this.#sync();
@@ -57,6 +68,10 @@ export class HeliosScope extends HeliosElement {
 
   disconnected() {
     this.#contexts.release();
+    this.#stopThemeSource?.();
+    this.#stopThemeSource = null;
+    this.#themeSource = null;
+    this.removeAttribute('data-theme');
   }
 
   update() {
@@ -65,6 +80,7 @@ export class HeliosScope extends HeliosElement {
 
   contextChanged(key) {
     if (key === 'registry') this.#sync();
+    else if (key === 'theme') this.#followTheme();
   }
 
   /** The theme manager of this scope, when `theme` is set. @returns {import('../theme/Theme.js').ThemeManager | null} */
@@ -74,5 +90,17 @@ export class HeliosScope extends HeliosElement {
     if (!this.isConnected) return;
     const { helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents, files } = this;
     this.#contexts.sync({ helios, settings, registry, strings, theme, capabilities, shortcuts, commands, documents, files }, () => this.context('registry'));
+    this.#followTheme();
+  }
+
+  // `data-theme` names the theme in effect: the scope's own manager, else the one around it. Written when it changes.
+  #followTheme() {
+    const manager = this.#contexts.themeManager ?? this.context('theme') ?? null;
+    if (manager === this.#themeSource) return;
+    this.#stopThemeSource?.();
+    this.#themeSource = manager;
+    this.#stopThemeSource = manager?.subscribe?.(({ resolved }) => this.setAttribute('data-theme', resolved)) ?? null;
+    if (manager?.resolved) this.setAttribute('data-theme', manager.resolved);
+    else this.removeAttribute('data-theme');
   }
 }

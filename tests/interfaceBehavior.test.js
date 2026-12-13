@@ -381,6 +381,39 @@ test('interface behavior can explicitly mark a pending session finished when sta
   assert.equal(behavior.resumePrompt(), null);
 });
 
+test('setViewportSize publishes the mode the interface reports for its size, until a report without one', () => {
+  const { behavior } = attachInterfaceBehavior();
+
+  // By the breakpoints 900 is compact; an interface that is too low for its desktop layout says fullscreen.
+  behavior.setViewportSize(900, 480, { mode: 'fullscreen' });
+  assert.equal(behavior.mode(), 'fullscreen');
+  assert.equal(behavior.isFullscreen(), true);
+  assert.equal(behavior.viewportWidth(), 900);
+  assert.equal(behavior.viewportHeight(), 480);
+
+  // The reported mode holds when the mode is computed again, and when interface state is restored.
+  behavior.recomputeMode({ silent: true });
+  assert.equal(behavior.mode(), 'fullscreen');
+  behavior.restoreInterfaceState({ mode: 'desktop', dockSide: 'right' });
+  assert.equal(behavior.mode(), 'fullscreen');
+
+  // A wide and tall interface reports desktop; a narrow desktop, compact.
+  behavior.setViewportSize(1300, 800, { mode: 'desktop' });
+  assert.equal(behavior.mode(), 'desktop');
+  behavior.setViewportSize(1100, 800, { mode: 'compact' });
+  assert.equal(behavior.mode(), 'compact');
+
+  // Without a mode the breakpoints decide, as for a width alone; an unknown mode is no mode.
+  behavior.setViewportSize(640, 900);
+  assert.equal(behavior.mode(), 'fullscreen');
+  behavior.setViewportSize(1300, 300, { mode: 'phone' });
+  assert.equal(behavior.mode(), 'desktop');
+  behavior.setViewportSize(900, 480, { mode: 'fullscreen' });
+  behavior.setViewportWidth(900);
+  assert.equal(behavior.mode(), 'compact');
+  assert.equal(behavior.viewportHeight(), null);
+});
+
 test('restoring serialized interface state respects persisted dock side and recomputed viewport mode', async () => {
   const { helios, behavior } = attachInterfaceBehavior({ width: 680 });
   await behavior.ensurePersistenceReady();
@@ -396,4 +429,244 @@ test('restoring serialized interface state respects persisted dock side and reco
   assert.equal(lastApplied.mode, 'fullscreen');
   assert.equal(lastApplied.controlsOpen, true);
   assert.equal(lastApplied.activePanelId, 'layout');
+});
+
+// Moved unchanged from tests/interfaceMobileUi.test.js (docs/ui/spec/14_compatibility.md, section 13, group C):
+// the engine's render viewport, with the fake DOM those two cases use.
+import { LayerManager } from '../src/layers/LayerManager.js';
+
+class FakeClassList {
+  constructor(element) {
+    this.element = element;
+    this._set = new Set();
+  }
+
+  add(...names) {
+    for (const name of names) this._set.add(name);
+    this.element.className = Array.from(this._set).join(' ');
+  }
+
+  remove(...names) {
+    for (const name of names) this._set.delete(name);
+    this.element.className = Array.from(this._set).join(' ');
+  }
+
+  contains(name) {
+    return this._set.has(name);
+  }
+}
+
+function parsePx(value, fallback = 0) {
+  if (typeof value === 'string' && value.endsWith('px')) {
+    const numeric = Number(value.slice(0, -2));
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : fallback;
+}
+
+class FakeElement {
+  constructor(tagName, ownerDocument) {
+    this.tagName = String(tagName).toUpperCase();
+    this.ownerDocument = ownerDocument;
+    this.children = [];
+    this.parentElement = null;
+    this.dataset = {};
+    this.style = {};
+    this.attributes = new Map();
+    this.className = '';
+    this.classList = new FakeClassList(this);
+    this.eventListeners = new Map();
+    this.hidden = false;
+    this.textContent = '';
+    this._rect = null;
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null;
+  }
+
+  appendChild(child) {
+    if (child.parentElement) child.parentElement.removeChild(child);
+    this.children.push(child);
+    child.parentElement = this;
+    return child;
+  }
+
+  insertBefore(child, before) {
+    if (!before) return this.appendChild(child);
+    if (child.parentElement) child.parentElement.removeChild(child);
+    const index = this.children.indexOf(before);
+    if (index === -1) return this.appendChild(child);
+    this.children.splice(index, 0, child);
+    child.parentElement = this;
+    return child;
+  }
+
+  removeChild(child) {
+    const index = this.children.indexOf(child);
+    if (index >= 0) this.children.splice(index, 1);
+    child.parentElement = null;
+    return child;
+  }
+
+  replaceChildren(...children) {
+    for (const child of [...this.children]) this.removeChild(child);
+    for (const child of children) this.appendChild(child);
+  }
+
+  remove() {
+    this.parentElement?.removeChild(this);
+  }
+
+  addEventListener(type, handler) {
+    const list = this.eventListeners.get(type) ?? [];
+    list.push(handler);
+    this.eventListeners.set(type, list);
+  }
+
+  removeEventListener(type, handler) {
+    const list = this.eventListeners.get(type) ?? [];
+    this.eventListeners.set(type, list.filter((entry) => entry !== handler));
+  }
+
+  dispatchEvent(event) {
+    event.target = this;
+    const list = this.eventListeners.get(event.type) ?? [];
+    for (const handler of list) handler.call(this, event);
+  }
+
+  contains(node) {
+    if (node === this) return true;
+    return this.children.some((child) => child.contains(node));
+  }
+
+  get childElementCount() {
+    return this.children.length;
+  }
+
+  getBoundingClientRect() {
+    if (this._rect) {
+      return {
+        left: this._rect.left ?? 0,
+        top: this._rect.top ?? 0,
+        width: this._rect.width ?? 0,
+        height: this._rect.height ?? 0,
+        right: (this._rect.left ?? 0) + (this._rect.width ?? 0),
+        bottom: (this._rect.top ?? 0) + (this._rect.height ?? 0),
+      };
+    }
+    const parentRect = this.parentElement?.getBoundingClientRect?.() ?? {
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+    };
+    const top = parsePx(this.style.top, 0);
+    const right = parsePx(this.style.right, 0);
+    const bottom = parsePx(this.style.bottom, 0);
+    const left = parsePx(this.style.left, 0);
+    const width = this.style.width != null && this.style.width !== ''
+      ? parsePx(this.style.width, parentRect.width - left - right)
+      : Math.max(0, parentRect.width - left - right);
+    const height = this.style.height != null && this.style.height !== ''
+      ? parsePx(this.style.height, parentRect.height - top - bottom)
+      : Math.max(0, parentRect.height - top - bottom);
+    return {
+      left: parentRect.left + left,
+      top: parentRect.top + top,
+      width,
+      height,
+      right: parentRect.left + left + width,
+      bottom: parentRect.top + top + height,
+    };
+  }
+}
+
+function createFakeDomEnvironment() {
+  const window = {
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+  };
+
+  const document = {
+    defaultView: window,
+    createElement(tagName) {
+      return new FakeElement(tagName, document);
+    },
+    createElementNS(_ns, tagName) {
+      return new FakeElement(tagName, document);
+    },
+    body: null,
+    documentElement: null,
+  };
+  document.body = new FakeElement('body', document);
+  document.documentElement = document.body;
+  document.body._rect = { left: 0, top: 0, width: 1000, height: 640 };
+  window.document = document;
+
+  return { document, window };
+}
+
+test('one-sided compact mode shifts the effective render viewport to the remaining visible side', () => {
+  const { document, window } = createFakeDomEnvironment();
+  const originalDocument = globalThis.document;
+  const originalWindow = globalThis.window;
+  const originalResizeObserver = globalThis.ResizeObserver;
+  globalThis.document = document;
+  globalThis.window = window;
+  globalThis.ResizeObserver = undefined;
+
+  try {
+    const host = document.createElement('div');
+    host._rect = { left: 0, top: 0, width: 1000, height: 640 };
+    document.body.appendChild(host);
+    const layers = new LayerManager(host);
+
+    layers.setViewportInsets({ left: 280, right: 0, top: 0, bottom: 0 });
+
+    assert.equal(layers.viewport.style.left, '280px');
+    assert.equal(layers.size.width, 720);
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.window = originalWindow;
+    globalThis.ResizeObserver = originalResizeObserver;
+  }
+});
+
+test('renderer viewport layers disable text selection without affecting external UI layers', () => {
+  const { document, window } = createFakeDomEnvironment();
+  const originalDocument = globalThis.document;
+  const originalWindow = globalThis.window;
+  const originalResizeObserver = globalThis.ResizeObserver;
+  globalThis.document = document;
+  globalThis.window = window;
+  globalThis.ResizeObserver = undefined;
+
+  try {
+    const host = document.createElement('div');
+    host._rect = { left: 0, top: 0, width: 1000, height: 640 };
+    document.body.appendChild(host);
+    const layers = new LayerManager(host);
+
+    const uiLayer = document.createElement('div');
+    layers.addLayer('ui', uiLayer);
+
+    assert.equal(layers.viewport.style.userSelect, 'none');
+    assert.equal(layers.viewport.style.webkitUserSelect, 'none');
+    assert.equal(layers.canvas.style.userSelect, 'none');
+    assert.equal(layers.svg.style.userSelect, 'none');
+    assert.equal(layers.overlay.style.userSelect, 'none');
+    assert.equal(uiLayer.style.userSelect ?? '', '');
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.window = originalWindow;
+    globalThis.ResizeObserver = originalResizeObserver;
+  }
 });

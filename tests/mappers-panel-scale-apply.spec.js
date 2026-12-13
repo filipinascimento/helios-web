@@ -1,28 +1,47 @@
 import { test, expect } from '@playwright/test';
 
 function panelById(page, id) {
-  return page.locator(`.helios-ui-panel[data-panel-id="${id}"]`).first();
+  return page.locator(`helios-panel[panel-id="${id}"]`).first();
 }
 
 async function waitForHelios(page) {
-  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
+  await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready && window.__heliosUI);
+  await page.evaluate(() => window.__heliosUI.ready);
 }
 
+// The Nodes tab of Mapping & style.
 async function ensurePanelVisible(page, id) {
   const panel = panelById(page, id);
-  if (await panel.isVisible()) return panel;
   await page.evaluate((panelId) => {
-    const behavior = window.__helios?.behavior?.interface;
-    behavior?.openControlsSurface?.();
-    behavior?.activateControl?.(panelId);
+    window.__heliosUI.open(panelId, { tab: 'nodes' });
   }, id);
-  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Nodes', exact: true })).toHaveAttribute('aria-selected', 'true');
   return panel;
 }
 
+// The channel chosen on the mapping board, and its editor.
+async function chooseChannel(panel, name) {
+  await panel.getByRole('button', { name: `${name} channel`, exact: true }).click();
+  const editor = panel.getByRole('group', { name: `${name} mapping`, exact: true });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+// The value of a HeliosSelect (its native options carry labels, not values), and the text of what it shows.
+const valueOf = (locator) => locator.evaluate((input) => input.closest('helios-select').value);
+const expectValue = (locator, value) => expect.poll(() => valueOf(locator)).toEqual(value);
+// "Map with" (the 0.12 "Type"): a list when the source offers more than one method, else the name of the one it
+// offers. The name of the method shown.
+const methodOf = (editor) => editor.evaluate((group) => {
+  const row = [...group.querySelectorAll('helios-setting-row')].find((element) => element.labelText === 'Map with' && !element.closest('[hidden]'));
+  if (!row) return null;
+  const select = row.querySelector('select');
+  return select ? select.selectedOptions[0]?.textContent.trim() ?? null : row.textContent.replace('Map with', '').trim();
+});
+
 test.describe('mappers panel', () => {
   test('repairs stale categorical ranges when switching node size back to scale', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=120&interface=studio&size=1300x800');
     await waitForHelios(page);
 
     await page.evaluate(() => {
@@ -52,31 +71,21 @@ test.describe('mappers panel', () => {
       });
     });
 
-    const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
+    const panel = await ensurePanelVisible(page, 'mapping');
 
-    const channelSelect = panel.locator('select').first();
-    await channelSelect.selectOption({ label: 'Size' });
+    const editor = await chooseChannel(panel, 'Size');
 
-    const attributeSelect = panel.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Attribute' }),
-    }).locator('select').first();
-    await attributeSelect.selectOption('$index');
+    const attributeSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    await attributeSelect.selectOption({ label: 'Index' });
 
-    const typeSelect = panel.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Type' }),
-    }).locator('select').first();
-    await expect(typeSelect).toHaveValue('linear');
+    await expect.poll(() => methodOf(editor)).toBe('Scale');
 
-    const rangeInputs = panel.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Range' }),
-    }).locator('input[type="number"]:visible');
+    const rangeInputs = editor.getByRole('group', { name: 'Output range' }).getByRole('spinbutton');
     await expect(rangeInputs).toHaveCount(2);
     await expect(rangeInputs.nth(0)).toHaveValue('1');
     await expect(rangeInputs.nth(1)).toHaveValue('20');
 
-    const applyButton = panel.getByRole('button', { name: 'Apply' }).first();
-    await expect(applyButton).toBeEnabled();
-    await applyButton.click();
+    // The channel editor of the view writes each change as it is made: there is no Apply button.
 
     await expect.poll(async () => page.evaluate(() => window.__mappersBehaviorCalls.at(-1) ?? null)).toEqual({
       mode: 'node',
@@ -102,19 +111,15 @@ test.describe('mappers panel', () => {
   });
 
   test('refreshes open editor when mapper changes externally', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=60&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=60&interface=studio&size=1300x800');
     await waitForHelios(page);
 
-    const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
-    const attributeSelect = panel.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Attribute' }),
-    }).locator('select').first();
-    const typeSelect = panel.locator('.helios-ui-row', {
-      has: page.locator('.helios-ui-label__title', { hasText: 'Type' }),
-    }).locator('select').first();
+    const panel = await ensurePanelVisible(page, 'mapping');
+    const editor = panel.getByRole('group', { name: 'Color mapping', exact: true });
+    const attributeSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
 
-    await expect(attributeSelect).toHaveValue('$index');
-    await expect(typeSelect).toHaveValue('colormap');
+    await expectValue(attributeSelect, 'index');
+    await expect.poll(() => methodOf(editor)).toBe('Color scale');
 
     await page.evaluate(() => {
       const helios = window.__helios;
@@ -141,13 +146,14 @@ test.describe('mappers panel', () => {
       });
     });
 
-    await expect(attributeSelect).toHaveValue('panel_class');
-    await expect(typeSelect).toHaveValue('categorical');
-    await expect(panel.getByText('Others')).toBeVisible();
+    await expectValue(attributeSelect, 'attribute:panel_class');
+    await expect.poll(() => methodOf(editor)).toBe('Categories');
+    await editor.getByText('Category assignments', { exact: true }).first().click();
+    await expect(editor.getByText('Other values', { exact: true })).toBeVisible();
   });
 
   test('maps category labels to node shapes from the Mappers panel', async ({ page }) => {
-    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=8&mappers=1');
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&nodes=8&interface=studio&size=1300x800');
     await waitForHelios(page);
     await page.evaluate(async () => {
       const helios = window.__helios;
@@ -160,28 +166,30 @@ test.describe('mappers panel', () => {
       }
       network.categorizeNodeAttribute('group');
     });
-    const panel = await ensurePanelVisible(page, 'helios-ui-mappers');
-    await panel.locator('select').first().selectOption({ label: 'Shape' });
-    const fixedShape = panel.getByRole('combobox', { name: 'Node shape', exact: true });
-    await expect(fixedShape).toHaveValue('circle');
-    await fixedShape.selectOption('triangle');
-    const apply = panel.getByRole('button', { name: 'Apply', exact: true }).filter({ visible: true });
-    await apply.click();
+    const panel = await ensurePanelVisible(page, 'mapping');
+    const editor = await chooseChannel(panel, 'Shape');
+    const fixedShape = editor.getByRole('combobox', { name: 'Value', exact: true });
+    await expectValue(fixedShape, 'circle');
+    await fixedShape.selectOption({ label: 'Triangle' });
+    // Written as it is chosen: there is no Apply button.
     await expect.poll(() => page.evaluate(() => window.__helios.renderer.graphLayer.renderNodeShape)).toBe('triangle');
-    const source = panel.locator('.helios-ui-row').filter({ has: page.getByText('Attribute', { exact: true }) });
-    await source.locator('select').first().selectOption('group');
-    await expect(panel.getByRole('table', { name: 'Category assignments' })).toBeVisible();
-    await panel.getByRole('combobox', { name: 'Alpha', exact: true }).selectOption('star');
-    await panel.getByRole('combobox', { name: 'Beta', exact: true }).selectOption('square');
-    await apply.click();
+    const source = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    await source.selectOption({ label: 'group' });
+    await editor.getByText('Category assignments', { exact: true }).first().click();
+    await expect(editor.getByRole('group', { name: 'Category assignments' })).toBeVisible();
+    await editor.getByRole('combobox', { name: 'Alpha', exact: true }).selectOption({ label: 'Star' });
+    await editor.getByRole('combobox', { name: 'Beta', exact: true }).selectOption({ label: 'Square' });
+    await expect.poll(async () => (await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape')))?.range ?? []).toEqual(expect.arrayContaining(['star', 'square']));
     const config = await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'));
     expect(config.attributes).toBe('group');
     expect(config.range).toEqual(expect.arrayContaining(['star', 'square']));
-    await source.locator('select').first().selectOption('score');
-    const ranges = panel.getByRole('table', { name: 'Range assignments' });
-    await ranges.getByLabel('Upper bound for range 1').fill('3');
-    await ranges.getByLabel('Shape for range 2').selectOption('star');
-    await apply.click();
+    await source.selectOption({ label: 'score' });
+    const ranges = editor.getByRole('group', { name: 'Range assignments' });
+    const bound = ranges.getByRole('spinbutton', { name: 'Upper bound 1' });
+    await bound.fill('3');
+    await bound.press('Enter');
+    await ranges.getByRole('combobox', { name: 'Above last bound' }).selectOption({ label: 'Star' });
+    await expect.poll(() => page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'))).toMatchObject({ type: 'threshold', domain: [3], range: ['circle', 'star'] });
     const threshold = await page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'shape'));
     expect(threshold).toMatchObject({ type: 'threshold', domain: [3], range: ['circle', 'star'] });
   });

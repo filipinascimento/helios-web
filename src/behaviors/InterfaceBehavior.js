@@ -47,6 +47,7 @@ function normalizeInterfaceSnapshot(value = {}) {
   return {
     dockSide: normalizeDockSide(source.dockSide, DEFAULT_OPTIONS.preferredDockSide),
     viewportWidth: Number.isFinite(source.viewportWidth) ? Number(source.viewportWidth) : null,
+    viewportHeight: Number.isFinite(source.viewportHeight) ? Number(source.viewportHeight) : null,
     mode: typeof source.mode === 'string' ? source.mode : 'desktop',
     controlsOpen: source.controlsOpen === true,
     activePanelId: typeof source.activePanelId === 'string' ? source.activePanelId : null,
@@ -55,6 +56,8 @@ function normalizeInterfaceSnapshot(value = {}) {
     resumePrompt: normalizeResumePrompt(source.resumePrompt),
   };
 }
+
+const MODES = Object.freeze(['desktop', 'compact', 'fullscreen']);
 
 function resolveMode(width, options) {
   const numericWidth = Number(width);
@@ -83,6 +86,8 @@ export class InterfaceBehavior extends Behavior {
     this._preferencesLoaded = false;
     this._persistenceReady = null;
     this._uiReady = false;
+    // The mode an interface that lays itself out from its own container reported with its size, or null.
+    this._reportedMode = null;
     this.state = normalizeInterfaceSnapshot({
       dockSide: normalizeDockSide(options?.preferredDockSide, DEFAULT_OPTIONS.preferredDockSide),
       mode: 'desktop',
@@ -173,17 +178,73 @@ export class InterfaceBehavior extends Behavior {
     return this.state.viewportWidth;
   }
 
+  /**
+   * The height the interface reported last, or `null` when only a width was reported.
+   *
+   * @public
+   * @returns {number|null} Height in CSS pixels.
+   */
+  viewportHeight() {
+    return this.state.viewportHeight;
+  }
+
+  /**
+   * Report the width of the interface. The mode comes from the width and the
+   * breakpoints; a mode reported earlier with `setViewportSize` is forgotten.
+   *
+   * @public
+   * @param {number} width - Width in CSS pixels.
+   * @param {{silent?: boolean}} [options] - `silent` emits a change only when the mode changes.
+   * @returns {InterfaceBehavior} This behavior.
+   */
   setViewportWidth(width, options = {}) {
+    this._reportedMode = null;
+    return this._setViewport(width, null, options);
+  }
+
+  /**
+   * Report the size of the interface's container, and optionally the mode the
+   * interface chose for it. An interface that decides its layout from its own
+   * container (its height too, as the workspace interface does) reports the
+   * mode with the size, and the behavior publishes that mode until another
+   * report: `mode()`, the events and the stored viewport class then agree
+   * with what the interface shows. Without `mode` the behavior decides from
+   * the width and the breakpoints, as `setViewportWidth` does.
+   *
+   * @public
+   * @param {number} width - Width in CSS pixels.
+   * @param {number} height - Height in CSS pixels.
+   * @param {{mode?: 'desktop'|'compact'|'fullscreen'|null, silent?: boolean}} [options]
+   * `mode` is the mode the interface shows for this size; `silent` emits a
+   * change only when the mode changes.
+   * @returns {InterfaceBehavior} This behavior.
+   * @example
+   * helios.behavior.interface.setViewportSize(900, 480, { mode: 'fullscreen' });
+   */
+  setViewportSize(width, height, options = {}) {
+    this._reportedMode = MODES.includes(options?.mode) ? options.mode : null;
+    return this._setViewport(width, height, options);
+  }
+
+  // The mode for a width: the one the interface reported, else by the breakpoints.
+  _resolveMode(width) {
+    return this._reportedMode ?? resolveMode(width, this.options);
+  }
+
+  _setViewport(width, height, options = {}) {
     const numericWidth = Number(width);
     const nextWidth = Number.isFinite(numericWidth) ? numericWidth : null;
+    const numericHeight = height == null ? NaN : Number(height);
+    const nextHeight = Number.isFinite(numericHeight) ? numericHeight : null;
     const previousMode = this.state.mode;
-    const nextMode = resolveMode(nextWidth, this.options);
+    const nextMode = this._resolveMode(nextWidth);
     const enteringDesktop = previousMode !== 'desktop' && nextMode === 'desktop';
     const enteringFullscreen = previousMode !== 'fullscreen' && nextMode === 'fullscreen';
     const leavingFullscreen = previousMode === 'fullscreen' && nextMode !== 'fullscreen';
     const nextState = {
       ...this.state,
       viewportWidth: nextWidth,
+      viewportHeight: nextHeight,
       mode: nextMode,
     };
 
@@ -211,6 +272,7 @@ export class InterfaceBehavior extends Behavior {
     if (options.silent !== true || previousMode !== nextMode) {
       this.emitChange('viewport', {
         viewportWidth: nextWidth,
+        viewportHeight: nextHeight,
         mode: nextMode,
         previousMode,
       });
@@ -219,7 +281,7 @@ export class InterfaceBehavior extends Behavior {
   }
 
   recomputeMode(options = {}) {
-    return this.setViewportWidth(this.context?.ui?.getViewportWidth?.() ?? this.state.viewportWidth, options);
+    return this._setViewport(this.context?.ui?.getViewportWidth?.() ?? this.state.viewportWidth, this.state.viewportHeight, options);
   }
 
   controlsOpen(value) {
@@ -335,7 +397,7 @@ export class InterfaceBehavior extends Behavior {
     const shouldShowRestorePrompt = storage?.capabilities?.sessions === true
       && !storage.requestedSessionId;
     const restoredPrompt = shouldShowRestorePrompt ? next.resumePrompt : null;
-    const modeFromViewport = resolveMode(this.context?.ui?.getViewportWidth?.() ?? next.viewportWidth, this.options);
+    const modeFromViewport = this._resolveMode(this.context?.ui?.getViewportWidth?.() ?? next.viewportWidth);
     this.state = {
       ...next,
       mode: options.keepStoredMode === true ? next.mode : modeFromViewport,

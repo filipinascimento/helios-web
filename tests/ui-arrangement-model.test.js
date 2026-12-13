@@ -764,3 +764,31 @@ test('allows: a panel that may not be placed waits like one that is not register
   viewer.allows = null;
   assert.deepEqual(viewer.adoptPending(), ['workspace']);
 });
+
+test('the panel names and ids of 0.12 are earlier ids: a saved state that names them opens their panels, at their tabs', () => {
+  const panels = builtinPanels();
+  const { model } = watched({ panels });
+  // A version 2 state written with 0.12 names (as a host's code may have built one).
+  model.restore({
+    version: 2,
+    focus: 'metrics',
+    docks: { left: ['demo', 'mappers'], right: ['metrics'], top: [], bottom: [], float: [], external: [] },
+    panels: { demo: { key: 'demo', dock: 'left', width: 300 }, mappers: { key: 'mappers', dock: 'left' }, metrics: { key: 'metrics', dock: 'right', collapsed: true } },
+  });
+  assert.deepEqual([model.keys('left'), model.keys('right'), model.focus, model.state.pending], [['scene', 'mapping'], ['analyze'], 'analyze', []]);
+  assert.equal(model.panel('analyze').collapsed, true);
+  // The 0.12 shape: a Selection panel and a Debug panel open at their tabs; a corner dock is a side dock.
+  model.restore({
+    panels: {
+      'helios-ui-selection': { id: 'helios-ui-selection', dock: 'top-right', position: { x: 16, y: 960 }, width: null, collapsed: false },
+      'helios-ui-debug': { id: 'helios-ui-debug', dock: 'right', position: { x: 16, y: 420 }, width: 320, collapsed: true },
+      'helios-ui-filter': { id: 'helios-ui-filter', dock: 'bottom-left', position: { x: 16, y: 250 }, width: null, collapsed: false },
+    },
+    dockOrder: { left: ['helios-ui-filter'], right: ['helios-ui-debug', 'helios-ui-selection'] },
+  });
+  assert.deepEqual([model.keys('left'), model.keys('right'), model.state.pending], [['filters'], ['workspace', 'inspect'], []]);
+  assert.deepEqual([model.panel('inspect').tab, model.panel('workspace').tab, model.panel('filters').tab], ['select', 'debug', null]);
+  // A 0.12 panel that says its tab keeps it.
+  model.restore({ panels: { 'helios-ui-inspector': { dock: 'right', tab: 'states' } }, dockOrder: {} });
+  assert.equal(model.panel('inspect').tab, 'states');
+});

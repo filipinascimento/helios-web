@@ -49,15 +49,18 @@ The catalogue is exported as data: `TOKENS` (name to kind and tier), `REQUIRED_T
 
 Derived tokens (`accent-hover`, `accent-soft`, `hover`, `pressed`, `surface-bg`, `surface-filter`, `chrome-bg`, …) are computed from the others; set the source token, not the derived one. Some component tokens fall back to a theme token when no theme sets them: the charts read `--helios-ui-chart-ink`, `--helios-ui-chart-ink-2` and `--helios-ui-chart-grid`, falling back to `status-info`, `status-running` and `border`.
 
-A host changes a token for a part of the page with plain CSS:
+A host changes a token with plain CSS. The rule must match the scope or the workspace itself, or an element inside it: a theme declares every token on the scope that names it, so a value set on an element around the scope is not inherited into it. The rules of a theme have no specificity, so a selector with one class or one tag wins:
 
 ```css
-.my-sidebar {
+.my-sidebar helios-scope,
+.my-app helios-workspace {
   --helios-ui-accent: #2f7de1;
   --helios-ui-radius: 6px;
   --helios-ui-label-col: 120px;
 }
 ```
+
+Library elements outside any scope take the tokens of the page, and there a value set on an ancestor is inherited as usual. An interface made with `isolate: true` is out of reach of the page's rules: define a theme for it.
 
 ## A custom theme
 

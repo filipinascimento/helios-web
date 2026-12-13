@@ -82,6 +82,11 @@ export class HeliosAttributePicker extends HeliosSelect {
     this.#followed = null;
   }
 
+  /**
+   * @param {string} key - The context key that changed.
+   * @param {unknown} [value] - Its new value.
+   * @param {unknown} [previous] - Its previous value.
+   */
   contextChanged(key, value, previous) {
     super.contextChanged(key, value, previous);
     if (key === 'helios') {
