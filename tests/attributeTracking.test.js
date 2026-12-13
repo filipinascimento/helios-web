@@ -773,6 +773,23 @@ test('WebGLAttributeRenderer.destroy() leaves none of its programs current', () 
   assert.deepEqual(second.calls.filter(([name]) => name === 'deleteProgram').map(([, program]) => program), [own]);
 });
 
+test('LayeredRenderer.destroy() clears the program binding before its layers and its device delete their programs', async () => {
+  const { LayeredRenderer } = await import('../src/rendering/engine/LayeredRenderer.js');
+  const calls = [];
+  const gl = { useProgram: (program) => calls.push(['useProgram', program]) };
+  const renderer = {
+    layers: [{ destroy: () => calls.push(['layer']) }],
+    device: { gl, destroy: () => calls.push(['device']) },
+    camera: { destroy: () => calls.push(['camera']) },
+  };
+  LayeredRenderer.prototype.destroy.call(renderer);
+  assert.deepEqual(calls, [['useProgram', null], ['layer'], ['device'], ['camera']]);
+  // A device without a WebGL context (WebGPU) is destroyed as before.
+  const other = [];
+  LayeredRenderer.prototype.destroy.call({ layers: [], device: { destroy: () => other.push('device') }, camera: null });
+  assert.deepEqual(other, ['device']);
+});
+
 test('WebGLAttributeRenderer uses quad geometry for node occlusion and edge tracking in quad mode', () => {
   const drawModes = [];
   const uniformInts = new Map();

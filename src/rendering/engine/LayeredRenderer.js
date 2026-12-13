@@ -223,6 +223,10 @@ export class LayeredRenderer {
   }
 
   destroy() {
+    // The programs of the layers and of the device are about to be deleted, and a program that is current stays
+    // current after it is deleted. The context outlives this renderer when a network is replaced, and code that
+    // shares it and puts the binding back (the GPU layouts do, around their own passes) would use a deleted program.
+    this.device?.gl?.useProgram?.(null);
     for (const layer of this.layers) {
       layer.destroy?.();
     }

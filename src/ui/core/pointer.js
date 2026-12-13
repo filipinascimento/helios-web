@@ -14,7 +14,9 @@ function scopeOf(element) {
  *
  * A session starts when the primary button is pressed and the pointer then
  * moves `threshold` pixels, so a press without movement stays a click. `move`
- * is called at most once per animation frame with the latest position. `end`
+ * is called at most once per animation frame with the latest position, and
+ * once more at a release when the pointer moved since the last call: the last
+ * `move` before `end` has the position of the release. `end`
  * is called exactly once after `start`: on release, on `pointercancel`, when
  * Escape is pressed or when the host is disconnected (the last two with
  * `cancelled: true`).
@@ -38,6 +40,13 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
   let session = null;
 
   if (touchAction) handle.style.touchAction = touchAction;
+
+  // Tells `move` the latest position, and remembers that it was told.
+  const deliver = (current) => {
+    current.mx = current.x;
+    current.my = current.y;
+    move?.({ x: current.x, y: current.y, dx: current.x - current.x0, dy: current.y - current.y0, event: current.event });
+  };
 
   const finish = (cancelled, event, reason) => {
     const current = session;
@@ -73,6 +82,12 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
       view.addEventListener('pointerup', onRelease, { capture: true, signal: released.signal });
       view.addEventListener('pointercancel', onRelease, { capture: true, signal: released.signal });
     }
+    // The moves since the last frame were not passed on, and the release may be past them: a drag that follows the
+    // pointer through `move` ends where the pointer was released, not where the last frame drew it.
+    if (!cancelled && (current.x !== current.mx || current.y !== current.my)) {
+      if (event) current.event = event;
+      deliver(current);
+    }
     end?.({ x: current.x, y: current.y, dx: current.x - current.x0, dy: current.y - current.y0, cancelled, reason });
   };
 
@@ -105,7 +120,7 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
     current.frame ??= view.requestAnimationFrame(() => {
       current.frame = null;
       if (session !== current) return;
-      move?.({ x: current.x, y: current.y, dx: current.x - current.x0, dy: current.y - current.y0, event: current.event });
+      deliver(current);
     });
   };
 
@@ -118,6 +133,9 @@ export function dragSession(host, handle, { threshold = 4, immediate = false, to
       y0: event.clientY,
       x: event.clientX,
       y: event.clientY,
+      // The position `move` was last told.
+      mx: event.clientX,
+      my: event.clientY,
       started: false,
       frame: null,
       scope: null,

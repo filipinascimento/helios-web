@@ -313,12 +313,27 @@ test.describe('core: context, scopes, themes, overlay, pointer, focus', () => {
     expect(await dragging()).toBe(false);
     expect(await page.evaluate(() => window.clicks)).toBe(1);
 
+    // A press, two moves and the release within one frame: `move` is told the release position before `end`, so
+    // a drag that follows the pointer ends where it was released, not where the last frame drew it.
+    expect(await page.evaluate(() => {
+      const handle = document.getElementById('handle');
+      const send = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, button: 0, bubbles: true, clientX: x, clientY: y }));
+      window.log.length = 0;
+      send(handle, 'pointerdown', 120, 120);
+      send(window, 'pointermove', 170, 120);
+      send(window, 'pointermove', 210, 120);
+      send(window, 'pointerup', 210, 120);
+      return window.log.splice(0);
+    })).toEqual(['start 120,120', 'move 90,0', 'end 90,0 false']);
+    await frame();
+    expect(await log()).toEqual([]);
+
     // 02: releasing outside the window ends the session.
     await page.mouse.move(120, 120);
     await page.mouse.down();
     await page.mouse.move(160, 160);
     await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: window.pointerId, clientX: -50, clientY: 900 })));
-    expect((await log()).at(-1)).toBe('end -170,780 false');
+    expect((await log()).slice(-2)).toEqual(['move -170,780', 'end -170,780 false']);
     await page.mouse.up();
 
     // 03: Escape cancels.
