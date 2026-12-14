@@ -37,6 +37,9 @@ function fallbackFor(element, key) {
     case 'dialogs':
       // The component registered as "dialog": its confirm, prompt and open take the asking element first.
       return askOnce(element, 'registry')?.components?.get('dialog');
+    case 'menus':
+      // The component registered as "menu": its open takes the anchor, the items and options.
+      return askOnce(element, 'registry')?.components?.get('menu');
     case 'notices':
       // The service of the component registered as "notice", for the scope of the asking element.
       return askOnce(element, 'registry')?.components?.get('notice')?.layerServiceFor?.(element);

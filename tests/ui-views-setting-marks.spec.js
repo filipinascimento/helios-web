@@ -2,7 +2,7 @@
 // docs/ui/spec/04_settings.md, section 4 (one mark design, its reset), 11_views_project_and_data.md, section 5,
 // and 12_views_appearance.md.
 import { test, expect } from '@playwright/test';
-import { watchPage } from './ui-helpers.js';
+import { resetByMark, watchPage } from './ui-helpers.js';
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -52,7 +52,7 @@ test.describe('the mark of the mapper channels', () => {
     expect(covered.changed).toBeLessThan(covered.keys);
     await expect(mark).toHaveAttribute('data-state', 'partial');
     // Named for a screen reader, and not part of the name of the list of visuals.
-    await expect(mark).toHaveAttribute('aria-label', 'Restore the defaults of Visuals');
+    await expect(mark).toHaveAttribute('aria-label', 'Visuals: changed from the defaults');
     await expect(panel.getByRole('group', { name: 'Visuals', exact: true })).toHaveCount(1);
     // The Edges tab marks the mappers of the edges, which did not change.
     await panel.getByRole('tab', { name: 'Edges', exact: true }).click();
@@ -61,10 +61,9 @@ test.describe('the mark of the mapper channels', () => {
     await expect(edgeMark).toBeHidden();
     await panel.getByRole('tab', { name: 'Nodes', exact: true }).click();
 
-    // The reset returns the channels of the nodes to their defaults through the registry.
+    // The item of its menu returns the channels of the nodes to their defaults through the registry.
     await mark.click();
-    const dialog = page.getByRole('dialog');
-    if (await dialog.count()) await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: /^Reset \d+ settings? of Visuals to (its default|defaults)$/ }).click();
     await expect(mark).toBeHidden();
     expect(await status(page, 'mappers.node.size')).toBe('default');
     expect(await page.evaluate(() => JSON.stringify(window.__ui.helios.behavior.mappers.getSerializedChannelConfig('node', 'size')))).toBe(before);
@@ -111,10 +110,11 @@ test.describe('metrics.lastOutput and its mark', () => {
     const mark = group.locator('helios-setting-mark');
     await expect(mark).toHaveAttribute('data-state', 'changed');
     await expect(mark).toBeVisible();
-    await expect(mark).toHaveAttribute('aria-label', 'Restore the defaults of Result');
+    await expect(mark).toHaveAttribute('aria-label', 'Result: changed from the defaults');
 
-    // The reset restores the key; the result stays, and so do the values in the network.
+    // The item of its menu restores the key; the result stays, and so do the values in the network.
     await mark.click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset 1 setting of Result to its default' }).click();
     await expect(mark).toBeHidden();
     expect(await page.evaluate(() => window.__ui.helios.states.get('metrics.lastOutput'))).toBeNull();
     await expect(panel.locator('.helios-analyze-view__result figure')).toBeVisible();
@@ -137,7 +137,7 @@ test.describe('metrics.lastOutput and its mark', () => {
     await expect(group.locator('.helios-analyze-view__note')).toHaveText('Last output: degree, strength');
     await expect(group.locator('helios-setting-mark')).toBeVisible();
     // Restored: nothing to show, the group hides.
-    await group.locator('helios-setting-mark').click();
+    await resetByMark(group.locator('helios-setting-mark'));
     await expect(group).toBeHidden();
     watch.assertClean();
   });

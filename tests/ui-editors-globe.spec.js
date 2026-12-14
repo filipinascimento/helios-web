@@ -1,6 +1,6 @@
 // The direction globe: docs/ui/spec/10_editors.md, section 2.
 import { test, expect } from '@playwright/test';
-import { mountCustom, openGallery, watchPage } from './ui-helpers.js';
+import { mountCustom, openGallery, resetByMark, watchPage } from './ui-helpers.js';
 
 const DIAGONAL = [1, 1, 1].map((part) => part / Math.sqrt(3));
 const normalized = (vector) => {
@@ -400,8 +400,8 @@ test.describe('editors: direction globe', () => {
     expect(now.store[0]).toBeLessThan(0);
     expect((await seen(page)).length).toBe(events);
 
-    // The globe's own mark restores the default.
-    await page.locator('.helios-direction-globe__mark').click();
+    // The item of the menu of the globe's own mark restores the default.
+    await resetByMark(page.locator('.helios-direction-globe__mark'));
     await settle(page);
     now = await read();
     near(now.store, DIAGONAL);
@@ -687,7 +687,11 @@ test.describe('editors: direction globe', () => {
     await globeButton(page).first().press('PageDown');
     await expect(mark).toHaveJSProperty('state', 'changed');
     await expect(mark).toBeVisible();
+    // Enter opens the menu of the mark, and Enter chooses "Reset to default".
     await mark.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Reset to default' })).toBeFocused();
+    await expect(mark).toHaveJSProperty('state', 'changed');
     await page.keyboard.press('Enter');
     await expect(mark).toHaveJSProperty('state', 'default');
     expect(await page.evaluate(() => window.__ui.settings.get('demo.light'))).toEqual([0.577350269, 0.577350269, 0.577350269]);
@@ -708,7 +712,7 @@ test.describe('editors: direction globe', () => {
     near(await shown(page), [0, 0, 1]);
     await expect(mark).toHaveJSProperty('state', 'default');
     await globeButton(page).press('ArrowUp');
-    await mark.click();
+    await resetByMark(mark);
     near(await shown(page), [0, 0, 1]);
     await expect(mark).toHaveJSProperty('state', 'default');
     // Restoring the default from code publishes nothing.

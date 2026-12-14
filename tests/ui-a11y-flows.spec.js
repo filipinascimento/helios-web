@@ -300,7 +300,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     await pressUntil(say, 'Tab', 'button "Calculate"');
     const ran = await say.press('Enter', { until: /status: "Wrote degree/ });
     expect(ran).toEqual(['now: button "Replace degree", description "Recalculate and overwrite degree"', 'status: "Calculating…"', expect.stringMatching(/^status: "Wrote degree · \d+ ms"$/)]);
-    expect(await say.press('Tab')).toEqual(['enter group "Result"', 'button "Restore the defaults of Result"']);
+    expect(await say.press('Tab')).toEqual(['enter group "Result"', 'button "Result: changed from the defaults", collapsed, has popup menu']);
     expect(await say.press('Tab')).toEqual(['enter region "Analysis result"', 'button "Map to node color"']);
     // The chart of the result is an image with a name, and its numbers are text beside it (09, section 10.6).
     const result = await say.sayChildren('region', 'Analysis result', { deep: true });

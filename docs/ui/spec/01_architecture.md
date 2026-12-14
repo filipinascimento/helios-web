@@ -460,6 +460,8 @@ A provider listens on itself. When it provides `detail.key`, it stops propagatio
 | `layout` | `{ mode, touch, width, height }` (section 12) | workspace | panels, tab bars, tables |
 | `panel` | `{ id, tab, signal, dock }` | a panel | the view inside it |
 | `commands` | the command registry | workspace | toolbars, menus |
+| `dialogs` | the dialog class: `confirm`, `prompt` and `open` take the asking element first | fallback only, unless a host provides it | the workspace's dialogs |
+| `menus` | the menu class: `open(anchor, items, options)` | fallback only, unless a host provides it | the setting mark |
 
 When no provider answers:
 
@@ -470,6 +472,8 @@ When no provider answers:
 | `overlay` | a layer appended to the element's root, created on demand |
 | `theme` | the document-level default theme manager |
 | `registry` | the default registry with the built-ins |
+| `dialogs` | the component the registry has as `dialog` |
+| `menus` | the component the registry has as `menu`. Without one (a page that defined single classes and did not call `registerBuiltins()`), a setting mark throws when it is pressed and says so. |
 | others | `undefined` |
 
 ### 6.3 `<helios-scope>`
@@ -595,8 +599,8 @@ Rules:
 | Status | Appearance | Action on press |
 | --- | --- | --- |
 | `default` | not shown; its space is kept so labels do not shift | none |
-| `changed` | a filled circle | `settings.reset(key)` |
-| `partial` | a ring (some keys under the prefix are changed) | `settings.reset(prefix)` after a confirmation when more than one key would change |
+| `changed` | a filled circle | opens a menu; its item "Reset to default" calls `settings.reset(key)` |
+| `partial` | a ring (some keys under the prefix are changed) | opens a menu; its item names the prefix and how many keys would change, and resets them in one transaction |
 
 The mark sits immediately after the label text, with a gap, never against the panel edge. **Mockup** (`heliosweb-dev/tests/setting-marks.mjs`). See [04_settings.md](04_settings.md).
 

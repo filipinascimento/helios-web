@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { watchPage } from './ui-helpers.js';
+import { resetByMark, watchPage } from './ui-helpers.js';
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -202,18 +202,18 @@ test.describe('architecture: definition, packaging and lifetime', () => {
     expect(await shown()).toEqual({ checked: 'false', thumb: 'start', mark: 'hidden' });
     await choose('2D', '3D');
     await expect.poll(shown).toEqual({ checked: 'true', thumb: 'end', mark: 'changed' });
-    // A dimension that was chosen and taken back is still a choice: the mark stays until it is pressed, as the
+    // A dimension that was chosen and taken back is still a choice: the mark stays until it is reset, as the
     // engine counts an override (the mockup compared the value with the default, and hid the mark here).
     await choose('3D', '2D');
     await expect.poll(shown).toEqual({ checked: 'false', thumb: 'start', mark: 'changed' });
     const mark = panel.locator('.helios-setting-row', { has: page.getByRole('switch', { name: /^Dimension/ }) }).locator('.helios-setting-mark');
-    await mark.click();
+    await resetByMark(mark);
     await expect.poll(shown).toEqual({ checked: 'false', thumb: 'start', mark: 'hidden' });
     expect(await page.evaluate(() => [window.__ui.helios.mode(), window.__ui.helios.states.status('scene.dimension').state])).toEqual(['2d', 'default']);
     // From 3D the mark returns to the default the way a choice is made: the toolbar follows, and the mark hides.
     await choose('2D', '3D');
     await expect.poll(shown).toEqual({ checked: 'true', thumb: 'end', mark: 'changed' });
-    await mark.click();
+    await resetByMark(mark);
     await expect(toolbar.getByRole('button', { name: 'Dimension: 2D', exact: true })).toBeVisible();
     await expect.poll(shown).toEqual({ checked: 'false', thumb: 'start', mark: 'hidden' });
     expect(await page.evaluate(() => [window.__ui.helios.mode(), window.__ui.helios.states.status('scene.dimension').state])).toEqual(['2d', 'default']);

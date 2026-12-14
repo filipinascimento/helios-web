@@ -88,10 +88,11 @@ Other elements of the family: `<helios-setting-row label="…">` puts a label be
 
 ## The setting mark
 
-The dot after a label shows that a setting differs from its default. Pressing it restores the default.
+The dot after a label shows that a setting differs from its default. Pressing it (or Enter or Space on it) opens a menu with one item, "Reset to default", which restores the default; Escape or a press outside closes the menu and changes nothing.
 
 - A row has a mark of its own; a group and a disclosure show a summary mark for the keys inside them, open or closed.
-- `<helios-setting-mark key="behaviors.appearance" scope name="Appearance">` covers every key under a prefix; `keys` lists keys explicitly. A mark over several keys asks before it resets them, through the dialog of its scope.
+- `<helios-setting-mark key="behaviors.appearance" scope name="Appearance">` covers every key under a prefix; `keys` lists keys explicitly. The item of its menu says what it covers and how many settings would change ("Reset 3 settings of Appearance to defaults"), and resets them in one transaction.
+- The menu is the component registered as `menu` (the context `menus`): a page that defines single classes calls `registerBuiltins()`. `mark.restore()` resets without the menu.
 - Before a reset the mark dispatches `helios-before-reset` (`{ key, scope, keys }`, cancelable), after it `helios-reset`.
 - A control dispatches `helios-status` (`{ status, previous }`) when it becomes changed, or default again.
 

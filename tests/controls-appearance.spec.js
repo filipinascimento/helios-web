@@ -211,8 +211,9 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(colors.backgroundColor).not.toContain('22, 163, 74');
     expect(colors.borderColor).not.toContain('245, 158, 11');
 
-    // A press on the mark restores the default (0.12 opened a menu with "Reset to default").
+    // A press on the mark opens a menu whose item "Reset to default" restores the default, as in 0.12.
     await dimensionIndicator.click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset to default' }).click();
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe('2d');
     await expect(dimensionIndicator).toHaveJSProperty('state', 'default');
     await expect(backgroundIndicator).toHaveJSProperty('state', 'default');
@@ -429,8 +430,9 @@ test.describe('scene panel: tabs and appearance controls', () => {
       window.__helios.states.status('appearance.nodeStyle.sizeScale').state
     ))).toBe('changed');
 
-    // A press on the mark restores the default (0.12 opened a menu with "Reset to default").
+    // A press on the mark opens a menu whose item "Reset to default" restores the default, as in 0.12.
     await nodeSizeIndicator.click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset to default' }).click();
 
     await expect(nodeSizeInput).toHaveValue('1');
     await expect(nodeSizeIndicator).toHaveJSProperty('state', 'default');
@@ -688,7 +690,8 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     // Background color + alpha should update helios renderer clearColor. The colour field's swatch holds a native
     // colour input; the alpha is the row "Background alpha" of the fold "Background & theme".
-    const bgSwatch = scenePanel.getByRole('button', { name: /^Background/ }).first();
+    // The swatch is named with the colour; the row's mark is "Background: changed from the default".
+    const bgSwatch = scenePanel.getByRole('button', { name: /^Background #/ }).first();
     const bgColor = bgSwatch.locator('input[type="color"]');
     const bgAlpha = scenePanel.getByRole('spinbutton', { name: 'Background alpha' });
 
@@ -859,7 +862,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
     expect(fontFamily).toContain('Menlo');
 
     // The colour field's swatch holds a native colour input; the alpha is the row "Text alpha".
-    const labelFillSwatch = labelsPanel.getByRole('button', { name: /^Text color/ }).first();
+    const labelFillSwatch = labelsPanel.getByRole('button', { name: /^Text color #/ }).first();
     const labelFill = labelFillSwatch.locator('input[type="color"]');
     const labelFillAlpha = labelsPanel.getByRole('spinbutton', { name: 'Text alpha' });
     await expect(labelFillSwatch).toBeVisible();

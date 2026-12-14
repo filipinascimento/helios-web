@@ -5,8 +5,10 @@ import { settingMarkStyles } from './HeliosSettingMark.styles.js';
 const STATES = Object.freeze(['default', 'changed', 'partial']);
 
 /**
- * The dot after a label. It shows that a setting was changed and restores the
- * default when pressed. With `scope` or `keys` it covers several settings.
+ * The dot after a label. It shows that a setting was changed. A press opens a
+ * menu at the mark whose item restores the default; the press itself changes
+ * nothing. With `scope` or `keys` it covers several settings, and the item
+ * says how many would change.
  *
  * @public
  * @fires helios-before-reset - `{ key, scope, keys }` before the reset; cancelling it prevents the reset
@@ -27,7 +29,7 @@ export class HeliosSettingMark extends HeliosElement {
     scope: { type: Boolean, default: false },
     /** Several keys or prefixes to cover, instead of `key`. */
     keys: { type: Array, attribute: 'keys', default: null },
-    /** What the mark restores, for its name: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers, also for its confirmation ("Shading"). */
+    /** What the mark covers, for its name and its menu: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers ("Shading"). */
     name: { type: String, default: '' },
     /** `'default'`, `'changed'` or `'partial'`. Follows the store; set it by hand when there is none. */
     state: { type: String, attribute: 'data-state', default: 'default', values: STATES },
@@ -47,6 +49,7 @@ export class HeliosSettingMark extends HeliosElement {
   #releaseTip = null;
   #shownState = null;
   #drawn = true;
+  #menu = null;
 
   render() {
     this.setAttribute('role', 'button');
@@ -54,20 +57,26 @@ export class HeliosSettingMark extends HeliosElement {
 
   connected() {
     // The press stays in the mark: a row must not take it for a press on its label.
+    // A press while the menu is open closes it, as the button of a menu does.
+    const press = () => {
+      if (this.#menu) this.#menu.close('trigger');
+      else this.activate();
+    };
     this.listen(this, 'click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.activate();
+      press();
     });
     this.listen(this, 'keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       event.stopPropagation();
-      this.activate();
+      press();
     });
   }
 
   disconnected() {
+    this.#menu?.close('removed');
     this.#unbind();
     this.#releaseTip?.();
     this.#releaseTip = null;
@@ -110,10 +119,17 @@ export class HeliosSettingMark extends HeliosElement {
       this.tabIndex = 0;
       this.removeAttribute('aria-hidden');
       this.setAttribute('aria-label', this.accessibleLabel);
+      // The menu sets `aria-expanded` while it is open.
+      this.setAttribute('aria-haspopup', 'menu');
+      if (!this.#menu) this.setAttribute('aria-expanded', 'false');
       this.#releaseTip ??= this.context('tooltips')?.attach(this, { text: () => this.hintText, kind: 'hint' }) ?? null;
     } else {
+      // A mark that hides has nothing left to offer: its menu closes.
+      this.#menu?.close('api');
       this.removeAttribute('tabindex');
       this.setAttribute('aria-hidden', 'true');
+      this.removeAttribute('aria-haspopup');
+      this.removeAttribute('aria-expanded');
       this.#releaseTip?.();
       this.#releaseTip = null;
     }
@@ -128,16 +144,16 @@ export class HeliosSettingMark extends HeliosElement {
     return this.scope || Array.isArray(this.keys);
   }
 
-  /** The mark's accessible name. @returns {string} */
+  /** The mark's accessible name: what changed, such as "Node size: changed from the default". @returns {string} */
   get accessibleLabel() {
-    // A row's mark says which setting it restores: two marks of one panel are not both "Restore the default".
-    if (!this.covering) return this.name ? this.t('mark.restoreNamed', { name: this.name }) : this.t('mark.restore');
-    return this.name ? this.t('mark.restoreScope', { name: this.name }) : this.t('mark.restoreAll');
+    // A row's mark says which setting changed: two marks of one panel do not have the same name.
+    if (!this.covering) return this.name ? this.t('mark.changedNamed', { name: this.name }) : this.t('mark.changed');
+    return this.name ? this.t('mark.changedScope', { name: this.name }) : this.t('mark.changedAll');
   }
 
   /** The text of the mark's tooltip. @returns {string} */
   get hintText() {
-    return this.covering ? this.accessibleLabel : this.t('mark.hint');
+    return this.covering ? this.accessibleLabel : this.t('mark.changed');
   }
 
   /**
@@ -165,12 +181,54 @@ export class HeliosSettingMark extends HeliosElement {
   }
 
   /**
-   * Restores the defaults of what the mark covers. Called by a press, and by
-   * Enter and Space. A mark over several settings asks first when more than
-   * one would change. Override to do something else, such as opening a menu.
-   * @returns {Promise<boolean>} Whether the reset was made.
+   * Opens the menu of the mark, anchored to it: what a press, Enter and Space
+   * do. The menu holds `menuItems()`; the item that restores calls
+   * `restore()`. Escape or a press outside closes it and changes nothing.
+   * The menu is the component registered as `menu` (the context `menus`).
+   * @returns {HTMLElement | null} The open menu; `null` when the mark is at its default.
    */
-  async activate() {
+  activate() {
+    if (this.state === 'default') return null;
+    if (this.#menu) return this.#menu;
+    const menus = this.context('menus');
+    if (typeof menus?.open !== 'function') {
+      throw new Error('Helios UI: a setting mark opens a menu, and no menu is available. Call defineHeliosUI() or registerBuiltins(), or provide the context "menus".');
+    }
+    const menu = menus.open(this, this.menuItems(), { label: this.accessibleLabel });
+    this.#menu = menu;
+    menu.addEventListener('helios-close', (event) => {
+      if (event.target === menu && this.#menu === menu) this.#menu = null;
+    });
+    return menu;
+  }
+
+  /**
+   * The items of the mark's menu. The default is one item, which calls
+   * `restore()`: "Reset to default" for a row's mark; for a mark over several
+   * settings, what it covers and how many would change ("Reset 3 settings of
+   * Shading to defaults"). Override to add items.
+   * @protected
+   * @returns {import('../windows/HeliosMenu.js').MenuItemSpec[]}
+   */
+  menuItems() {
+    let label;
+    if (!this.covering) label = this.t('mark.reset');
+    else {
+      const count = this.#settings ? this.changedKeys().length : 0;
+      if (!count) label = this.t('mark.resetAll');
+      else label = this.name ? this.t('mark.resetScope', { count, name: this.name }) : this.t('mark.resetScopeUnnamed', { count });
+    }
+    return [{ id: 'reset', label, run: () => { this.restore(); } }];
+  }
+
+  /**
+   * Restores the defaults of what the mark covers, without asking: what the
+   * item of the menu does. A mark over several settings resets them in one
+   * transaction. When the mark has focus, as it has once its menu closed
+   * after a choice, focus goes to `returnFocusTo`, since the mark hides.
+   * @returns {boolean} Whether the reset was made: `false` at the default, or when `helios-before-reset` was cancelled.
+   */
+  restore() {
     if (this.state === 'default') return false;
     const settings = this.#settings;
     const keys = settings ? this.changedKeys() : [];
@@ -178,7 +236,6 @@ export class HeliosSettingMark extends HeliosElement {
     if (!this.emit('helios-before-reset', detail, { cancelable: true })) return false;
     const hadFocus = this.matches(':focus');
     if (settings) {
-      if (this.covering && keys.length > 1 && !(await this.confirmReset(keys))) return false;
       if (this.covering) settings.transaction(() => { for (const item of this.#items()) settings.reset(item); });
       else settings.reset(this.key);
     }
@@ -186,28 +243,6 @@ export class HeliosSettingMark extends HeliosElement {
     // The mark is about to hide; focus must not be left on nothing.
     if (hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
     return true;
-  }
-
-  /**
-   * Asks whether several settings may be reset.
-   * @protected
-   * @param {string[]} keys - The changed keys.
-   * @returns {Promise<boolean>}
-   */
-  confirmReset(keys) {
-    const count = keys.length;
-    const message = this.name
-      ? this.t('mark.confirm', { count, name: this.name })
-      : this.t('mark.confirmUnnamed', { count });
-    const dialogs = this.context('dialogs');
-    if (typeof dialogs?.confirm !== 'function') {
-      throw new Error('Helios UI: a mark over several changed settings asks before it restores them, and no dialog is available. Call defineHeliosUI() or registerBuiltins(), or provide the context "dialogs".');
-    }
-    return dialogs.confirm(this, {
-      heading: this.accessibleLabel,
-      message,
-      confirmLabel: this.t('mark.confirmAction'),
-    });
   }
 
   /**

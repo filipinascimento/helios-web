@@ -1,6 +1,6 @@
 // Settings rows: docs/ui/spec/04_settings.md, sections 2 to 7.
 import { test, expect } from '@playwright/test';
-import { mountCustom, openGallery, watchPage } from './ui-helpers.js';
+import { mountCustom, openGallery, resetByMark, watchPage } from './ui-helpers.js';
 
 const PANEL_SETTINGS = {
   'demo.render.sampling': { type: 'string', default: 'off', ui: { label: 'Supersampling', controller: 'select', options: [['off', 'Off'], ['1.5', '1.5×'], ['2', '2×']] } },
@@ -134,9 +134,12 @@ test.describe('settings: row', () => {
     const mark = page.locator('.helios-setting-mark');
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('data-state', 'changed');
-    // It says which setting it restores, so that the marks of one panel are told apart.
-    await expect(mark).toHaveAccessibleName('Restore the default of Diffuse intensity');
+    // It says which setting changed, so that the marks of one panel are told apart.
+    await expect(mark).toHaveAccessibleName('Diffuse intensity: changed from the default');
+    // A press opens the menu; its item restores the control's default.
     await mark.click();
+    expect(await page.evaluate(() => window.__ui.element.controlElement.value)).toBe(1.2);
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset to default' }).click();
     expect(await page.evaluate(() => window.__ui.element.controlElement.value)).toBe(0.5);
     await expect(mark).toBeHidden();
     // Changing the control shows the mark again.
@@ -150,7 +153,7 @@ test.describe('settings: row', () => {
     const mark = page.locator('.helios-setting-mark');
     await expect(mark).toHaveAttribute('key', 'demo.blend');
     await expect(mark).toBeVisible();
-    await mark.click();
+    await resetByMark(mark);
     expect(await store(page, 'demo.blend')).toBe(false);
     await expect(mark).toBeHidden();
   });
@@ -433,25 +436,37 @@ test.describe('settings: mark', () => {
     }, panel.toString());
     expect(await changed(page)).toEqual(['Supersampling', 'Blend nodes', 'Semantic zoom exponent']);
 
-    // 06: a press, and Enter on a focused mark, restore the default.
+    // 06: a press opens a menu anchored to the mark and changes nothing; its item restores the default.
+    const menu = page.getByRole('menu');
     await markOf(page, 'Blend nodes').click();
+    await expect(menu).toBeVisible();
+    await expect(markOf(page, 'Blend nodes')).toHaveAttribute('aria-expanded', 'true');
+    expect(await store(page, 'demo.render.blend')).toBe(true);
+    await menu.getByRole('menuitem', { name: 'Reset to default' }).click();
+    await expect(menu).toHaveCount(0);
     await expect(blend).toHaveAttribute('aria-checked', 'false');
+    // Enter on a focused mark opens the menu with focus on its item, and Enter chooses it.
     await markOf(page, 'Supersampling').focus();
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('menuitem', { name: 'Reset to default' })).toBeFocused();
+    expect(await store(page, 'demo.render.sampling')).toBe('2');
     await page.keyboard.press('Enter');
     expect(await store(page, 'demo.render.sampling')).toBe('off');
     expect(await sampling.evaluate((select) => select.selectedOptions[0].textContent)).toBe('Off');
     // The mark hid under the keyboard: focus went to the control, not to nothing.
     await expect(sampling).toBeFocused();
-    await markOf(page, 'Semantic zoom exponent').click();
+    await resetByMark(markOf(page, 'Semantic zoom exponent'));
     expect(Number(await exponent.inputValue())).toBe(0.5);
     expect(await changed(page)).toEqual([]);
   });
 
-  test('settings-mark-07: pressing the mark of a switch does not toggle the switch a second time', async ({ page }) => {
+  test('settings-mark-07: neither the press on the mark of a switch nor its item toggles the switch', async ({ page }) => {
     await mountPanel(page);
     await page.getByRole('switch', { name: 'Blend nodes' }).click();
     expect(await store(page, 'demo.render.blend')).toBe(true);
     await markOf(page, 'Blend nodes').click();
+    expect(await store(page, 'demo.render.blend')).toBe(true);
+    await page.getByRole('menuitem', { name: 'Reset to default' }).click();
     expect(await store(page, 'demo.render.blend')).toBe(false);
     await expect(page.getByRole('switch', { name: 'Blend nodes' })).toHaveAttribute('aria-checked', 'false');
   });
@@ -460,7 +475,7 @@ test.describe('settings: mark', () => {
     await openGallery(page, { component: 'setting-mark', state: 'partial' });
     const mark = page.locator('.helios-setting-mark');
     await expect(mark).toHaveAttribute('data-state', 'partial');
-    await expect(mark).toHaveAccessibleName('Restore the defaults of Shading');
+    await expect(mark).toHaveAccessibleName('Shading: changed from the defaults');
     const ring = await mark.evaluate((node) => getComputedStyle(node).backgroundColor);
     expect(ring).toBe('rgba(0, 0, 0, 0)');
     await page.evaluate(() => {
@@ -469,15 +484,43 @@ test.describe('settings: mark', () => {
     });
     await expect(mark).toHaveAttribute('data-state', 'changed');
     expect(await mark.evaluate((node) => node.changedKeys())).toEqual(['demo.shading.enabled', 'demo.shading.diffuse', 'demo.shading.specular']);
-    // With one changed key no question is asked.
+    // With one changed key the item says so in the singular.
     await page.evaluate(() => {
       window.__ui.settings.reset('demo.shading.enabled');
       window.__ui.settings.reset('demo.shading.specular');
     });
     await expect(mark).toHaveAttribute('data-state', 'partial');
     await mark.click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset 1 setting of Shading to its default' }).click();
     await expect(mark).toBeHidden();
     expect(await store(page, 'demo.shading.diffuse')).toBe(0.5);
+  });
+
+  test('settings-mark-08: the item of a scope mark names the scope and the count, and resets them with no further question', async ({ page }) => {
+    await openGallery(page, { component: 'setting-mark', state: 'partial' });
+    const mark = page.locator('.helios-setting-mark');
+    await page.evaluate(() => window.__ui.settings.set('demo.shading.specular', 0.9));
+    await expect(mark).toHaveAttribute('data-state', 'partial');
+    await mark.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Shading: changed from the defaults' });
+    const item = menu.getByRole('menuitem', { name: 'Reset 2 settings of Shading to defaults' });
+    await expect(item).toBeFocused();
+    await expect(menu.getByRole('menuitem')).toHaveCount(1);
+    // Nothing changed while the menu is open.
+    expect(await store(page, 'demo.shading.specular')).toBe(0.9);
+    await page.evaluate(() => {
+      window.events = [];
+      for (const type of ['helios-before-reset', 'helios-reset']) window.__ui.scope.addEventListener(type, (event) => window.events.push([type, event.detail.keys]));
+    });
+    await page.keyboard.press('Enter');
+    // No dialog follows: the menu was the question.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(mark).toBeHidden();
+    expect(await store(page, 'demo.shading.diffuse')).toBe(0.5);
+    expect(await store(page, 'demo.shading.specular')).toBe(0.2);
+    const keys = ['demo.shading.diffuse', 'demo.shading.specular'];
+    expect(await page.evaluate(() => window.events)).toEqual([['helios-before-reset', keys], ['helios-reset', keys]]);
   });
 
   test('settings-mark-09: typing the default back by hand leaves the mark shown; pressing it hides it', async ({ page }) => {
@@ -489,7 +532,7 @@ test.describe('settings: mark', () => {
     await exponent.press('Enter');
     expect(await store(page, 'demo.render.exponent')).toBe(0.5);
     await expect(markOf(page, 'Semantic zoom exponent')).toBeVisible();
-    await markOf(page, 'Semantic zoom exponent').click();
+    await resetByMark(markOf(page, 'Semantic zoom exponent'));
     await expect(markOf(page, 'Semantic zoom exponent')).toBeHidden();
   });
 
@@ -507,8 +550,10 @@ test.describe('settings: mark', () => {
     expect(await isMark(places.control.left - 37.5, middle)).toBe(false);
     expect(await isMark(places.mark.left + 3, middle - 16)).toBe(true);
     expect(await isMark(places.mark.left + 3, middle + 16)).toBe(true);
-    // A press in the target, away from the dot, restores the default.
+    // A press in the target, away from the dot, opens the menu, whose item restores the default.
     await page.mouse.click(places.control.left - 30, middle);
+    expect(await store(page, 'demo.render.blend')).toBe(true);
+    await page.getByRole('menuitem', { name: 'Reset to default' }).click();
     expect(await store(page, 'demo.render.blend')).toBe(false);
   });
 
@@ -517,17 +562,89 @@ test.describe('settings: mark', () => {
     const mark = page.locator('.helios-setting-mark');
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('role', 'button');
-    await expect(mark).toHaveAccessibleName('Restore the default');
+    await expect(mark).toHaveAccessibleName('Changed from the default');
+    await expect(mark).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(mark).toHaveAttribute('aria-expanded', 'false');
     await page.evaluate(() => {
       window.resets = [];
       window.__ui.scope.addEventListener('helios-reset', (event) => window.resets.push(event.detail));
     });
     await mark.click();
+    expect(await page.evaluate(() => window.resets)).toEqual([]);
+    await page.getByRole('menuitem', { name: 'Reset to default' }).click();
     expect(await page.evaluate(() => window.resets)).toEqual([{ key: '', scope: false, keys: [] }]);
     await page.evaluate(() => { window.__ui.scope.querySelector('.helios-setting-mark').state = 'default'; });
     await expect(mark).toBeHidden();
     await expect(mark).toHaveAttribute('aria-hidden', 'true');
-    expect(await mark.evaluate((node) => node.hasAttribute('tabindex'))).toBe(false);
+    expect(await mark.evaluate((node) => [node.hasAttribute('tabindex'), node.hasAttribute('aria-haspopup'), node.hasAttribute('aria-expanded')])).toEqual([false, false, false]);
+    // At its default, activate() opens nothing and restore() resets nothing.
+    expect(await mark.evaluate((node) => [node.activate(), node.restore()])).toEqual([null, false]);
+  });
+
+  test('settings-mark-12: Escape, and a press outside, close the menu of a mark and change nothing', async ({ page }) => {
+    await openGallery(page, { component: 'setting-mark', state: 'changed' });
+    const mark = page.locator('.helios-setting-mark');
+    const menu = page.getByRole('menu');
+    await mark.focus();
+    await page.keyboard.press('Space');
+    await expect(menu.getByRole('menuitem', { name: 'Reset to default' })).toBeFocused();
+    await expect(mark).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(mark).toBeFocused();
+    await expect(mark).toHaveAttribute('aria-expanded', 'false');
+    await expect(mark).toBeVisible();
+    expect(await store(page, 'demo.shading.diffuse')).toBe(1.2);
+    // A press outside.
+    await mark.click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(menu).toHaveCount(0);
+    expect(await store(page, 'demo.shading.diffuse')).toBe(1.2);
+    // A second press on the mark closes its menu.
+    await mark.click();
+    await expect(menu).toBeVisible();
+    await mark.click();
+    await expect(menu).toHaveCount(0);
+    expect(await store(page, 'demo.shading.diffuse')).toBe(1.2);
+    await expect(mark).toBeVisible();
+  });
+
+  test('the menu of a mark comes from the context menus, and a subclass adds items to it', async ({ page }) => {
+    await openGallery(page, { component: 'setting-mark', state: 'changed' });
+    const result = await page.evaluate(async () => {
+      const { lib, scope } = window.__ui;
+      class KeyframeMark extends lib.HeliosSettingMark {
+        static tag = 'test-keyframe-mark';
+
+        menuItems() {
+          return [...super.menuItems(), { id: 'keyframe', label: 'Set a keyframe', run: () => { window.keyframe = this.key; } }];
+        }
+      }
+      const mark = lib.createElement(document, KeyframeMark, { key: 'demo.shading.diffuse' });
+      scope.append(mark);
+      await mark.updateComplete;
+      const menu = mark.activate();
+      await menu.updateComplete;
+      const labels = menu.itemElements.map((item) => item.label);
+      menu.choose('keyframe');
+      // Without a menu component in the context, a press says what is missing.
+      const bare = lib.createElement(document, lib.HeliosSettingMark, { state: 'changed' });
+      const box = document.createElement('div');
+      scope.append(box);
+      lib.provide(box, 'menus', null);
+      box.append(bare);
+      await bare.updateComplete;
+      let error = '';
+      try { bare.activate(); } catch (thrown) { error = thrown.message; }
+      return { labels, keyframe: window.keyframe, value: window.__ui.settings.get('demo.shading.diffuse'), error };
+    });
+    expect(result).toEqual({
+      labels: ['Reset to default', 'Set a keyframe'],
+      keyframe: 'demo.shading.diffuse',
+      value: 1.2,
+      error: 'Helios UI: a setting mark opens a menu, and no menu is available. Call defineHeliosUI() or registerBuiltins(), or provide the context "menus".',
+    });
   });
 
   test('cancelling helios-before-reset prevents the reset', async ({ page }) => {
@@ -537,11 +654,12 @@ test.describe('settings: mark', () => {
       window.__ui.scope.addEventListener('helios-before-reset', (event) => { if (window.block) event.preventDefault(); });
     });
     const mark = page.locator('.helios-setting-mark');
-    await mark.click();
+    await resetByMark(mark);
     expect(await store(page, 'demo.shading.diffuse')).toBe(1.2);
     await expect(mark).toBeVisible();
     await page.evaluate(() => { window.block = false; });
     await mark.press('Space');
+    await page.keyboard.press('Enter');
     expect(await store(page, 'demo.shading.diffuse')).toBe(0.5);
     await expect(mark).toBeHidden();
   });
@@ -651,10 +769,11 @@ test.describe('settings: group', () => {
     await page.evaluate(() => window.__ui.settings.set('demo.shading.specular', 0.8));
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('data-state', 'partial');
-    await expect(mark).toHaveAccessibleName('Restore the defaults of Shading');
+    await expect(mark).toHaveAccessibleName('Shading: changed from the defaults');
     // The other group's mark stays hidden.
     await expect(page.getByRole('group', { name: 'Rendering' }).locator('.helios-setting-group__heading .helios-setting-mark')).toBeHidden();
     await mark.click();
+    await page.getByRole('menuitem', { name: 'Reset 1 setting of Shading to its default' }).click();
     expect(await store(page, 'demo.shading.specular')).toBe(0.2);
     await expect(mark).toBeHidden();
     // Rows added later are covered too.
@@ -666,6 +785,23 @@ test.describe('settings: group', () => {
     });
     expect(await mark.evaluate((node) => node.keys)).toContain('demo.render.opacity');
     expect(await page.evaluate(() => window.__ui.element.querySelectorAll('.helios-setting-group')[1].lastElementChild.className)).toContain('helios-setting-group__body');
+  });
+
+  test('the item of a group\'s mark names the group and the count, and resets them in one choice', async ({ page }) => {
+    await openGallery(page, { component: 'setting-group', state: 'power' });
+    await page.evaluate(() => {
+      const keys = window.__ui.element.markElement.keys;
+      window.changedKeys = keys.slice(0, 2);
+      const settings = window.__ui.settings;
+      for (const key of window.changedKeys) {
+        const entry = settings.entry(key);
+        settings.set(key, entry.type === 'boolean' ? !entry.default : entry.default + 0.25);
+      }
+    });
+    await page.locator('.helios-setting-group__heading .helios-setting-mark').click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Reset 2 settings of Shading to defaults' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => window.changedKeys.map((key) => window.__ui.settings.status(key).state))).toEqual(['default', 'default']);
   });
 
   test('a group\'s id is its section, else its heading in kebab case', async ({ page }) => {
@@ -708,8 +844,8 @@ test.describe('settings: disclosure', () => {
     const mark = page.locator('.helios-disclosure__summary .helios-setting-mark');
     await expect(page.locator('.helios-disclosure__content')).toBeHidden();
     await expect(mark).toBeVisible();
-    await expect(mark).toHaveAccessibleName('Restore the defaults of Material & targets');
-    await mark.click();
+    await expect(mark).toHaveAccessibleName('Material & targets: changed from the defaults');
+    await resetByMark(mark);
     expect(await store(page, 'demo.material.rim')).toBe(0.1);
     await expect(mark).toBeHidden();
     // The press was the mark's: the disclosure stayed closed.

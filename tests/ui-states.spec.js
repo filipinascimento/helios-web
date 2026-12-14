@@ -208,7 +208,7 @@ test.describe('the state entries of a Helios instance', () => {
             const name = key.slice(key.lastIndexOf('.') + 1);
             if (key.startsWith('behaviors.appearance.') && typeof helios[name] === 'function' && !COMPONENTS.includes(name) && !same(helios[name](), next)) fail(`the engine holds ${JSON.stringify(helios[name]())}`);
             if (!kept) settings.reset(key, { source: 'ui' });
-            else if (!(await mark.activate())) fail('the mark did not reset');
+            else if (!mark.restore()) fail('the mark did not reset');
             await frames();
             if (settings.status(key).state !== 'default') fail('after the reset the key is not default');
             if (mark.state !== 'default') fail('after the reset the mark is still shown');
@@ -248,8 +248,10 @@ test.describe('the state entries of a Helios instance', () => {
     await page.evaluate(() => window.__ui.helios.states.set('behaviors.appearance.nodeSizeScale', 3, { source: 'api' }));
     await expect.poll(() => size.evaluate((item) => item.controlElement.value)).toBe(3);
 
-    // The mark, by keyboard.
+    // The mark, by keyboard: Enter opens its menu, and Enter chooses "Reset to default".
     await size.evaluate((item) => item.markElement.focus());
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Reset to default' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect.poll(() => page.evaluate(() => window.__ui.helios.nodeSizeScale())).toBe(1);
     expect(await size.evaluate((item) => item.markElement.state)).toBe('default');

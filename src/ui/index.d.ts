@@ -2015,16 +2015,16 @@ declare namespace __core_strings_en {
         'switch.off': "Off";
         'control.reset': "Reset {label}";
         'control.unknownKey': "Unknown setting";
-        'mark.restore': "Restore the default";
-        'mark.restoreNamed': "Restore the default of {name}";
-        'mark.restoreScope': "Restore the defaults of {name}";
-        'mark.restoreAll': "Restore the defaults";
-        'mark.hint': "Changed from the default · Restore the default";
-        'mark.confirm.one': "Restore {count} setting in {name} to its default?";
-        'mark.confirm.other': "Restore {count} settings in {name} to their defaults?";
-        'mark.confirmUnnamed.one': "Restore {count} setting to its default?";
-        'mark.confirmUnnamed.other': "Restore {count} settings to their defaults?";
-        'mark.confirmAction': "Restore";
+        'mark.changed': "Changed from the default";
+        'mark.changedNamed': "{name}: changed from the default";
+        'mark.changedScope': "{name}: changed from the defaults";
+        'mark.changedAll': "Changed from the defaults";
+        'mark.reset': "Reset to default";
+        'mark.resetAll': "Reset to defaults";
+        'mark.resetScope.one': "Reset {count} setting of {name} to its default";
+        'mark.resetScope.other': "Reset {count} settings of {name} to defaults";
+        'mark.resetScopeUnnamed.one': "Reset {count} setting to its default";
+        'mark.resetScopeUnnamed.other': "Reset {count} settings to defaults";
         'action.reset': "Reset";
         'action.cancel': "Cancel";
         'action.ok': "OK";
@@ -5082,8 +5082,10 @@ declare namespace __components_controls_kinds {
 
 declare namespace __components_settings_HeliosSettingMark {
     /**
-     * The dot after a label. It shows that a setting was changed and restores the
-     * default when pressed. With `scope` or `keys` it covers several settings.
+     * The dot after a label. It shows that a setting was changed. A press opens a
+     * menu at the mark whose item restores the default; the press itself changes
+     * nothing. With `scope` or `keys` it covers several settings, and the item
+     * says how many would change.
      *
      * @public
      * @fires helios-before-reset - `{ key, scope, keys }` before the reset; cancelling it prevents the reset
@@ -5102,7 +5104,7 @@ declare namespace __components_settings_HeliosSettingMark {
         scope: boolean;
         /** Several keys or prefixes to cover, instead of `key`. */
         keys: unknown[] | null;
-        /** What the mark restores, for its name: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers, also for its confirmation ("Shading"). */
+        /** What the mark covers, for its name and its menu: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers ("Shading"). */
         name: string;
         /** `'default'`, `'changed'` or `'partial'`. Follows the store; set it by hand when there is none. */
         state: "default" | "changed" | "partial";
@@ -5123,7 +5125,7 @@ declare namespace __components_settings_HeliosSettingMark {
         update(): void;
         /** Whether the mark covers several settings. @returns {boolean} */
         get covering(): boolean;
-        /** The mark's accessible name. @returns {string} */
+        /** The mark's accessible name: what changed, such as "Node size: changed from the default". @returns {string} */
         get accessibleLabel(): string;
         /** The text of the mark's tooltip. @returns {string} */
         get hintText(): string;
@@ -5138,19 +5140,30 @@ declare namespace __components_settings_HeliosSettingMark {
          */
         changedKeys(): string[];
         /**
-         * Restores the defaults of what the mark covers. Called by a press, and by
-         * Enter and Space. A mark over several settings asks first when more than
-         * one would change. Override to do something else, such as opening a menu.
-         * @returns {Promise<boolean>} Whether the reset was made.
+         * Opens the menu of the mark, anchored to it: what a press, Enter and Space
+         * do. The menu holds `menuItems()`; the item that restores calls
+         * `restore()`. Escape or a press outside closes it and changes nothing.
+         * The menu is the component registered as `menu` (the context `menus`).
+         * @returns {HTMLElement | null} The open menu; `null` when the mark is at its default.
          */
-        activate(): Promise<boolean>;
+        activate(): HTMLElement | null;
         /**
-         * Asks whether several settings may be reset.
+         * The items of the mark's menu. The default is one item, which calls
+         * `restore()`: "Reset to default" for a row's mark; for a mark over several
+         * settings, what it covers and how many would change ("Reset 3 settings of
+         * Shading to defaults"). Override to add items.
          * @protected
-         * @param {string[]} keys - The changed keys.
-         * @returns {Promise<boolean>}
+         * @returns {import('../windows/HeliosMenu.js').MenuItemSpec[]}
          */
-        protected confirmReset(keys: string[]): Promise<boolean>;
+        protected menuItems(): __components_windows_HeliosMenu.MenuItemSpec[];
+        /**
+         * Restores the defaults of what the mark covers, without asking: what the
+         * item of the menu does. A mark over several settings resets them in one
+         * transaction. When the mark has focus, as it has once its menu closed
+         * after a choice, focus goes to `returnFocusTo`, since the mark hides.
+         * @returns {boolean} Whether the reset was made: `false` at the default, or when `helios-before-reset` was cancelled.
+         */
+        restore(): boolean;
         /**
          * Draws the mark for a state. The default draws nothing: the element is the
          * dot. Override for a different shape per state.
@@ -10729,8 +10742,8 @@ declare namespace __components_editors_HeliosMappingBoard {
      *
      * With `markKeys`, the heading of the channels ends with a setting mark
      * over those keys: the Mapping view gives it the mapper keys of the scope
-     * (`mappers.node`), so a changed channel shows, and the mark restores the
-     * channels to their defaults.
+     * (`mappers.node`), so a changed channel shows, and the menu of the mark
+     * restores the channels to their defaults.
      *
      * Extending: `renderSocket(item, side)` builds a row; `cords` is the cable
      * drawer and can be replaced by any object with `update(specs)`,

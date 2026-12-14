@@ -116,8 +116,8 @@ function setStyle(element, name, value) {
  *
  * With `markKeys`, the heading of the channels ends with a setting mark
  * over those keys: the Mapping view gives it the mapper keys of the scope
- * (`mappers.node`), so a changed channel shows, and the mark restores the
- * channels to their defaults.
+ * (`mappers.node`), so a changed channel shows, and the menu of the mark
+ * restores the channels to their defaults.
  *
  * Extending: `renderSocket(item, side)` builds a row; `cords` is the cable
  * drawer and can be replaced by any object with `update(specs)`,

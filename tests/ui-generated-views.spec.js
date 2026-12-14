@@ -338,7 +338,7 @@ function checkRows(page, view, rows) {
         }
         // (5) Reset removes the mark.
         const again = setting.markElement;
-        if (again && again.state !== 'default') again.click();   // a press on the mark resets
+        if (again && again.state !== 'default') again.restore();   // what the item of the mark's menu does
         else if (states.status(row.key).state === 'changed') states.reset(row.key);
         await settle();
         setting = locate() ?? setting;

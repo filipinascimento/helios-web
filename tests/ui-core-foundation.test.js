@@ -94,8 +94,8 @@ test('core-strings: parameters, plurals and one warning for a missing key', (t) 
   const warnings = [];
   t.mock.method(console, 'warn', (message) => warnings.push(message));
   assert.equal(ui.resolveString(null, 'control.reset', { label: 'Size' }), 'Reset Size');
-  assert.equal(ui.resolveString(null, 'mark.confirmUnnamed', { count: 1 }), 'Restore 1 setting to its default?');
-  assert.equal(ui.resolveString(null, 'mark.confirmUnnamed', { count: 4 }), 'Restore 4 settings to their defaults?');
+  assert.equal(ui.resolveString(null, 'mark.resetScopeUnnamed', { count: 1 }), 'Reset 1 setting to its default');
+  assert.equal(ui.resolveString(null, 'mark.resetScopeUnnamed', { count: 4 }), 'Reset 4 settings to defaults');
   assert.equal(ui.resolveString({ 'control.reset': 'Restore {label}' }, 'control.reset', { label: 'Size' }), 'Restore Size');
   const registry = new ui.UIRegistry({ parent: ui.defaultRegistry });
   registry.strings.set({ 'switch.on': 'Yes' });

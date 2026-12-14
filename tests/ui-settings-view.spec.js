@@ -1,6 +1,6 @@
 // The settings view and the settings builder: docs/ui/spec/04_settings.md, sections 8 and 9.
 import { test, expect } from '@playwright/test';
-import { mountCustom, openGallery, watchPage } from './ui-helpers.js';
+import { mountCustom, openGallery, resetByMark, watchPage } from './ui-helpers.js';
 
 const SCHEMAS = ['SCENE', 'LABELS', 'LEGENDS', 'MAPPERS', 'FILTERS', 'LAYOUT', 'SELECTION'];
 
@@ -376,7 +376,7 @@ test.describe('settings: builder', () => {
     await expect(page.getByRole('spinbutton', { name: 'Threshold', exact: true })).toHaveValue('7');
     await expect(page.locator('.helios-setting-row', { hasText: 'Threshold' }).locator('.helios-setting-mark')).toBeVisible();
     // The mark restores the default the panel gave.
-    await page.locator('.helios-setting-row', { hasText: 'Threshold' }).locator('.helios-setting-mark').click();
+    await resetByMark(page.locator('.helios-setting-row', { hasText: 'Threshold' }).locator('.helios-setting-mark'));
     await expect(page.getByRole('spinbutton', { name: 'Threshold', exact: true })).toHaveValue('3');
     expect(await page.evaluate(() => window.__ui.states.snapshot().overrides['lab.hubs.threshold'])).toBeUndefined();
   });

@@ -1,6 +1,6 @@
 // The palette picker: docs/ui/spec/10_editors.md, section 1.
 import { test, expect } from '@playwright/test';
-import { mountCustom, openGallery, watchPage } from './ui-helpers.js';
+import { mountCustom, openGallery, resetByMark, watchPage } from './ui-helpers.js';
 
 const picker = (page) => page.locator('.helios-palette-picker').first();
 const trigger = (page) => page.locator('.helios-palette-picker__trigger').first();
@@ -375,7 +375,7 @@ test.describe('editors: palette picker', () => {
     await expect(page.locator('.helios-palette-picker__name')).toHaveText('Magma');
     expect(await page.evaluate(() => window.__ui.settings.get('demo.palette'))).toBe('interpolateMagma');
     await expect(mark).toBeVisible();
-    await mark.click();
+    await resetByMark(mark);
     await expect(page.locator('.helios-palette-picker__name')).toHaveText('Viridis');
     expect(await page.evaluate(() => window.__ui.settings.get('demo.palette'))).toBe('interpolateViridis');
     // A change in the store is shown without an event.

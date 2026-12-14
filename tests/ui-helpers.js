@@ -104,3 +104,16 @@ export const SIZES = Object.freeze({
   narrow: { width: 1100, height: 800 },
   phone: { width: 390, height: 844 },
 });
+
+/**
+ * Resets what a setting mark covers the way a user does: a press on the mark
+ * opens its menu, and the item that resets is chosen. The menu is gone after.
+ * @param {import('@playwright/test').Locator} mark
+ * @returns {Promise<void>}
+ */
+export async function resetByMark(mark) {
+  await mark.click();
+  const menu = mark.page().getByRole('menu');
+  await menu.getByRole('menuitem', { name: /^Reset / }).click();
+  await expect(menu).toHaveCount(0);
+}

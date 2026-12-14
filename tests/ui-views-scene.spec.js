@@ -461,7 +461,7 @@ test.describe('scene view', () => {
     watch.assertClean();
   });
 
-  test('the mark of the dimension pressed while the view is still switching restores the default when the switch is over', async ({ page }) => {
+  test('the mark of the dimension reset while the view is still switching restores the default when the switch is over', async ({ page }) => {
     const watch = watchPage(page);
     await openScene(page);
     const read = () => page.evaluate(() => {
@@ -475,11 +475,12 @@ test.describe('scene view', () => {
       await document.querySelector('.helios-mode-switch').commit('2d');
     });
     await expect.poll(read).toEqual(['2d', 'changed', 'changed']);
-    // 3D again, and the mark at once: the camera is still moving, and the tab is drawn again when it arrives.
+    // 3D again, and the reset of the mark at once (what its menu item does): the camera is still moving, and the
+    // tab is drawn again when it arrives.
     await page.evaluate(() => {
       const control = document.querySelector('.helios-mode-switch');
       control.commit('3d');
-      control.closest('helios-setting-row').markElement.click();
+      control.closest('helios-setting-row').markElement.restore();
     });
     await expect.poll(read).toEqual(['2d', 'default', 'default']);
     await frames(page, 6);

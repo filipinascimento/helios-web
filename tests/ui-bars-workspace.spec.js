@@ -154,13 +154,13 @@ test.describe('the canvas toolbar of a workspace over a real graph', () => {
     await expect(dimension).not.toHaveAttribute('aria-busy', 'true');
 
     // Back in the panel: the button follows. The mark stays, since a mark shows a choice and not a difference
-    // (04, section 5, rule 1): 2D was chosen. Pressing the mark forgets the choice and leaves the view as it is.
+    // (04, section 5, rule 1): 2D was chosen. The reset of the mark (its menu item) forgets the choice and leaves the view as it is.
     await dimension.click();
     await expect(bar.getByRole('button', { name: 'Dimension: 2D', exact: true })).toBeVisible();
     await expect(dimension).toHaveAttribute('aria-checked', 'false');
     await expect.poll(async () => (await read()).slice(0, 2)).toEqual(['2d', 'changed']);
     await page.evaluate(() => {
-      document.querySelector('helios-panel[panel-id="scene"] .helios-mode-switch').closest('helios-setting-row').markElement.click();
+      document.querySelector('helios-panel[panel-id="scene"] .helios-mode-switch').closest('helios-setting-row').markElement.restore();
     });
     await expect.poll(async () => (await read()).slice(0, 2)).toEqual(['2d', 'default']);
     await expect(bar.getByRole('button', { name: 'Dimension: 2D', exact: true })).toBeVisible();

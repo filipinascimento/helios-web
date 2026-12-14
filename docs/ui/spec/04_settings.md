@@ -198,7 +198,7 @@ One state key, shown as a row: it reads the entry, chooses the control, binds it
 
 `<helios-setting-mark>` · extends `HeliosElement` · `HeliosSettingMark.js`
 
-A small dot after a label. It shows that the setting has been changed and restores the default when pressed.
+A small dot after a label. It shows that the setting has been changed. Pressed, it opens a menu whose item restores the default.
 
 ### Reference
 
@@ -220,6 +220,8 @@ The margins cancel the width (3.5 + 7 − 10.5 = 0), so the mark takes no room i
 | --- | --- | --- | --- | --- |
 | `key` | `key` | string | `''` | A key, or a prefix when `scope` is set |
 | `scope` | `scope` | boolean | `false` | Treat `key` as a prefix: the mark covers every key under it |
+| `keys` | `keys` | string[] | `null` | Several keys or prefixes to cover, instead of `key` |
+| `name` | `name` | string | `''` | What the mark covers, for its name and its menu: a row gives its label ("Node size"), a group its heading ("Shading") |
 | `state` | `data-state` (reflected) | `'default'`, `'changed'`, `'partial'` | from the store | Can be set by hand when there is no store |
 
 ### States
@@ -234,21 +236,24 @@ The margins cancel the width (3.5 + 7 − 10.5 = 0), so the mark takes no room i
 ### Behaviour
 
 1. **What the mark means.** It follows `settings.status(key).state`: the key has an override. This is decision D7. The mockup compares the value with the first value it showed ([`controls.js` 24 to 25](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/controls.js#L24-L25)); the two agree except when the user types the default back by hand, where the library keeps the mark until reset.
-2. **Pressing.** A press on a `changed` mark calls `settings.reset(key)`. The control follows through its subscription, and the mark hides. **Mockup** lines 52 to 60. **Current** opens a menu with one item; the menu is dropped.
-3. **A scope.** A press on a scope mark resets every key under the prefix. When more than one key would change, a confirmation is shown first: "Restore {count} settings in {name} to their defaults?" ([06_windows_and_overlays.md](06_windows_and_overlays.md), `HeliosDialog.confirm`).
-4. **The press stays in the mark.** `preventDefault` and `stopPropagation`, so that the row does not treat it as a press on the label.
-5. **No layout change.** Showing or hiding the mark moves nothing.
-6. **Unbound.** Without a store the mark shows `state` as set, and dispatches `helios-reset` when pressed.
+2. **Pressing.** A press on a shown mark, and Enter or Space on a focused one, call `activate()`, which opens a menu anchored to the mark (a `HeliosMenu`, [06_windows_and_overlays.md](06_windows_and_overlays.md)). The press itself changes nothing. The menu has one item, "Reset to default" (`mark.reset`); choosing it calls `restore()`, which calls `settings.reset(key)`: the control follows through its subscription, and the mark hides. Escape or a press outside closes the menu and changes nothing; focus returns to the mark. A press on the mark while its menu is open closes it. **Mockup** lines 52 to 60 reset at the press. **Current** opens a menu with one item, "Reset to default", as the library does again: the menu is the confirmation, and a press that resets at once was found too easy to make by mistake.
+3. **A scope.** The item of a mark over several settings (`scope` or `keys`) names what it covers and how many settings would change: "Reset 3 settings of Shading to defaults" (`mark.resetScope`), "Reset 1 setting of Shading to its default" with one, "Reset 3 settings to defaults" (`mark.resetScopeUnnamed`) without a name. Choosing it resets every covered key in one transaction of the store. No dialog follows: the menu was the question.
+4. **Where the menu comes from.** The mark does not import the menu: it asks the context `menus` ([01_architecture.md](01_architecture.md), section 6), whose fallback is the component registered as `menu` (`registerBuiltins()` or `defineHeliosUI()`). Without one, a press throws an error that says so. Nothing is built before the press, and the menu leaves the page when it closes.
+5. **The press stays in the mark.** `preventDefault` and `stopPropagation`, so that the row does not treat it as a press on the label.
+6. **No layout change.** Showing or hiding the mark moves nothing.
+7. **Unbound.** Without a store the mark shows `state` as set, and its menu item dispatches `helios-reset` (a row then resets its control). The item of an unbound mark over several settings is "Reset to defaults" (`mark.resetAll`).
+8. **Focus after the reset.** The menu gives focus back to the mark when it closes, and the mark hides with the reset: focus goes to `returnFocusTo` (a row sets its control).
 
 ### Events
 
 | Event | Detail | When |
 | --- | --- | --- |
-| `helios-reset` | `{ key, scope }` | After the reset, or instead of it when unbound. Cancelling `helios-before-reset` prevents the reset. |
+| `helios-before-reset` | `{ key, scope, keys }` | Before the reset, after the item was chosen (or `restore()` was called). Cancelable: cancelling prevents the reset. |
+| `helios-reset` | `{ key, scope, keys }` | After the reset, or instead of it when unbound. |
 
 ### Keyboard and accessibility
 
-Role `button`. Name "Restore the default of {name}" (string `mark.restoreNamed`), where a row gives its label as `name`, so that the marks of one panel have different names; "Restore the default" (`mark.restore`) for a mark without a name; for a scope, "Restore the defaults of {name}" (`mark.restoreScope`). Tooltip "Changed from the default · Restore the default" (`mark.hint`). Enter and Space activate. A hidden mark is `aria-hidden` and out of the tab order.
+Role `button`, with `aria-haspopup="menu"` and `aria-expanded` while it is shown (the menu sets `aria-expanded="true"` while it is open). The name says what the control is, not what a press does: "{name}: changed from the default" (string `mark.changedNamed`), where a row gives its label as `name`, so that the marks of one panel have different names; "Changed from the default" (`mark.changed`) for a mark without a name; for a scope, "{name}: changed from the defaults" (`mark.changedScope`), or "Changed from the defaults" (`mark.changedAll`). Tooltip "Changed from the default" (`mark.changed`) for a row's mark, the name for a scope. Enter and Space open the menu, with focus on its item; Enter chooses it, Escape closes the menu. A hidden mark is `aria-hidden`, has neither `aria-haspopup` nor `aria-expanded`, and is out of the tab order.
 
 The pointer target is the 7 pixel dot plus the halo on desktop. In touch mode the target is widened to 36 pixels with a transparent pseudo-element that overlaps the gap and the end of the label, never the control.
 
@@ -260,8 +265,18 @@ The pointer target is the 7 pixel dot plus the halo on desktop. In touch mode th
 
 | Override point | Kind | Typical use |
 | --- | --- | --- |
-| `activate()` | method | open a menu with more actions: copy, paste, set a keyframe. The mockup's comment anticipates this: "Later a mark can hold a keyframe." |
+| `menuItems()` | protected method | the `MenuItemSpec[]` of the menu: add actions beside the reset (copy, paste, set a keyframe). The mockup's comment anticipates this: "Later a mark can hold a keyframe." |
+| `activate()` | method | what a press does: opens the menu and returns it (`null` at the default) |
+| `restore()` | method | the reset without the menu, for code and tests: `helios-before-reset`, the reset, `helios-reset`; returns whether it was made |
 | `renderGlyph(state)` | method | a different shape per state |
+
+```js
+class KeyframeMark extends HeliosSettingMark {
+  menuItems() {
+    return [...super.menuItems(), { type: 'separator' }, { id: 'keyframe', label: 'Set a keyframe', run: () => addKeyframe(this.key) }];
+  }
+}
+```
 
 ### Checks
 
@@ -272,12 +287,13 @@ The pointer target is the 7 pixel dot plus the halo on desktop. In touch mode th
 | settings-mark-03 | The position and size of every label is identical before and after its mark appears. | Port of lines 38 to 46 and 56 |
 | settings-mark-04 | Each visible mark starts at least 2 pixels after the label text, ends at least 2 pixels before the control, and lies within the row's height. | Port of lines 57 to 74 |
 | settings-mark-05 | Marks persist when the tab is left and shown again. | Port of lines 75 to 79 |
-| settings-mark-06 | A press, and Enter with the mark focused, each restore the default; afterwards no mark is visible. | Port of lines 80 to 88 |
-| settings-mark-07 | Pressing the mark of a switch does not toggle the switch a second time. | Browser test: the value equals the default, not its opposite |
-| settings-mark-08 | A scope mark over three keys of which one is changed shows `partial`; with all changed, `changed`; pressing it asks for confirmation when more than one would be reset. | Browser test |
-| settings-mark-09 | Typing the default value back by hand leaves the mark shown (D7); pressing it hides it. | Browser test |
+| settings-mark-06 | A press, and Enter with the mark focused, each open a menu and change nothing; its item "Reset to default", chosen with the pointer and with Enter, restores the default; afterwards no mark is visible, and after the keyboard focus is on the control. | Port of lines 80 to 88, with the menu between |
+| settings-mark-07 | Neither the press on the mark of a switch nor the choice of its item toggles the switch: after the reset the value equals the default, not its opposite. | Browser test |
+| settings-mark-08 | A scope mark over three keys of which one is changed shows `partial`; with all changed, `changed`; its menu item names the scope and the count ("Reset 2 settings of Shading to defaults", the singular for one), and choosing it resets them with no further question. | Browser test |
+| settings-mark-09 | Typing the default value back by hand leaves the mark shown (D7); resetting it through its menu hides it. | Browser test |
 | settings-mark-10 | In touch mode the mark's target is at least 36 pixels wide and does not overlap the control. | Elements from point across the gap |
 | settings-mark-11 | The checks above pass in Chromium, Firefox and WebKit. | The mockup's test runs with `ENGINE` set to each |
+| settings-mark-12 | Escape, and a press outside, close the menu of a mark and change nothing: the value and the mark stay, and after Escape focus is on the mark, with `aria-expanded="false"`. | Browser test |
 
 ---
 
@@ -676,5 +692,5 @@ ui.setting('behaviors.appearance.shadedEnabled'),
 | # | Question | Recommendation |
 | --- | --- | --- |
 | 1 | Where do scope marks appear? The current library shows an indicator on each control and one in each panel header, and none on tabs (`interface-persistence.spec.js` 928 to 934). The mockup marks single settings only. Marks at the level of a section or panel were offered earlier and not yet decided. | Controls, group headings, closed disclosures, and the panel header after the title (the current behaviour, kept). None on tabs, as today. The reason for groups and disclosures is that a changed setting inside a closed disclosure is otherwise invisible. |
-| 2 | The current mark opens a menu with one item; the mockup resets at once. | Reset at once. `activate()` is an override point for a host that wants a menu. |
+| 2 | The current mark opens a menu with one item; the mockup resets at once. | Decided by the owner after testing the app: a menu with one item, "Reset to default", which is also the confirmation of a mark over several settings (section 4, rules 2 and 3). A subclass adds items with `menuItems()`; `restore()` resets without the menu. |
 | 3 | After a reset, should a notice offer "Undo"? Neither source has it. | Not in the first release. `settings.reset` goes through the state journal, so it can be added without a design change. |

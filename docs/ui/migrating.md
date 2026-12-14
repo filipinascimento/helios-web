@@ -256,7 +256,7 @@ The engine's `InterfaceBehavior` still publishes one of the three modes, and the
 - `preset: 'studio'` shows a navigation rail and one open panel (Workspace) in place of eight open panels.
 - Panels dock on four sides; the corner docks are gone (a corner is its side). One divider per dock replaces the width handle on every panel.
 - Switches have no On and Off text unless they are given `on-label` and `off-label`.
-- The setting mark shows that a key was set (the engine's state has an override for it, as the 0.12 indicator showed), and resets it. A value that was set and then put back by hand is still a choice: the mark stays until it is pressed.
+- The setting mark shows that a key was set (the engine's state has an override for it, as the 0.12 indicator showed). Pressing it opens a menu whose item "Reset to default" resets it, as the 0.12 indicator's menu did. A value that was set and then put back by hand is still a choice: the mark stays until it is reset.
 - The quick controls are the canvas toolbar: joined tools in one frame, the area tools named "Lasso" and "Rectangle", links in a menu under the corner.
 - On a phone, panels open one at a time in a bottom sheet.
 - Errors are shown as notices over the canvas, not only in the console.
