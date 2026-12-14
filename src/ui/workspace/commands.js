@@ -194,11 +194,15 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
     'view.layout-toggle': { enabled: shown, run: () => { toggleLayout(helios()); } },
     'view.dimension': {
       enabled: has,
-      run: (argument) => {
+      run: async (argument) => {
         const given = typeof argument === 'string' ? argument : argument?.mode;
         // Without a dimension: the other one.
-        const mode = DIMENSIONS.includes(given) ? given : (helios().mode() === '3d' ? '2d' : '3d');
-        return switchDimension(helios(), mode, { state: dimension, settings: workspace.store });
+        const before = helios().mode();
+        const mode = DIMENSIONS.includes(given) ? given : (before === '3d' ? '2d' : '3d');
+        await switchDimension(helios(), mode, { state: dimension, settings: workspace.store });
+        // The engine writes the key itself when the view switches, so the store reports no write of the
+        // interface and the document would not hear of the change: it is told.
+        if (helios().mode() !== before) documentsOf(workspace)?.markChanged?.('dimension');
       },
     },
     // The document that is shown is saved, and a notice says so. While a save runs the command waits for it.

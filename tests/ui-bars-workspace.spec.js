@@ -114,6 +114,59 @@ test.describe('the canvas toolbar of a workspace over a real graph', () => {
     watch.assertClean();
   });
 
+  test('bars-canvas-03: choosing 3D in the toolbar turns the Scene panel\'s switch on, marks it changed and leaves a change to keep; the switch returns the button, and the mark forgets the choice', async ({ page }) => {
+    const watch = watchPage(page);
+    await page.setViewportSize({ width: 1400, height: 760 });
+    await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+    await page.waitForFunction(() => window.__ui?.ready === true);
+    await page.evaluate(async () => {
+      await window.__ui.create({}, { width: 1300, height: 640 });
+      const { lib, helios } = window.__ui;
+      const ui = new lib.HeliosUI({
+        helios, preset: 'studio', layout: 'desktop', documents: { catalog: new lib.MemoryCatalog(), draftDelay: 60, confirmLeave: false },
+      });
+      window.__ui.ui = ui;
+      await ui.ready;
+      ui.open('scene');
+      await ui.panel('scene').updateComplete;
+    });
+    await frames(page);
+    // The open panel is a change of the arrangement: saved, so that what follows is the change of the dimension.
+    await page.evaluate(() => window.__ui.ui.documents.save());
+    await expect.poll(() => page.evaluate(() => window.__ui.ui.documents.changed)).toBe(false);
+    const bar = page.locator('helios-workspace helios-canvas-toolbar');
+    const panel = page.locator('helios-panel[panel-id="scene"]');
+    const dimension = panel.getByRole('switch', { name: /^Dimension/ });
+    // [the engine, the mark of the row, whether the document has a change to keep]
+    const read = () => page.evaluate(() => {
+      const { helios, ui } = window.__ui;
+      const row = document.querySelector('helios-panel[panel-id="scene"] .helios-mode-switch').closest('helios-setting-row');
+      return [helios.mode(), row.markElement.state, ui.documents.changed];
+    });
+    await expect(dimension).toHaveAttribute('aria-checked', 'false');
+    expect(await read()).toEqual(['2d', 'default', false]);
+
+    await bar.getByRole('button', { name: 'Dimension: 2D', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: '3D', exact: true }).click();
+    await expect(bar.getByRole('button', { name: 'Dimension: 3D', exact: true })).toBeVisible();
+    await expect(dimension).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(read).toEqual(['3d', 'changed', true]);
+    await expect(dimension).not.toHaveAttribute('aria-busy', 'true');
+
+    // Back in the panel: the button follows. The mark stays, since a mark shows a choice and not a difference
+    // (04, section 5, rule 1): 2D was chosen. Pressing the mark forgets the choice and leaves the view as it is.
+    await dimension.click();
+    await expect(bar.getByRole('button', { name: 'Dimension: 2D', exact: true })).toBeVisible();
+    await expect(dimension).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(async () => (await read()).slice(0, 2)).toEqual(['2d', 'changed']);
+    await page.evaluate(() => {
+      document.querySelector('helios-panel[panel-id="scene"] .helios-mode-switch').closest('helios-setting-row').markElement.click();
+    });
+    await expect.poll(async () => (await read()).slice(0, 2)).toEqual(['2d', 'default']);
+    await expect(bar.getByRole('button', { name: 'Dimension: 2D', exact: true })).toBeVisible();
+    watch.assertClean();
+  });
+
   test('the toolbar option: no corner, another zoom factor, tools of the host in the row', async ({ page }) => {
     const watch = watchPage(page);
     await open(page, { options: { toolbar: { corner: false, zoomFactor: 3, label: 'Graph tools' } } });

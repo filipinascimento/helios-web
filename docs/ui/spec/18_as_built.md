@@ -304,7 +304,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | Picker override point | `matchesSearch(entry, words)`, not `matches`. | `matches` is a method of every element. |
 | The open list in a row (10, section 1, edit-palette-09) | The picker measures its row when it opens (and while it is open, with a `ResizeObserver`) and sets three custom properties. The trigger does not move. | The label column is a `minmax()` track, so CSS alone cannot span the row from inside the control cell. |
 | Escape with a list open | The list closes first, then a visible tooltip, then the dialog. | The trigger takes the focus back and shows its tooltip, which takes the next Escape. |
-| edit-palette-10 | Not done: the cases of `tests/mappers-colormap-picker.spec.js` are ported with the mapping views. | They need the mapper panel. |
+| edit-palette-10 | Done with the switch (phase 10): `colormapPreview.test.js` and `mappersPanel.test.js` pass unchanged and `mappers-colormap-picker.spec.js` is ported; `tests/ui-compat-groups.test.js` holds the list. | They needed the mapper panel. |
 | Globe: files | `direction.js` (arithmetic, no DOM), `globeDrawing.js` (the two SVG drawings), `HeliosDirectionGlobe.js`. The numeric part is three sliders and three number fields, not a `HeliosVectorField`. | A component slider keeps the bearing of the other two, which the vector field does not do. |
 | Globe: `value` | `null` until set; `direction` gives the unit vector in use and `viewDirection` the one shown. A stored vector within a millionth of unit length is kept as it is. | The engine's default is written with nine digits; showing it must not rewrite it. |
 | Globe: a cancelled pointer (10, section 2, behaviour 3) | The direction from before the press comes back, in the control and in the store, and no `change` is dispatched. | The contract of `cancelInteraction()`: a cancelled gesture did not happen. The spec's "last published value" would leave a value no `change` ever announced. |
@@ -315,7 +315,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | Globe: hints | The label carries the hint as a tooltip; the globe has it, with the three components, as its description. The captions X, Y, Z, Az° and El° carry the axis hints. No `title`. | A tooltip on the whole row would open over the field being edited and take the first Escape. |
 | Globe: publishing (edit-globe-13) | A drag publishes after each thirtieth of a second in which the direction changed (the trailing edge), then once on release. The globe measures itself once per press. | At most `rate` writes a second reach the renderer, and aiming reads no layout. |
 | Globe: colours | Gradients of the axis globe are mixes of `globe-rim`, `globe-light` and `bg-solid`; facets are mixes of `globe-solid-dark` and `globe-solid-light`. No colour is written in the drawing. | edit-globe-12. |
-| edit-globe-09 and -10 | Not done: they need the renderer and the camera, and come with the appearance and camera views. | |
+| edit-globe-09 and -10 | Done with the views: `tests/ui-checks-10.spec.js` (the light on a shaded node) and `tests/ui-checks-12.spec.js` (the orbit axis after a save and a reload). | They needed the renderer and the camera. |
 
 ## The arrangement model and its storage (file 07, section 2; plan P4.1 and P4.2)
 
@@ -359,7 +359,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | A mounted panel that closes | Its place in the host's layout is given up: `unmount` afterwards returns `false`, and `mount` places it again. The scope leaves the page with its last panel. | A stale place would put a panel that the arrangement opens later into the host's element. |
 | A panel that is external without a place | Has no element until the host mounts it. | After a restore the model knows it; the page has nowhere to put it. |
 | The first height of a row, when it is measured | At the frame after the panels of the row changed, never in the pass that reported a size, and after each panel fitted its header for the row. | A panel that comes from a window still has its tabs on a line of their own until its next fit; measured then, the row was one line too tall. A measurement in the resize pass changes sizes and made WebKit report a resize loop. |
-| Not done yet | Closing a mounted panel when its element is removed (P4.6). docks-ends-01 and the dragged half of docks-row-04 are not ported yet. | |
+| Closed later | docks-ends-01 (a drag to the top edge) is `tests/ui-checks-07.spec.js`; docks-row-04 is `tests/ui-docks.spec.js`. **Not built, by decision:** a mounted panel is not closed when its element leaves the page. A host that takes its sidebar out of the page and puts it back finds the panel as it was, showing the values of now (`tests/ui-extending-mount.spec.js`); `ui.unmount(id)` takes a mounted panel away and `ui.close(id)` a panel of the workspace. A panel of the workspace whose element a host removed by hand is still open for the interface; `ui.close(id)` and `ui.open(id)` show it again. | Closing on removal would lose the panel of every host that shows one pane at a time by detaching the others. |
 
 ## Dragging panels, and the guide (file 07, section 7; plan P4.4)
 
@@ -392,7 +392,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | A created panel that closes | Stays registered; `ui.open(id)` shows the same element again. Only `destroy()` of the panel object ends it: `ArrangementModel.forget(key)` (new) takes it out of the arrangement, and the id is free. | An arrangement that does not show the panel must not destroy what the host holds. 0.12 had no way to close such a panel. |
 | The panel object | `dock` is `'free'` or the dock (`'top'` and `'bottom'` are new values). `position` is where the panel is in the workspace, in a dock too; `lastFreePosition` is where it floated last. `setPosition` floats a docked panel. `setDock` moves it in the arrangement. `resizeTo` sizes the window, or the side dock. `onDockChange` is called for every change of dock, a drag by the user included. `minWidth` raises the given width; it is not yet a lower limit of the dock. | 14, section 7. |
 | Dock widths in a workspace that is not wide | Up to 1180 pixels a side dock takes at most 29% of the workspace, whatever width the panel was given: a 312 pixel panel in a 900 pixel workspace is 261 wide. The model keeps 312. | 07, section 3 and 11. The tests of `createPanel` use a 1300 pixel host for the widths they give. |
-| Not done yet | `getDockInsets()`, `onDockMetricsChange()` and `ui.panelManager`; docks-insets-02 to -04 (they need the engine); 0.12 `serializeState` of the whole interface; `minWidth` as the lower limit of a dock. | |
+| Closed later | `ui.panelManager` with `getDockInsets()` and `onDockMetricsChange()` (`compat/PanelManagerFacade.js`), `ui.serializeState()` and docks-insets-02 to -04 (`tests/ui-checks-07.spec.js`) came with the engine integration and the deprecated layer. Still not built: `minWidth` as the lower limit of a dock ("The deprecated layer of 0.12", not done in the deprecated surface). | |
 
 ## The arrange dialog of a panel, and named arrangements (file 07, sections 8 and 9; plan P4.5)
 
@@ -417,7 +417,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | The order of the rows | The order of the registry: its own entries, then the ones it inherits. | A host's arrangements come first. The specification gives no order. |
 | The material | `workspace.surface` and `ui.surface`: a `SurfaceManager` that lives as long as the workspace, writes `data-surface` on it, and follows the theme manager of the workspace (`attachTheme`, new) and the settings key `ui.surface`, which the workspace registers (scope `user`). The switch "Blur panel backgrounds" is on for glass and sets `glass` or `solid`. | 02, section 7, rules 2 and 3, and the last paragraph of that section. |
 | Checks | docks-arrange-01 to -06 and docks-arrangements-01 to -03 in `tests/ui-docks-arrange.spec.js`; docks-arrangements-04 in `tests/ui-arrangements.test.js`. | |
-| Not done yet | The command `arrange.open` and the button of the rail (08). The group element of a detached section moves to the section's panel through the presenter since phase 6: see "Sections in the docks" below. | |
+| Closed later | The command `arrange.open` (`workspace/commands.js`) and the button of the rail that runs it (`HeliosNavigationRail`) came with the bars. The group element of a detached section moves to the section's panel through the presenter since phase 6: see "Sections in the docks" below. | |
 
 ## Bars, the toolbar and the tools (file 08, sections 1 to 4; plan P5.1)
 
@@ -445,7 +445,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | The dimension | The command `view.dimension` runs one switch at a time; a second choice made meanwhile is the one that stays. | bars-canvas-05. |
 | Checks | `tests/ui-commands.spec.js`, `tests/ui-commands.test.js`, `tests/ui-commands-builtin.test.js`, `tests/ui-shortcuts.test.js`. | |
 | bars-commands-05 | The tooltip of the save item ends with the shortcut as the platform writes it (`Ctrl+S`, `⌘S`): `tests/ui-bars-status.spec.js`, and in a menu in `tests/ui-windows-menu.spec.js`. | |
-| Not done yet | The document commands (save, open, export), with the shell and the documents (13). | |
+| Closed later | The document commands (`workspace.save`, `workspace.open`, `workspace.new`, `network.open`, `network.save`) came with the shell and the documents: `workspace/commands.js`, `tests/ui-commands.spec.js`, `tests/ui-documents-workspace.spec.js`. | |
 
 ## The canvas toolbar (file 08, section 5; plan P5.2)
 
@@ -462,7 +462,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | The chip | "Inspect N" under the end of the row. A press dispatches `helios-inspect` (`{ nodes, edges }`, cancelable) and then runs `panel.open` where the scope has commands. Its text is written in place. | bars-canvas-08. |
 | In a workspace | The property `toolbar` of the workspace and the option `toolbar` of `HeliosUI`: `false`, or the options above. The class is the component registered as `canvas-toolbar`, else `HeliosCanvasToolbar`. `workspace.canvasToolbar` and `ui.canvasToolbar` give the element; `mountTools(container, options)` places a `helios-toolbar` of the same tools in the host's own layout. The width of the column is part of the right inset the engine is told. | Section 5 and 15: a host replaces the toolbar once, or shows the tools somewhere else. |
 | Checks | bars-canvas-04, -06 to -09, -11 to -13 in `tests/ui-bars-canvas.spec.js`; -01 to -03 in `tests/ui-bars-builtin.spec.js`; -05 in `tests/ui-builtin-tools.test.js`; -08 and -10 over a real graph, `mountTools` and a subclass in `tests/ui-bars-workspace.spec.js`. | |
-| Not done yet | The second half of bars-canvas-03 (the Scene panel's switch and its mark, the change to keep): with the Scene panel and the documents. | |
+| Closed after the switch, with one fix and one difference | bars-canvas-03 is whole in `tests/ui-bars-workspace.spec.js`. **Fix:** a switch of the dimension left no change to keep. The engine writes `scene.dimension` itself when the view switches, so the write of the interface that followed changed nothing and the document heard of no edit: the save state stayed `saved` and a reload showed 2D again. The command `view.dimension` now tells the document (`documents.markChanged('dimension')`) when the view did switch. **Difference:** after the switch back to 2D the mark of the row stays, because a mark shows a choice and not a difference (04, section 5, rule 1, decision D7); the mockup compared with the default. Pressing the mark forgets the choice. | The check was written from the mockup's test, before D7. |
 
 ## The `quickControls` option of the engine (file 08, section 9; file 14, C1 and C13; plan P5.3)
 
@@ -483,7 +483,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | What differs from 0.12 | Pressing a pressed area tool does not turn it off (the pointer tools are one choice). The tools are named "Lasso" and "Rectangle". The corner's links are `<a target="_blank" rel="noopener">` in a menu under the corner (no `window.open`), four of them. The column has a dimension button. Sizes and distances follow the theme. Under a workspace's toolbar, legends keep clear of the reported insets (the column), not of the row. | Reported to the owner. |
 | The built files | Until the interface is a chunk the engine loads (P11), `dist/helios-web.es.js` carries its own copy of the toolbar's modules: a page that imports both entries has two copies of those classes, and the second registration of an element is skipped by `defineElement`. | 01, section 17. To be resolved with the shared chunk. |
 | Checks | bars-compat-01 to -03, the names, removal, insets and the hand-over in `tests/ui-bars-compat.spec.js`; bars-compat-05 and the engine without a page in `tests/quick-controls.test.js`; bars-compat-04 by running `tests/toolbarEditor.test.js` and `tests/tool-navigation.spec.js` unchanged; `tests/quick-controls-layout.spec.js` and `tests/legends-overlay.spec.js` with the new parts as locators. | |
-| Not done yet | The shell option `tools` (13). | |
+| Closed later | The option `tools` of `HeliosUI` came with the shell (13). | |
 
 ## The status bar (file 08, section 7; plan P5.5)
 
@@ -528,7 +528,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | In a workspace | The property `rail` of `HeliosWorkspace` and the option `rail` of `HeliosUI`: `true`, or `{ brand, panelFilter, actions, showStatus, label }`; nothing or `false`: no rail. The class is the component registered as `navigation-rail`, else `HeliosNavigationRail`. `workspace.navigationRail` and `ui.navigationRail` give the element. | No rail by default until the presets of file 13 exist: `studio` will ask for one, `panels` not. |
 | Where it stands | In `.helios-workspace__rail`: the first column of the frame over all rows. On a phone the last item of the column, under the sheet. In the shallow landscape layout it is positioned along the bottom, and the canvas area and the sheet end above it (`--helios-workspace-foot`). | The canvas area is what the rail leaves, so the insets the engine is told include the rail without more arithmetic. In landscape the box of the workspace keeps its size: the layout mode is read from it, and a padding there made a `ResizeObserver` loop in WebKit. |
 | Checks | bars-rail-01 to -10, the anatomy, the keyboard, the event and its cancel, the actions, the slot, the workspace option on a desktop and on a phone, and the rail over a real graph in `tests/ui-bars-rail.spec.js`; `rail.toggle` in `tests/ui-commands-builtin.test.js`. | |
-| Not done yet | The workspace switch and the document commands (`network.open`, `network.save`, `workspace.save`) with the shell; the presets that turn the rail on; the option `panels` of `HeliosUI` as the rail's filter. | |
+| Closed later | The workspace switch, the document commands, the presets that show the rail (`workspace/presets.js`) and the option `panels` of `HeliosUI` as the rail's filter came with the shell and the documents. | |
 
 ## The view class, and additions to a panel (file 11, section 1; file 15, sections 6 and 7; plan P6.3)
 
@@ -552,7 +552,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | `HeliosDisclosure` | `isOpen` says what is shown now. An update no longer writes `open` to the `<details>` unless `open` changed. | The browser reports a press on the line in a later task: until then `open` was stale, and an update in that window undid the press. Found by views-view-04. |
 | Checks | views-view-01 to -08, sections, missing capabilities and a view on its own in `tests/ui-views-view.spec.js`; the collection in `tests/ui-panel-collection.test.js`. | |
 | `watch` and `workspace` | `view.watch(keys, run, signal)` calls `run(get)` now and when one of the keys changes, until the signal ends: for the part of a tab that depends on a value and is not a bound row (a fold that shows in one mode, a row of the camera). `view.workspace` is the workspace element around the view, or `null`. | A tab is built once: what depends on a value is shown and hidden in place, not drawn again. |
-| Not done yet | The workspace's calls of `refresh(reason)` for `attributes`, `topology`, `selection`, `dimension`, `editing` and `document` (13, section 2, rule 4; the panel calls `refresh('network')` today); views-view-09 and -10, which are generated from the built-in views, of which the first exists. | |
+| Closed later | The reasons `network`, `attributes`, `topology`, `selection`, `dimension` and `editing` reach the views from the instance (`core/reasons.js`, `INSTANCE_REASONS`); views-view-09 is `tests/ui-checks-11.spec.js` and views-view-10 `tests/ui-generated-parity.test.js`. | |
 
 ## Presets, readiness and the built-in views (file 13, sections 1 to 3; file 05, section 7; file 12, section 4; plan P6.2 and P6.4)
 
@@ -576,7 +576,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | Zoom and Distance | Rows that are not bound: they read `cameraPose()` and write `setCameraPose({ zoom })` or `{ distance }` with `source: 'ui'`, after turning "Keep graph in view" off. They follow `camera:move` at most every 100 milliseconds and never while their field has focus. Zoom shows in 2D, Distance in 3D. | The pose is one object key (`camera.pose`); a field of it has no key of its own. views-scene-09. |
 | Orbit fold | `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })` opens the fold and scrolls to it, once per call (`ORBIT_FOLD`). In 2D the fold shows "Switch to 3D" in place of its rows. The axis globe is given `toView` and `fromView` made from `helios.cameraBasis()`, and is told when the camera turned, once per frame and only while the fold is open. | views-scene-05 and -06. |
 | `open(id, { params })` | `HeliosUI.open` and `HeliosWorkspace.open` pass `params` to the panel, and a panel whose `params` changed draws its tab again. | The address of a fold needs it. |
-| Not done yet | views-scene-07 (a session of 0.12 restores the same values) and -12 (the 0.12 `createScenePanel` facade), with documents and the compatibility layer; the full lists of blending modes and supersampling values (as-built note of C5a). | |
+| Closed later | views-scene-07 is `tests/ui-checks-12.spec.js`, views-scene-12 `tests/ui-compat-replaced.test.js`; the lists of blending modes and supersampling values are the engine's since C5a (row "Lists of two entries" above). | |
 
 ## The preset of an interface that names none (file 14, section 2)
 
@@ -603,7 +603,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | Descriptor reads | The monitor asks for the descriptor when it starts and after a change whose reason is not `parameter` or `parameters`. The samples of the trace are kept while the algorithm and the quantity are the same, and start anew for another algorithm. | `descriptor()` makes new binding objects at every call; pausing and running again must not empty the trace. |
 | Buttons | `HeliosIconButton` with the new size `control`: 29 by 25, with the border and background of a button, and the touch target when coarse. Icon `reheat` added. | The anatomy table of section 8 and the picture `component-layout-monitor`. |
 | Trace | `HeliosTrace` (`src/ui/components/charts/`, the first component there) with `trace.js` (`TRACE_BOX`, `tracePoints`, `formatReading`). An `IntersectionObserver` starts a 400 millisecond timer while the trace can be seen (`TRACE_TICK_MS`, `watching`); `sample()` and `clear()` are public. The dot is a zero-length line with round caps, so it stays round in a stretched box. The reading is an `output` with `aria-live="off"`. | Section 10.5. A circle would be stretched with the box; a reading that changes every second must not be read out each time. |
-| Not done yet | views-layout-04's "returns after a reload" is checked as far as the key leaving its default, which is what a session keeps; a reload with a stored session comes with documents. views-layout-06 (the 0.12 layout tests through the deprecated layer) is phase 10. `buildSparklinePath` is untouched. | |
+| Closed later | views-layout-06 (the 0.12 layout tests through the deprecated layer) is in `tests/ui-compat-groups.test.js`. views-layout-04's "returns after a reload" is checked as far as the key leaving its default, which is what a session keeps; a save and a reload of a whole workspace are tested with the documents (`tests/ui-checks-12.spec.js`). `buildSparklinePath` is untouched. | |
 
 ## The Labels and Legends tabs of the mapping view (file 12, sections 2.4 and 2.6; plan P6.6)
 
@@ -625,7 +625,7 @@ Phase 3, task P3.6. The task asks for `createPanel` on the new panel, floating o
 | --- | --- | --- |
 | The hub | `followReasons(helios, listener, signal)` in `src/ui/core/reasons.js`, with `INSTANCE_REASONS`. Per instance, one object listens to `network:replaced`, `selection:changed`, `mode:changed` and `editing:changed` on the instance and to `attribute:defined`, `attribute:removed` and `topology:changed` on its network, follows another network when one is shown, and stops listening when the last follower leaves. An attribute whose name starts with an underscore is not told. | One set of listeners, however many panels are open. `topology:changed` and the attribute events are events of the network, not of the instance. |
 | Who calls `refresh` | The panel, for the view it holds: a view class (an element or not) is given every reason; a render function is drawn again for `network` only, as before. A `HeliosView` that stands on its own in a scope follows the instance itself. `capabilities` comes from the capabilities of the scope, as before. | File 13 says the workspace calls it. The panel does, so that a panel a host places outside a workspace, and a view on its own, follow the network too. |
-| Not done yet | The reason `document` (renamed, saved, reverted) comes with the document controller. | |
+| Closed later | The reason `document` (renamed, saved, reverted) came with the document controller: a `HeliosView` listens to `helios-document-change` of the documents of its workspace and calls `refresh('document', detail)` (`views/HeliosView.js`). | |
 
 ## Panels in the host's own layout (file 15, section 4; file 07, the place `external`; plan P6.8)
 

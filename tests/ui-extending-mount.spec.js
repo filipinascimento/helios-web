@@ -277,6 +277,40 @@ test.describe('extending: panels in the layout of the host', () => {
     watch.assertClean();
   });
 
+  test('a mounted panel stays mounted while its place is out of the page, and works when the place returns; unmount takes it away', async ({ page }) => {
+    const watch = watchPage(page);
+    await openHost(page);
+    const SCALE = 'behaviors.appearance.nodeSizeScale';
+    const result = await page.evaluate(async (key) => {
+      const ui = window.__shell;
+      const side = document.getElementById('sidebar');
+      const wait = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const panel = ui.mount('mapping', side);
+      await panel.updateComplete;
+      await wait();
+      const rows = () => panel.querySelectorAll('.helios-setting, helios-setting-row').length;
+      const before = rows();
+      // The host takes its sidebar out of the page, as a layout that shows one pane at a time does.
+      side.remove();
+      await wait();
+      const away = [ui.isOpen('mapping'), panel.isConnected, ui.panel('mapping') === panel];
+      window.__ui.helios.states.set(key, 1.75);
+      document.body.append(side);
+      await wait();
+      await wait();
+      const row = panel.querySelector(`.helios-setting[key="${key}"]`);
+      const back = [ui.isOpen('mapping'), panel.isConnected, rows() === before, row ? row.controlElement.value : null];
+      const gone = [ui.unmount('mapping'), ui.isOpen('mapping'), panel.isConnected];
+      return { before, away, back, gone };
+    }, SCALE);
+    expect(result.before).toBeGreaterThan(0);
+    expect(result.away).toEqual([true, false, true]);
+    // The control shows the value that was set while the panel was away.
+    expect(result.back).toEqual([true, true, true, 1.75]);
+    expect(result.gone).toEqual([true, false, false]);
+    watch.assertClean();
+  });
+
   test('extend-06: mounting a panel whose capability is missing throws an error that names the capability', async ({ page }) => {
     const watch = watchPage(page);
     await openHost(page, { preset: 'none', capabilities: { network: false } });
