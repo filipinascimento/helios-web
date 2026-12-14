@@ -42,7 +42,15 @@ const MARK = 'data-helios-scroll-hints';
  * // later
  * hints.release();
  */
-export function attachScrollHints(scroller, {
+export function attachScrollHints(scroller, options = {}) {
+  const { refresh, release } = createHints(scroller, options);
+  return { refresh, release };
+}
+
+// The hints of one region. Besides what `attachScrollHints` returns: the two halves of placing them, `measure`
+// (reads the page) and `place` (writes it), for a caller that places the hints of several regions at once and reads
+// them all before it writes.
+function createHints(scroller, {
   host = scroller.parentElement,
   container = host,
   axes = ['y'],
@@ -100,9 +108,8 @@ export function attachScrollHints(scroller, {
     return element;
   }
 
-  function update() {
-    frame = 0;
-    if (released) return;
+  // What the page says now: which edges hide content, and where the client area lies in the host. Nothing is written.
+  function measure() {
     const { scrollTop, scrollLeft, clientWidth, clientHeight, scrollWidth, scrollHeight } = scroller;
     const shown = clientWidth > 0 && clientHeight > 0;
     const before = Math.abs(scrollLeft) > 1;
@@ -115,29 +122,46 @@ export function attachScrollHints(scroller, {
       left: rtl ? after : before,
       right: rtl ? before : after,
     };
-    let frameBox;
-    let hostBox;
-    let covered;
+    const edges = [];
+    let box = null;
     for (const axis of axes) {
       for (const edge of EDGES[axis]) {
         const visible = shown && more[edge];
         if (!visible && !hints.has(edge)) continue;
-        const element = hint(edge);
-        element.hidden = !visible;
-        if (!visible) continue;
-        frameBox ??= scroller.getBoundingClientRect();
-        hostBox ??= host.getBoundingClientRect();
-        const left = frameBox.left + scroller.clientLeft - hostBox.left - host.clientLeft;
-        const top = frameBox.top + scroller.clientTop - hostBox.top - host.clientTop;
-        // A region says what a sticky header covers with scroll-padding.
-        covered ??= parseFloat(view.getComputedStyle(scroller).scrollPaddingTop) || 0;
-        const style = element.style;
-        style.left = `${edge === 'right' ? left + clientWidth : left}px`;
-        style.top = `${edge === 'down' ? top + clientHeight : edge === 'up' ? top + covered : top}px`;
-        if (axis === 'y') style.width = `${clientWidth}px`;
-        else style.height = `${clientHeight}px`;
+        edges.push([axis, edge, visible]);
+        if (!visible || box) continue;
+        const frameBox = scroller.getBoundingClientRect();
+        const hostBox = host.getBoundingClientRect();
+        box = {
+          left: frameBox.left + scroller.clientLeft - hostBox.left - host.clientLeft,
+          top: frameBox.top + scroller.clientTop - hostBox.top - host.clientTop,
+          // A region says what a sticky header covers with scroll-padding.
+          covered: parseFloat(view.getComputedStyle(scroller).scrollPaddingTop) || 0,
+        };
       }
     }
+    return { edges, box, clientWidth, clientHeight };
+  }
+
+  // Shows and places the hints as measured. Nothing is read.
+  function place({ edges, box, clientWidth, clientHeight }) {
+    for (const [axis, edge, visible] of edges) {
+      const element = hint(edge);
+      element.hidden = !visible;
+      if (!visible) continue;
+      const { left, top, covered } = box;
+      const style = element.style;
+      style.left = `${edge === 'right' ? left + clientWidth : left}px`;
+      style.top = `${edge === 'down' ? top + clientHeight : edge === 'up' ? top + covered : top}px`;
+      if (axis === 'y') style.width = `${clientWidth}px`;
+      else style.height = `${clientHeight}px`;
+    }
+  }
+
+  function update() {
+    frame = 0;
+    if (released) return;
+    place(measure());
   }
 
   function schedule() {
@@ -159,6 +183,10 @@ export function attachScrollHints(scroller, {
 
   return {
     refresh,
+    measure: () => (released ? null : measure()),
+    place(measured) {
+      if (!released && measured) place(measured);
+    },
     release() {
       if (released) return;
       released = true;
@@ -186,6 +214,13 @@ const scrolls = (value) => value === 'auto' || value === 'scroll';
  * read, at most once per frame, and rows drawn inside a region already known
  * are not read at all.
  *
+ * A region can move without changing its size, when something around it
+ * grows, shrinks, appears or goes: a list that opens under a field, a section
+ * that is hidden. The elements beside each region and beside each of its
+ * ancestors up to `root` are watched for size, and a change places the hints
+ * of every region again in the frame of the change, before it is painted: all
+ * regions are read first, then all hints are written.
+ *
  * @public
  * @param {Element} root - Usually the element that scrolls: the layer of the hints is appended to it and scrolls with it.
  * @param {{ label?: ScrollHintOptions['label'], tooltips?: ScrollHintOptions['tooltips'] }} [options]
@@ -209,7 +244,32 @@ export function attachInnerScrollHints(root, { label = null, tooltips = null } =
     if (mounted.has(element) || element.hasAttribute(MARK) || layer.contains(element) || element.matches('textarea, select, input')) return;
     const style = view.getComputedStyle(element);
     const axes = [scrolls(style.overflowY) && 'y', scrolls(style.overflowX) && 'x'].filter(Boolean);
-    if (axes.length) mounted.set(element, attachScrollHints(element, { host: layer, axes, label, tooltips }));
+    if (axes.length) mounted.set(element, createHints(element, { host: layer, axes, label, tooltips }));
+  }
+
+  // The hints of every region, placed now. The observer calls this after the page is laid out and before it is
+  // painted, so a region that moved is never painted with its hints where it was.
+  function placeAll() {
+    if (released) return;
+    const measured = [];
+    for (const hints of mounted.values()) measured.push([hints, hints.measure()]);
+    for (const [hints, state] of measured) hints.place(state);
+  }
+
+  // What moves a region: the size of an element beside it, or beside one of its ancestors up to the root. The layer
+  // of the hints lies after the content, so what follows a region counts as much as what precedes it.
+  const shifts = new view.ResizeObserver(placeAll);
+  function watchShifts() {
+    shifts.disconnect();
+    if (!mounted.size) return;
+    shifts.observe(root);
+    for (const scroller of mounted.keys()) {
+      for (let at = scroller; at && at !== root; at = at.parentElement) {
+        for (const beside of at.parentElement?.children ?? []) {
+          if (beside !== layer) shifts.observe(beside);
+        }
+      }
+    }
   }
 
   function scan() {
@@ -229,6 +289,9 @@ export function attachInnerScrollHints(root, { label = null, tooltips = null } =
       if (start !== root) look(start);
       for (const element of start.querySelectorAll('*')) look(element);
     }
+    // A look follows a change of the elements: what lies beside each region is listed again. Each element that is
+    // watched reports once, which places the hints in this frame.
+    watchShifts();
   }
 
   function schedule() {
@@ -270,6 +333,7 @@ export function attachInnerScrollHints(root, { label = null, tooltips = null } =
       if (released) return;
       released = true;
       changes.disconnect();
+      shifts.disconnect();
       if (frame) view.cancelAnimationFrame(frame);
       for (const hints of mounted.values()) hints.release();
       mounted.clear();

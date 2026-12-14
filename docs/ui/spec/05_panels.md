@@ -499,7 +499,7 @@ attachScrollHints(scroller: Element, options?: {
 4. **Pressing.** A press scrolls by `max(40, 0.8 × the client size)` on that axis, smoothly, or at once under reduced motion. The press does not take focus (the field the user is typing in keeps it). A wheel over the chip scrolls the region. **Mockup:** lines 97 to 104.
 5. **Not for assistive technology.** The hints are `aria-hidden`: scrolling is already available by keyboard and to assistive technology. The chip has a tooltip "Scroll down" (and up, left, right).
 6. **Updates.** Recomputed at most once per frame after a scroll event or after a size change of the scroller, the host or the content elements (one `ResizeObserver`).
-7. **Regions inside.** With `scan`, every descendant whose computed overflow is `auto` or `scroll` on an axis gets hints on that axis, in a zero-size layer that scrolls with the area. Native fields (`textarea`, `select`, `input`) are skipped. The scan runs again, once per frame at most, after a child list change outside a region already known. **Mockup:** `mountInnerScrollHints`. A panel's content area sets `scan`. Library components that scroll (the data table, lists, the mapping board) call `attachScrollHints` themselves in addition; the scan finds the regions of host views.
+7. **Regions inside.** With `scan`, every descendant whose computed overflow is `auto` or `scroll` on an axis gets hints on that axis, in a zero-size layer that scrolls with the area. Native fields (`textarea`, `select`, `input`) are skipped. The scan runs again, once per frame at most, after a child list change outside a region already known. A region can move without changing its size, when something around it grows, shrinks, appears or goes (a palette list that opens under its field, a section that is hidden), and the layer of the hints lies after the content, so it moves too. The elements beside each region, and beside each of its ancestors up to the area, are therefore watched for size (one `ResizeObserver` for the area), and a change places the hints of every region again in the frame of the change, before it is painted: every region is read first, then every hint is written. **Mockup:** `mountInnerScrollHints`. A panel's content area sets `scan`. Library components that scroll (the data table, lists, the mapping board) call `attachScrollHints` themselves in addition; the scan finds the regions of host views.
 8. **Empty state.** A collapsed sheet or a region with no size has no hints.
 
 ### Tokens
@@ -520,6 +520,7 @@ attachScrollHints(scroller: Element, options?: {
 | panels-scroll-08 | A list inside a panel gets a hint on its own lower edge. | Port of `inner-scroll.mjs` lines 110 to 122 |
 | panels-scroll-09 | With a classic (space-taking) scrollbar the band does not cover the scrollbar. | Force classic scrollbars in the test browser |
 | panels-scroll-10 | Scrolling a 10 000 row table does not run the scan. | Spy on the scan while scrolling |
+| panels-scroll-11 | The hints of a region inside stay on its edges when content before or after it changes size, appears, goes or is hidden, and when the region itself is resized, in the frame of the change. | Change each, wait one frame, and compare the hint with the lower edge of its region |
 
 ---
 

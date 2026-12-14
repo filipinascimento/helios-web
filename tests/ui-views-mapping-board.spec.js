@@ -316,6 +316,42 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     watch.assertClean();
   });
 
+  test('the arrow under the list of visuals stays on the list when the editor appears and when the palette list opens below it; the palette list has its own', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { open: { tab: 'nodes' }, height: 640 });
+    // How far below the lower edge of a list its arrow is: 0, or what is wrong.
+    const offsets = () => page.evaluate(() => {
+      const panel = window.__shell.panel('mapping');
+      const bands = [...panel.querySelectorAll('.helios-scroll-hints-layer .helios-scroll-hint')]
+        .filter((hint) => !hint.hidden && hint.dataset.edge === 'down').map((hint) => hint.getBoundingClientRect());
+      const off = (list) => {
+        if (!list || !list.clientHeight) return 'no list';
+        const box = list.getBoundingClientRect();
+        const own = bands.filter((band) => Math.abs(band.left - (box.left + list.clientLeft)) <= 1 && Math.abs(band.width - list.clientWidth) <= 1);
+        return own.length === 1 ? Math.round(own[0].bottom - (box.top + list.clientTop + list.clientHeight)) : `${own.length} arrows`;
+      };
+      return { visuals: off(panel.querySelector('.helios-mapping-board__channels')), palettes: off(panel.querySelector('.helios-palette-picker__list')) };
+    });
+    await expect.poll(offsets).toEqual({ visuals: 0, palettes: 'no list' });
+    // Connecting an attribute brings the editor of the channel in below the board.
+    await port(panel, 'attribute', 'Score').click();
+    await port(panel, 'channel', 'color').click();
+    await expect.poll(() => attributeOf(page, 'node', 'color')).toBe('Score');
+    await expect(panel.getByText('Color mapping', { exact: true })).toBeVisible();
+    await frames(page, 2);
+    expect(await offsets()).toEqual({ visuals: 0, palettes: 'no list' });
+    // The palette list opens under its field: the panel grows, and each list keeps its own arrow.
+    await panel.locator('.helios-palette-picker__trigger').click();
+    await expect(panel.getByRole('listbox')).toBeVisible();
+    await frames(page, 2);
+    expect(await offsets()).toEqual({ visuals: 0, palettes: 0 });
+    await page.keyboard.press('Escape');
+    await expect(panel.getByRole('listbox')).toBeHidden();
+    await frames(page, 2);
+    expect(await offsets()).toEqual({ visuals: 0, palettes: 'no list' });
+    watch.assertClean();
+  });
+
   test('a phone layout (390 pixels) does not scroll sideways in any tab', async ({ page }) => {
     const watch = watchPage(page);
     await openMapping(page, { width: 390, height: 844, layout: 'auto' });

@@ -204,6 +204,56 @@ test.describe('scroll area', () => {
     expect(Math.abs(moved.inner[0].band.bottom - moved.innerBox.bottom)).toBeLessThanOrEqual(1);
   });
 
+  test('panels-scroll-11: the hints of a list inside stay on the list when something around it grows, shrinks, appears or goes, in the frame of the change', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => {
+      const list = (name) => el('div', { class: name, style: { blockSize: '100px', overflow: 'auto' } }, ...Array.from({ length: 12 }, (_, index) => el('p', { text: `${name} ${index + 1}`, style: { margin: '0', blockSize: '20px' } })));
+      return el(lib.HeliosScrollArea, { scan: true, style: { blockSize: '420px' } },
+        el('p', { class: 'above', text: 'Above', style: { margin: '0', blockSize: '30px' } }),
+        list('first'),
+        el('p', { class: 'between', text: 'Between', style: { margin: '0', blockSize: '24px' } }),
+        // A box of a fixed size: what grows inside it moves the list without changing the size of the box.
+        el('div', { class: 'box', style: { blockSize: '160px', overflow: 'hidden' } },
+          el('p', { class: 'lead', text: 'Lead', style: { margin: '0', blockSize: '20px' } }),
+          list('second')),
+        ...Array.from({ length: 6 }, (_, index) => el('p', { text: `Below ${index + 1}`, style: { margin: '0', blockSize: '24px' } })));
+    }, { width: 300 });
+    await frames(page, 4);
+    // How far each list's hint is from the lower edge of its list, after `change` and one frame: the frame in which
+    // the page lays the change out is the frame the hints are placed in.
+    const after = (change) => page.evaluate(async (change) => {
+      const area = window.__ui.element;
+      const layer = area.scroller.querySelector('.helios-scroll-hints-layer');
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      // eslint-disable-next-line no-new-func
+      new Function('area', change)(area);
+      await frame();
+      await frame();
+      const shown = [...layer.querySelectorAll('.helios-scroll-hint')].filter((hint) => !hint.hidden).map((hint) => hint.getBoundingClientRect());
+      return ['.first', '.second'].map((name) => {
+        const list = area.querySelector(name).getBoundingClientRect();
+        // The hint of a list is the one over it.
+        const own = shown.filter((band) => Math.abs(band.left - list.left) <= 1).map((band) => Math.round(band.bottom - list.bottom));
+        return own.sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? null;
+      });
+    }, change);
+    expect(await after('')).toEqual([0, 0]);
+    // Below the first list: the content after it grows (a list that opens under a field).
+    expect(await after(`area.querySelector('.between').style.blockSize = '200px';`)).toEqual([0, 0]);
+    expect(await after(`area.querySelector('.between').style.blockSize = '24px';`)).toEqual([0, 0]);
+    // Above both.
+    expect(await after(`area.querySelector('.above').style.blockSize = '90px';`)).toEqual([0, 0]);
+    // An element appears between them, and goes.
+    expect(await after(`const p = document.createElement('p'); p.className = 'new'; p.style.cssText = 'margin:0;block-size:50px'; area.querySelector('.between').after(p);`)).toEqual([0, 0]);
+    expect(await after(`area.querySelector('.new').remove();`)).toEqual([0, 0]);
+    // Inside the box: the second list moves, and no ancestor of it changes size.
+    expect(await after(`area.querySelector('.lead').style.blockSize = '50px';`)).toEqual([0, 0]);
+    // A section that is hidden, and shown again.
+    expect(await after(`area.querySelector('.above').hidden = true;`)).toEqual([0, 0]);
+    expect(await after(`area.querySelector('.above').hidden = false;`)).toEqual([0, 0]);
+    // The list itself resized (a splitter): its hint is on its new edge in that frame too.
+    expect(await after(`area.querySelector('.first').style.blockSize = '140px';`)).toEqual([0, 0]);
+  });
+
   test('panels-scroll-10: rows drawn inside a known region do not run the scan; a new region is found', async ({ page }) => {
     await openGallery(page);
     const result = await page.evaluate(async () => {

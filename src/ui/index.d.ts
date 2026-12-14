@@ -6146,7 +6146,7 @@ declare namespace __components_surfaces_scrollHints {
      * // later
      * hints.release();
      */
-    export function attachScrollHints(scroller: Element, { host, container, axes, content, label, tooltips, }?: ScrollHintOptions): {
+    export function attachScrollHints(scroller: Element, options?: ScrollHintOptions): {
         refresh(): void;
         release(): void;
     };
@@ -6159,6 +6159,13 @@ declare namespace __components_surfaces_scrollHints {
      * The first look reads the whole of `root`. After that only what was added is
      * read, at most once per frame, and rows drawn inside a region already known
      * are not read at all.
+     *
+     * A region can move without changing its size, when something around it
+     * grows, shrinks, appears or goes: a list that opens under a field, a section
+     * that is hidden. The elements beside each region and beside each of its
+     * ancestors up to `root` are watched for size, and a change places the hints
+     * of every region again in the frame of the change, before it is painted: all
+     * regions are read first, then all hints are written.
      *
      * @public
      * @param {Element} root - Usually the element that scrolls: the layer of the hints is appended to it and scrolls with it.
