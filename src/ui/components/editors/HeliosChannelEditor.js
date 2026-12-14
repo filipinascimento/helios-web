@@ -573,6 +573,7 @@ export class HeliosChannelEditor extends HeliosElement {
     if (details) this.#drawDetails();
     const draft = this.#draft;
     if (!draft || !info) {
+      this.#noteFolds();
       this.#rows.replaceChildren();
       this.#section?.release();
       this.#section = null;
@@ -649,6 +650,7 @@ export class HeliosChannelEditor extends HeliosElement {
 
   #build(draft) {
     this.#section?.release();
+    this.#noteFolds();
     const nodes = [];
     const patches = [];
     const releases = [];
@@ -677,6 +679,14 @@ export class HeliosChannelEditor extends HeliosElement {
       ...(control && typeof control === 'object' && 'labelledBy' in control ? { for: control } : {}),
       ...props,
     }, control);
+  }
+
+  // What the folds of the rows show now. A fold reports a press a moment after it opened (the browser's `toggle`
+  // event), and rows that are built again before that report would open it closed.
+  #noteFolds() {
+    for (const fold of this.#rows.querySelectorAll(':scope .helios-channel-editor__fold[data-fold]')) {
+      this.#folds.set(fold.dataset.fold, fold.isOpen === true);
+    }
   }
 
   // A fold that keeps its open state when the rows are built again.

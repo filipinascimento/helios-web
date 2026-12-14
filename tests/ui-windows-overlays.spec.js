@@ -157,18 +157,17 @@ test.describe('windows: rules for every overlay', () => {
         outerShows: outer.anchor !== null,
       };
     });
-    // The close button of the dialog: its name, shown by the dialog's own layer.
-    await page.keyboard.press('Tab');
+    // The close button of the dialog: its name, shown by the dialog's own layer. Focus comes to it with the
+    // keyboard from the control after it: where Tab goes past the two ends of a modal dialog is the browser's
+    // matter, and Chrome 158 does not go where Chromium 149 went.
+    await page.locator('#marked').focus();
     await page.keyboard.press('Shift+Tab');
-    await dialog.getByRole('button', { name: 'Close dialog' }).focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();
     await expect(page.getByRole('tooltip')).toHaveText('Close dialog');
     expect(await state()).toEqual({ count: 1, text: 'Close dialog', inDialog: true, painted: true, outerShows: false });
     // An element marked in the page, inside the dialog: the same.
-    await page.locator('#marked').focus();
-    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
+    await expect(page.locator('#marked')).toBeFocused();
     await expect(page.getByRole('tooltip')).toHaveText('Written in the page');
     expect(await state()).toEqual({ count: 1, text: 'Written in the page', inDialog: true, painted: true, outerShows: false });
     // Escape hides the tooltip and leaves the dialog.
