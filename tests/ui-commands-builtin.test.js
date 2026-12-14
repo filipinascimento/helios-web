@@ -227,8 +227,15 @@ test('in a workspace the dimension tool switches through the command: it shows t
   // A second choice while the first switch runs: the command applies it after, and the tool stays busy.
   const second = two.run();
   assert.deepEqual(shown(), ['2D', true]);
-  await second;
+  // The second choice settles when the view has it, with the switch that was running, and not before.
+  let settled = false;
+  second.then(() => { settled = true; });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(settled, false);
   assert.deepEqual(shown(), ['2D', true]);
+  await second;
+  assert.equal(helios.mode(), '2d');
   await first;
   assert.deepEqual(shown(), ['2D', false]);
   assert.deepEqual([helios.mode(), context.state.wanted, context.state.pending], ['2d', null, 0]);

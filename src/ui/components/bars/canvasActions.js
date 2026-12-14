@@ -138,7 +138,7 @@ export function shownDimension(helios, state) {
  * @param {object} helios
  * @param {'2d' | '3d'} mode
  * @param {object} [options]
- * @param {{ wanted?: string | null, switching?: boolean }} [options.state] - A record that is kept between calls: `wanted` and `switching` say what is going on.
+ * @param {{ wanted?: string | null, switching?: boolean, running?: Promise<void> }} [options.state] - A record that is kept between calls: `wanted` and `switching` say what is going on, and `running` is the switch that runs, while one does.
  * @param {() => void} [options.changed] - Called when the record changed.
  * @param {object | null} [options.settings] - A settings store: the choice is written to `scene.dimension`, so that it counts as a change of the user.
  * @returns {Promise<void>} Settles when the switch that applies this choice is over: the one this call started, or the one that was running.
@@ -148,9 +148,9 @@ export async function switchDimension(helios, mode, { state = {}, changed = null
   state.wanted = mode;
   changed?.();
   // One switch at a time: the one that runs applies this choice, and this call settles with it.
-  if (state.switching) return runningSwitches.get(state);
+  if (state.switching) return state.running;
   state.switching = true;
-  const run = (async () => {
+  state.running = (async () => {
     try {
       // Again only for a later choice of this record: two records that switched in turn would never end.
       let applied;
@@ -162,16 +162,12 @@ export async function switchDimension(helios, mode, { state = {}, changed = null
     } finally {
       state.switching = false;
       state.wanted = null;
-      runningSwitches.delete(state);
+      delete state.running;
       changed?.();
     }
   })();
-  runningSwitches.set(state, run);
-  return run;
+  return state.running;
 }
-
-// The switch each record runs, for the calls that are made meanwhile.
-const runningSwitches = /* @__PURE__ */ new WeakMap();
 
 /** Above this many elements, deleting the selection asks first. */
 export const DELETE_CONFIRM_ABOVE = 50;

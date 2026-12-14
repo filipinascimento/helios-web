@@ -9833,7 +9833,7 @@ declare namespace __components_bars_canvasActions {
      * @param {object} helios
      * @param {'2d' | '3d'} mode
      * @param {object} [options]
-     * @param {{ wanted?: string | null, switching?: boolean }} [options.state] - A record that is kept between calls: `wanted` and `switching` say what is going on.
+     * @param {{ wanted?: string | null, switching?: boolean, running?: Promise<void> }} [options.state] - A record that is kept between calls: `wanted` and `switching` say what is going on, and `running` is the switch that runs, while one does.
      * @param {() => void} [options.changed] - Called when the record changed.
      * @param {object | null} [options.settings] - A settings store: the choice is written to `scene.dimension`, so that it counts as a change of the user.
      * @returns {Promise<void>} Settles when the switch that applies this choice is over: the one this call started, or the one that was running.
@@ -9842,6 +9842,7 @@ declare namespace __components_bars_canvasActions {
         state?: {
             wanted?: string | null;
             switching?: boolean;
+            running?: Promise<void>;
         } | undefined;
         changed?: (() => void) | undefined;
         settings?: object | null;
