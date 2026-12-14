@@ -174,6 +174,8 @@ test.describe('status bar', () => {
       await page.evaluate((next) => { window.__s.setState(next); }, state);
       expect((await read(page)).save).toEqual({ word, state, name: 'Save workspace', icon, busy });
       await expect(save).toHaveText(word);
+      // The state reaches a screen reader as the description of the button.
+      await expect(save).toHaveAccessibleDescription(hint);
       expect(await tip()).toBe(hint);
     }
     // A save that has a time says it.

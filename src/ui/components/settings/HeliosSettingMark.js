@@ -27,7 +27,7 @@ export class HeliosSettingMark extends HeliosElement {
     scope: { type: Boolean, default: false },
     /** Several keys or prefixes to cover, instead of `key`. */
     keys: { type: Array, attribute: 'keys', default: null },
-    /** What a scope mark covers, for its name and its confirmation: "Shading". */
+    /** What the mark restores, for its name: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers, also for its confirmation ("Shading"). */
     name: { type: String, default: '' },
     /** `'default'`, `'changed'` or `'partial'`. Follows the store; set it by hand when there is none. */
     state: { type: String, attribute: 'data-state', default: 'default', values: STATES },
@@ -130,7 +130,8 @@ export class HeliosSettingMark extends HeliosElement {
 
   /** The mark's accessible name. @returns {string} */
   get accessibleLabel() {
-    if (!this.covering) return this.t('mark.restore');
+    // A row's mark says which setting it restores: two marks of one panel are not both "Restore the default".
+    if (!this.covering) return this.name ? this.t('mark.restoreNamed', { name: this.name }) : this.t('mark.restore');
     return this.name ? this.t('mark.restoreScope', { name: this.name }) : this.t('mark.restoreAll');
   }
 

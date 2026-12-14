@@ -239,6 +239,8 @@ export class HeliosSettingRow extends HeliosElement {
       }
     }
     const key = this.markKey;
+    // The mark is named with the row's label: "Restore the default of Node size".
+    if (this.#mark && this.#mark.name !== text) this.#mark.name = text;
     if (control === this.#named && key === (this.#mark?.key ?? '')) return;
     this.#named = control;
     const resettable = isControl(control);
@@ -248,7 +250,7 @@ export class HeliosSettingRow extends HeliosElement {
       return;
     }
     if (!this.#mark) {
-      this.#mark = this.el(HeliosSettingMark);
+      this.#mark = this.el(HeliosSettingMark, { name: text });
       this.#text.after(this.#mark);
     }
     this.#mark.key = key;

@@ -33,6 +33,9 @@ export const numberFieldStyles = css`
     outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
     outline-offset: 1px;
   }
+  .helios-number-field__input:where([aria-invalid="true"]) {
+    border-color: var(--helios-ui-danger);
+  }
   .helios-number-field__input:where(:disabled) {
     opacity: 1;
   }

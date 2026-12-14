@@ -8,6 +8,7 @@ export const STRINGS_EN = Object.freeze({
   'control.reset': 'Reset {label}',
   'control.unknownKey': 'Unknown setting',
   'mark.restore': 'Restore the default',
+  'mark.restoreNamed': 'Restore the default of {name}',
   'mark.restoreScope': 'Restore the defaults of {name}',
   'mark.restoreAll': 'Restore the defaults',
   'mark.hint': 'Changed from the default · Restore the default',

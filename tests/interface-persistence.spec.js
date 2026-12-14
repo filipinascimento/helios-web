@@ -1238,7 +1238,7 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   await previousRow.getByRole('button', { name: /^Manage / }).click();
   await expect(deletePreviousButton).toBeVisible();
   await deletePreviousButton.click();
-  const confirmDelete = page.getByRole('dialog', { name: 'Delete workspace' });
+  const confirmDelete = page.getByRole('alertdialog', { name: 'Delete workspace' });
   await expect(confirmDelete).toContainText('Delete');
   await confirmDelete.getByRole('button', { name: 'Cancel' }).click();
   await page.keyboard.press('Escape');
@@ -1268,7 +1268,7 @@ test('Data Session tab saves a restorable session and resumes an existing one', 
   await expect(resumedRow).toBeVisible();
   await resumedRow.getByRole('button', { name: /^Manage / }).click();
   await page.getByRole('dialog', { name: 'Manage workspace' }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('dialog', { name: 'Delete workspace' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog', { name: 'Delete workspace' }).getByRole('button', { name: 'Delete' }).click();
   await expect(resumedRow).toBeHidden();
   await expect.poll(() => page.evaluate((id) => (
     window.__helios.storage.getSession(id).then((session) => session == null)

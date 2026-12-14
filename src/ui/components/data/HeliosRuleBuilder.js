@@ -246,7 +246,8 @@ export class HeliosRuleBuilder extends HeliosElement {
     const entry = settings.entry(key);
     if ((!entry || entry.inferred === true) && typeof settings.register === 'function') {
       const type = Array.isArray(initial) ? 'array' : (initial === null ? 'number' : typeof initial);
-      settings.register(key, { type, default: initial, scope: 'workspace', description: 'State of a rule builder.' });
+      // No description: a control bound to the key would say it as its hint.
+      settings.register(key, { type, default: initial, scope: 'workspace' });
     }
     return key;
   }

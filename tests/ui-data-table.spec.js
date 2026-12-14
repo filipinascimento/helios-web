@@ -61,6 +61,8 @@ test.describe('data table', () => {
     await region(page).evaluate((viewport) => { viewport.scrollTop = 280; });
     await settle(page);
     await expect(range(page)).toHaveText(/^11 to /);                                // data-table-03
+    // Scrolling changes the range text, which is not read out: only a new number of rows is.
+    await expect(range(page)).toHaveAttribute('aria-live', 'off');
     const moved = await meter(page);
     expect(moved.ids).toBeGreaterThan(0);
     expect(moved.ids).toBeLessThan(15);
@@ -94,6 +96,8 @@ test.describe('data table', () => {
 
     await page.getByRole('searchbox').fill('orchid');
     await expect(range(page)).toHaveText('1 to 2 of 2', { timeout: 30000 });
+    // A search changes the number of rows: the range is read out.
+    await expect(range(page)).toHaveAttribute('aria-live', 'polite');
     expect((await rows(page).allTextContents()).map((text) => text.replace('Orchid', '')).sort()).toEqual(['1000000', '3']);
     expect(await page.evaluate(() => window.__ui.events.filter((event) => event.type === 'helios-query-change').at(-1).detail)).toEqual({ text: 'orchid', selectedOnly: false });
 
@@ -233,6 +237,14 @@ test.describe('data table', () => {
     expect((await active()).id).toBe('0');
     await page.keyboard.press('PageDown');
     expect(Number((await active()).id)).toBeGreaterThan(3);
+
+    // On a column heading Enter presses the heading: it does not activate the row that was current.
+    const heading = page.locator('.helios-data-table__column').last();
+    await heading.focus();
+    await page.keyboard.press('Enter');
+    const heard = await page.evaluate(() => window.__ui.events.filter((event) => ['helios-row-activate', 'helios-column-activate'].includes(event.type)).map((event) => event.type));
+    expect(heard).toEqual(['helios-row-activate', 'helios-column-activate']);
+    await region(page).focus();
 
     // Ctrl or Cmd with F goes to the search field.
     await page.keyboard.press('Control+f');

@@ -92,6 +92,7 @@ export class HeliosInspectorGrid extends HeliosElement {
   };
 
   #status = null;
+  #error = null;
   #empty = null;
   #emptyText = null;
   #emptySlot = null;
@@ -125,25 +126,28 @@ export class HeliosInspectorGrid extends HeliosElement {
 
   render() {
     this.#status = this.el('p', { class: 'helios-inspector-grid__status', attrs: { role: 'status' } });
+    // The message of a write that failed, which describes its field until the next input.
+    this.#error = this.el('span', { class: 'helios-inspector-grid__error', hidden: true, attrs: { id: this.uid('error') } });
     this.#emptyText = this.el('p', { class: 'helios-inspector-grid__empty-text' });
     this.#emptySlot = this.el('div', { class: 'helios-inspector-grid__empty-slot' });
     this.#empty = this.el('div', { class: 'helios-inspector-grid__empty' }, this.#emptyText, this.#emptySlot);
 
-    this.#heading = this.el('div', { class: 'helios-inspector-grid__heading', role: 'heading', 'aria-level': '3' });
+    this.#heading = this.el('div', { class: 'helios-inspector-grid__heading', role: 'heading', 'aria-level': '3', attrs: { id: this.uid('heading') } });
     this.#endpointsLabel = this.el('span', { class: 'helios-inspector-grid__endpoints-label' });
     this.#endpointsValue = this.el('span', { class: 'helios-inspector-grid__endpoints-value' });
     this.#endpoints = this.el('div', { class: 'helios-inspector-grid__endpoints' }, this.#endpointsLabel, this.#endpointsValue);
     this.#search = this.el(HeliosSearchField, { class: 'helios-inspector-grid__search' });
     this.#headCells = [0, 1, 2].map(() => this.el('th', { class: 'helios-inspector-grid__head-cell', attrs: { scope: 'col' } }));
     this.#body = this.el('tbody', { class: 'helios-inspector-grid__rows' });
-    this.#table = this.el('table', { class: 'helios-inspector-grid__table' },
+    // The table is named by the heading ("Node 12"), which a reader says when focus enters it from Tab.
+    this.#table = this.el('table', { class: 'helios-inspector-grid__table', attrs: { 'aria-labelledby': this.uid('heading') } },
       this.el('thead', { class: 'helios-inspector-grid__head' }, this.el('tr', { class: 'helios-inspector-grid__head-row' }, ...this.#headCells)),
       this.#body);
     this.#content = this.el('div', { class: 'helios-inspector-grid__content' }, this.#heading, this.#endpoints, this.#search, this.#table);
     this.#content.hidden = true;
 
     const given = [...this.children];
-    this.append(this.#status, this.#empty, this.#content);
+    this.append(this.#status, this.#error, this.#empty, this.#content);
     for (const node of given) {
       if (node.getAttribute('slot') === 'empty') this.#emptySlot.append(node);
     }
@@ -155,6 +159,7 @@ export class HeliosInspectorGrid extends HeliosElement {
     // The next input after a failed write clears its message. Capture: the controls keep their native input events.
     this.listen(this.#body, 'input', (event) => {
       if (typeof event.target?.setCustomValidity === 'function') event.target.setCustomValidity('');
+      if (event.target?.getAttribute?.('aria-describedby') === this.#error.id) event.target.removeAttribute('aria-describedby');
     }, { capture: true });
     this.listen(this.#body, 'input', (event) => event.stopPropagation());
     // The rows are filtered as the user types, before the field commits.
@@ -701,7 +706,11 @@ export class HeliosInspectorGrid extends HeliosElement {
   #failed(control, attribute, error) {
     const field = control?.focusTarget;
     if (typeof field?.setCustomValidity === 'function') {
-      field.setCustomValidity(String(error?.message ?? error));
+      const message = String(error?.message ?? error);
+      field.setCustomValidity(message);
+      // The validity message is shown for a moment; a screen reader finds it as the field's description.
+      this.#error.textContent = message;
+      field.setAttribute('aria-describedby', this.#error.id);
       field.reportValidity();
     }
     this.emit('helios-edit-error', { name: attribute.name, error });

@@ -47,6 +47,7 @@ export class HeliosNumberField extends HeliosControl {
 
   #input;
   #editing = false;
+  #typedInvalid = false;
 
   renderControl() {
     // The 0.12 class name, kept for host style sheets until 1.0 (14, section 10).
@@ -69,7 +70,10 @@ export class HeliosNumberField extends HeliosControl {
     this.listen(input, 'input', (event) => {
       event.stopPropagation();
       this.#editing = true;
-      this.#draft(this.parseValue(input.value));
+      const value = this.parseValue(input.value);
+      // Invalid only while the text typed is not a number (03, section 1, the states); an empty field is being retyped.
+      this.#markTyped(value === undefined && input.value.trim() !== '');
+      this.#draft(value);
     });
     this.listen(input, 'change', (event) => event.stopPropagation());
     this.listen(input, 'blur', () => {
@@ -155,6 +159,7 @@ export class HeliosNumberField extends HeliosControl {
   // The text: what is being typed while editing, the full value with focus, the formatted value otherwise.
   #show() {
     if (this.#editing) return;
+    this.#markTyped(false);
     const focused = activeElementOf(this) === this.#input;
     const text = focused ? this.#fullText() : this.formatValue(this.value);
     const input = this.#input;
@@ -164,6 +169,14 @@ export class HeliosNumberField extends HeliosControl {
     const all = focused && input.value !== '' && input.selectionStart === 0 && input.selectionEnd === input.value.length;
     input.value = text;
     if (all) input.select();
+  }
+
+  // The mark of text that is not a number. A mark a host set (a form that refused the value) is left alone.
+  #markTyped(invalid) {
+    if (invalid === this.#typedInvalid) return;
+    this.#typedInvalid = invalid;
+    if (invalid) this.#input.setAttribute('aria-invalid', 'true');
+    else this.#input.removeAttribute('aria-invalid');
   }
 
   #draft(value) {

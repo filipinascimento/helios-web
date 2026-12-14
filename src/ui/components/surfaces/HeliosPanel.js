@@ -1,4 +1,4 @@
-import { firstFocusable } from '../../core/focus.js';
+import { activeElementOf, firstFocusable } from '../../core/focus.js';
 import {
   MAIN_TAB, PANEL_DEFAULT_WIDTH, clampPanelWidth, normalizePanelDock, normalizePanelSpec, normalizePanelState,
   panelTabHasColumns, resolvePanel, usablePanelTabs,
@@ -1001,6 +1001,8 @@ export class HeliosPanel extends HeliosSurface {
     this.#syncChrome();
     this.#placeholders.clear();
     this.#body.maxColumns = !this.#section && panelTabHasColumns(spec, tab) ? 0 : 1;
+    // A control of the tab that goes away may have focus ("Browse 12 nodes" shows the Nodes tab).
+    const focusInside = this.#body.contains(activeElementOf(this));
     this.#body.replaceChildren();
     this.#builder = new SettingsBuilder({
       settings: this.context('settings') ?? null,
@@ -1021,6 +1023,9 @@ export class HeliosPanel extends HeliosSurface {
     } else {
       this.#drawn(lifetime, result);
     }
+    // Focus that fell with the old tab goes to the tab shown, which names the new content. (A tab drawn again keeps
+    // it to its view, which puts it back on the control that had it.)
+    if (focusInside && previous !== tab && !this.contains(activeElementOf(this))) (this.tabBar?.tabElement(tab) ?? firstFocusable(this.#content))?.focus();
     if (previous !== tab) this.emit('helios-tab-change', { tab, previous });
   }
 

@@ -224,7 +224,7 @@ test.describe('the document list', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Save workspace' })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Delete' }).click();
-    const ask = page.getByRole('dialog', { name: 'Delete workspace' });
+    const ask = page.getByRole('alertdialog', { name: 'Delete workspace' });
     await expect(ask).toBeVisible();
     await expect(ask).toContainText('Delete Untitled workspace? This cannot be undone.');
     await ask.getByRole('button', { name: 'Cancel' }).click();

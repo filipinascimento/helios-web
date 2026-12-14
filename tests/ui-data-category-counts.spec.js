@@ -79,6 +79,8 @@ test.describe('HeliosCheckList: counts and summary', () => {
     const all = list.getByRole('button', { name: 'All', exact: true });
     const none = list.getByRole('button', { name: 'None', exact: true });
     await expect(summary).toHaveText('2 of 5 selected');
+    // The count changes away from the box that has focus: it is a polite live region.
+    await expect(list.getByRole('status')).toHaveText('2 of 5 selected');
     await all.click();
     await expect(summary).toHaveText('All 5 selected');
     await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(5);

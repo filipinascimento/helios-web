@@ -90,6 +90,9 @@ test.describe('the dialogs that create a network', () => {
         await action.click();
         await expect(dialog.getByRole('alert')).toHaveText('Use 6 to 10,000 nodes.');
         await expect(dialog).toBeVisible();
+        // The field the message is about is invalid, and described by the message.
+        await expect(nodes).toHaveAttribute('aria-invalid', 'true');
+        await expect(nodes).toHaveAccessibleDescription('Use 6 to 10,000 nodes.');
         expect((await read(page)).nodes).toBe(12);
       }
       const count = 40 + index * 10;
@@ -143,9 +146,13 @@ test.describe('the dialogs that create a network', () => {
     await page.evaluate(() => {
       window.__create.queue.push(new File(['id,Name\na,"Library\n'], 'broken.csv', { type: 'text/csv' }));
     });
+    // Each file button says which table it chooses, and is described by the file it holds.
+    await expect(dialog.getByRole('button', { name: 'Choose file Nodes', exact: true })).toHaveAccessibleDescription('No file chosen');
+    await expect(dialog.getByRole('button', { name: 'Choose file Edges', exact: true })).toHaveAccessibleDescription('No file chosen');
     await choose('Nodes').click();
     await expect(dialog.getByRole('alert')).toHaveText('Unclosed quoted field.');
     await expect(dialog.getByText('broken.csv')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Choose file Nodes', exact: true })).toHaveAccessibleDescription('broken.csv');
     await page.evaluate(() => {
       window.__create.queue.push(
         new File(['id\tLabel\n1\tOne\n2\tTwo\n3\tThree'], 'nodes.tsv'),

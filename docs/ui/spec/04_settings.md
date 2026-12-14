@@ -248,7 +248,7 @@ The margins cancel the width (3.5 + 7 − 10.5 = 0), so the mark takes no room i
 
 ### Keyboard and accessibility
 
-Role `button`. Name "Restore the default" (string `mark.restore`); for a scope, "Restore the defaults of {name}" (`mark.restoreScope`). Tooltip "Changed from the default · Restore the default" (`mark.hint`). Enter and Space activate. A hidden mark is `aria-hidden` and out of the tab order.
+Role `button`. Name "Restore the default of {name}" (string `mark.restoreNamed`), where a row gives its label as `name`, so that the marks of one panel have different names; "Restore the default" (`mark.restore`) for a mark without a name; for a scope, "Restore the defaults of {name}" (`mark.restoreScope`). Tooltip "Changed from the default · Restore the default" (`mark.hint`). Enter and Space activate. A hidden mark is `aria-hidden` and out of the tab order.
 
 The pointer target is the 7 pixel dot plus the halo on desktop. In touch mode the target is widened to 36 pixels with a transparent pseudo-element that overlaps the gap and the end of the label, never the control.
 
