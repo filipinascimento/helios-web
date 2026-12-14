@@ -24,6 +24,7 @@ import { STRINGS_EN } from '../../core/strings.en.js';
 import { describeAttribute, isNumericType, listAttributes } from '../data/attributes.js';
 import { channelInfo, EDGE_STATE_ATTRIBUTE, LABEL_AUTO_CONTRAST, NODE_VISUAL_SOURCES } from './channels.js';
 
+/* @__NO_SIDE_EFFECTS__ */
 const method = (id, engineType) => ({ id, engineType, label: STRINGS_EN[`channel.method.${id}`], labelKey: `channel.method.${id}` });
 
 /**
@@ -32,7 +33,7 @@ const method = (id, engineType) => ({ id, engineType, label: STRINGS_EN[`channel
  *
  * @type {readonly { id: 'scale' | 'color-scale' | 'categories' | 'ranges' | 'passthrough', engineType: string, label: string, labelKey: string }[]}
  */
-export const MAPPING_METHODS = Object.freeze([
+export const MAPPING_METHODS = Object.freeze(/* @__PURE__ */ [
   method('scale', 'linear'),
   method('color-scale', 'colormap'),
   method('categories', 'categorical'),

@@ -17,17 +17,21 @@ export const SPIRAL_ANGLE = 2.39996323;
 /** The radius of node `i` of the start spiral is this times the square root of `i`. */
 export const SPIRAL_SPACING = 22;
 
-/** The fewest and the most nodes a built-in model makes. */
-export const GENERATOR_NODE_RANGE = Object.freeze({ min: 6, max: 10000 });
+const NODES_MIN = 6;
+const NODES_MAX = 10000;
 
-const NODES = Object.freeze({
+/** The fewest and the most nodes a built-in model makes. */
+export const GENERATOR_NODE_RANGE = Object.freeze({ min: NODES_MIN, max: NODES_MAX });
+
+const NODES = /* @__PURE__ */ Object.freeze({
   key: 'nodes', label: 'Nodes', labelKey: 'generator.nodes', type: 'number', initial: 120,
-  min: GENERATOR_NODE_RANGE.min, max: GENERATOR_NODE_RANGE.max, step: 1, rangeKey: 'generator.nodes.range',
+  min: NODES_MIN, max: NODES_MAX, step: 1, rangeKey: 'generator.nodes.range',
 });
 
 const SEED = Object.freeze({ key: 'seed', label: 'Seed', labelKey: 'generator.seed', type: 'number', initial: 1, min: 0, max: 4294967295, step: 1 });
 
 // One model: its id, label, the library's generator, and its own parameter (the option of the generator it sets).
+/* @__NO_SIDE_EFFECTS__ */
 function model(id, label, labelKey, generator, parameter) {
   return normalizeGenerator({
     id,

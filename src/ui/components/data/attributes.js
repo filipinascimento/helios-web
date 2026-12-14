@@ -15,7 +15,7 @@ export const ATTRIBUTE_SCOPES = Object.freeze(['node', 'edge', 'network']);
 /** How many colours an attribute's name can have: the tokens `--helios-ui-field-1` to `-7`. */
 export const FIELD_COLOR_COUNT = 7;
 
-const NAMES = Object.freeze(Object.fromEntries(Object.entries(AttributeType).map(([name, code]) => [code, name])));
+const NAMES = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.fromEntries(/* @__PURE__ */ Object.entries(AttributeType).map(([name, code]) => [code, name])));
 
 const CAPTIONS = Object.freeze({
   UnsignedInteger: 'U. Integer',

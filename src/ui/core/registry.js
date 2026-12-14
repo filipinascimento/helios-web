@@ -95,7 +95,7 @@ export class UIRegistry {
  * and icons are registered here by `registerBuiltins()`.
  * @public
  */
-export const defaultRegistry = new UIRegistry();
+export const defaultRegistry = /* @__PURE__ */ new UIRegistry();
 
 /**
  * Registers a panel in the default registry, which every workspace inherits:

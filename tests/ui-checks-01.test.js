@@ -35,7 +35,7 @@ async function bundleOneSlider({ minify }) {
       minify,
       reportCompressedSize: false,
       lib: { entry, formats: ['es'], fileName: () => 'page.js' },
-      rollupOptions: { external: ['helios-network'] },
+      rollupOptions: { external: ['helios-network'], treeshake: { moduleSideEffects: (id) => !DECLARED_PURE.has(id) } },
     },
   });
   const chunks = (Array.isArray(result) ? result : [result]).flatMap((output) => output.output).filter((item) => item.type === 'chunk');
@@ -43,6 +43,12 @@ async function bundleOneSlider({ minify }) {
 }
 
 const UI_BASE = join(ROOT, 'dist/helios-web-ui-base.es.js');
+// The one interface file that imports the network library.
+const UI_NETWORK = join(ROOT, 'dist/helios-web-ui-network.es.js');
+// The files package.json declares free of side effects: every file of the interface (`sideEffects` lists the
+// others). A bundler applies the declaration to a package it resolves by name; a test that imports the files by
+// path says the same to Rollup.
+const DECLARED_PURE = new Set([UI_ENTRY, UI_BASE, UI_NETWORK]);
 
 // Texts that only the workspace interface has: its element, a view and a dock. None is in what the engine's own
 // canvas toolbar is made of.
@@ -87,7 +93,7 @@ async function bundleEngineOnly() {
   };
 }
 
-const needsBuild = existsSync(UI_ENTRY) && existsSync(ENGINE_ENTRY) && existsSync(UI_BASE) ? false : 'dist/ is not built: run npm run build';
+const needsBuild = [UI_ENTRY, ENGINE_ENTRY, UI_BASE, UI_NETWORK].every((file) => existsSync(file)) ? false : 'dist/ is not built: run npm run build';
 
 test('core-package-01: a bundle of import { HeliosSlider } from helios-web/ui has no renderer code', { skip: needsBuild }, async () => {
   const engine = readFileSync(ENGINE_ENTRY, 'utf8');
@@ -99,8 +105,28 @@ test('core-package-01: a bundle of import { HeliosSlider } from helios-web/ui ha
   assert.deepEqual(RENDERER_MARKS.filter((mark) => code.includes(mark)), []);
 });
 
+test('the package: a page with one control brings no network library', { skip: needsBuild }, async () => {
+  // Of the interface files, one imports the network library: a file of its own, which a bundler leaves out when the
+  // page uses nothing of it. The interface entry has no import of the library, not even a bare one.
+  const imports = (file) => readFileSync(file, 'utf8').split('\n').filter((line) => /^import\b/.test(line) && line.includes('helios-network"'));
+  assert.deepEqual(imports(UI_ENTRY), []);
+  assert.deepEqual(imports(UI_BASE), []);
+  assert.equal(imports(UI_NETWORK).length, 1);
+  const code = await bundleOneSlider({ minify: false });
+  assert.ok(code.includes('helios-slider'), 'the slider is in the page');
+  assert.doesNotMatch(code, /helios-network/, 'the page does not import the network library');
+});
+
+test('the package: what a host does not use is not in its page', { skip: needsBuild }, async () => {
+  // The tables of the library (analysis methods, tools, commands, generators, 0.12 names) are built by calls that are
+  // marked free of side effects, so a page with one slider has none of them, nor the charts and lists they name.
+  const code = await bundleOneSlider({ minify: false });
+  const marks = ['helios-profile-chart', 'helios-histogram', 'helios-attribute-list', 'helios-setting-group', 'measureLocalClusteringCoefficient', 'betweenness_centrality', 'edit.delete', 'WattsStrogatz', 'network.import-tables'];
+  assert.deepEqual(marks.filter((mark) => code.includes(mark)), []);
+});
+
 test('core-package-02: in a bundler project the engine alone brings no interface: the workspace is a chunk loaded on demand', { skip: needsBuild }, async () => {
-  // The three files of the ES build are one copy of the code: the engine imports the interface file, never holds it.
+  // The files of the ES build are one copy of the code: the engine imports the interface file, never holds it.
   const engine = readFileSync(ENGINE_ENTRY, 'utf8');
   const base = readFileSync(UI_BASE, 'utf8');
   const ui = readFileSync(UI_ENTRY, 'utf8');
@@ -124,8 +150,8 @@ test('the package (budget of 16, section 8): a page with one control is under 10
   todo: 'not met: the one-control budget is recorded as not met in tests/ui-size-baseline.json and docs/ui/spec/18_as_built.md (size table)',
 }, async () => {
   const code = await bundleOneSlider({ minify: true });
-  // The interface is two files: the entry and what it shares with the engine.
-  const whole = statSync(UI_ENTRY).size + statSync(UI_BASE).size;
+  // The interface is three files: the entry, what it shares with the engine, and the one that imports the network library.
+  const whole = statSync(UI_ENTRY).size + statSync(UI_BASE).size + statSync(UI_NETWORK).size;
   assert.ok(code.length < whole * 0.1, `one control is ${code.length} bytes, ${((code.length / whole) * 100).toFixed(1)}% of ${whole}`);
 });
 

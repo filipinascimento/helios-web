@@ -21,7 +21,9 @@ const zoomFactor = (context) => {
   return Number.isFinite(factor) && factor > 1 ? factor : DEFAULT_ZOOM_FACTOR;
 };
 
-// One tool of the pointer set: pressed while the instance says it is the chosen one.
+// One tool of the pointer set: pressed while the instance says it is the chosen one. It builds the tool and does
+// nothing else, and says so: a bundle that never reads the table of tools drops it.
+/* @__NO_SIDE_EFFECTS__ */
 const pointer = (tool, spec) => Object.freeze({
   exclusive: 'pointer',
   pressed: (helios) => pointerTool(helios) === tool,

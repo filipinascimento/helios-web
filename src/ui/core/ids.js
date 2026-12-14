@@ -4,7 +4,9 @@
  * do not collide.
  */
 let counter = 0;
-const seed = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+/* @__NO_SIDE_EFFECTS__ */
+const randomSeed = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+const seed = randomSeed();
 
 /**
  * Returns a new id such as `helios-7f3a1`.

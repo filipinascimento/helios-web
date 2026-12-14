@@ -13,7 +13,7 @@ import { overlayForRoot } from './overlay.js';
 export const CONTEXT_REQUEST = 'helios-context-request';
 
 // What is possible where no scope says: no Helios instance, and files.
-const noCapabilities = new Capabilities();
+const noCapabilities = /* @__PURE__ */ new Capabilities();
 
 const providers = new WeakMap();   // element to Map(key to { value, subscribers })
 const consumers = new Map();       // key to Set(record), for records that are live

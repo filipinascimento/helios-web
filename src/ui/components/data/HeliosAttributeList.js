@@ -62,7 +62,9 @@ export class HeliosAttributeList extends HeliosElement {
 
   static properties = {
     /** Which attributes are listed: `'all'`, `'node'`, `'edge'` or `'network'`. */
-    scope: { type: String, default: 'all', values: ['all', ...ATTRIBUTE_SCOPES] },
+    // `'all'` and the three of `ATTRIBUTE_SCOPES`, written out: a spread in a static field is an effect of the
+    // module to a bundler, which then keeps the class in a page that never names it.
+    scope: { type: String, default: 'all', values: ['all', 'node', 'edge', 'network'] },
     /** Also lists the attributes whose name starts with an underscore. */
     internal: { type: Boolean, default: false },
     /** The chosen attribute, as `scope.name` (`node.degree`). Empty, or a name the network does not have, chooses the first attribute. */

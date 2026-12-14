@@ -34,7 +34,7 @@ import { confirmNetworkLoad, confirmUnsyncedSession } from './networkConfirm.js'
  * @example
  * for (const { id, shortcut } of BUILTIN_COMMANDS) console.log(id, shortcut ?? '');
  */
-export const BUILTIN_COMMANDS = Object.freeze([
+export const BUILTIN_COMMANDS = Object.freeze(/* @__PURE__ */ [
   { id: 'arrange.open', label: 'arrange.workspace', group: 'arrange' },
   { id: 'arrange.reset', label: 'arrange.reset', group: 'arrange' },
   { id: 'arrange.undo', label: 'arrange.undo', group: 'arrange' },

@@ -32,6 +32,7 @@ const EDGE_GLYPH = 'M7 13.5l5.5-6.2M16.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0
 const GLYPH_SCALE = 0.6;
 const GLYPH_TOP = 2.4;
 const glyphPoint = ([x, y]) => [Math.round(x * GLYPH_SCALE * 100) / 100, Math.round((y * GLYPH_SCALE + GLYPH_TOP) * 100) / 100];
+/* @__NO_SIDE_EFFECTS__ */
 function networkGlyph(nodes, edges) {
   const points = nodes.map(glyphPoint);
   const radius = Math.round(2.2 * GLYPH_SCALE * 100) / 100;

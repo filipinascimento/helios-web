@@ -88,7 +88,7 @@ const STYLE_KEYS = Object.freeze({
 });
 
 /** Every key the Emphasis editor reads. */
-const EMPHASIS_KEYS = Object.freeze(EMPHASIS_STATES.flatMap((state) => {
+const EMPHASIS_KEYS = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ EMPHASIS_STATES.flatMap((state) => {
   const entry = STYLE_KEYS[state];
   return [entry.node, entry.edge, ...(entry.tone ? [entry.tone.node, entry.tone.edge] : [])];
 }));

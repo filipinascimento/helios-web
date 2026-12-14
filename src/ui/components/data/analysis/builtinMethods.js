@@ -31,7 +31,11 @@ const english = (key) => resolveString(STRINGS_EN, key);
 // The text of a key in the run's language, else English.
 const say = (context, key, params) => (typeof context?.t === 'function' ? context.t(key, params) : resolveString(STRINGS_EN, key, params));
 
+// The helpers below build the table of methods and do nothing else. Each says so (`@__NO_SIDE_EFFECTS__`), so that
+// a bundle that never reads the table drops it with the charts and controls it names.
+
 // The code of a type name. The codes are read through the attribute helpers, the one place that knows them.
+/* @__NO_SIDE_EFFECTS__ */
 function typeCode(name) {
   for (let code = 0; code < 256; code += 1) if (attributeTypeName(code) === name) return code;
   throw new Error(`Helios UI: the attribute type "${name}" is unknown.`);
@@ -43,26 +47,45 @@ const FLOAT = typeCode('Float');
 // Each label carries the string key it came from (`labelKey`), and each option a third entry with its key, so
 // that the view shows them in the language of its scope. Neither is part of the mockup's contract.
 
+/* @__NO_SIDE_EFFECTS__ */
 const option = (value) => {
   const key = `analysis.option.${value || 'unweighted'}`;
   return [value, english(key), key];
 };
+/* @__NO_SIDE_EFFECTS__ */
 const param = (key, type, initial, extra = {}) => ({ key, label: english(`analysis.param.${key}`), labelKey: `analysis.param.${key}`, type, initial, ...extra });
+/* @__NO_SIDE_EFFECTS__ */
 const choice = (key, values, initial) => param(key, 'select', initial, { options: values.map(option) });
+/* @__NO_SIDE_EFFECTS__ */
 const number = (key, initial, min, step = 1, extra = {}) => param(key, 'number', initial, { min, step, ...extra });
+/* @__NO_SIDE_EFFECTS__ */
 const toggle = (key, initial) => param(key, 'toggle', initial);
+/* @__NO_SIDE_EFFECTS__ */
 const text = (key, initial) => param(key, 'text', initial);
+/* @__NO_SIDE_EFFECTS__ */
 const advanced = (...fields) => fields.map((field) => ({ ...field, advanced: true }));
+// Several lists of parameters as one, and a parameter that is shown only while `when` says so. A spread written in
+// the table itself would count as an effect of the module.
+/* @__NO_SIDE_EFFECTS__ */
+const all = (...lists) => lists.flat();
+/* @__NO_SIDE_EFFECTS__ */
+const shownWhen = (field, when) => ({ ...field, when });
 
+/* @__NO_SIDE_EFFECTS__ */
 const direction = () => choice('direction', ['both', 'in', 'out'], 'both');
+/* @__NO_SIDE_EFFECTS__ */
 const weight = () => param('weight', 'select', '', { options: ({ weights }) => [option(''), ...weights] });
+/* @__NO_SIDE_EFFECTS__ */
 const output = (name) => text('output', name);
+/* @__NO_SIDE_EFFECTS__ */
 const yieldMs = () => number('yieldMs', 0, 0);
 // The budget of a session's step. The mockup's 60 milliseconds would let one step pass the 50 milliseconds of a task.
+/* @__NO_SIDE_EFFECTS__ */
 const budget = (work) => advanced(number('timeoutMs', 40, 0), number('chunkBudget', work, 1), yieldMs());
 
 const config = (p) => ({ direction: p.direction, edgeWeightAttribute: p.weight || null, outNodeAttribute: p.output || null });
 
+/* @__NO_SIDE_EFFECTS__ */
 function method(id, group, spec) {
   return { id, label: english(`analysis.${id}.label`), labelKey: `analysis.${id}.label`, group, ...spec };
 }
@@ -110,6 +133,7 @@ const now = () => globalThis.performance?.now?.() ?? Date.now();
 
 // --- the methods ---------------------------------------------------------------------------
 
+/* @__NO_SIDE_EFFECTS__ */
 const distributionMethod = (id, parameters, run) => method(id, 'Metrics', { parameters, run, renderResult: renderDistribution });
 
 const degree = distributionMethod('degree', [direction(), output('degree')],
@@ -122,7 +146,7 @@ const strength = distributionMethod('strength',
 const clustering = distributionMethod('clustering',
   [
     choice('variant', ['unweighted', 'onnela', 'newman'], 'unweighted'),
-    { ...weight(), when: (p) => p.variant !== 'unweighted' },
+    shownWhen(weight(), (p) => p.variant !== 'unweighted'),
     direction(),
     output('clustering'),
   ],
@@ -136,17 +160,15 @@ const clustering = distributionMethod('clustering',
   });
 
 const eigenvector = distributionMethod('eigenvector',
-  [
-    weight(),
-    direction(),
-    output('eigenvector_centrality'),
-    ...advanced(
+  all(
+    [weight(), direction(), output('eigenvector_centrality')],
+    advanced(
       number('maxIterations', 256, 1),
       number('tolerance', 1e-6, 0, 1e-6),
       number('chunkIterations', 16, 1),
       yieldMs(),
     ),
-  ],
+  ),
   async (network, p, context) => {
     let result = null;
     let completed = 0;
@@ -182,12 +204,10 @@ const eigenvector = distributionMethod('eigenvector',
   });
 
 const betweenness = distributionMethod('betweenness',
-  [
-    weight(),
-    toggle('normalize', true),
-    output('betweenness_centrality'),
-    ...advanced(number('sourceChunk', 64, 1), yieldMs()),
-  ],
+  all(
+    [weight(), toggle('normalize', true), output('betweenness_centrality')],
+    advanced(number('sourceChunk', 64, 1), yieldMs()),
+  ),
   async (network, p, context) => {
     let result = null;
     let processed = 0;
@@ -223,19 +243,21 @@ const betweenness = distributionMethod('betweenness',
   });
 
 const dimension = method('dimension', 'Metrics', {
-  parameters: [
-    choice('method', ['leastsquares', 'central', 'backward', 'forward'], 'leastsquares'),
-    number('maxLevel', 12, 1),
-    output('dimension_max'),
-    ...advanced(
+  parameters: all(
+    [
+      choice('method', ['leastsquares', 'central', 'backward', 'forward'], 'leastsquares'),
+      number('maxLevel', 12, 1),
+      output('dimension_max'),
+    ],
+    advanced(
       number('order', 2, 1, 1, { limit: (p) => (p.method === 'leastsquares' ? 32 : p.method === 'central' ? 4 : 6) }),
       toggle('saveLevels', false),
-      { ...text('levels', 'dimension_levels'), when: (p) => p.saveLevels },
-      { ...choice('encoding', ['vector', 'string'], 'vector'), when: (p) => p.saveLevels },
-      { ...number('precision', 6, 0, 1, { max: 12 }), when: (p) => p.saveLevels && p.encoding === 'string' },
+      shownWhen(text('levels', 'dimension_levels'), (p) => p.saveLevels),
+      shownWhen(choice('encoding', ['vector', 'string'], 'vector'), (p) => p.saveLevels),
+      shownWhen(number('precision', 6, 0, 1, { max: 12 }), (p) => p.saveLevels && p.encoding === 'string'),
     ),
-    ...budget(200),
-  ],
+    budget(200),
+  ),
   async run(network, p, context) {
     const outputs = {
       outNodeMaxDimensionAttribute: p.output || null,
@@ -266,13 +288,11 @@ const dimension = method('dimension', 'Metrics', {
 
 const community = method('community', 'Communities', {
   channels: ['color'],
-  parameters: [
-    number('resolution', 1, 0, 0.1, { sliderMax: 4 }),
-    weight(),
-    output('community'),
-    ...advanced(number('seed', 1, 0), number('maxLevels', 32, 1), number('maxPasses', 8, 1)),
-    ...budget(20000),
-  ],
+  parameters: all(
+    [number('resolution', 1, 0, 0.1, { sliderMax: 4 }), weight(), output('community')],
+    advanced(number('seed', 1, 0), number('maxLevels', 32, 1), number('maxPasses', 8, 1)),
+    budget(20000),
+  ),
   async run(network, p, context) {
     if (!p.output) throw new Error(say(context, 'analysis.error.communityOutput'));
     const session = network.createLeidenSession({
@@ -299,4 +319,4 @@ const community = method('community', 'Communities', {
  * the view shows in the language of its scope.
  * @public
  */
-export const BUILTIN_ANALYSIS_METHODS = Object.freeze([degree, strength, clustering, eigenvector, betweenness, dimension, community].map((entry) => Object.freeze(entry)));
+export const BUILTIN_ANALYSIS_METHODS = Object.freeze(/* @__PURE__ */ [degree, strength, clustering, eigenvector, betweenness, dimension, community].map((entry) => Object.freeze(entry)));

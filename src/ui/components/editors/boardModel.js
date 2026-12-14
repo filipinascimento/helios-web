@@ -22,7 +22,7 @@ export const BOARD_HEIGHT_STEP = 12;
 export const BOARD_CABLE_PROPERTY = '--helios-mapping-board-cable';
 
 /** The icon of each kind of attribute: `type-text`, `type-number`, `type-category` and `type-vector`. */
-export const ATTRIBUTE_KIND_ICONS = Object.freeze(Object.fromEntries(['text', 'number', 'category', 'vector'].map((kind) => [kind, `type-${kind}`])));
+export const ATTRIBUTE_KIND_ICONS = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.fromEntries(/* @__PURE__ */ ['text', 'number', 'category', 'vector'].map((kind) => [kind, `type-${kind}`])));
 
 /**
  * The kind of an attribute, as its row marks it: text, number, category or

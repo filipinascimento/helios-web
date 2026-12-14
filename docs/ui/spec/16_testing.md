@@ -254,7 +254,8 @@ Measured at `489f14a`: the interface's source is 1,106,234 bytes in 28,447 lines
 | The engine entry without the interface | `dist/helios-web.es.js` is smaller than at `489f14a` by at least 80% of the interface's share in it. The share is measured in phase 0 by building with `src/ui` stubbed out. |
 | The interface entry | `dist/helios-web-ui.es.js` with every view is no larger than the 0.12 interface's share measured above |
 | A page with `ui: false` | requests no interface chunk (network log of a fixture page) |
-| A host that uses one control | a bundle that imports `HeliosSwitch` and `helios-scope` alone is under 10% of the interface entry |
+| A host that uses one control | a bundle that imports `HeliosSwitch` and `helios-scope` alone is under 10% of the interface entry. The bundle is built as a host builds it: without this package's configuration, with `helios-network` bundled and not left outside, and with the interface files free of side effects as `package.json` declares them |
+| A host that imports the entry and uses nothing | keeps nothing of the library: the library does nothing at import |
 | The deprecated layer | absent from a bundle that calls no deprecated name (compat-layer-04) |
 
 The numbers are stored in `tests/ui-size-baseline.json` and a change of more than 3% in either direction must be explained in the pull request.

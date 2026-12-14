@@ -17,6 +17,8 @@
  * @property {string} instead - How code says the same in the new library: `ui.open('inspect', { tab: 'select' })`.
  */
 
+// Builds a row and nothing else: said so that a bundle that never reads the table can drop it.
+/* @__NO_SIDE_EFFECTS__ */
 const row = (name, kind, id, { tab = null, section = null, current = false, also = [] } = {}) => Object.freeze({
   name, kind, id, tab, section, current, also: Object.freeze(also),
 });

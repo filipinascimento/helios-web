@@ -2,20 +2,24 @@
   "tolerance": 0.03,
   "sizes": {
     "engine": {
-      "bytes": 4419658,
-      "gzip": 1119342
+      "bytes": 4008648,
+      "gzip": 1000552
     },
     "engineNoUi": {
-      "bytes": 2688798,
-      "gzip": 655408
+      "bytes": 2574758,
+      "gzip": 625430
     },
     "interface": {
-      "bytes": 1740589,
-      "gzip": 467643
+      "bytes": 1442315,
+      "gzip": 377302
     },
     "oneControl": {
-      "bytes": 326072,
-      "gzip": 88396
+      "bytes": 167564,
+      "gzip": 44647
+    },
+    "nothingUsed": {
+      "bytes": 0,
+      "gzip": 0
     },
     "legacyInterfaceShare": {
       "bytes": 706475,
@@ -24,6 +28,7 @@
   },
   "budgets": {
     "the interface entry is no larger than the interface share of the 0.12 engine entry": false,
-    "a page with one control is under 10% of the interface entry": false
+    "a page with one control is under 10% of the interface entry": false,
+    "a page that imports the interface entry and uses nothing keeps nothing of it": true
   }
 }

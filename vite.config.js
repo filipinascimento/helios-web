@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import { resolve } from 'node:path';
+import { withoutMemberComments } from './scripts/bundle/withoutMemberComments.mjs';
 
 function getRealpathSafe(p) {
   try {
@@ -11,6 +12,8 @@ function getRealpathSafe(p) {
 }
 
 const inInterface = (id) => id.split('\\').join('/').includes('/src/ui/');
+// The one module of the interface that imports the network library (tests/ui-source-rules.test.js).
+const importsNetwork = (id) => id.split('\\').join('/').endsWith('/src/ui/components/data/attributes.js');
 
 /**
  * Names the file of the ES build that a module of the interface (`src/ui`) goes to.
@@ -19,6 +22,10 @@ const inInterface = (id) => id.split('\\').join('/').includes('/src/ui/');
  * under it: every interface module the engine imports statically, and what those import. The package entry
  * (`src/index.js`) does not count as the engine here: it only re-exports the interface names 0.12 exported.
  * `helios-web-ui`: every other interface module (the workspace, the docks, the views, the editors).
+ * `helios-web-ui-network`: the one module that imports `helios-network`. A file of its own, so that the
+ * bundler of a host that uses a control and no network leaves the file out, and the network library with it:
+ * the package declares the interface files free of side effects (`sideEffects` in package.json), which a
+ * bundler applies file by file.
  *
  * @param {string} entry - The id of the package entry.
  * @returns {(id: string, api: { getModuleInfo: Function, getModuleIds: Function }) => string | undefined}
@@ -27,6 +34,7 @@ function interfaceFiles(entry) {
   let base = null;
   return (id, { getModuleInfo, getModuleIds }) => {
     if (!inInterface(id)) return undefined;
+    if (importsNetwork(id)) return 'helios-web-ui-network';
     if (!base) {
       base = new Set();
       const pending = [];
@@ -62,7 +70,8 @@ export default defineConfig(({ mode }) => {
   return {
     // Keep worker URLs relative to the library entry when another app bundles it.
     base: './',
-    plugins: [],
+    // The comments in front of class members are most of the comments the minifier leaves in an ES file.
+    plugins: [withoutMemberComments()],
     resolve: {
       // When `helios-network` is brought in via `npm link`, it's a symlink to a
       // path outside this repo. Preserving symlinks keeps module URLs under
@@ -122,6 +131,11 @@ export default defineConfig(({ mode }) => {
           },
       rollupOptions: {
         external: ['helios-network'],
+        // A file imports the network library where its own code names it, and nowhere else. Without this the
+        // interface entry gets a bare `import "helios-network"` because a file it imports has one, and the
+        // bundler of a host would keep the network library for a page that uses a single control. The files
+        // that name the library still import it, so it is evaluated where it was.
+        treeshake: { moduleSideEffects: 'no-external' },
         // An entry file may export more than its entry does: what another file of the build takes from it.
         // Allowing that keeps each entry in one file, with no facade file beside it.
         preserveEntrySignatures: 'allow-extension',

@@ -182,14 +182,18 @@ const component = {
  * Every catalogued token: name without the prefix, to `{ kind, tier }`.
  * @type {Readonly<Record<string, { kind: string, tier: 'semantic' | 'scale' | 'component' }>>}
  */
-export const TOKENS = Object.freeze(Object.fromEntries([
-  ...Object.entries(semantic).map(([name, kind]) => [name, Object.freeze({ kind, tier: 'semantic' })]),
-  ...Object.entries(scale).map(([name, kind]) => [name, Object.freeze({ kind, tier: 'scale' })]),
-  ...Object.entries(component).map(([name, kind]) => [name, Object.freeze({ kind, tier: 'component' })]),
-]));
+export const TOKENS = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.fromEntries(/* @__PURE__ */ tokensOf(semantic, 'semantic').concat(
+  /* @__PURE__ */ tokensOf(scale, 'scale'),
+  /* @__PURE__ */ tokensOf(component, 'component'),
+)));
+
+// The entries of one tier. It builds them and does nothing else.
+function tokensOf(kinds, tier) {
+  return Object.entries(kinds).map(([name, kind]) => [name, Object.freeze({ kind, tier })]);
+}
 
 /** Names of the tokens every built-in theme must give a value (tiers one and two). */
-export const REQUIRED_TOKENS = Object.freeze([...Object.keys(semantic), ...Object.keys(scale)]);
+export const REQUIRED_TOKENS = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.keys(semantic).concat(/* @__PURE__ */ Object.keys(scale)));
 
 /** Tokens the base sheet derives from others; a theme does not set them. */
 export const DERIVED_TOKENS = Object.freeze([

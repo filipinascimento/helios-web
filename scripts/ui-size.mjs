@@ -19,7 +19,16 @@
  *   interface       `src/ui/index.js`, the component library
  *                   (`dist/helios-web-ui.es.js`)
  *   oneControl      a page that imports `HeliosSwitch` and `HeliosScope` alone
- *                   from the built interface entry, as a host's bundler does
+ *                   from the built interface entry, built as a host's bundler
+ *                   builds it: without this package's configuration, with the
+ *                   network library bundled and not left outside, and with
+ *                   the interface files free of side effects, as package.json
+ *                   declares them (`sideEffects`)
+ *   nothingUsed     a page that imports the built interface entry and uses
+ *                   nothing of it, built without that declaration: what the
+ *                   library does at import, which is what the declaration
+ *                   promises. It must be nothing but the import of the
+ *                   network library, or a host pays for parts it never names
  *
  * `legacyInterfaceShare` is not built: it is what the 0.12 interface weighed
  * inside the engine entry, measured the same way before its files were
@@ -55,7 +64,10 @@ const withoutInterface = {
   },
 };
 
-async function measure(name, { entry, plugins = [], shim = false }) {
+// The lines a bundler writes for a package it leaves outside: `import "helios-network";`.
+const OUTSIDE_IMPORT = /^import\s*(["'])[^"']+\1;?\s*$/gm;
+
+async function measure(name, { entry, plugins = [], shim = false, host = null }) {
   const outDir = join(work, name);
   rmSync(outDir, { recursive: true, force: true });
   const result = await build({
@@ -63,6 +75,9 @@ async function measure(name, { entry, plugins = [], shim = false }) {
     mode: 'production',
     logLevel: 'error',
     plugins,
+    // A host's page is not built with this package's configuration. `preserveSymlinks` is what a host needs
+    // when the network library is linked (`npm link`), as it is while both are developed.
+    ...(host ? { configFile: false, resolve: { preserveSymlinks: true } } : {}),
     build: {
       outDir,
       emptyOutDir: true,
@@ -71,7 +86,12 @@ async function measure(name, { entry, plugins = [], shim = false }) {
       // One entry per build, with the settings of the package's ES build (vite.config.js): the modules under
       // `src/ui` go to a file of their own, which the report counts with the entry when the entry imports it.
       lib: { entry, formats: ['es'], fileName: () => 'entry.js' },
-      rollupOptions: { ...(shim ? { shimMissingExports: true, onwarn() {} } : {}) },
+      rollupOptions: {
+        ...(shim ? { shimMissingExports: true, onwarn() {} } : {}),
+        ...(host?.declared ? { treeshake: { moduleSideEffects: (id) => !id.startsWith(host.declared) } } : {}),
+        ...(host?.outside ? { external: host.outside } : {}),
+      },
+      ...(host ? { target: 'esnext' } : {}),
     },
   });
   const chunks = new Map();
@@ -87,8 +107,9 @@ async function measure(name, { entry, plugins = [], shim = false }) {
   };
   visit('entry.js');
   const sizeOf = (fileNames) => {
-    const bytes = Buffer.concat(fileNames.map((fileName) => readFileSync(join(outDir, fileName))));
-    return { bytes: bytes.length, gzip: gzipSync(bytes).length };
+    let bytes = Buffer.concat(fileNames.map((fileName) => readFileSync(join(outDir, fileName))));
+    if (host?.outside) bytes = Buffer.from(bytes.toString('utf8').replace(OUTSIDE_IMPORT, '').trim());
+    return { bytes: bytes.length, gzip: bytes.length ? gzipSync(bytes).length : 0 };
   };
   const onDemand = new Set();
   const defer = (fileName) => {
@@ -117,7 +138,11 @@ writeFileSync(oneControlEntry, [
   'defineElement(HeliosSwitch);',
   '',
 ].join('\n'));
-sizes.oneControl = plain(await measure('one-control', { entry: oneControlEntry }));
+const builtInterface = join(work, 'interface') + sep;
+sizes.oneControl = plain(await measure('one-control', { entry: oneControlEntry, host: { declared: builtInterface } }));
+const nothingUsedEntry = join(work, 'nothing-used.js');
+writeFileSync(nothingUsedEntry, `import ${JSON.stringify(join(work, 'interface', 'entry.js'))};\n`);
+sizes.nothingUsed = plain(await measure('nothing-used', { entry: nothingUsedEntry, host: { outside: ['helios-network'] } }));
 sizes.legacyInterfaceShare = { ...LEGACY_INTERFACE_SHARE };
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
@@ -137,6 +162,11 @@ const budgets = [
     passes: sizes.oneControl.bytes < sizes.interface.bytes * 0.1,
     detail: `${kb(sizes.oneControl.bytes)}, ${percent(sizes.oneControl.bytes, sizes.interface.bytes)}`,
   },
+  {
+    name: 'a page that imports the interface entry and uses nothing keeps nothing of it',
+    passes: sizes.nothingUsed.bytes === 0,
+    detail: `${sizes.nothingUsed.bytes} bytes`,
+  },
 ];
 console.log('');
 for (const budget of budgets) console.log(`${budget.passes ? 'pass' : 'OVER'}  ${budget.name}: ${budget.detail}`);
@@ -149,7 +179,8 @@ if (process.argv.includes('--update')) {
   const moved = [];
   for (const [name, size] of Object.entries(sizes)) {
     const before = baseline.sizes?.[name]?.bytes;
-    if (!before) continue;
+    // `nothingUsed` has a budget of its own, and no size to compare a change with.
+    if (!before || name === 'nothingUsed') continue;
     const change = (size.bytes - before) / before;
     if (Math.abs(change) > (baseline.tolerance ?? TOLERANCE)) moved.push(`${name}: ${kb(before)} to ${kb(size.bytes)} (${(change * 100).toFixed(1)}%)`);
   }

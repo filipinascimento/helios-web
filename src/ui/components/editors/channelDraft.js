@@ -29,7 +29,7 @@ import {
 export const DRAFT_TRANSFORMS = Object.freeze(['linear', 'log', 'log1p', 'logit', 'power', 'percentile']);
 
 /** The conditions of an override, and the operator of the engine's rule (`__ui.op`) each writes. */
-export const OVERRIDE_CONDITIONS = Object.freeze([
+export const OVERRIDE_CONDITIONS = Object.freeze(/* @__PURE__ */ [
   ['=', 'eq'], ['<', 'lt'], ['≤', 'lte'], ['>', 'gt'], ['≥', 'gte'], ['NaN', 'nan'], ['Null', 'nullish'],
 ].map(([condition, op]) => Object.freeze({ condition, op })));
 

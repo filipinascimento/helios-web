@@ -19,7 +19,7 @@ export const CHANNEL_SCOPES = Object.freeze(['node', 'edge', 'label']);
  * The key is the alias a mapper config names (`attributes: 'size'`); the
  * engine resolves it to the internal attribute in `internal`.
  */
-export const NODE_VISUAL_SOURCES = deepFreeze({
+export const NODE_VISUAL_SOURCES = /* @__PURE__ */ deepFreeze({
   color: { type: 'Float', dimension: 4, internal: '_helios_visuals_color' },
   size: { type: 'Float', dimension: 1, internal: '_helios_visuals_size' },
   outline: { type: 'Float', dimension: 1, internal: '_helios_visuals_outline_width' },
@@ -36,6 +36,7 @@ export const LABEL_AUTO_CONTRAST = 'auto-contrast';
 /** The constant value of a node shape that cycles the shapes by node id (`NodeShape.ById`). */
 export const SHAPE_CYCLE = 'by-id';
 
+/* @__NO_SIDE_EFFECTS__ */
 const choices = (key, values) => values.map((value) => ({ value, label: STRINGS_EN[`channel.${key}.${value}`] ?? value }));
 
 const SHAPES = choices('shape', ['circle', 'square', 'diamond', 'triangle', 'cross', 'star', 'wye']);
@@ -89,7 +90,7 @@ const ROWS = {
  * @property {[number, number]} [range] - The output range a new scale of a `number` channel starts with (the 0.12 panel's `suggestRangeForChannel`).
  */
 
-const CHANNELS = deepFreeze(Object.fromEntries(Object.entries(ROWS).map(([scope, rows]) => [
+const CHANNELS = /* @__PURE__ */ deepFreeze(/* @__PURE__ */ Object.fromEntries(/* @__PURE__ */ Object.entries(ROWS).map(([scope, rows]) => [
   scope,
   rows.map(([id, kind, token, fallback, range, list]) => ({
     scope,

@@ -255,7 +255,7 @@ export const MAPPERS_PANEL_SCHEMA = Object.freeze({
     {
       id: 'labels',
       title: 'Labels',
-      items: Object.entries(LABEL_CHANNELS).map(([channel, label]) => ({ key: `mappers.label.${channel}`, label })),
+      items: /* @__PURE__ */ Object.entries(LABEL_CHANNELS).map(([channel, label]) => ({ key: `mappers.label.${channel}`, label })),
     },
   ],
 });
