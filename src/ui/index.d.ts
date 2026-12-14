@@ -9823,14 +9823,16 @@ declare namespace __components_bars_canvasActions {
      * Switches the dimension of the view. The switch moves the camera for a
      * moment; a choice made meanwhile through the same record is applied after
      * it, so one switch runs at a time and the last choice wins. A dimension that
-     * something else chose meanwhile is left as it is.
+     * something else chose meanwhile is left as it is. A call made while a switch
+     * runs settles with that switch, when the view has the last choice: code that
+     * waits for the call can read `helios.mode()` after it.
      * @param {object} helios
      * @param {'2d' | '3d'} mode
      * @param {object} [options]
      * @param {{ wanted?: string | null, switching?: boolean }} [options.state] - A record that is kept between calls: `wanted` and `switching` say what is going on.
      * @param {() => void} [options.changed] - Called when the record changed.
      * @param {object | null} [options.settings] - A settings store: the choice is written to `scene.dimension`, so that it counts as a change of the user.
-     * @returns {Promise<void>} Settles when the switch this call started is over; at once when one was running.
+     * @returns {Promise<void>} Settles when the switch that applies this choice is over: the one this call started, or the one that was running.
      */
     export function switchDimension(helios: object, mode: "2d" | "3d", { state, changed, settings }?: {
         state?: {

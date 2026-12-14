@@ -15,6 +15,7 @@
 - Canvas toolbar: every built-in tool carries its 0.12 name (`data-helios-quick-control`), also while it is hidden.
 - Layout: "Start positions" shows "Current positions" again after a choice was applied, so the same choice (other random positions) can be made again.
 - Scene: the colours of the lights show no opacity field. The renderer reads their red, green and blue.
+- Scene: the mark of "Dimension" pressed while the view is still switching restores the default when the switch is over. Before, the view went back to 2D and the mark stayed. `switchDimension()` called while a switch runs settles with that switch, not at once.
 - Documents: a switch between 2D and 3D (the toolbar, the Scene panel, the command `view.dimension`) is a change of the workspace to keep. Before, the save state stayed "saved" and a reload showed the dimension of the last save.
 - Mapping board: each list is one tab stop from the start (every row button was a stop until the first focus); a draw writes a cable's attributes only when they change. A test measures a scroll with eight cables: one draw a frame, no element created or removed, about half a millisecond a frame (`tests/ui-editors-cords-scroll.spec.js`).
 - Compatibility: sessions and `.zxnet` files written by helios-web 0.12.1 open in the new interface with their network, mapping, camera and panel arrangement. Checked against fixtures written by the 0.12.1 build itself (`tests/fixtures/compat-0.12.1/`, `scripts/ui-compat-fixtures.mjs`, `tests/ui-compat-state.spec.js`).

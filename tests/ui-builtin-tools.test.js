@@ -163,6 +163,19 @@ test('bars-canvas-05: two choices of a dimension in quick succession end in the 
   switchDimension(helios, '2d', { state });
   await back;
   assert.equal(helios.mode(), '2d');
+  // A call made while a switch runs settles when the view has its choice, not before: what waits for it (the
+  // reset of the Scene panel's mark) reads the dimension after it.
+  const started = switchDimension(helios, '3d', { state });
+  let settled = false;
+  const during = switchDimension(helios, '2d', { state }).then(() => { settled = true; });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(settled, false);
+  assert.equal(state.switching, true);
+  await during;
+  assert.equal(helios.mode(), '2d');
+  assert.deepEqual(state, { wanted: null, switching: false });
+  await started;
   await assert.rejects(switchDimension(helios, '4d', { state }), RangeError);
   // The tool: its face is the dimension that was chosen, and it is busy while the switch runs.
   const tool = BUILTIN_TOOLS.find((spec) => spec.id === 'view.dimension');

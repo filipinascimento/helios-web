@@ -11,7 +11,10 @@ async function openStateFixture(page, renderer) {
 
 async function runStateVisualCheck(page, renderer) {
   await openStateFixture(page, renderer);
-  await page.evaluate(() => window.__helios.background('#111'));
+  // Nothing is returned: `background()` returns the instance, and a value returned from the page is copied whole. The
+  // copy holds the WebAssembly memory once for every reference to it, which in a window passes the longest string
+  // JavaScript can make (docs/ui/spec/18_as_built.md, "The test matrix").
+  await page.evaluate(() => { window.__helios.background('#111'); });
 
   const result = await page.evaluate(async () => {
     const helios = window.__helios;
@@ -93,7 +96,7 @@ async function runStateVisualCheck(page, renderer) {
 
 async function runNoStateVisualCheck(page, renderer) {
   await openStateFixture(page, renderer);
-  await page.evaluate(() => window.__helios.background('#111'));
+  await page.evaluate(() => { window.__helios.background('#111'); });
 
   const result = await page.evaluate(async () => {
     const helios = window.__helios;
@@ -214,7 +217,7 @@ for (const renderer of ['webgl', 'webgpu']) {
     const ordinary = await greenChannel();
     await page.evaluate(() => window.__helios.nodeState([0, 1], 'SELECTED', { mode: 'replace' }));
     await expect.poll(greenChannel).toBeLessThan(ordinary - 25);
-    await page.evaluate(() => window.__helios.background('#111'));
+    await page.evaluate(() => { window.__helios.background('#111'); });
     await expect.poll(greenChannel).toBeGreaterThan(ordinary + 25);
     await page.evaluate(() => window.__helios.nodeState([0, 1], 0, { mode: 'replace' }));
     await expect.poll(greenChannel).toBeCloseTo(ordinary, -1);

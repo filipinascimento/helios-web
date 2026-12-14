@@ -356,9 +356,11 @@ export class HeliosSceneView extends HeliosView {
       if (!DIMENSIONS.includes(initial) || shown() === initial) return;
       event.preventDefault();
       if (event.target?.matches?.(':focus')) control.focus();
-      // The switch reports a failure itself. Once the view has the default, the store forgets the choice.
+      // The switch reports a failure itself. Once the view has the default, the store forgets the choice. The tab
+      // is drawn again when the dimension changes, so this row may be gone by then: the view is what has to be
+      // there, since the choice to forget is the store's and not the row's.
       Promise.resolve(control.commit(initial)).then(() => {
-        if (!signal.aborted && this.helios?.mode?.() === initial) this.settings?.reset?.(DIMENSION_KEY);
+        if (this.isConnected && this.helios?.mode?.() === initial) this.settings?.reset?.(DIMENSION_KEY);
       }, () => {});
     }, { signal });
     return row;

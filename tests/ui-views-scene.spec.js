@@ -461,6 +461,32 @@ test.describe('scene view', () => {
     watch.assertClean();
   });
 
+  test('the mark of the dimension pressed while the view is still switching restores the default when the switch is over', async ({ page }) => {
+    const watch = watchPage(page);
+    await openScene(page);
+    const read = () => page.evaluate(() => {
+      const { helios } = window.__ui;
+      const mark = document.querySelector('.helios-mode-switch').closest('helios-setting-row').markElement;
+      return [helios.mode(), helios.states.status('scene.dimension').state, mark.state];
+    });
+    // 3D and back: 2D is a choice now, and the mark shows it.
+    await page.evaluate(async () => {
+      await document.querySelector('.helios-mode-switch').commit('3d');
+      await document.querySelector('.helios-mode-switch').commit('2d');
+    });
+    await expect.poll(read).toEqual(['2d', 'changed', 'changed']);
+    // 3D again, and the mark at once: the camera is still moving, and the tab is drawn again when it arrives.
+    await page.evaluate(() => {
+      const control = document.querySelector('.helios-mode-switch');
+      control.commit('3d');
+      control.closest('helios-setting-row').markElement.click();
+    });
+    await expect.poll(read).toEqual(['2d', 'default', 'default']);
+    await frames(page, 6);
+    expect(await read()).toEqual(['2d', 'default', 'default']);
+    watch.assertClean();
+  });
+
   test('the colours of the lights show no opacity, which the renderer does not read; a colour set through the field keeps its fourth component', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openScene(page, { mode: '3d' });
