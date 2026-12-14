@@ -128,7 +128,8 @@ const ui = new HeliosUI({
 
 - A panel whose `requires` names a missing capability other than `network` has no button. Panels that need a network are disabled while there is none.
 - `actions` is a list of `{ id, command, icon, iconPath, label, shortLabel, requires }`. `RAIL_ACTIONS` is the default list (open and save network); pass `[...RAIL_ACTIONS, mine]` to add one.
-- Pressing a button dispatches `helios-rail-select` (`{ kind, id, tab, spec }`, cancelable) and then runs `panel.open`, the action's command, or `arrange.open`. Cancel the event to show panels somewhere else.
+- Pressing a button dispatches `helios-rail-select` (`{ kind, id, tab, spec }`, cancelable) and then runs `panel.open` with `focus: true`, the action's command, or `arrange.open`. Cancel the event to show panels somewhere else.
+- Keyboard focus follows the panel: a panel opened from the rail takes it (its selected tab, which a screen reader says with the panel's name); a panel that is closed while it has focus gives it back to its button in the rail; a panel opened from inside another in its place (Enter on a row of the data table opens the Inspector) takes it.
 - The fold button writes the settings key `ui.rail.expanded`; the command `rail.toggle` does the same. `helios-rail-toggle` reports `{ expanded }`.
 - The workspace switch (see [Documents](documents.md#the-workspace-switch-list-and-manage-dialog)) stands in the rail while the workspace has documents.
 
@@ -222,7 +223,7 @@ ui.commands.refresh();                     // ask buttons to read `enabled` agai
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
-| `panel.open` | | Opens a panel: the argument is an id, or `{ id, tab }`. |
+| `panel.open` | | Opens a panel: the argument is an id, or `{ id, tab, focus }`. With `focus: true` keyboard focus moves into the panel. |
 | `panel.next`, `panel.previous` | F6, Shift+F6 | Moves the focus to the next or previous open panel. |
 | `arrange.open`, `arrange.reset`, `arrange.undo` | | The "Arrange workspace" dialog; reset; undo the last arrangement. |
 | `rail.toggle` | | Expands or collapses the rail. |
@@ -290,7 +291,7 @@ ui.menus.open(button, [
 
 Without a document model the workspace asks the engine's questions before a network replaces work that is not synced: it registers `helios.setHostHooks({ confirmNetworkLoad, confirmUnsyncedSession })` when it is built and releases them in `destroy()`, and the command `network.open` asks the same "Open Network" before its file chooser. With a document model nothing is asked: an opened network becomes a new document, and so does a file dropped on the canvas (the hook `openNetworkFile`). The Workspace view then also shows the session's "Auto sync network persistence" switch, its sync status and "Sync now" (see [documents](documents.md)); with documents, "Keep a local recovery draft" turns the engine's own autosave off and on.
 
-One notice is shown at a time; a notice with the `id` of the one shown changes it in place. `kind` is `'info'`, `'success'`, `'warning'` or `'error'`. One modal dialog is shown at a time. Dialogs, menus and notices use the classes registered as `dialog`, `menu` and `notice`; replace one with `ui.components.set(role, Class)`.
+One notice is shown at a time; a notice with the `id` of the one shown changes it in place. `kind` is `'info'`, `'success'`, `'warning'` or `'error'`. A notice is a polite live region (`status`), an error an `alert`, so a screen reader says it without moving the focus. A confirmation with `danger: true` is an `alertdialog`; every confirmation is described by its message. One modal dialog is shown at a time. Dialogs, menus and notices use the classes registered as `dialog`, `menu` and `notice`; replace one with `ui.components.set(role, Class)`.
 
 ## Layout modes
 

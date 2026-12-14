@@ -2016,6 +2016,7 @@ declare namespace __core_strings_en {
         'control.reset': "Reset {label}";
         'control.unknownKey': "Unknown setting";
         'mark.restore': "Restore the default";
+        'mark.restoreNamed': "Restore the default of {name}";
         'mark.restoreScope': "Restore the defaults of {name}";
         'mark.restoreAll': "Restore the defaults";
         'mark.hint': "Changed from the default · Restore the default";
@@ -4644,8 +4645,10 @@ declare namespace __components_controls_HeliosCheckList {
      * With `counts`, each row ends with a number: how many elements have that
      * choice (the rule builder shows the count of each category). With
      * `summary`, a line above the rows says how many are checked ("3 of 12
-     * selected", "All 12 selected") and has the buttons All and None. A change of
-     * the counts patches the rows whose count changed.
+     * selected", "All 12 selected") and has the buttons All and None; the line
+     * is a polite live region (role `status`), so a screen reader says the new
+     * count after a box is checked. A change of the counts patches the rows whose
+     * count changed.
      *
      * @public
      * @fires input - `{ value, key }`
@@ -5091,7 +5094,7 @@ declare namespace __components_settings_HeliosSettingMark {
         scope: boolean;
         /** Several keys or prefixes to cover, instead of `key`. */
         keys: unknown[] | null;
-        /** What a scope mark covers, for its name and its confirmation: "Shading". */
+        /** What the mark restores, for its name: the setting of a row's mark ("Node size", which its row sets), or what a scope mark covers, also for its confirmation ("Shading"). */
         name: string;
         /** `'default'`, `'changed'` or `'partial'`. Follows the store; set it by hand when there is none. */
         state: "default" | "changed" | "partial";
@@ -9605,8 +9608,9 @@ declare namespace __components_bars_HeliosNavigationRail {
      * can be used from the capabilities: one that requires a missing capability
      * has no button, and while the instance has no network every panel but
      * `workspace` is disabled. Pressing a button dispatches
-     * `helios-rail-select`, and then runs a command of the scope (`panel.open`,
-     * the command of an action, `arrange.open`). A host that keeps its panels
+     * `helios-rail-select`, and then runs a command of the scope (`panel.open`
+     * with `focus: true`, so that keyboard focus moves into the panel; the
+     * command of an action; `arrange.open`). A host that keeps its panels
      * somewhere else listens to the event, and cancels it to do the work itself.
      *
      * Whether the rail shows names is the settings key `ui.rail.expanded` of the
@@ -14098,7 +14102,7 @@ declare namespace __components_windows_HeliosDialog {
          * @param {string} [options.message]
          * @param {string} [options.confirmLabel] - Default: "OK".
          * @param {string} [options.cancelLabel] - Default: "Cancel".
-         * @param {boolean} [options.danger=false] - For a confirmation that destroys: the confirming action is drawn as dangerous and focus starts on Cancel.
+         * @param {boolean} [options.danger=false] - For a confirmation that destroys: the confirming action is drawn as dangerous and focus starts on Cancel. The dialog has the role `alertdialog`, so a screen reader says it with its message at once.
          * @returns {Promise<boolean>} `true` for the confirming action; `false` for Cancel, Escape, the close button, a press outside, and when the scope is removed.
          */
         static confirm(scope: Element, { heading, message, confirmLabel, cancelLabel, danger }?: {
@@ -17141,8 +17145,9 @@ declare namespace __components_docks_PanelPresenter {
          * @param {boolean} [options.arrangeable=true] - `false`: the user cannot move or resize the windows, or drag a panel. Also a property.
          * @param {HTMLElement | null} [options.area] - The canvas area: what is between the rows. A dragged panel docks near its edges. Default: `host`.
          * @param {boolean} [options.drag=true] - `false`: panels are not dragged between docks; a window still moves by itself.
+         * @param {(key: string) => boolean} [options.focusLost] - Called when a panel that held keyboard focus closed and no other panel is focused: gives focus to what opened the panel (the button of the navigation rail) and returns whether it did.
          */
-        constructor({ host, model, docks, ends, sheet, panelClass, windowClass, create, arrangeable, area, drag }: {
+        constructor({ host, model, docks, ends, sheet, panelClass, windowClass, create, arrangeable, area, drag, focusLost }: {
             host: HTMLElement;
             model: __components_docks_ArrangementModel.ArrangementModel;
             docks?: {
@@ -17162,6 +17167,7 @@ declare namespace __components_docks_PanelPresenter {
             arrangeable?: boolean | undefined;
             area?: HTMLElement | null | undefined;
             drag?: boolean | undefined;
+            focusLost?: ((key: string) => boolean) | undefined;
         });
         /** The arrangement the presenter shows. @returns {import('./ArrangementModel.js').ArrangementModel} */
         get model(): __components_docks_ArrangementModel.ArrangementModel;

@@ -6,6 +6,7 @@ import { createElement } from '../../core/HeliosElement.js';
 import { contextOf, provide } from '../../core/context.js';
 import { OverlayLayer } from '../../core/overlay.js';
 import { firstFocusable, returnFocus } from '../../core/focus.js';
+import { nextUid } from '../../core/ids.js';
 import { resolveString } from '../../core/strings.js';
 import { attachScrollHints } from '../surfaces/scrollHints.js';
 import { dialogStyles } from './HeliosDialog.styles.js';
@@ -75,19 +76,23 @@ export class HeliosDialog extends HeliosSurface {
    * @param {string} [options.message]
    * @param {string} [options.confirmLabel] - Default: "OK".
    * @param {string} [options.cancelLabel] - Default: "Cancel".
-   * @param {boolean} [options.danger=false] - For a confirmation that destroys: the confirming action is drawn as dangerous and focus starts on Cancel.
+   * @param {boolean} [options.danger=false] - For a confirmation that destroys: the confirming action is drawn as dangerous and focus starts on Cancel. The dialog has the role `alertdialog`, so a screen reader says it with its message at once.
    * @returns {Promise<boolean>} `true` for the confirming action; `false` for Cancel, Escape, the close button, a press outside, and when the scope is removed.
    */
   static confirm(scope, { heading = '', message = '', confirmLabel = '', cancelLabel = '', danger = false } = {}) {
     const strings = contextOf(scope, 'strings');
+    const text = message ? createElement(scope.ownerDocument, 'p', { class: 'helios-dialog__message', text: message, attrs: { id: nextUid('helios-dialog-message') } }) : null;
     const dialog = this.open(scope, {
       heading,
-      body: message ? createElement(scope.ownerDocument, 'p', { class: 'helios-dialog__message', text: message }) : null,
+      body: text,
       actions: [
         { id: 'cancel', label: cancelLabel || resolveString(strings, 'action.cancel'), value: false, autofocus: danger },
         { id: 'confirm', label: confirmLabel || resolveString(strings, 'action.ok'), value: true, variant: danger ? 'danger' : 'primary', autofocus: !danger },
       ],
     });
+    // The message is the description; a confirmation that destroys interrupts as an alert dialog.
+    if (text) dialog.dialogElement.setAttribute('aria-describedby', text.id);
+    if (danger) dialog.dialogElement.setAttribute('role', 'alertdialog');
     return dialog.closed.then((value) => value === true);
   }
 

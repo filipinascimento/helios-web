@@ -157,6 +157,8 @@ test.describe('windows: dialog', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { level: 2, name: 'Restore defaults' })).toBeVisible();
     await expect(dialog.getByText('Restore 12 settings in Shading to their defaults?')).toBeVisible();
+    // A confirmation is described by its message.
+    await expect(dialog).toHaveAccessibleDescription('Restore 12 settings in Shading to their defaults?');
     await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeVisible();
     const measures = await box(page).evaluate((node) => {
       const style = getComputedStyle(node);
@@ -276,6 +278,9 @@ test.describe('windows: dialog', () => {
 
     await openGallery(page, { component: 'dialog', state: 'danger' });
     await opener(page).click();
+    // A confirmation that destroys is an alert dialog; one that does not is a dialog.
+    await expect(page.getByRole('alertdialog')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveAttribute('data-variant', 'danger');
     // Enter on Cancel cancels.

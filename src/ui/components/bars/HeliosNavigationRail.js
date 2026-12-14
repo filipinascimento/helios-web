@@ -83,8 +83,9 @@ function arrange(parent, wanted) {
  * can be used from the capabilities: one that requires a missing capability
  * has no button, and while the instance has no network every panel but
  * `workspace` is disabled. Pressing a button dispatches
- * `helios-rail-select`, and then runs a command of the scope (`panel.open`,
- * the command of an action, `arrange.open`). A host that keeps its panels
+ * `helios-rail-select`, and then runs a command of the scope (`panel.open`
+ * with `focus: true`, so that keyboard focus moves into the panel; the
+ * command of an action; `arrange.open`). A host that keeps its panels
  * somewhere else listens to the event, and cancels it to do the work itself.
  *
  * Whether the rail shows names is the settings key `ui.rail.expanded` of the
@@ -184,7 +185,9 @@ export class HeliosNavigationRail extends HeliosBar {
     this.#fold = this.el('button', { class: 'helios-navigation-rail__fold', type: 'button', 'aria-expanded': 'false' }, this.#foldIcon);
     this.#brand = this.el('div', { class: 'helios-navigation-rail__brand' }, this.#mark, this.#word, this.#fold);
     this.#switch = this.el('div', { class: 'helios-navigation-rail__switch', hidden: true });
-    this.#scroll = this.el('div', { class: 'helios-navigation-rail__scroll', role: 'presentation' });
+    // Not a tab stop of its own: a browser makes a scrolling box whose buttons are all -1 (the toolbar's roving
+    // focus) focusable, as a nameless group that reads every label. The arrow keys bring a button into view.
+    this.#scroll = this.el('div', { class: 'helios-navigation-rail__scroll', role: 'presentation', attrs: { tabindex: '-1' } });
     this.#tools = this.el('div', { class: 'helios-navigation-rail__tools', role: 'toolbar' }, this.#scroll);
     this.#arrangeLabel = this.el('span', { class: 'helios-navigation-rail__arrange-label' });
     this.#arrange = this.el('button', { class: 'helios-navigation-rail__arrange', type: 'button' },
@@ -614,7 +617,8 @@ export class HeliosNavigationRail extends HeliosBar {
     const spec = this.#panels.get(id)?.spec ?? null;
     if (!spec) return;
     const tab = typeof spec.openTab === 'string' && spec.openTab ? spec.openTab : null;
-    this.#select({ kind: 'panel', id, tab, spec, command: 'panel.open', argument: tab ? { id, tab } : { id } });
+    // Keyboard focus follows into the panel, which a screen reader then names.
+    this.#select({ kind: 'panel', id, tab, spec, command: 'panel.open', argument: tab ? { id, tab, focus: true } : { id, focus: true } });
   }
 
   #runAction(id) {

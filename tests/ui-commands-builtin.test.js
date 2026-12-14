@@ -165,10 +165,19 @@ test('the arrangement and panel commands call the workspace', async () => {
   await commands.run('panel.open', { id: 'inspect', tab: 'inspect', pin: true });
   await commands.run('panel.open', 'data');
   assert.deepEqual(workspace.calls.splice(0), [['open', 'inspect', { tab: 'inspect', pin: true }], ['open', 'data', {}]]);
+  // `focus: true` (the rail asks for it) moves keyboard focus into the panel once it is drawn; `focus` is not an option of `open`.
+  const focused = [];
+  const panel = { isConnected: true, updateComplete: Promise.resolve(), focusPanel: () => focused.push('scene') };
+  const open = workspace.open;
+  workspace.open = (id, options) => { open.call(workspace, id, options); return panel; };
+  await commands.run('panel.open', { id: 'scene', focus: true });
+  await commands.run('panel.open', { id: 'scene' });
+  workspace.open = open;
+  assert.deepEqual([workspace.calls.splice(0), focused], [[['open', 'scene', {}], ['open', 'scene', {}]], ['scene']]);
   // A command that fails tells who listens for errors, and rejects.
   const failed = [];
   commands.onError((error, spec) => failed.push(spec.id));
-  await assert.rejects(commands.run('panel.open'), /takes \{ id, tab \}/);
+  await assert.rejects(commands.run('panel.open'), /takes \{ id, tab, focus \}/);
   assert.deepEqual(failed, ['panel.open']);
   // The panel cycle needs an open panel.
   assert.deepEqual([commands.enabled('panel.next'), commands.enabled('panel.previous')], [false, false]);

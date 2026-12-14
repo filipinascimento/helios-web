@@ -439,9 +439,12 @@ export class HeliosStatusBar extends HeliosBar {
       else setIcon(this.#saveIcon.firstChild, shape, { icons });
       this.#saveShape = shape;
     }
-    // The tooltip says more than the name: the overlay layer of the scope shows it.
-    set('data-helios-tooltip', this.#saveHint(state));
+    // The tooltip says more than the name: the overlay layer of the scope shows it. It is the description too, so
+    // that a screen reader hears the state with the name ("Save workspace, button, Unsaved changes").
+    const hint = this.#saveHint(state);
+    set('data-helios-tooltip', hint);
     set('data-helios-tooltip-kind', 'hint');
+    set('aria-description', hint);
   }
 
   // What the tooltip of the save item says, with the shortcut of the command.

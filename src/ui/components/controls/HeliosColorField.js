@@ -46,7 +46,7 @@ export class HeliosColorField extends HeliosControl {
   renderControl() {
     this.#color = this.el('span', { class: 'helios-color-field__color' });
     this.#native = this.el('input', { class: 'helios-color-field__native', attrs: { type: 'color', tabindex: '-1', 'aria-hidden': 'true' } });
-    this.#swatch = this.el('button', { class: 'helios-color-field__swatch', attrs: { type: 'button' } }, this.#color, this.#native);
+    this.#swatch = this.el('button', { class: 'helios-color-field__swatch', attrs: { type: 'button', id: this.uid('swatch') } }, this.#color, this.#native);
     this.#alpha = this.el(HeliosNumberField, { embedded: true, min: 0, max: 1, step: 0.01 });
     this.#alpha.classList.add('helios-color-field__alpha');
     this.#chips = this.el('span', { class: 'helios-color-field__swatches' });
@@ -108,8 +108,14 @@ export class HeliosColorField extends HeliosControl {
     this.#color.style.setProperty('--h-color', `rgb(${Math.round(color.r * 255)} ${Math.round(color.g * 255)} ${Math.round(color.b * 255)} / ${color.a})`);
     this.#swatch.toggleAttribute('data-translucent', color.a < 1);
     this.#swatch.disabled = blocked;
-    if (this.labelledBy) this.#swatch.setAttribute('aria-labelledby', this.labelledBy);
-    else this.#swatch.setAttribute('aria-label', label ? this.t('color.name', { label, value: hex }) : hex);
+    // The name is "{label}, {hex}" (03, section 13). A row's label names the swatch, and the swatch adds its colour.
+    if (this.labelledBy) {
+      this.#swatch.setAttribute('aria-labelledby', `${this.labelledBy} ${this.#swatch.id}`);
+      this.#swatch.setAttribute('aria-label', hex);
+    } else {
+      this.#swatch.removeAttribute('aria-labelledby');
+      this.#swatch.setAttribute('aria-label', label ? this.t('color.name', { label, value: hex }) : hex);
+    }
     if (this.hintText) this.#swatch.setAttribute('aria-description', this.hintText);
     else this.#swatch.removeAttribute('aria-description');
     if (this.#native.value !== hex) this.#native.value = hex;

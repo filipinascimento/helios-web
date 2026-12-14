@@ -302,6 +302,13 @@ export class HeliosWorkspace extends HeliosElement {
       area: this.#frame?.area ?? null,
       create: typeof this.panelFactory === 'function' ? (id) => this.panelFactory(id) : null,
       arrangeable: this.arrangeable,
+      // A panel that had keyboard focus closed: focus goes back to its button in the rail.
+      focusLost: (key) => {
+        const button = this.navigationRail?.panelButton(key) ?? null;
+        if (!button?.isConnected || button.disabled) return false;
+        button.focus();
+        return activeElementOf(this) === button;
+      },
     });
     this.#applyLayout(this.#layout.state);
     this.#bindStore();

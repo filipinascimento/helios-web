@@ -83,7 +83,8 @@ export class HeliosBar extends HeliosElement {
   render() {
     const own = [...this.childNodes];
     this.classList.add('helios-bar');
-    this.#track = this.el('div', { class: 'helios-bar__track', role: 'presentation' });
+    // Not a tab stop of its own when it scrolls (Firefox, and Chromium when its items are all -1): the items are.
+    this.#track = this.el('div', { class: 'helios-bar__track', role: 'presentation', attrs: { tabindex: '-1' } });
     this.append(this.#track);
     if (own.length) this.#track.append(...own);
     const items = this.renderItems();

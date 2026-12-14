@@ -181,9 +181,15 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
     },
     'panel.open': {
       run: (argument) => {
-        const { id, ...options } = typeof argument === 'string' ? { id: argument } : (argument ?? {});
-        if (typeof id !== 'string' || !id) throw new TypeError('Helios UI: the command "panel.open" takes { id, tab } or the id of a panel.');
-        workspace.open(id, options);
+        const { id, focus = false, ...options } = typeof argument === 'string' ? { id: argument } : (argument ?? {});
+        if (typeof id !== 'string' || !id) throw new TypeError('Helios UI: the command "panel.open" takes { id, tab, focus } or the id of a panel.');
+        const panel = workspace.open(id, options);
+        // `focus`: keyboard focus moves into the panel, as when the user pressed its button in the rail.
+        if (focus !== true || !panel) return undefined;
+        // Once the panel and its tab bar are drawn, so that the selected tab takes it.
+        return Promise.resolve(panel.updateComplete).then(() => panel.tabBar?.updateComplete).then(() => {
+          if (panel.isConnected) panel.focusPanel();
+        });
       },
     },
     'panel.next': { enabled: () => model().openKeys().length > 0, run: () => { workspace.focusNextPanel(1); } },

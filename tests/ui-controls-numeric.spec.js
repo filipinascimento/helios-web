@@ -190,10 +190,20 @@ test.describe('controls: number field', () => {
     await record(page);
     const field = page.getByRole('spinbutton', { name: 'Semantic zoom exponent' });
     await field.fill('abc');
+    // While the text is not a number the field is invalid (its border and aria-invalid); an empty field is not.
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
     await page.keyboard.press('Enter');
     await expect(field).toHaveValue('0.5');
+    await expect(field).not.toHaveAttribute('aria-invalid');
     expect(await events(page)).toEqual([]);
     expect(await value(page)).toBe(0.5);
+    await field.fill('');
+    await expect(field).not.toHaveAttribute('aria-invalid');
+    await page.keyboard.type('0.7x');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await page.keyboard.press('Escape');
+    await expect(field).not.toHaveAttribute('aria-invalid');
+    await expect(field).toHaveValue('0.5');
   });
 
   test('controls-number-03: typing 0.6 and Enter commits 0.6 and marks the key changed', async ({ page }) => {

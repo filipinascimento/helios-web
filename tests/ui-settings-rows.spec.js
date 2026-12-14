@@ -134,6 +134,8 @@ test.describe('settings: row', () => {
     const mark = page.locator('.helios-setting-mark');
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('data-state', 'changed');
+    // It says which setting it restores, so that the marks of one panel are told apart.
+    await expect(mark).toHaveAccessibleName('Restore the default of Diffuse intensity');
     await mark.click();
     expect(await page.evaluate(() => window.__ui.element.controlElement.value)).toBe(0.5);
     await expect(mark).toBeHidden();

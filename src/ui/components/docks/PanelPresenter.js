@@ -7,6 +7,7 @@
  */
 import { createElement } from '../../core/HeliosElement.js';
 import { resolvePanel } from '../../core/panelSpec.js';
+import { activeElementOf } from '../../core/focus.js';
 import { clearExplicit, isExplicit, setInternal } from '../../core/properties.js';
 import { HeliosPanel } from '../surfaces/HeliosPanel.js';
 import { HeliosWindow } from '../windows/HeliosWindow.js';
@@ -53,6 +54,7 @@ export class PanelPresenter {
   #panelClass;
   #windowClass;
   #create;
+  #focusLost;
   #area;
   #drag = null;
   #arrangeable = true;
@@ -85,8 +87,9 @@ export class PanelPresenter {
    * @param {boolean} [options.arrangeable=true] - `false`: the user cannot move or resize the windows, or drag a panel. Also a property.
    * @param {HTMLElement | null} [options.area] - The canvas area: what is between the rows. A dragged panel docks near its edges. Default: `host`.
    * @param {boolean} [options.drag=true] - `false`: panels are not dragged between docks; a window still moves by itself.
+   * @param {(key: string) => boolean} [options.focusLost] - Called when a panel that held keyboard focus closed and no other panel is focused: gives focus to what opened the panel (the button of the navigation rail) and returns whether it did.
    */
-  constructor({ host, model, docks = null, ends = null, sheet = null, panelClass = HeliosPanel, windowClass = HeliosWindow, create = null, arrangeable = true, area = null, drag = true }) {
+  constructor({ host, model, docks = null, ends = null, sheet = null, panelClass = HeliosPanel, windowClass = HeliosWindow, create = null, arrangeable = true, area = null, drag = true, focusLost = null }) {
     this.#host = host;
     this.#model = model;
     this.#docks = docks;
@@ -95,6 +98,7 @@ export class PanelPresenter {
     this.#panelClass = panelClass;
     this.#windowClass = windowClass;
     this.#create = typeof create === 'function' ? create : null;
+    this.#focusLost = typeof focusLost === 'function' ? focusLost : null;
     this.#arrangeable = arrangeable !== false;
     this.#area = area ?? host;
     this.#listen();
@@ -455,12 +459,14 @@ export class PanelPresenter {
   #sync(change) {
     if (this.#destroyed) return;
     this.#applying = true;
+    let lost = null;
     try {
-      this.#place();
+      lost = this.#place();
       this.#syncFrame();
     } finally {
       this.#applying = false;
     }
+    if (lost) this.#giveFocus(lost, change?.operation === 'open');
     if (change?.operation === 'open' && change.keys.length) this.#revealSoon(change.keys[0]);
   }
 
@@ -471,9 +477,14 @@ export class PanelPresenter {
     const sheet = this.#sheet;
     const phone = this.#phone && Boolean(sheet);
 
-    // A panel that closed leaves the page; the window it floated in closes when its panel is gone.
+    // A panel that closed leaves the page; the window it floated in closes when its panel is gone. Keyboard focus
+    // inside it would fall to the page: it is given on below.
+    const active = activeElementOf(this.#host);
+    let lost = null;
     for (const key of [...this.#panels.keys()]) {
-      if (!model.isOpen(key)) this.#withdraw(key);
+      if (model.isOpen(key)) continue;
+      if (!lost && active && this.#panels.get(key).contains(active)) lost = key;
+      this.#withdraw(key);
     }
     // A mounted panel that was closed, or that the arrangement placed in a dock, gave up its place in the host's layout.
     for (const key of [...this.#targets.keys()]) {
@@ -531,6 +542,25 @@ export class PanelPresenter {
     }
     for (const [key, panel] of this.#panels) panel.markFocused(key === focus);
     this.#lendSections();
+    return lost;
+  }
+
+  // Focus was in a panel that closed. A panel opened from inside it in its place (Enter on a row of the data table
+  // opens the Inspector) takes it; a panel that was closed gives it back to what opened it, else to the focused
+  // panel. Only while nothing else took it.
+  #giveFocus(key, opened) {
+    const doc = this.#host.ownerDocument;
+    const fell = () => {
+      const active = activeElementOf(this.#host);
+      return !active || active === doc.body || active === doc.documentElement;
+    };
+    if (!fell()) return;
+    if (!opened && this.#focusLost?.(key)) return;
+    const next = this.#panels.get(this.#model.state.focus) ?? null;
+    if (!next) return;
+    Promise.resolve(next.updateComplete).then(() => next.tabBar?.updateComplete).then(() => {
+      if (!this.#destroyed && fell() && this.#panels.get(next.panelId) === next) next.focusPanel();
+    });
   }
 
   // One element, two homes: a section that is open as a panel shows the group its owner drew, while the

@@ -166,6 +166,8 @@ test.describe('HeliosInspectorGrid', () => {
     await field.fill('7');
     await field.press('Enter');
     await expect.poll(() => field.evaluate((input) => input.validationMessage)).toBe('score is locked');
+    // A screen reader finds the message as the description of the invalid field.
+    await expect(field).toHaveAccessibleDescription('score is locked');
     expect(await page.evaluate(() => window.__heard)).toEqual([['helios-edit-error', 'score', 'score is locked']]);
     // Nothing was written after the error.
     expect(await page.evaluate(() => window.__writes.length)).toBe(2);
@@ -176,6 +178,7 @@ test.describe('HeliosInspectorGrid', () => {
     // The next input clears the message.
     await field.press('8');
     expect(await field.evaluate((input) => input.validationMessage)).toBe('');
+    await expect(field).toHaveAccessibleDescription('');
     watch.assertClean();
   });
 

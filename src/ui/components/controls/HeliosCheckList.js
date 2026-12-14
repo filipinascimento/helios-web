@@ -14,8 +14,10 @@ const countText = (count) => (typeof count === 'number' && Number.isFinite(count
  * With `counts`, each row ends with a number: how many elements have that
  * choice (the rule builder shows the count of each category). With
  * `summary`, a line above the rows says how many are checked ("3 of 12
- * selected", "All 12 selected") and has the buttons All and None. A change of
- * the counts patches the rows whose count changed.
+ * selected", "All 12 selected") and has the buttons All and None; the line
+ * is a polite live region (role `status`), so a screen reader says the new
+ * count after a box is checked. A change of the counts patches the rows whose
+ * count changed.
  *
  * @public
  * @fires input - `{ value, key }`
@@ -81,7 +83,8 @@ export class HeliosCheckList extends HeliosControl {
 
   renderControl() {
     this.setAttribute('role', 'group');
-    this.#summaryText = this.el('span', { class: 'helios-check-list__summary' });
+    // A polite live region: a box checked with Space, All or None changes the count away from the focus.
+    this.#summaryText = this.el('span', { class: 'helios-check-list__summary', role: 'status' });
     this.#selectAll = this.el(HeliosButton, { class: 'helios-check-list__bulk', variant: 'quiet' });
     this.#selectNone = this.el(HeliosButton, { class: 'helios-check-list__bulk', variant: 'quiet' });
     this.#head = this.el('div', { class: 'helios-check-list__head' },

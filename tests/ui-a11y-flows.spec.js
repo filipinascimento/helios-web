@@ -1,0 +1,546 @@
+// The screen-reader pass over the main flows (plan, phase 11, item 2; docs/ui/spec/16_testing.md, section 7, and
+// docs/ui/spec/reference/screen-reader-script.md). Each flow is driven with the keyboard alone on the studio preset
+// over a real instance, and records what a screen reader is given at each step: what has focus, read from
+// Chromium's own accessibility tree (CDP), and what live regions say (tests/ui-a11y-speech.js). A test asserts the
+// lines that matter and that no step left a problem: a control with no name, focus left on the page, two controls
+// of one named region with one role and name.
+//
+// Set A11Y_PRINT=1 to print each transcript. The tree is Chromium's: the flows skip in WebKit and Firefox, where
+// the last describe block checks what needs no tree (focus, live regions, names) with the same keys.
+import { test, expect } from '@playwright/test';
+import { watchPage } from './ui-helpers.js';
+import { listen } from './ui-a11y-speech.js';
+
+const TREE = 'reads Chromium\'s accessibility tree';
+
+// The engine with a network of 12 nodes that has a category (`kind`) and a number (`Degree`), and the studio preset
+// over it, with documents in memory. `window.__shell` is the interface.
+async function openStudio(page, { width = 1280, height = 720 } = {}) {
+  await page.setViewportSize({ width, height });
+  await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+  await page.waitForFunction(() => window.__ui?.ready === true);
+  await page.evaluate(([width, height]) => window.__ui.create({}, { width, height }), [width, height]);
+  await page.evaluate(async () => {
+    const { lib, helios, AttributeType } = window.__ui;
+    const network = helios.network;
+    network.defineNodeAttribute('kind', AttributeType.String, 1);
+    ['west', 'east', 'west', 'north', 'east', 'west', 'south', 'north', 'west', 'east', 'south', 'west']
+      .forEach((kind, id) => network.setNodeStringAttribute('kind', id, kind));
+    network.categorizeNodeAttribute('kind');
+    network.defineNodeAttribute('Degree', AttributeType.Float, 1);
+    network.defineEdgeAttribute('Weight', AttributeType.Float, 1);
+    network.withBufferAccess(() => {
+      network.getNodeAttributeBuffer('Degree').view.set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      const weight = network.getEdgeAttributeBuffer('Weight').view;
+      for (let id = 0; id < 12; id += 1) weight[id] = 0.5 + id * 0.25;
+    });
+    const ui = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false, drafts: false } });
+    window.__shell = ui;
+    await ui.ready;
+  });
+}
+
+// The engine may warn about things that are not the interface's.
+function expectQuiet(watch) {
+  const browserNote = (text) => text.startsWith('[.WebGL-') || text.includes('GPU stall due to ReadPixels') || text.includes('scroll-linked positioning effect');
+  expect(watch.warnings.filter((text) => !browserNote(text))).toEqual([]);
+  watch.assertClean();
+}
+
+// The listener of the running test: its transcript is kept with the test, passed or failed, and printed when asked.
+let heard = null;
+async function listenTo(page, options) {
+  heard = await listen(page, options);
+  return heard;
+}
+function keep(say) {
+  const title = test.info().title.replace(/[^\w]+/g, '-').slice(0, 60);
+  test.info().attachments.push({ name: `${title}.txt`, contentType: 'text/plain', body: Buffer.from(say.toString()) });
+  if (process.env.A11Y_PRINT) console.log(`\n=== ${test.info().title}\n${say.toString()}\nproblems: ${JSON.stringify(say.problems)}`);
+}
+test.afterEach(() => {
+  if (heard) keep(heard);
+  heard = null;
+});
+
+const matches = (line, target) => (typeof target === 'string' ? line.includes(target) : target.test(line));
+
+// Presses a key until the focused node reads as `target`; fails after `max` presses.
+async function pressUntil(say, key, target, max = 40) {
+  for (let count = 0; count < max; count += 1) {
+    await say.press(key);
+    if (matches(say.focusLine, target)) return;
+  }
+  throw new Error(`${key} did not reach ${target}; last: ${say.focusLine}`);
+}
+
+// From anywhere in the workspace: back to the rail's toolbar with Shift+Tab, then along it to a panel's button,
+// and Enter, which moves focus into the panel.
+async function openFromRail(say, name, { until } = {}) {
+  const railButton = /^button "(Workspace|Network data|Inspect & select|Analyze|Mapping & style|Layout|Scene & effects|Export)"/;
+  if (!railButton.test(say.focusLine)) await pressUntil(say, 'Shift+Tab', railButton);
+  if (!say.focusLine.startsWith(`button "${name}"`)) await pressUntil(say, 'ArrowDown', `button "${name}"`, 12);
+  return say.press('Enter', { until: until ?? `enter region "${name}"` });
+}
+
+// The lines of a step after the step heading.
+const linesOf = (say, from) => say.lines.slice(from);
+
+test.describe('what a screen reader is given on the main flows', () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  test('1. start-up and the navigation rail: reaching it, moving in it, opening a panel and its tabs, closing it', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    // What a rotor lists: the landmarks, the open panel as a region named by its title, and its heading.
+    const outline = await say.outline();
+    expect(outline).toEqual(expect.arrayContaining(['navigation "Workspace navigation"', 'toolbar "Workspace tools"', 'toolbar "Canvas tools"', 'region "Workspace"', 'heading 2 "Workspace"']));
+
+    expect(await say.press('Tab')).toEqual(['enter navigation "Workspace navigation"', 'button "Expand navigation", collapsed']);
+    expect(await say.press('Tab')).toEqual(['button "Manage workspaces · Untitled workspace", collapsed, has popup dialog']);
+    // The panel buttons are one stop; the one of the focused panel is current.
+    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Workspace", current']);
+    expect(await say.press('ArrowDown')).toEqual(['button "Network data"']);
+    expect(await say.press('ArrowDown')).toEqual(['button "Inspect & select"']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Network data"']);
+    // Enter opens the panel, and focus follows into it: the region, the tab list and the selected tab are said.
+    const opened = await say.press('Enter', { until: 'tab "Network"' });
+    expect(opened).toEqual(['enter group "Right dock"', 'enter region "Network data"', 'enter tablist "Network data"', 'tab "Network", selected, 1 of 4']);
+    expect(await say.press('ArrowRight')).toEqual(['tab "Nodes", selected, 2 of 4']);
+    // The tab panel is named by its tab.
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Nodes"', 'searchbox "Find by ID"']);
+    expect(await say.press('Shift+Tab')).toEqual(['enter tablist "Network data"', 'tab "Nodes", selected, 2 of 4']);
+    expect(await say.press('Shift+Tab')).toEqual(['button "Close Network data"']);
+    expect(await say.press('Shift+Tab')).toEqual(['button "Arrange Network data"']);
+    expect(await say.press('Shift+Tab')).toEqual(['button "Keep Network data open", not pressed']);
+    expect(await say.press('Space')).toEqual(['now: button "Keep Network data open", pressed']);
+    expect(await say.press('Space')).toEqual(['now: button "Keep Network data open", not pressed']);
+    await say.press('Tab');
+    expect(await say.press('Tab')).toEqual(['button "Close Network data"']);
+    // Closing the panel gives focus back to the button that opened it.
+    expect(await say.press('Enter')).toEqual(['enter navigation "Workspace navigation"', 'enter toolbar "Workspace tools"', 'button "Network data"']);
+    expect(await page.evaluate(() => window.__shell.isOpen('data'))).toBe(false);
+    // F6 goes to the open panels: none is open now, so focus stays.
+    expect(await say.press('F6')).toEqual([]);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('2. changing settings: a select, a slider, a number field that is invalid while its text is not a number, a switch, a colour', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Layout', { until: 'combobox "Algorithm"' });
+    expect(say.focusLine).toBe('combobox "Algorithm", value "Static (no layout)", collapsed, has popup menu, description "Active layout implementation."');
+    // A native select: a letter chooses; the new value is said, and the layout monitor says the layout runs.
+    const chosen = await say.press('f', { until: '"Running"' });
+    // The group is drawn again for the new algorithm: its status arrives new (see the records).
+    expect(chosen).toEqual(['enter group "Position nodes"', 'combobox "Algorithm", value "Force (worker)", collapsed, has popup menu, description "Active layout implementation."', 'status (new): "Running"']);
+    await pressUntil(say, 'Tab', 'slider "Repulsion slider"');
+    expect(say.focusLine).toBe('slider "Repulsion slider", value "3"');
+    const moved = await say.press('ArrowRight');
+    expect(moved).toEqual([expect.stringMatching(/^now: slider "Repulsion slider", value "3\.0\d+"$/)]);
+    const [field] = await say.press('Tab');
+    expect(field).toMatch(/^spinbutton "Repulsion", value "3\.0\d+"$/);
+    // Text that is not a number is invalid while it is typed; Escape restores the value.
+    await say.press('ControlOrMeta+a');
+    expect(await say.press('x')).toEqual(['now: spinbutton "Repulsion", value "x", invalid']);
+    // The first Escape closes the field's tooltip (Escape closes the topmost overlay only); the second cancels the edit.
+    expect(await say.press('Escape')).toEqual([]);
+    expect(await say.press('Escape')).toEqual([`now: ${field}`]);
+    expect(await page.evaluate(() => window.__shell.isOpen('layout'))).toBe(true);
+    // Stop the layout: Shift+Tab back to "Pause layout".
+    await pressUntil(say, 'Shift+Tab', 'button "Pause layout"');
+    await say.press('Enter', { until: /button "(Resume|Run) / });
+
+    // The Scene tab: a switch and a colour.
+    await openFromRail(say, 'Scene & effects', { until: 'tab "Scene"' });
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Scene"', 'enter group "Canvas"', 'switch "Dimension 3D", off, description "Off selects 2D. On selects 3D."']);
+    // The colour is named by its row and says its value.
+    expect(await say.press('Tab')).toEqual([expect.stringMatching(/^button "Background #[0-9a-f]{6}", description "Scene background color\."$/)]);
+    await pressUntil(say, 'Tab', 'switch "Enable shading"');
+    const shading = await say.press('Space');
+    expect(shading.at(-1)).toMatch(/switch "Enable shading", on/);
+    expect(await page.evaluate(() => window.__ui.helios.states.get('behaviors.appearance.shadedEnabled'))).toBe(true);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('3. selecting and inspecting: a row of the table selects and inspects, the Inspector names its element, an edit and an edit that fails', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Network data', { until: 'tab "Network"' });
+    await say.press('ArrowRight');
+    await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 13 rows, 3 columns', 'button "0", row 2 of 13, column "ID"']);
+    expect(await say.press('ArrowDown')).toEqual(['button "1", row 3 of 13, column "ID"']);
+    // Enter selects the element and opens the Inspector, which takes focus in place of the panel that closed.
+    const inspect = await say.press('Enter', { until: 'tab "Inspector"' });
+    expect(inspect).toEqual(['enter region "Inspect & select"', 'enter tablist "Inspect & select"', 'tab "Inspector", selected, 1 of 4']);
+    expect(await page.evaluate(() => [...window.__ui.helios.behavior.selection.state.selectedNodes])).toEqual([1]);
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Inspector"', 'switch "Edit network", off, description "Whether the network can be edited: nodes and edges added, removed and changed."']);
+    expect((await say.press('Space')).at(-1)).toMatch(/switch "Edit network", on/);
+    // The grid is a table named by its heading, with column headers.
+    expect(await say.press('Tab')).toEqual(['enter table "Node 1", 3 rows, 3 columns', 'button "kind", row 2 of 3, column "Attribute"']);
+    expect(await say.press('Tab')).toEqual(['combobox "kind", value "east", collapsed, has popup menu, row 2 of 3, column "Value"']);
+    await say.press('Tab');
+    expect(await say.press('Tab')).toEqual(['textbox "Degree", value "2", row 3 of 3, column "Value"']);
+    await say.press('ControlOrMeta+a');
+    await say.press('7');
+    await say.press('Enter');
+    expect(await page.evaluate(() => window.__ui.helios.network.withBufferAccess(() => window.__ui.helios.network.getNodeAttributeBuffer('Degree').view[1]))).toBe(7);
+    // A write the engine refuses: the field is invalid and its message is its description.
+    await page.evaluate(() => {
+      const { helios } = window.__ui;
+      helios.setElementAttribute = () => { throw new Error('Degree is locked'); };
+    });
+    await say.press('ControlOrMeta+a');
+    await say.press('9');
+    const failed = await say.press('Enter');
+    expect(failed.at(-1)).toBe('now: textbox "Degree", value "9", invalid, row 3 of 3, column "Value", description "Degree is locked"');
+    // The Selection tab says the count of the selection.
+    await pressUntil(say, 'Shift+Tab', 'tab "Inspector"');
+    const selection = await say.press('ArrowRight');
+    expect(selection).toEqual(expect.arrayContaining(['tab "Selection", selected, 2 of 4', 'status (new): "1 node · 0 edges"']));
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('4. filtering: the rule builder, the categories with their counts and "N of M selected", applying the filter', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Inspect & select', { until: 'tab "Inspector"' });
+    await say.press('ArrowRight');
+    // The tab panel arrives with its counts (a status that is new is not always read: see the records).
+    expect(await say.press('ArrowRight')).toEqual(['tab "Filters", selected, 3 of 4', 'status (new): "0 of 4 selected"']);
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Filters"', 'enter group "Filters"', 'button "Open Filters as a separate panel"']);
+    expect(await say.press('Tab')).toEqual(['enter radiogroup "Filter elements"', 'radio "Nodes", checked, 1 of 2']);
+    expect(await say.press('Tab')).toEqual(['switch "Enabled", off, description "Whether graph filters are active."']);
+    expect(await say.press('Tab')).toEqual(['combobox "Attribute", value "kind", collapsed, has popup menu']);
+    // The builder's controls are not described by the text of a settings key.
+    expect(await say.press('Tab')).toEqual(['enter radiogroup "Choose by"', 'radio "List", checked, 1 of 2']);
+    expect(await say.press('Tab')).toEqual(['enter group "Categories"', 'button "All"']);
+    await say.press('Tab');
+    // Each category is described by its count; checking one says the new summary.
+    expect(await say.press('Tab')).toEqual(['checkbox "west", not checked, description "5 elements"']);
+    expect(await say.press('Space')).toEqual(['now: checkbox "west", checked, description "5 elements"', 'status: "1 of 4 selected"']);
+    expect(await say.press('Tab')).toEqual(['checkbox "east", not checked, description "3 elements"']);
+    expect(await say.press('Space')).toEqual(['now: checkbox "east", checked, description "3 elements"', 'status: "2 of 4 selected"']);
+    await pressUntil(say, 'Shift+Tab', 'button "All"');
+    expect(await say.press('Enter')).toEqual(['status: "All 4 selected"']);
+    expect(await say.press('Tab')).toEqual(['button "None"']);
+    expect(await say.press('Enter')).toEqual(['status: "0 of 4 selected"']);
+    await pressUntil(say, 'Tab', 'checkbox "west"');
+    await say.press('Space');
+    // Applying: the switch says its new state; what the filter left is not said (see the records).
+    await pressUntil(say, 'Shift+Tab', 'switch "Enabled"');
+    const applied = await say.press('Space');
+    expect(applied.at(-1)).toMatch(/switch "Enabled", on/);
+    expect(await page.evaluate(() => window.__ui.helios.states.get('behaviors.filters.enabled'))).toBe(true);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('5. mapping: the board, arming a visual, connecting an attribute, the channel editor and its assignments', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Mapping & style', { until: 'tab "Nodes"' });
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Nodes"', 'searchbox "Find mapping attribute"']);
+    expect(await say.press('Tab')).toEqual(['enter group "Attributes"', 'button "Attribute kind", not pressed']);
+    expect(await say.press('Tab')).toEqual(['enter group "Visuals"', 'button "Visual port, Color", not pressed, description "Choose or drag to an attribute"']);
+    expect(await say.press('ArrowDown')).toEqual(['button "Visual port, Size", not pressed, description "Choose or drag to an attribute"']);
+    await say.press('ArrowUp');
+    // Enter arms the port: it is pressed. Enter on an attribute's port connects, and the board says so.
+    expect(await say.press('Enter')).toEqual(['now: button "Visual port, Color", pressed, description "Choose or drag to an attribute"']);
+    expect(await say.press('Shift+Tab')).toEqual(['enter group "Attributes"', 'button "Attribute kind", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Attribute port, kind", not pressed, description "Choose or drag to a visual"']);
+    const connected = await say.press('Enter', { until: 'status: "kind connected to Color"' });
+    expect(connected).toEqual(['enter group "Visuals"', 'button "Color channel", pressed', 'status: "kind connected to Color"']);
+    // The channel editor: its source attribute, its palette, its assignments.
+    await pressUntil(say, 'Tab', 'combobox "Source attribute"');
+    expect(say.lines.at(-2)).toBe('enter group "Color mapping"');
+    expect(say.focusLine).toBe('combobox "Source attribute", value "kind", collapsed, has popup menu');
+    expect(await say.press('Tab')).toEqual([expect.stringMatching(/^button "Choose palette, .+", collapsed, has popup dialog$/)]);
+    expect(await say.press('Tab')).toEqual(['DisclosureTriangle "Category assignments", collapsed']);
+    expect(await say.press('Enter')).toEqual(['now: DisclosureTriangle "Category assignments", expanded']);
+    // The assignments are setting rows, not a table (10, section 7): each colour is named by its category and says its value.
+    expect(await say.press('Tab')).toEqual(['enter group "Category assignments"', 'button "west #1f77b4"']);
+    expect(await say.press('Tab')).toEqual(['spinbutton "Opacity of west", value "1"']);
+    await pressUntil(say, 'Tab', /^button "east #[0-9a-f]{6}"$/, 4);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('6. analyze: running a method, its progress, the result and its text alternative', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Analyze', { until: 'combobox "Method"' });
+    expect(say.focusLine).toBe('combobox "Method", value "Degree", collapsed, has popup menu');
+    await pressUntil(say, 'Tab', 'button "Calculate"');
+    const ran = await say.press('Enter', { until: /status: "Wrote degree/ });
+    expect(ran).toEqual(['now: button "Replace degree", description "Recalculate and overwrite degree"', 'status: "Calculating…"', expect.stringMatching(/^status: "Wrote degree · \d+ ms"$/)]);
+    expect(await say.press('Tab')).toEqual(['enter group "Result"', 'button "Restore the defaults of Result"']);
+    expect(await say.press('Tab')).toEqual(['enter region "Analysis result"', 'button "Map to node color"']);
+    // The chart of the result is an image with a name, and its numbers are text beside it (09, section 10.6).
+    const result = await say.sayChildren('region', 'Analysis result', { deep: true });
+    expect(result).toEqual(expect.arrayContaining(['heading "Degree", level 3', 'image "Node distribution"', 'DescriptionList ""']));
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('7. the data table: its counts and headers, moving by row, the column headings, and the search', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Network data', { until: 'tab "Network"' });
+    expect(await say.press('Tab')).toEqual(['enter tabpanel "Network"', 'enter group "Network summary"', 'button "Browse 12 nodes"']);
+    // "Browse 12 nodes" shows the Nodes tab; focus goes to the tab, not to the page.
+    expect(await say.press('Enter', { until: 'tab "Nodes"' })).toEqual(['enter tablist "Network data"', 'tab "Nodes", selected, 2 of 4']);
+    await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 13 rows, 3 columns', 'button "0", row 2 of 13, column "ID"']);
+    expect(await say.press('End')).toEqual(['button "11", row 13 of 13, column "ID"']);
+    expect(await say.press('Home')).toEqual(['button "0", row 2 of 13, column "ID"']);
+    expect(await say.press('PageDown')).toEqual([expect.stringMatching(/^button "\d+", row \d+ of 13, column "ID"$/)]);
+    // The column headings are buttons in their header cells: one opens the attribute in the Attributes tab.
+    await pressUntil(say, 'Shift+Tab', 'button "kind"', 4);
+    expect(say.focusLine).toBe('button "kind", row 1 of 13');
+    const heading = await say.press('Enter', { until: 'tab "Attributes"' });
+    expect(heading).toEqual(['enter tablist "Network data"', 'tab "Attributes", selected, 4 of 4']);
+    // The search says how many rows are left.
+    await say.press('ArrowLeft');
+    await say.press('ArrowLeft');
+    await pressUntil(say, 'Tab', 'searchbox "Find by ID"');
+    // The search says how many rows are left (the range text is read out when the number of rows changes).
+    const found = await say.press('1', { until: /^live: "/ });
+    expect(found).toEqual(['now: searchbox "Find by ID", value "1"', 'live: "1 to 1 of 1"']);
+    await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 2 rows, 3 columns', 'button "1", row 2 of 2, column "ID"']);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('8. export, and notices: a notice is a live region with its text, and one that stays has a named Dismiss', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    // The figure cannot be drawn: the export fails, which its status says.
+    await page.evaluate(() => {
+      window.__ui.helios.behavior.exporter.exportBlob = async () => { throw new Error('The figure could not be drawn.'); };
+    });
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await openFromRail(say, 'Export', { until: 'tab "Figure"' });
+    await pressUntil(say, 'Tab', 'button "Export"');
+    const exported = await say.press('Enter', { until: 'status: "The figure could not be drawn."' });
+    expect(exported).toEqual(expect.arrayContaining(['status: "The figure could not be drawn."']));
+    // Saving the workspace: a notice, and the save button tells its state.
+    await pressUntil(say, 'Shift+Tab', 'button "Save workspace"');
+    expect(say.focusLine).toMatch(/^button "Save workspace", description "(Workspace saved|Unsaved changes · Save workspace)/);
+    const saved = await say.press('ControlOrMeta+s', { until: 'Saved workspace' });
+    expect(saved).toEqual(expect.arrayContaining(['status: "Saved workspace"']));
+    // A notice that stays has a Dismiss button with a name, and is a live region.
+    await page.evaluate(() => window.__shell.notify('Layout stopped', { duration: 0, id: 'a11y' }));
+    const notice = page.locator('helios-notice', { hasText: 'Layout stopped' });
+    await expect(notice).toHaveAttribute('role', 'status');
+    await expect(notice.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    await page.evaluate(() => window.__shell.notify('Export failed', { kind: 'error', id: 'a11y-error' }));
+    await expect(page.getByRole('alert').filter({ hasText: 'Export failed' })).toHaveCount(1);
+    await say.read();
+    expect(say.lines).toEqual(expect.arrayContaining(['status: "Layout stopped Dismiss"', 'alert: "Export failed"']));
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('9. documents: the library, the dialogs (focus inside, Tab stays, Escape returns), the delete confirmation, the save state, a value refused', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await say.press('Tab');
+    expect(await say.press('Tab')).toEqual(['button "Manage workspaces · Untitled workspace", collapsed, has popup dialog']);
+    expect(await say.press('Enter')).toEqual(['enter dialog "Workspaces"', 'button "New workspace…"']);
+    // "New workspace…": a modal dialog with the focus in it.
+    expect(await say.press('Enter')).toEqual(['enter dialog "New workspace", modal', 'textbox "New workspace name", value "Untitled workspace"']);
+    await say.press('ControlOrMeta+a');
+    await page.keyboard.type('Second study');
+    const created = await say.press('Enter', { until: /Created workspace/ });
+    expect(created).toEqual(expect.arrayContaining(['status: "Created workspace"']));
+    expect(say.focusLine).not.toBe('');
+
+    // The library: the other workspace, its Manage dialog, Tab stays inside it.
+    await pressUntil(say, 'Shift+Tab', 'button "Manage workspaces · Second study"');
+    await say.press('Enter');
+    await pressUntil(say, 'Tab', 'button "Manage Untitled workspace"', 8);
+    expect(await say.press('Enter')).toEqual(['enter dialog "Manage workspace", modal', 'textbox "Workspace name", value "Untitled workspace"']);
+    const inside = [];
+    for (let press = 0; press < 9; press += 1) {
+      const lines = await say.press('Tab');
+      inside.push(...lines);
+    }
+    // Tab never leaves the dialog for the page behind it (the browser's own controls may take it between).
+    expect(inside.filter((line) => line.startsWith('enter ') && line !== 'enter dialog "Manage workspace", modal')).toEqual([]);
+    await pressUntil(say, 'Tab', 'button "Delete"', 9);
+    // The confirmation that deletes is an alert dialog, said with its message.
+    const ask = await say.press('Enter', { until: 'alertdialog' });
+    expect(ask).toEqual(['enter alertdialog "Delete workspace", modal, description "Delete Untitled workspace? This cannot be undone."', 'button "Cancel"']);
+    // Escape cancels; focus does not fall to the page.
+    const cancelled = await say.press('Escape');
+    expect(cancelled.join('\n')).not.toMatch(/the page/);
+    expect(await page.evaluate(async () => (await window.__shell.documents.list()).length)).toBe(2);
+
+    // The save state: the button says it.
+    await pressUntil(say, 'Tab', 'button "Save workspace"');
+    expect(say.focusLine).toMatch(/^button "Save workspace", description "Workspace saved/);
+    await pressUntil(say, 'Shift+Tab', 'button "Workspace", current');
+
+    // "Generate network…" from the Workspace panel: a value out of range is invalid, described by its message.
+    await openFromRail(say, 'Workspace', { until: 'tab "Overview"' });
+    expect(await say.press('ArrowRight')).toEqual(['tab "Import", selected, 2 of 3']);
+    await pressUntil(say, 'Tab', 'button "Generate network…"');
+    expect(await say.press('Enter')).toEqual(['enter dialog "Generate network", modal', expect.stringMatching(/^combobox "Model", value "[^"]+", collapsed, has popup menu$/)]);
+    await pressUntil(say, 'Tab', 'spinbutton "Nodes"', 8);
+    await say.press('ControlOrMeta+a');
+    await say.press('5');
+    const refused = await say.press('Enter', { until: 'alert: "Use 6 to 10,000 nodes."' });
+    expect(refused).toEqual(expect.arrayContaining(['alert: "Use 6 to 10,000 nodes."', 'now: spinbutton "Nodes", value "5", invalid, description "Use 6 to 10,000 nodes."']));
+    // Escape closes the dialog and focus returns to its opener.
+    expect(await say.press('Escape')).toEqual(['enter group "Right dock"', 'enter region "Workspace"', 'enter tabpanel "Import"', 'enter group "Create"', 'button "Generate network…"']);
+
+    // "Import node & edge tables…": each file button says which table it chooses.
+    expect(await say.press('ArrowUp')).toEqual([]);
+    await pressUntil(say, 'Shift+Tab', 'button "Import node & edge tables…"', 4);
+    expect(await say.press('Enter')).toEqual(['enter dialog "Import tables", modal', 'button "Choose file Nodes", description "No file chosen"']);
+    expect(await say.press('Tab')).toEqual(['button "Choose file Edges", description "No file chosen"']);
+    expect(await say.press('Escape')).toEqual(['enter group "Right dock"', 'enter region "Workspace"', 'enter tabpanel "Import"', 'enter group "Create"', 'button "Import node & edge tables…"']);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('10. the canvas toolbar: a named toolbar of tools that say whether they are pressed', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page);
+    await pressUntil(say, 'Tab', 'button "Lasso"');
+    expect(say.lines.slice(-3)).toEqual(['enter toolbar "Canvas tools"', 'enter group "Selection and editing"', 'button "Lasso", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Rectangle", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Move nodes", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Pointer", pressed']);
+    expect(await say.press('Home')).toEqual(['button "Lasso", not pressed']);
+    // Choosing a tool: it is pressed; the one it replaces is not, which is said when focus reaches it.
+    expect(await say.press('Enter')).toEqual(['now: button "Lasso", pressed']);
+    expect(await say.press('End')).toEqual(['button "Pointer", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    // The column of view tools under the corner, in a group of its own.
+    expect(await say.press('ArrowDown')).toEqual(['enter group "View"', 'button "Dimension: 2D", collapsed, has popup menu']);
+    const view = [];
+    for (let press = 0; press < 6; press += 1) view.push(...await say.press('ArrowDown'));
+    expect(view.length).toBeGreaterThan(0);
+    expect(view.every((line) => /^button "[^"]+"/.test(line)), view.join('\n')).toBe(true);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+
+  test('11. the phone layout: the strip, the sheet and its grip, opening and closing', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', TREE);
+    const watch = watchPage(page);
+    await openStudio(page, { width: 390, height: 844 });
+    const say = await listenTo(page);
+    expect(await say.press('Tab')).toEqual(['enter navigation "Workspace navigation"', 'button "Manage workspaces · Untitled workspace", collapsed, has popup dialog']);
+    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Workspace", current']);
+    // The part of the strip that scrolls is not a stop of its own.
+    expect(await say.press('Tab')).toEqual(['button "Arrange workspace"']);
+    await pressUntil(say, 'Tab', 'separator "Resize panel"');
+    const grip = say.focusLine;
+    expect(grip).toMatch(/^separator "Resize panel", value "\d+"$/);
+    const higher = await say.press('ArrowUp');
+    expect(higher).toEqual([expect.stringMatching(/^now: separator "Resize panel", value "\d+"$/)]);
+    expect(Number(/value "(\d+)"/.exec(higher[0])[1])).toBeGreaterThan(Number(/value "(\d+)"/.exec(grip)[1]));
+    expect(await say.press('Tab')).toEqual(['enter region "Workspace"', expect.stringMatching(/^button "Change sheet height · \w+"$/)]);
+    expect(await say.press('Enter')).toEqual([expect.stringMatching(/^now: button "Change sheet height · \w+"$/)]);
+    await pressUntil(say, 'Tab', 'button "Close Workspace"');
+    // Closing the panel in the sheet gives focus back to its button in the strip.
+    expect(await say.press('Enter')).toEqual(['enter navigation "Workspace navigation"', 'enter toolbar "Workspace tools"', 'button "Workspace"']);
+    // Opening another from the strip: focus goes into the sheet.
+    await pressUntil(say, 'ArrowRight', 'button "Layout"', 8);
+    const opened = await say.press('Enter', { until: 'enter region "Layout"' });
+    expect(opened).toEqual(['enter region "Layout"', 'enter group "Position nodes"', 'combobox "Algorithm", value "Static (no layout)", collapsed, has popup menu, description "Active layout implementation."']);
+    expect(say.problems).toEqual([]);
+    expectQuiet(watch);
+  });
+});
+
+// What needs no tree, in every engine: where focus goes, what the live regions say, the names of the controls the
+// flows found ambiguous.
+test.describe('the flows without the tree', () => {
+  test.describe.configure({ timeout: 90_000 });
+
+  test('the rail moves focus into a panel and back, a row of the table into the Inspector, and a checked category says the new count', async ({ page, browserName }) => {
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page, { cdp: false });
+    // Safari moves to buttons with Tab only when a system setting allows it; Option+Tab moves to every control.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    const focused = () => page.evaluate(() => {
+      const active = document.activeElement;
+      return active ? `${active.getAttribute('role') ?? active.localName} ${active.getAttribute('aria-label') ?? active.textContent.trim().slice(0, 40)}` : '';
+    });
+    // Tab to the rail's toolbar: no stop on the way that a reader could not name (Firefox stopped on the bar's
+    // scrolling track before it had tabindex -1).
+    const stops = [];
+    for (let press = 0; press < 6 && await focused() !== 'button Workspace'; press += 1) {
+      await page.keyboard.press(tab);
+      stops.push(await focused());
+    }
+    expect(stops.filter((stop) => !/^button \S/.test(stop))).toEqual([]);
+    expect(await focused()).toBe('button Workspace');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect.poll(focused).toBe('tab Network');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(`Shift+${tab}`);
+    expect(await focused()).toBe('button Close Network data');
+    await page.keyboard.press('Enter');
+    await expect.poll(focused).toBe('button Network data');
+
+    // A row of the table: Enter opens the Inspector, which has focus.
+    await page.keyboard.press('Enter');
+    await expect.poll(focused).toBe('tab Network');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(focused).toBe('tab Nodes');
+    for (let press = 0; press < 6 && !(await focused()).startsWith('region'); press += 1) await page.keyboard.press(tab);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(focused).toBe('button 0');
+    await page.keyboard.press('Enter');
+    await expect.poll(focused).toBe('tab Inspector');
+    await expect(page.getByRole('table', { name: 'Node 0' })).toBeVisible();
+
+    // The filter's categories: the summary is a live region.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(focused).toBe('tab Filters');
+    const west = page.getByRole('checkbox', { name: 'west', exact: true });
+    await west.focus();
+    await page.keyboard.press('Space');
+    await expect.poll(async () => { await say.read(); return say.lines; }).toContain('status: "1 of 4 selected"');
+    watch.assertClean();
+  });
+});

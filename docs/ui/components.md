@@ -57,7 +57,7 @@ All controls extend `HeliosControl` and share `value`, `key`, `label`, `hint`, `
 | `<helios-text-field>` | `HeliosTextField` | A line, or lines, of text. | `value`, `placeholder`, `commitOn` (`change`, `input`), `multiline`, `pattern` |
 | `<helios-search-field>` | `HeliosSearchField` | A search box that commits after a pause. | `value`, `delay`, `count` |
 | `<helios-color-field>` | `HeliosColorField` | A colour, with an optional opacity. | `value`, `format`, `alpha`, `hideAlpha`, `swatches` |
-| `<helios-check-list>` | `HeliosCheckList` | Several choices from a list, with "All"; optionally a count at the end of each row, and a line "N of M selected" with the buttons All and None. | `options`, `value` (an array), `min`, `max`, `allLabel`, `counts` (a number per option, in option order; `null` for none), `summary` |
+| `<helios-check-list>` | `HeliosCheckList` | Several choices from a list, with "All"; optionally a count at the end of each row, and a line "N of M selected" (a polite live region) with the buttons All and None. | `options`, `value` (an array), `min`, `max`, `allLabel`, `counts` (a number per option, in option order; `null` for none), `summary` |
 | `<helios-vector-field>` | `HeliosVectorField` | A vector of numbers. | `value`, `size`, `labels`, `min`, `max`, `step`, `normalized` |
 
 `options` is a list of values, of `[value, label]` pairs, or of `{ value, label }` objects.

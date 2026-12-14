@@ -26,6 +26,7 @@ import { SettingsBuilder } from '../components/settings/SettingsBuilder.js';
 import { HeliosDialog } from '../components/windows/HeliosDialog.js';
 import { createElement } from '../core/HeliosElement.js';
 import { contextOf } from '../core/context.js';
+import { nextUid } from '../core/ids.js';
 import { hasString, resolveString } from '../core/strings.js';
 import { adoptSheets } from '../core/styles.js';
 import { createDialogStyles } from './createDialogs.styles.js';
@@ -101,7 +102,7 @@ async function deliver(scope, name, network) {
  */
 function openForm(scope, { heading, submitLabel, content, submit, ready = true }) {
   const { doc, element, Dialog } = scope;
-  const error = createElement(doc, 'p', { class: 'helios-create-dialog__error', role: 'alert', hidden: true });
+  const error = createElement(doc, 'p', { class: 'helios-create-dialog__error', role: 'alert', hidden: true, attrs: { id: nextUid('helios-create-error') } });
   const form = createElement(doc, 'div', { class: 'helios-create-dialog' }, [content, error]);
   adoptSheets(element.getRootNode(), [createDialogStyles]);
   const controller = new AbortController();
@@ -110,10 +111,21 @@ function openForm(scope, { heading, submitLabel, content, submit, ready = true }
   let busy = false;
   let created = false;
 
-  const setError = (reason) => {
+  let invalid = null;   // the field the message is about
+  const setError = (reason, field = null) => {
     const message = messageOf(scope, reason);
     error.textContent = message;
     error.hidden = !message;
+    // The field the message is about is invalid, and described by the message.
+    if (invalid && invalid !== field) {
+      invalid.removeAttribute('aria-invalid');
+      invalid.removeAttribute('aria-describedby');
+    }
+    invalid = message ? field : null;
+    if (invalid) {
+      invalid.setAttribute('aria-invalid', 'true');
+      invalid.setAttribute('aria-describedby', error.id);
+    }
   };
   const setBusy = (value) => {
     const button = dialog.querySelector('[data-action="submit"]');
@@ -318,7 +330,11 @@ export async function openGenerateDialog(scopeElement) {
       for (const { param, row } of fields.values()) {
         if (row.hidden) continue;
         const problem = rangeProblem(scope, param, values[param.key], text(param.labelKey, param.label));
-        if (problem) throw new Error(problem);
+        if (problem) {
+          // The dialog stays open, with the message on its field.
+          form.setError(problem, fields.get(param.key).control.focusTarget ?? null);
+          return null;
+        }
       }
       const chosen = model;
       const network = await chosen.generate(values, { signal, t });
@@ -439,6 +455,12 @@ export async function openImportTablesDialog(scopeElement) {
     if (turn === reads[which]) refresh();
   };
 
+  const buttons = {};
+  // The name of the file a table comes from, beside its button and as the button's description.
+  const showFile = (which, text) => {
+    names[which].textContent = text;
+    buttons[which]?.setAttribute('aria-description', text);
+  };
   const fileField = (which) => {
     const label = t(`tables.${which}`);
     const name = createElement(doc, 'span', { class: 'helios-create-dialog__file-name', text: t('tables.noFile') });
@@ -458,10 +480,18 @@ export async function openImportTablesDialog(scopeElement) {
         return;
       }
       if (!file || form?.signal.aborted) return;
-      name.textContent = file.name || t('tables.noFile');
+      showFile(which, file.name || t('tables.noFile'));
       await load(which, () => file.text(), file.name || label);
     });
-    return ui.row(label, createElement(doc, 'div', { class: 'helios-create-dialog__file' }, [button, name]));
+    const row = ui.row(label, createElement(doc, 'div', { class: 'helios-create-dialog__file' }, [button, name]));
+    // Both buttons read "Choose file": each is named with its row too ("Choose file Nodes"), and described by the
+    // name of the file it holds (`showFile`).
+    const text = row.labelElement.querySelector('[id]');
+    button.id = nextUid('helios-tables-choose');
+    if (text) button.setAttribute('aria-labelledby', `${button.id} ${text.id}`);
+    buttons[which] = button;
+    showFile(which, t('tables.noFile'));
+    return row;
   };
 
   const sample = createElement(doc, HeliosButton, { label: t('tables.sample') });
@@ -469,8 +499,8 @@ export async function openImportTablesDialog(scopeElement) {
     reads.nodes += 1;
     reads.edges += 1;
     Object.assign(tables, sampleTables());
-    names.nodes.textContent = t('tables.sampleName');
-    names.edges.textContent = t('tables.sampleName');
+    showFile('nodes', t('tables.sampleName'));
+    showFile('edges', t('tables.sampleName'));
     form?.setError(null);
     refresh();
   });

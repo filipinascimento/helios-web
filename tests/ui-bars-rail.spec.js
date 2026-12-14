@@ -340,11 +340,11 @@ test.describe('navigation rail', () => {
     const watch = watchPage(page);
     await mountRail(page);
     await page.getByRole('button', { name: 'Layout' }).click();
-    expect(await page.evaluate(() => [window.__r.events.splice(0), window.__r.calls.splice(0)])).toEqual([[['panel', 'layout', null]], [['panel.open', { id: 'layout' }]]]);
+    expect(await page.evaluate(() => [window.__r.events.splice(0), window.__r.calls.splice(0)])).toEqual([[['panel', 'layout', null]], [['panel.open', { id: 'layout', focus: true }]]]);
     expect(await read(page)).toMatchObject({ current: ['layout'], open: ['data', 'scene'] });
     // A panel that names the tab it opens at.
     await page.getByRole('button', { name: 'Network data' }).click();
-    expect(await page.evaluate(() => [window.__r.events.splice(0), window.__r.calls.splice(0)])).toEqual([[['panel', 'data', 'nodes']], [['panel.open', { id: 'data', tab: 'nodes' }]]]);
+    expect(await page.evaluate(() => [window.__r.events.splice(0), window.__r.calls.splice(0)])).toEqual([[['panel', 'data', 'nodes']], [['panel.open', { id: 'data', tab: 'nodes', focus: true }]]]);
     // Pressed again: it stays open and in focus.
     await page.getByRole('button', { name: 'Network data' }).click();
     expect(await read(page)).toMatchObject({ current: ['data'], open: ['layout', 'scene'] });

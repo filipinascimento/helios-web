@@ -553,7 +553,7 @@ Numbers use tabular figures and the locale's grouping. With no network: "0 nodes
 | `saving` | Saving… | "Saving workspace…" | a disk | text colour |
 | `error` | Retry save | "Save failed · Retry" | a disk | `--helios-ui-status-error` (the mockup's `#ef9e9e`) |
 
-Pressing it runs the command `workspace.save`. Its accessible name is "Save workspace"; the word is its visible text and the state is also given as `data-state`. The tooltip shows the shortcut. The states map from the current library's sync states as [14_compatibility.md](14_compatibility.md) lists.
+Pressing it runs the command `workspace.save`. Its accessible name is "Save workspace"; the word is its visible text and the state is also given as `data-state`. The tooltip is also its description (`aria-description`), so a screen reader says the state with the name. The tooltip shows the shortcut. The states map from the current library's sync states as [14_compatibility.md](14_compatibility.md) lists.
 
 ### Properties
 
@@ -623,7 +623,7 @@ ui.commands.enabled('selection.delete');  // false when nothing is selected
 | `network.save` | Save network | | opens Export at the Network tab |
 | `arrange.open` | Arrange workspace | | the dialog of [07, section 9](07_docks_and_arrangement.md#9-named-arrangements) |
 | `arrange.reset`, `arrange.undo` | Reset arrangement, Undo arrangement | | |
-| `panel.open` | (takes `{ id, tab }`) | | `ui.open` |
+| `panel.open` | (takes `{ id, tab, focus }`; `focus: true` moves keyboard focus into the panel, as the rail asks) | | `ui.open` |
 | `panel.next`, `panel.previous` | Next panel, Previous panel | `F6`, `Shift+F6` | [05](05_panels.md#keyboard) |
 | `rail.toggle` | Expand or collapse navigation | | |
 | `view.fit`, `view.zoom-in`, `view.zoom-out`, `view.layout-toggle` | as the tools | | the tools of section 4 run these |

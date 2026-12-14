@@ -295,6 +295,23 @@ test.describe('controls: colour field', () => {
     expect(await events(page, 'change')).toHaveLength(1);
   });
 
+  test('the swatch is named "{label}, {hex}": by its own label, or by the label of its row and its colour', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el('div', {},
+      el(lib.HeliosColorField, { label: 'Edge', value: '#27506a' }),
+      el(lib.HeliosSettingRow, { label: 'Background' }, el(lib.HeliosColorField, { label: 'Background', value: '#102030' }))));
+    await expect(page.getByRole('button', { name: 'Edge, #27506a', exact: true })).toBeVisible();
+    // In a row the label is the row's (the control is labelled by it), and the colour follows it.
+    const swatch = page.getByRole('button', { name: 'Background #102030', exact: true });
+    await expect(swatch).toBeVisible();
+    await page.evaluate(async () => {
+      const field = document.querySelectorAll('helios-color-field')[1];
+      field.value = '#ff8800';
+      await field.updateComplete;
+    });
+    await expect(swatch).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Background #ff8800', exact: true })).toBeVisible();
+  });
+
   test('pressing the swatch opens the picker, and a subclass may open its own', async ({ page }) => {
     await mountCustom(page, ({ lib, el }) => {
       class OwnPicker extends lib.HeliosColorField {

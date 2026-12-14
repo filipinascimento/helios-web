@@ -366,7 +366,7 @@ const dialog = HeliosDialog.open(scope, { heading: 'Arrange Scene & effects', bo
 
 ### Accessibility
 
-Native `dialog` role with `aria-modal` (set by `showModal()`), named by the title.
+Native `dialog` role with `aria-modal` (set by `showModal()`), named by the title. A `confirm` is described by its message (`aria-describedby`); one with `danger` (a confirmation that destroys) has the role `alertdialog`.
 
 ### Compatibility
 

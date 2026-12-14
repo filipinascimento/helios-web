@@ -81,6 +81,7 @@ export class HeliosDataTable extends HeliosElement {
   #headRow = null;
   #body = null;
   #range = null;
+  #rangeCount = null;   // the number of rows the range text said last; -1 while searching
   #actions = null;
 
   #window = new TableWindow();
@@ -499,7 +500,14 @@ export class HeliosDataTable extends HeliosElement {
     const text = source?.searching ? this.t('table.searching')
       : count ? this.t('table.range', { first: rows.firstVisible + 1, last: rows.pastVisible, count })
         : this.t('table.empty');
-    if (this.#range.textContent !== text) this.#range.textContent = text;
+    // The range is read out when the number of rows changes (a search, "Selected rows"), never while scrolling.
+    const counted = source?.searching ? -1 : count;
+    const live = this.#rangeCount !== null && counted !== this.#rangeCount ? 'polite' : 'off';
+    this.#rangeCount = counted;
+    if (this.#range.textContent !== text) {
+      if (this.#range.getAttribute('aria-live') !== live) this.#range.setAttribute('aria-live', live);
+      this.#range.textContent = text;
+    }
     if (this.#active >= count) this.#active = -1;
   }
 
@@ -576,6 +584,8 @@ export class HeliosDataTable extends HeliosElement {
       case 'End': to = count - 1; break;
       case ' ':
       case 'Enter': {
+        // On a column heading the keys press the heading, not the row that was current.
+        if (event.target.closest?.('.helios-data-table__column')) return;
         const row = from >= 0 ? this.#drawn.get(from) : null;
         if (!row) return;
         event.preventDefault();
