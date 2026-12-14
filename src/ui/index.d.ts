@@ -22655,6 +22655,9 @@ declare namespace __theme_light {
             'switch-border': "var(--helios-ui-control-border)";
             'rail-current-bg': "var(--helios-ui-selected-bg)";
             'tooltip-bg': "var(--helios-ui-chrome)";
+            'scroll-hint-scrim': "color-mix(in srgb, var(--helios-ui-bg-solid) 86%, transparent)";
+            'scroll-hint-chip': "var(--helios-ui-chrome)";
+            'scroll-hint-ink': "var(--helios-ui-fg)";
             backdrop: "rgb(31 35 40 / 0.35)";
             trace: "var(--helios-ui-status-running)";
             'trace-warm': "#9a4607";
