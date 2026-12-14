@@ -57,6 +57,25 @@ test('theme-02: each text pair meets its ratio in each built-in theme', () => {
   assert.equal(ratio('dark', 'muted', 'surface').toFixed(1), '8.1');
 });
 
+test('theme: the arrow of a scroll hint is read on its chip in each theme, and the light theme has its own colours for both', () => {
+  const colours = (name) => {
+    const theme = resolveTheme(name);
+    const all = { ...theme.tokens, ...theme.components };
+    return { chip: resolveTokenValue(all, 'scroll-hint-chip'), ink: resolveTokenValue(all, 'scroll-hint-ink'), scrim: all['scroll-hint-scrim'], chrome: resolveTokenValue(all, 'chrome'), fg: resolveTokenValue(all, 'fg') };
+  };
+  for (const name of BUILT_IN) {
+    const { chip, ink } = colours(name);
+    assert.ok(contrastRatio(ink, chip, '#000000') >= 4.5, `${name}: ${ink} on ${chip}`);
+  }
+  // The light theme extends the dark one: what it does not name it takes from there, and the dark values are the
+  // colours of dark glass.
+  const dark = colours('dark');
+  const light = colours('light');
+  assert.deepEqual([light.chip, light.ink], [light.chrome, light.fg]);
+  assert.notEqual(light.scrim, dark.scrim);
+  assert.match(light.scrim, /--helios-ui-bg-solid/);
+});
+
 test('theme-03: high contrast reaches 3 to 1 for control outlines and 7 to 1 for text', () => {
   assert.ok(ratio('high-contrast', 'control-border', 'surface') >= 3);
   assert.ok(ratio('high-contrast', 'border-strong', 'surface') >= 3);

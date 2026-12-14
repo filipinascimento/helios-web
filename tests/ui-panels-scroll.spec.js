@@ -378,6 +378,29 @@ test.describe('scroll area', () => {
     }
   });
 
+  test('in the light theme the band fades to the light surface and the chip is light with a dark arrow; in the dark theme they are the colours of dark glass', async ({ page }) => {
+    const colours = async (theme) => {
+      await mountCustom(page, tall, { width: 300, theme });
+      await frames(page, 3);
+      return page.evaluate(() => {
+        const hint = window.__ui.element.querySelector(':scope > .helios-scroll-hint[data-edge="down"]');
+        const chip = getComputedStyle(hint.querySelector('.helios-scroll-hint__chip'));
+        // The luminance of a colour the browser gives as rgb(): light is above 0.5.
+        const light = (colour) => { const [r, g, b] = colour.match(/[\d.]+/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5; };
+        // The scrim is the last colour of the band's gradient: drawn on a canvas, whatever notation the browser keeps.
+        const canvas = document.createElement('canvas');
+        canvas.width = 1; canvas.height = 1;
+        const context = canvas.getContext('2d');
+        context.fillStyle = getComputedStyle(hint).getPropertyValue('--helios-scroll-hint-scrim').trim();
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+        return { chipLight: light(chip.backgroundColor), inkLight: light(chip.color), scrimLight: light(`rgb(${r}, ${g}, ${b})`), scrimAlpha: Math.round(a / 2.55) };
+      });
+    };
+    expect(await colours('light')).toEqual({ chipLight: true, inkLight: false, scrimLight: true, scrimAlpha: 86 });
+    expect(await colours('dark')).toEqual({ chipLight: false, inkLight: true, scrimLight: false, scrimAlpha: 62 });
+  });
+
   test('the chip names its action in a tooltip; in touch mode the band and the chip are larger', async ({ page }) => {
     await mountCustom(page, tall, { width: 300 });
     await frames(page);

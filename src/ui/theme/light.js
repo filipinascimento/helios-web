@@ -54,6 +54,11 @@ export const lightTheme = Object.freeze({
     'switch-border': 'var(--helios-ui-control-border)',
     'rail-current-bg': 'var(--helios-ui-selected-bg)',
     'tooltip-bg': 'var(--helios-ui-chrome)',
+    // The hints of a scrolling region over a light surface: the scrim is the surface and the chip the chrome, not
+    // the glass colours of the dark theme.
+    'scroll-hint-scrim': 'color-mix(in srgb, var(--helios-ui-bg-solid) 86%, transparent)',
+    'scroll-hint-chip': 'var(--helios-ui-chrome)',
+    'scroll-hint-ink': 'var(--helios-ui-fg)',
     backdrop: 'rgb(31 35 40 / 0.35)',
     trace: 'var(--helios-ui-status-running)',
     'trace-warm': '#9a4607',
