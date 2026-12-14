@@ -461,6 +461,29 @@ test.describe('scene view', () => {
     watch.assertClean();
   });
 
+  test('the colours of the lights show no opacity, which the renderer does not read; a colour set through the field keeps its fourth component', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openScene(page, { mode: '3d' });
+    // The rows of the lights are shown while shading is on; the fold holds three of the four.
+    await page.evaluate(() => { window.__ui.helios.states.set('behaviors.appearance.shadedEnabled', true); });
+    await panel.getByText('Material & targets').click();
+    await expect(panel.locator('.helios-setting[key="behaviors.appearance.shadedSpecularColor"]')).toBeVisible();
+    const lights = ['shadedLightColor', 'shadedAmbientTopColor', 'shadedAmbientBottomColor', 'shadedSpecularColor'];
+    // [has a fourth component, the field hides its opacity, an opacity field is shown]
+    const fields = () => page.evaluate((names) => names.map((name) => {
+      const field = document.querySelector(`.helios-setting[key="behaviors.appearance.${name}"]`).controlElement;
+      const opacity = [...field.querySelectorAll('*')].filter((element) => /^Opacity of /.test(element.getAttribute('aria-label') ?? element.label ?? ''));
+      return [field.hasAlpha, field.hideAlpha, opacity.some((element) => element.checkVisibility())];
+    }), lights);
+    expect(await fields()).toEqual(lights.map(() => [true, true, false]));
+    await expect(panel.getByRole('spinbutton', { name: /^Opacity of / })).toHaveCount(0);
+    await page.evaluate(() => {
+      document.querySelector('.helios-setting[key="behaviors.appearance.shadedLightColor"]').controlElement.commit([1, 0.5, 0.25, 1]);
+    });
+    expect(await state(page, 'behaviors.appearance.shadedLightColor')).toEqual([1, 0.5, 0.25, 1]);
+    watch.assertClean();
+  });
+
   test('a subclass that overrides one group changes that group; a contribution and a hidden group apply to the built-in view', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openScene(page);

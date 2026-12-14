@@ -178,19 +178,21 @@ export class HeliosSceneView extends HeliosView {
    */
   // eslint-disable-next-line no-unused-vars
   renderShadingGroup(ui, context) {
-    const row = (name, label) => ui.setting(`${APPEARANCE}${name}`, { label: this.t(label) });
+    const row = (name, label, options = {}) => ui.setting(`${APPEARANCE}${name}`, { label: this.t(label), ...options });
+    // The colour of a light has four components and the renderer reads three: its field shows no opacity.
+    const light = { props: { hideAlpha: true } };
     return ui.effect('shading', this.t('scene.shading'), `${APPEARANCE}shadedEnabled`,
       // The light is given in view space: it stays with the viewer when the camera turns.
       ui.setting(`${APPEARANCE}shadedLightDirection`, { label: this.t('scene.lightDirection'), layout: 'stacked' }),
-      row('shadedLightColor', 'scene.lightColor'),
+      row('shadedLightColor', 'scene.lightColor', light),
       row('shadedDiffuseStrength', 'scene.diffuse'),
       ui.more({ name: 'scene.material', title: this.t('scene.materialFold') },
         row('shadedNodes', 'scene.shadeNodes'),
         row('shadedEdges', 'scene.shadeEdges'),
-        row('shadedAmbientTopColor', 'scene.ambientTop'),
-        row('shadedAmbientBottomColor', 'scene.ambientBottom'),
+        row('shadedAmbientTopColor', 'scene.ambientTop', light),
+        row('shadedAmbientBottomColor', 'scene.ambientBottom', light),
         row('shadedAmbientStrength', 'scene.ambient'),
-        row('shadedSpecularColor', 'scene.specularColor'),
+        row('shadedSpecularColor', 'scene.specularColor', light),
         row('shadedSpecularStrength', 'scene.specular'),
         row('shadedShininess', 'scene.shininess')));
   }
