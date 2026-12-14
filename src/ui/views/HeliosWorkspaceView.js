@@ -597,7 +597,8 @@ export class HeliosWorkspaceView extends HeliosView {
     sync();
     // The documents name the key of their switch; the row is drawn while the store has it.
     const key = this.#documents()?.draftsKey ?? '';
-    const drafts = key && this.settings?.entry?.(key) ? ui.setting(key, { label: this.t('documents.keepDraft') }) : null;
+    // The label at the left on one line and the switch at the right end, as the other switches that stand alone.
+    const drafts = key && this.settings?.entry?.(key) ? ui.setting(key, { label: this.t('documents.keepDraft'), layout: 'spread' }) : null;
     return ui.group({ id: 'revisions', title: this.t('view.workspace.history.revisions') },
       this.el('div', { class: 'helios-workspace-view__revisions' }, saved.button, previous.button), draft, drafts);
   }
