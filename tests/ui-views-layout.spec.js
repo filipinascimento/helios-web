@@ -355,9 +355,17 @@ test.describe('layout view', () => {
       });
     });
     const before = await positions();
-    await start.selectOption({ label: await page.evaluate(() => window.__ui.helios.behavior.layout.positionAttributeChoices().find((choice) => choice.value === '$random').label) });
+    const random = () => page.evaluate(() => window.__ui.helios.behavior.layout.positionAttributeChoices().find((choice) => choice.value === '$random').label);
+    await start.selectOption({ label: await random() });
     await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.layout.positionAttribute())).toBe('$random');
     await expect.poll(positions).not.toBe(before);
+    // The applied positions are the current ones: the select shows "Current positions" again, and the same
+    // choice gives other random positions.
+    await expect(start.locator('option:checked')).toHaveText('Current positions');
+    const first = await positions();
+    await start.selectOption({ label: await random() });
+    await expect.poll(positions).not.toBe(first);
+    await expect(start.locator('option:checked')).toHaveText('Current positions');
     watch.assertClean();
   });
 

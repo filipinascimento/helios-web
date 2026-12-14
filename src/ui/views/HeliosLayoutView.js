@@ -131,9 +131,15 @@ export class HeliosLayoutView extends HeliosView {
     const layout = this.layout;
     const pairs = (choices) => (choices ?? []).map((choice) => ({ value: choice.value, label: choice.label ?? String(choice.value) }));
     const algorithm = ui.setting(TYPE_KEY, { label: this.t('layout.algorithm'), control: 'select', props: { options: pairs(layout?.choices?.()) } });
-    // The start positions are applied when they are chosen: there is nothing to keep.
-    const start = ui.select(null, pairs(layout?.positionAttributeChoices?.()), layout?.positionAttribute?.() ?? null, (key) => {
+    // The start positions are applied when they are chosen: there is nothing to keep. The positions that were
+    // applied are the current ones, so the select shows the first choice, "Current positions", again, and the
+    // same choice can be made once more (other random positions). 0.12 did so while a layout was running.
+    const positions = pairs(layout?.positionAttributeChoices?.());
+    const current = positions[0]?.value ?? null;
+    const start = ui.select(null, positions, current, (key) => {
+      if (key === current) return;
       layout?.applyPositionAttribute?.(key);
+      start.value = current;
     });
     const children = [algorithm, ui.row(this.t('layout.startPositions'), start)];
     if (layout?.descriptor?.()?.dynamic === true) {

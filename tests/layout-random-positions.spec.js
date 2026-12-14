@@ -27,7 +27,14 @@ for (const renderer of ['webgpu', 'webgl']) {
           return wrote;
         };
       }, mode);
-      const menu = page.locator('select').filter({ has: page.locator('option[value="$random"]') });
+      // The position menu of the 0.12 Layout panel is "Start positions" of the Layout view. The app opens the
+      // Workspace panel first, so the Layout panel is opened here; an option is chosen by its label.
+      await page.evaluate(async () => {
+        await window.__heliosUI.ready;
+        window.__heliosUI.open('layout');
+      });
+      const menu = page.locator('[panel-id="layout"]').getByRole('combobox', { name: 'Start positions' });
+      const random = () => menu.locator('option').filter({ hasText: /^Random positions/ }).first().textContent();
       let actionCount = 0;
       for (const running of [true, false]) {
         await page.evaluate(running => {
@@ -35,7 +42,7 @@ for (const renderer of ['webgpu', 'webgl']) {
           if (running) h.startLayout(); else h.stopLayout();
         }, running);
         for (let repeat = 0; repeat < 2; repeat++) {
-          await menu.selectOption('$random');
+          await menu.selectOption({ label: await random() });
           actionCount++;
           expect(await page.evaluate(() => window.__positionActions.length)).toBe(actionCount);
           const result = await page.evaluate(async () => {
