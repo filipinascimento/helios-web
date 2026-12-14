@@ -459,6 +459,58 @@ test('a spatially blocked conflict retains its incumbent without a vacancy retry
   assert.equal(cycle.result.quiescent, true);
 });
 
+
+test('a conflict-forced surplus with no challenger is held without a deadline that repeats at once', () => {
+  const manager = new LabelTransitionManager({
+    maxVisible: 3,
+    enterDwellMs: 0,
+    exitDwellMs: 0,
+    minVisibleLifetimeMs: 0,
+    forceMaxStick: false,
+    fadeDurationMs: 10,
+    spatiallyDrivenService: true,
+  });
+  const tracker = new LabelPlacementTracker();
+  const keep = label('keep', 100, 0);
+  const first = label('first', 2, 30);
+  const second = label('second', 1, 60);
+  const initial = target(1, [keep, first, second]);
+  resolveAndCommit(manager, tracker, { target: initial, now: 0 });
+  resolveAndCommit(manager, tracker, { target: initial, now: 100 });
+
+  // What a zoom-out leaves: a smaller target that holds every label it wants, and two shown labels outside it
+  // that overlap the field. Nothing can take their place, and a conflict is repaired only by a handoff.
+  const smaller = target(2, [keep]);
+  const forcedReplacementKeys = new Set([labelHandleKey(first.handle), labelHandleKey(second.handle)]);
+  const config = {
+    allowTargetShortfallExits: false,
+    allowSoftMembershipActions: true,
+    forceCanonicalAdoption: true,
+  };
+  for (const now of [1000, 1001, 5000]) {
+    const cycle = resolveAndCommit(manager, tracker, { target: smaller, forcedReplacementKeys, config, now });
+    assert.deepEqual(cycle.result.changes, [], `nothing is done at ${now}`);
+    assert.equal(cycle.result.nextUpdateAt, null, `no wake is asked for at ${now}: it would change nothing`);
+    assert.equal(cycle.result.quiescent, true);
+    assert.equal(cycle.result.intentionallyHeldSurplusCount, 2);
+  }
+
+  // With exits for a smaller target allowed, the surplus that can leave has its deadline and leaves; the
+  // conflict-forced one is not counted in its place.
+  const mixed = new Set([labelHandleKey(second.handle)]);
+  const leaving = resolveAndCommit(manager, tracker, {
+    target: smaller,
+    forcedReplacementKeys: mixed,
+    config: { allowTargetShortfallExits: true },
+    now: 6000,
+  });
+  assert.deepEqual(
+    leaving.result.changes.map((change) => [change.reason, change.id]),
+    [['target-shortfall', 'first']],
+  );
+  assert.equal(leaving.result.removals, 1);
+});
+
 test('a fresh challenger cannot inherit an incumbent old maxStick disagreement age', () => {
   const manager = new LabelTransitionManager({
     maxVisible: 1,

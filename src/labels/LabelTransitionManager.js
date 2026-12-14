@@ -2114,13 +2114,17 @@ export class LabelTransitionManager {
       // challengers do exist but have already failed the bounded placement
       // retry, retaining their incumbents is the collision-stable result; do
       // not manufacture an immediate, endlessly repeating exit deadline.
-      const hasConflictForcedDisplayOnly = displayOnly.some((state) => forcedKeys.has(state.key));
+      // The same holds for a conflict-forced incumbent: plan() repairs a
+      // conflict only by a handoff to a challenger and never exits such an
+      // incumbent by itself, so with no challenger it has no deadline. One
+      // asked for here fires, changes nothing and is asked for again.
+      const exitableDisplayOnly = displayOnly.filter((state) => !forcedKeys.has(state.key));
       const materialOnlySurplusCount = config.allowTargetShortfallExits
         && !config.forceMaxStick
         ? Math.max(0, activeKeys.size - desiredCount)
         : 0;
       const materialOnlySurplusKeys = new Set(
-        materialOnlySurplusCount > 0 ? [...displayOnly]
+        materialOnlySurplusCount > 0 ? [...exitableDisplayOnly]
           .sort((left, right) => (
             left.currentUtilityBand - right.currentUtilityBand
             || left.key.localeCompare(right.key)
@@ -2133,21 +2137,18 @@ export class LabelTransitionManager {
         || (
           candidates.length === 0
           && targetOnlyKeys.length === 0
-          && (hasConflictForcedDisplayOnly || config.forceMaxStick)
+          && config.forceMaxStick
         )
       ) {
-        for (const state of displayOnly) {
+        for (const state of exitableDisplayOnly) {
           if (
             !config.forceMaxStick
-            && !forcedKeys.has(state.key)
             && !materialOnlySurplusKeys.has(state.key)
           ) continue;
           const disagreementSince = state.disagreementSince ?? now;
           pairingDueAt = Math.min(
             pairingDueAt,
-            forcedKeys.has(state.key)
-              ? now
-              : materialOnlySurplusKeys.has(state.key)
+            materialOnlySurplusKeys.has(state.key)
                 ? Math.max(
                     disagreementSince + config.exitDwellMs,
                     state.admittedAt + config.minVisibleLifetimeMs,
