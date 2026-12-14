@@ -1,9 +1,14 @@
 // Shared helpers of the interface's browser tests (tests/ui-*.spec.js).
 import { expect, test } from '@playwright/test';
 
+// Google Chrome asks every page for /favicon.ico by itself and reports the answer in the console; the test pages have
+// no icon. That request is the browser's, not the page's (the Chromium that Playwright ships does not make it).
+const ownIconRequest = (message) => /\/favicon\.ico$/.test(message.location()?.url ?? '');
+
 /**
  * Makes a test fail on any page error and on any console error, and collects
- * console warnings for tests that assert them.
+ * console warnings for tests that assert them. The browser's own request for
+ * an icon of the page is not an error of the page.
  * @param {import('@playwright/test').Page} page
  * @returns {{ errors: string[], warnings: string[], assertClean(): void }}
  */
@@ -12,7 +17,7 @@ export function watchPage(page) {
   const warnings = [];
   page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console.error: ${message.text()}`);
+    if (message.type() === 'error' && !ownIconRequest(message)) errors.push(`console.error: ${message.text()}`);
     if (message.type() === 'warning') warnings.push(message.text());
   });
   return {
