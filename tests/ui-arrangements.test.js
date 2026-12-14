@@ -24,7 +24,7 @@ function registryWithPanels() {
 test('docks-arrangements-04: each row of the built-in table is what the registry gives for its id', () => {
   // The table of section 9: id, name, caption, and "key · tab · dock (width)" for each panel.
   const table = [
-    ['explore', 'Explore', 'Workspace contents', [['workspace', 'contents', 'right']]],
+    ['explore', 'Explore', 'Mapping and style', [['mapping', 'nodes', 'right']]],
     ['inspect-data', 'Inspect data', 'Table and inspector', [['data', 'nodes', 'bottom', 560], ['inspect', 'inspect', 'right']]],
     ['design-figure', 'Design a figure', 'Mapping and figure preview', [['mapping', 'nodes', 'left', 390], ['export', 'figure', 'right']]],
     // docs/ui/spec/14_compatibility.md, section 2: the standard set of 0.12.
@@ -63,7 +63,7 @@ test('docks-arrangements-01: an arrangement of two panels pins both and gives th
   assert.equal(model.focus, 'inspect');
   // One panel: not pinned.
   model.apply(resolveArrangement(registry, 'explore'));
-  assert.deepEqual([model.openKeys(), model.panel('workspace').pinned], [['workspace'], false]);
+  assert.deepEqual([model.openKeys(), model.panel('mapping').pinned, model.panel('mapping').tab], [['mapping'], false, 'nodes']);
   // The panels it closed remember where they were.
   assert.equal(model.panel('data').dock, 'bottom');
   assert.equal(model.undo(), true);

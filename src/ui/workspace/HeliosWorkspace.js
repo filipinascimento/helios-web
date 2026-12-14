@@ -1117,7 +1117,7 @@ export class HeliosWorkspace extends HeliosElement {
       this.#stopEmpty = null;
       this.#emptyOf = documents;
       if (typeof documents?.addEventListener === 'function') {
-        const read = () => this.#readEmpty();
+        const read = (event) => this.#readEmpty(event?.detail?.reason);
         documents.addEventListener('helios-document-change', read);
         this.#stopEmpty = () => documents.removeEventListener('helios-document-change', read);
       }
@@ -1125,7 +1125,8 @@ export class HeliosWorkspace extends HeliosElement {
     this.#readEmpty();
   }
 
-  #readEmpty() {
+  // `reason` is the reason of the document change that brought the answer, if one did.
+  #readEmpty(reason) {
     const empty = typeof this.#emptyOf?.empty === 'function' && this.#emptyOf.empty() === true;
     if (empty === this.#empty) return;
     this.#empty = empty;
@@ -1137,10 +1138,13 @@ export class HeliosWorkspace extends HeliosElement {
       // Nothing keeps working on the network of the document before.
       this.#registry()?.analysis?.cancel?.(helios?.network ?? null);
       helios?.stopLayout?.('empty');
+      // The overview is the one panel that works without a network: it takes the place of the others.
+      if (this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) this.open(HOME_PANEL, { tab: HOME_TAB });
     } else {
       // The network that arrived is shown whole, at once.
       if (helios?.network) helios.frameNetwork?.({ animate: false });
-      if (this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) this.open(HOME_PANEL, { tab: HOME_TAB });
+      // The document that got its network shows its overview. Another document that was opened shows its own panels.
+      if (reason !== 'open' && this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) this.open(HOME_PANEL, { tab: HOME_TAB });
     }
     this.#refreshCommandsSoon();
     this.emit('helios-empty-change', { empty });

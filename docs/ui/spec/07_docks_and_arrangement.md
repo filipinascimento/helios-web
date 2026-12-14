@@ -455,14 +455,14 @@ An arrangement is a set of panels in places, applied in one step for a task.
 
 ### Reference
 
-- **Mockup:** `arrangementsMenu`, [`studio.js` 672 to 698](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/studio.js#L672-L698); opened from the "Arrange" button at the foot of the rail and from "Arrange panels…" in the Workspace panel.
+- **Mockup:** `arrangementsMenu`, [`studio.js` 672 to 698](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/studio.js#L672-L698); opened from the "Arrange" button at the foot of the rail and by the command `arrange.open`. The mockup's second button, "Arrange panels…" in the Workspace panel, was removed at the owner's request ([18](18_as_built.md)).
 - **Pictures:** [`component-arrangements-menu`](reference/images/component-arrangements-menu.png), [`shell-arrangement-inspect-data`](reference/images/shell-arrangement-inspect-data.png), [`shell-arrangement-design-figure`](reference/images/shell-arrangement-design-figure.png).
 
 ### Built-in arrangements
 
 | Id | Name | Caption | Panels |
 | --- | --- | --- | --- |
-| `explore` | Explore | Workspace contents | `workspace` · `contents` · right |
+| `explore` | Explore | Mapping and style | `mapping` · `nodes` · right |
 | `inspect-data` | Inspect data | Table and inspector | `data` · `nodes` · bottom (560); `inspect` · `inspect` · right |
 | `design-figure` | Design a figure | Mapping and figure preview | `mapping` · `nodes` · left (390); `export` · `figure` · right |
 

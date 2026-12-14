@@ -59,8 +59,6 @@ const read = (page) => page.evaluate(async () => {
   };
 });
 
-const overview = (page) => page.evaluate(() => (window.__ui.lib.defaultRegistry.panels.has('workspace') ? 'workspace/contents' : 'data/network'));
-
 const MODELS = Object.freeze([
   ['Small world', 'Rewiring probability', '0.1'],
   ['Preferential attachment', 'Edges per new node', '2'],
@@ -72,7 +70,6 @@ test.describe('the dialogs that create a network', () => {
   test('shell-create-02: each model makes the asked node count; 5 nodes shows the range message and keeps the dialog open', async ({ page }) => {
     const watch = watchPage(page);
     await start(page);
-    const expected = await overview(page);
     for (const [index, [model, parameter, initial]] of MODELS.entries()) {
       await open(page, 'openGenerateDialog');
       const dialog = page.getByRole('dialog', { name: 'Generate network' });
@@ -105,7 +102,8 @@ test.describe('the dialogs that create a network', () => {
       expect(after.nodes).toBe(count);
       expect(after.edges).toBeGreaterThan(0);
       expect(after.result).toBe(true);
-      expect(after.runs.at(-1)).toBe(expected);
+      // The dialog opens no panel: the panels stay as they are.
+      expect(after.runs).toEqual([]);
       await expect(page.getByText(`Opened ${model}`)).toBeVisible();
     }
     watch.assertClean();
@@ -221,7 +219,6 @@ test.describe('the dialogs that create a network', () => {
   test('shell-create-01 with documents: Create workspace gives an empty document with the typed name; then networks go to addNetwork', async ({ page }) => {
     const watch = watchPage(page);
     await start(page, { withDocuments: true });
-    const expected = await overview(page);
     expect(await read(page)).toMatchObject({ name: 'Untitled workspace', empty: false, count: 1 });
 
     // A current document that is not empty: Generate makes a new document named after the model.
@@ -248,7 +245,8 @@ test.describe('the dialogs that create a network', () => {
     await page.waitForFunction(() => window.__create.result !== undefined);
     let state = await read(page);
     expect(state).toMatchObject({ name: 'Lab notes', empty: true, count: 3, result: true });
-    expect(state.runs.at(-1)).toBe(expected);
+    // The dialog opens no panel: a workspace shows the overview of an empty document by itself.
+    expect(state.runs).toEqual([]);
     await expect(page.getByText('Created workspace')).toBeVisible();
 
     // Into the empty document: the action reads "Import network" and the document keeps its name.

@@ -66,16 +66,10 @@ function messageOf(scope, error) {
   return String(error.message ?? error);
 }
 
-// After a network or a document was made: the overview, and a notice.
+// After a network or a document was made: a notice. The panels stay as they are; a workspace shows its overview
+// by itself while its document has no network.
 function finish(scope, message) {
-  const { element, registry } = scope;
-  const commands = contextOf(element, 'commands');
-  if (typeof commands?.has === 'function' && commands.has('panel.open')) {
-    const overview = registry?.panels?.has?.('workspace') ? { id: 'workspace', tab: 'contents' } : { id: 'data', tab: 'network' };
-    // The command reports its own errors to the listeners of its collection.
-    Promise.resolve(commands.run('panel.open', overview)).catch(() => {});
-  }
-  contextOf(element, 'notices')?.show?.(message);
+  contextOf(scope.element, 'notices')?.show?.(message);
 }
 
 // Gives a new network to the documents of the scope, or to its engine. Returns the text of the notice.
@@ -185,8 +179,8 @@ function openForm(scope, { heading, submitLabel, content, submit, ready = true }
 /**
  * Opens "New workspace": a field "New workspace name" holding "Untitled
  * workspace", selected, and the action "Create workspace", which calls
- * `documents.newDocument(name)`, closes, opens the overview and notifies
- * "Created workspace".
+ * `documents.newDocument(name)`, closes and notifies "Created workspace".
+ * A workspace shows its overview while the new document has no network.
  *
  * @public
  * @param {Element} scopeElement - The workspace, or any element of its scope. Its context `documents` must be a
@@ -272,8 +266,8 @@ function rangeProblem(scope, param, value, label) {
  * "Create workspace". A value out of range, or an error of the generator, is
  * shown in the dialog, which stays open. The network gets start positions on
  * a spiral when it has none, then goes to `documents.addNetwork(model, network)`
- * or `helios.replaceNetwork(network)`; the overview opens and the notice reads
- * "Opened {name}".
+ * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
+ * the panels stay as they are.
  *
  * @public
  * @param {Element} scopeElement - The workspace, or any element of its scope.
@@ -359,8 +353,8 @@ export async function openGenerateDialog(scopeElement) {
  * workspace". A table above 5 megabytes is read in slices under a progress
  * bar. Parsing and validation messages are shown in the dialog, which stays
  * open. The network goes to `documents.addNetwork('Imported tables', network)`
- * or `helios.replaceNetwork(network)`; the overview opens and the notice reads
- * "Opened {name}".
+ * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
+ * the panels stay as they are.
  *
  * @public
  * @param {Element} scopeElement - The workspace, or any element of its scope. Its context `files` (a `FileService`)

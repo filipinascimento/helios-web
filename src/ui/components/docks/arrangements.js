@@ -16,8 +16,8 @@ export const BUILTIN_ARRANGEMENTS = Object.freeze([
   Object.freeze({
     id: 'explore',
     name: 'Explore',
-    caption: 'Workspace contents',
-    panels: Object.freeze([Object.freeze({ key: 'workspace', tab: 'contents', dock: 'right' })]),
+    caption: 'Mapping and style',
+    panels: Object.freeze([Object.freeze({ key: 'mapping', tab: 'nodes', dock: 'right' })]),
   }),
   Object.freeze({
     id: 'inspect-data',

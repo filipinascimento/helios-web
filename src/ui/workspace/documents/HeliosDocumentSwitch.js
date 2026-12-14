@@ -13,7 +13,7 @@ import { HeliosDrawer } from '../../components/windows/HeliosDrawer.js';
 import { createDocumentGlyph, updateDocumentGlyph } from './documentGlyph.js';
 import { documentGlyphStyles } from './documentGlyph.styles.js';
 import { HeliosDocumentList } from './HeliosDocumentList.js';
-import { openManageDialog, showWorkspaceOverview } from './manageDialog.js';
+import { openManageDialog } from './manageDialog.js';
 import { documentSwitchStyles } from './HeliosDocumentSwitch.styles.js';
 
 const isController = (value) => Boolean(value) && typeof value.list === 'function' && typeof value.current === 'function';
@@ -30,8 +30,8 @@ const isController = (value) => Boolean(value) && typeof value.list === 'functio
  * (`documents.open(id)`) after the drawer closed, "Manage" opens the dialog
  * "Manage workspace", "New workspace…" runs the command `workspace.new`,
  * "Open file…" the command `workspace.open`, and an example is opened with
- * `documents.openExample(example)`. After a document or an example was
- * opened, the overview is shown when the panel `workspace` is registered.
+ * `documents.openExample(example)`. A document that opens shows the panels
+ * it was saved with; an example keeps the panels that are open.
  *
  * A workspace with documents puts the switch in its rail by itself; it is
  * hidden while there is no controller.
@@ -192,7 +192,6 @@ export class HeliosDocumentSwitch extends HeliosElement {
     if (!controller || id == null) return;
     try {
       await controller.open(id);
-      showWorkspaceOverview(this);
     } catch (error) {
       this.#report(error);
     }
@@ -204,7 +203,6 @@ export class HeliosDocumentSwitch extends HeliosElement {
     if (!controller || !example) return;
     try {
       await controller.openExample(example);
-      showWorkspaceOverview(this);
     } catch (error) {
       this.#report(error);
     }

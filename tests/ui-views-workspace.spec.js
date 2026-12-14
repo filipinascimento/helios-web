@@ -19,6 +19,8 @@ async function openWorkspace(page, { documents = true, capabilities = undefined,
     const { lib, helios } = window.__ui;
     window.__shell = new lib.HeliosUI({
       helios, preset: 'studio', shortcuts: false, capabilities,
+      // The panel under test is the one the workspace starts with: opening it is no change of the document.
+      arrangement: { panels: [{ key: 'workspace', tab: 'contents', dock: 'right' }] },
       documents: documents ? { catalog: new lib.MemoryCatalog(), confirmLeave: false, draftDelay: 40 } : undefined,
     });
     await window.__shell.ready;
@@ -58,8 +60,8 @@ test.describe('workspace view', () => {
     expect(facts.railFirst).toBe('workspace');
     expect(facts.railLabel).toBe('Overview');
     expect(facts.resolve).toEqual(['contents', 'history', 'import']);
-    expect(await groups(page)).toEqual([['names', true], ['measures', true], ['actions', true]]);
-    // The measures of the network, the recovery draft switch and "Arrange panels…".
+    expect(await groups(page)).toEqual([['names', true], ['measures', true]]);
+    // The measures of the network. The recovery draft switch is in the History tab, and arranging is the rail's.
     const measures = panel.locator('.helios-workspace-view__measures');
     await expect(measures.locator('dt')).toHaveText(['Nodes', 'Edges', 'Network type', 'Mean degree']);
     const counts = await page.evaluate(() => {
@@ -71,8 +73,8 @@ test.describe('workspace view', () => {
       counts[0].toLocaleString(), counts[1].toLocaleString(), counts[2] ? 'Directed' : 'Undirected',
       mean.format(counts[0] ? (counts[2] ? 1 : 2) * counts[1] / counts[0] : 0),
     ]);
-    await expect(panel.getByText('Keep a local recovery draft')).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Arrange panels…' })).toBeVisible();
+    await expect(panel.getByText('Keep a local recovery draft')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Arrange panels…' })).toHaveCount(0);
 
     // The Import tab: the commands, and the formats as the engine lists them.
     await panel.getByRole('tab', { name: 'Import' }).click();
@@ -208,9 +210,8 @@ test.describe('workspace view', () => {
     await expect(panel.getByRole('tab')).toHaveText(['Overview', 'Import']);
     await expect(panel.getByRole('textbox', { name: 'Workspace name' })).toHaveCount(0);
     await expect(panel.getByRole('textbox', { name: 'Network name' })).toBeVisible();
-    // Without documents there is no recovery draft switch; "Arrange panels…" stays.
+    // Without documents there is no History tab, and no recovery draft switch anywhere.
     await expect(panel.getByText('Keep a local recovery draft')).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: 'Arrange panels…' })).toBeVisible();
     // Asked for History anyway, the panel shows a tab it can use.
     await page.evaluate(() => window.__shell.open('workspace', { tab: 'history' }));
     await frames(page);
@@ -262,6 +263,16 @@ test.describe('workspace view', () => {
     const panel = await openWorkspace(page, { storage: true, open: { tab: 'debug' } });
     await expect(panel.getByRole('tab', { selected: true })).toHaveText('History');
     expect(await groups(page)).toEqual([['revisions', true], ['diagnostics', true]]);
+    // "Keep a local recovery draft" stands with the revisions, and is the switch of the documents' key.
+    const drafts = panel.getByRole('switch', { name: 'Keep a local recovery draft' });
+    await expect(drafts).toBeVisible();
+    expect(await drafts.evaluate((element) => element.closest('.helios-setting-group').resolvedGroupId)).toBe('revisions');
+    const key = await page.evaluate(() => window.__shell.documents.draftsKey);
+    expect(await page.evaluate((name) => window.__shell.settings.get(name), key)).toBe(true);
+    await drafts.click();
+    await expect.poll(() => page.evaluate((name) => window.__shell.settings.get(name), key)).toBe(false);
+    await drafts.click();
+    await expect.poll(() => page.evaluate((name) => window.__shell.settings.get(name), key)).toBe(true);
     const fold = panel.locator('.helios-disclosure').filter({ hasText: 'Diagnostics' });
     expect(await fold.evaluate((element) => element.isOpen)).toBe(true);
     await expect(fold.getByText('Last 5 minutes')).toBeVisible();
@@ -351,10 +362,10 @@ test.describe('workspace view', () => {
     // Without documents and without debug: no Diagnostics (no History tab either); the engine's session instead.
     let panel = await openWorkspace(page, { documents: false, storage: true });
     await expect(panel.getByRole('tab')).toHaveText(['Overview', 'Import']);
-    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions', 'session']);
+    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'session']);
     // The capability is the host's to set: Diagnostics stands at the end of Overview, closed.
     await page.evaluate(() => window.__shell.capabilities.set('debug', true));
-    await expect.poll(() => groups(page)).toEqual([['names', true], ['measures', true], ['actions', true], ['session', true], ['diagnostics', true]]);
+    await expect.poll(() => groups(page)).toEqual([['names', true], ['measures', true], ['session', true], ['diagnostics', true]]);
     const fold = panel.locator('.helios-disclosure').filter({ hasText: 'Diagnostics' });
     expect(await fold.evaluate((element) => element.isOpen)).toBe(false);
     // "debug" gives the Overview tab where History is not available, and opens the fold in place.
@@ -369,12 +380,12 @@ test.describe('workspace view', () => {
     await expect(fold.getByText('Tracked states', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.__overview === window.__shell.panel('workspace').bodyElement.querySelector('.helios-setting-group'))).toBe(true);
     await page.evaluate(() => window.__shell.capabilities.set('debug', null));
-    await expect.poll(async () => (await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions', 'session']);
+    await expect.poll(async () => (await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'session']);
 
     // Opened with debug on a page without documents: Overview with Diagnostics open.
     panel = await openWorkspace(page, { documents: false, storage: true, capabilities: { debug: true }, open: { tab: 'debug' } });
     await expect(panel.getByRole('tab', { selected: true })).toHaveText('Overview');
-    expect(await groups(page)).toEqual([['names', true], ['measures', true], ['actions', true], ['session', true], ['diagnostics', true]]);
+    expect(await groups(page)).toEqual([['names', true], ['measures', true], ['session', true], ['diagnostics', true]]);
     expect(await panel.locator('.helios-disclosure').filter({ hasText: 'Diagnostics' }).evaluate((element) => element.isOpen)).toBe(true);
 
     // With documents nothing changes: History, and Diagnostics there, with or without debug.
@@ -383,7 +394,7 @@ test.describe('workspace view', () => {
     expect(await groups(page)).toEqual([['revisions', true], ['diagnostics', true]]);
     await page.evaluate(() => window.__shell.open('workspace', { tab: 'contents' }));
     await frames(page);
-    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures', 'actions']);
+    expect((await groups(page)).map(([id]) => id)).toEqual(['names', 'measures']);
     watch.assertClean();
   });
 

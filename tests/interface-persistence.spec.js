@@ -468,6 +468,8 @@ test('autosync restores displayed delegate positions after same-session reload w
   await page.goto(`/?${params.toString()}`);
   await waitForHelios(page);
   await waitForStoredSessionNetwork(page, sessionId);
+  // The sync text is in the Workspace panel; the studio starts with another one.
+  await openPanel(page, 'workspace', 'Workspace');
   await expect(syncStatusOf(page)).toBeVisible();
   await page.evaluate(() => {
     window.__helios.storage.configureSession?.({ autosyncInteractionIdleMs: 300 });
@@ -802,6 +804,7 @@ test('camera interaction updates sync text only after interaction idle', async (
     await window.__helios.storage.flushAutosync?.({ force: true });
   });
 
+  await openPanel(page, 'workspace', 'Workspace');
   const syncStatus = syncStatusOf(page);
   await expect(syncStatus).toBeVisible();
   const oldSavedAt = await page.evaluate(() => {

@@ -159,14 +159,16 @@ test.describe('network load/save', () => {
     expect(result.afterNetwork.stored).toBeCloseTo(2.75, 3);
     await expect(page.locator('helios-notice').getByRole('button', { name: 'Resume' })).toBeHidden();
     await expect(page.locator('helios-document-list')).toHaveCount(0);
-    const visibleDirtyIndicatorsAfterRestore = await page.locator('helios-setting-mark').evaluateAll((nodes) => (
+    // A mark says that a value differs from its default, whatever the storage keeps. With "Mapping & style" open,
+    // the one mark shown is the scope that holds the edge width this test changed.
+    await page.evaluate(() => { window.__heliosUI.open('mapping', { tab: 'nodes' }); });
+    await expect.poll(() => page.locator('helios-setting-mark').evaluateAll((nodes) => (
       nodes.filter((node) => {
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
         return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-      }).length
-    ));
-    expect(visibleDirtyIndicatorsAfterRestore).toBe(0);
+      }).map((node) => [node.getAttribute('name'), node.dataset.state])
+    ))).toEqual([['Visuals', 'partial']]);
   });
 
   test('storage network snapshots save full state and current positions for reload', async ({ page }) => {

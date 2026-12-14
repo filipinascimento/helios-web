@@ -94,11 +94,10 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
 
 /**
  * The Workspace panel, first in the rail as "Overview". Three tabs:
- * `contents` (the workspace and network names, the measures of the network,
- * the recovery draft switch and "Arrange panels…"), `import` (opening a
- * network or a workspace file, and creating a network; a file can be
- * dropped on it) and `history` (the saved revisions, and the Diagnostics
- * fold). `resolveTab` maps `documents` to `contents` and `debug` to
+ * `contents` (the workspace and network names and the measures of the
+ * network), `import` (opening a network or a workspace file, and creating a
+ * network; a file can be dropped on it) and `history` (the saved revisions
+ * with the recovery draft switch, and the Diagnostics fold). `resolveTab` maps `documents` to `contents` and `debug` to
  * `history` with Diagnostics open.
  *
  * Diagnostics is shown where the scope has documents, as the end of the
@@ -124,7 +123,7 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
  * document model the group is not drawn: the save state of the status bar,
  * "Save workspace" and the drafts switch are its counterpart.
  *
- * Group ids: `names`, `measures`, `actions`, `session` (Overview, and
+ * Group ids: `names`, `measures`, `session` (Overview, and
  * `diagnostics` where History is not available); `network-file`,
  * `workspace-file`, `create` (Import); `revisions`, `diagnostics` (History).
  * Each is drawn by a method of its own, `render<Group>Group(ui, context)`,
@@ -301,8 +300,7 @@ export class HeliosWorkspaceView extends HeliosView {
    */
   renderContentsTab(ui, context) {
     const groups = [
-      this.renderNamesGroup(ui, context), this.renderMeasuresGroup(ui, context), this.renderActionsGroup(ui, context),
-      this.renderSessionGroup(ui, context),
+      this.renderNamesGroup(ui, context), this.renderMeasuresGroup(ui, context), this.renderSessionGroup(ui, context),
     ];
     if (!this.#historyAvailable()) groups.push(this.renderDiagnosticsGroup(ui, context));
     return groups;
@@ -394,23 +392,6 @@ export class HeliosWorkspaceView extends HeliosView {
     };
     this.#patch(['network', 'topology', 'document'], sync, signal);
     sync();
-    return group;
-  }
-
-  /**
-   * The group `actions`: "Keep a local recovery draft" (when the store has
-   * the key `workspace.drafts`) and "Arrange panels…".
-   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
-   * @param {object} context
-   * @returns {HTMLElement}
-   */
-  renderActionsGroup(ui, context) {
-    // The documents name the key of their switch; the row is drawn while the store has it.
-    const key = this.#documents()?.draftsKey ?? '';
-    const drafts = key && this.settings?.entry?.(key) ? ui.setting(key, { label: this.t('documents.keepDraft') }) : null;
-    const arrange = this.#commandButton('arrange.open', 'view.workspace.arrange', context.signal);
-    const group = ui.group({ id: 'actions', title: '' }, drafts, this.el('div', { class: 'helios-workspace-view__actions' }, arrange));
-    group.setAttribute('aria-label', this.t('view.workspace.actions'));
     return group;
   }
 
@@ -585,8 +566,10 @@ export class HeliosWorkspaceView extends HeliosView {
 
   /**
    * The group `revisions`, "Saved revisions": "Last explicit save" and
-   * "Previous save" (when there is one) as buttons that restore them, and
-   * "Current draft · {time}" while a recovery draft exists.
+   * "Previous save" (when there is one) as buttons that restore them,
+   * "Current draft · {time}" while a recovery draft exists, and the switch
+   * "Keep a local recovery draft" (when the store has the key
+   * `workspace.drafts`).
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -612,8 +595,11 @@ export class HeliosWorkspaceView extends HeliosView {
     };
     this.#patch(['document'], sync, signal);
     sync();
+    // The documents name the key of their switch; the row is drawn while the store has it.
+    const key = this.#documents()?.draftsKey ?? '';
+    const drafts = key && this.settings?.entry?.(key) ? ui.setting(key, { label: this.t('documents.keepDraft') }) : null;
     return ui.group({ id: 'revisions', title: this.t('view.workspace.history.revisions') },
-      this.el('div', { class: 'helios-workspace-view__revisions' }, saved.button, previous.button), draft);
+      this.el('div', { class: 'helios-workspace-view__revisions' }, saved.button, previous.button), draft, drafts);
   }
 
   /**

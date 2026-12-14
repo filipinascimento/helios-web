@@ -49,8 +49,11 @@ test.describe('Workspace view: the session without a document model', () => {
     await page.waitForFunction(() => Boolean(window.__helios?.ready && window.__heliosUI?.documents?.current?.()));
     await page.evaluate(() => window.__heliosUI.open('workspace'));
     const panel = page.locator('helios-panel[panel-id="workspace"]');
-    await expect(panel.getByText('Keep a local recovery draft').first()).toBeVisible();
+    await expect(panel.getByRole('textbox', { name: 'Workspace name' })).toBeVisible();
     await expect(panel.getByRole('switch', { name: 'Auto sync network persistence' })).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
+    // Its counterpart with documents: the drafts switch, with the saved revisions.
+    await panel.getByRole('tab', { name: 'History' }).click();
+    await expect(panel.getByRole('switch', { name: 'Keep a local recovery draft' })).toBeVisible();
   });
 });

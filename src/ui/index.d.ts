@@ -3121,8 +3121,6 @@ declare namespace __core_strings_en {
         'view.workspace.meanDegree': "Mean degree";
         'view.workspace.meanOutDegree': "Mean out-degree";
         'view.workspace.noNetwork': "No network loaded.";
-        'view.workspace.actions': "Actions";
-        'view.workspace.arrange': "Arrange panels…";
         'view.workspace.import.networkFile': "Network file";
         'view.workspace.import.openNetwork': "Open a network…";
         'view.workspace.import.formats': "{list}.";
@@ -8406,11 +8404,10 @@ declare namespace __views_HeliosExportView {
 declare namespace __views_HeliosWorkspaceView {
     /**
      * The Workspace panel, first in the rail as "Overview". Three tabs:
-     * `contents` (the workspace and network names, the measures of the network,
-     * the recovery draft switch and "Arrange panels…"), `import` (opening a
-     * network or a workspace file, and creating a network; a file can be
-     * dropped on it) and `history` (the saved revisions, and the Diagnostics
-     * fold). `resolveTab` maps `documents` to `contents` and `debug` to
+     * `contents` (the workspace and network names and the measures of the
+     * network), `import` (opening a network or a workspace file, and creating a
+     * network; a file can be dropped on it) and `history` (the saved revisions
+     * with the recovery draft switch, and the Diagnostics fold). `resolveTab` maps `documents` to `contents` and `debug` to
      * `history` with Diagnostics open.
      *
      * Diagnostics is shown where the scope has documents, as the end of the
@@ -8436,7 +8433,7 @@ declare namespace __views_HeliosWorkspaceView {
      * document model the group is not drawn: the save state of the status bar,
      * "Save workspace" and the drafts switch are its counterpart.
      *
-     * Group ids: `names`, `measures`, `actions`, `session` (Overview, and
+     * Group ids: `names`, `measures`, `session` (Overview, and
      * `diagnostics` where History is not available); `network-file`,
      * `workspace-file`, `create` (Import); `revisions`, `diagnostics` (History).
      * Each is drawn by a method of its own, `render<Group>Group(ui, context)`,
@@ -8545,14 +8542,6 @@ declare namespace __views_HeliosWorkspaceView {
          */
         renderMeasuresGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `actions`: "Keep a local recovery draft" (when the store has
-         * the key `workspace.drafts`) and "Arrange panels…".
-         * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
-         * @param {object} context
-         * @returns {HTMLElement}
-         */
-        renderActionsGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
-        /**
          * The group `session`, drawn only without a document model and with an
          * engine storage that keeps sessions: the switch "Auto sync" bound to
          * `network.persistence.autosave` (disabled, with the reason as its title,
@@ -8624,8 +8613,10 @@ declare namespace __views_HeliosWorkspaceView {
         renderHistoryTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
          * The group `revisions`, "Saved revisions": "Last explicit save" and
-         * "Previous save" (when there is one) as buttons that restore them, and
-         * "Current draft · {time}" while a recovery draft exists.
+         * "Previous save" (when there is one) as buttons that restore them,
+         * "Current draft · {time}" while a recovery draft exists, and the switch
+         * "Keep a local recovery draft" (when the store has the key
+         * `workspace.drafts`).
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -16134,10 +16125,10 @@ declare namespace __components_docks_arrangements {
     export const BUILTIN_ARRANGEMENTS: readonly (Readonly<{
         id: "explore";
         name: "Explore";
-        caption: "Workspace contents";
+        caption: "Mapping and style";
         panels: readonly Readonly<{
-            key: "workspace";
-            tab: "contents";
+            key: "mapping";
+            tab: "nodes";
             dock: "right";
         }>[];
     }> | Readonly<{
@@ -19719,8 +19710,8 @@ declare namespace __workspace_createDialogs {
     /**
      * Opens "New workspace": a field "New workspace name" holding "Untitled
      * workspace", selected, and the action "Create workspace", which calls
-     * `documents.newDocument(name)`, closes, opens the overview and notifies
-     * "Created workspace".
+     * `documents.newDocument(name)`, closes and notifies "Created workspace".
+     * A workspace shows its overview while the new document has no network.
      *
      * @public
      * @param {Element} scopeElement - The workspace, or any element of its scope. Its context `documents` must be a
@@ -19739,8 +19730,8 @@ declare namespace __workspace_createDialogs {
      * "Create workspace". A value out of range, or an error of the generator, is
      * shown in the dialog, which stays open. The network gets start positions on
      * a spiral when it has none, then goes to `documents.addNetwork(model, network)`
-     * or `helios.replaceNetwork(network)`; the overview opens and the notice reads
-     * "Opened {name}".
+     * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
+     * the panels stay as they are.
      *
      * @public
      * @param {Element} scopeElement - The workspace, or any element of its scope.
@@ -19761,8 +19752,8 @@ declare namespace __workspace_createDialogs {
      * workspace". A table above 5 megabytes is read in slices under a progress
      * bar. Parsing and validation messages are shown in the dialog, which stays
      * open. The network goes to `documents.addNetwork('Imported tables', network)`
-     * or `helios.replaceNetwork(network)`; the overview opens and the notice reads
-     * "Opened {name}".
+     * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
+     * the panels stay as they are.
      *
      * @public
      * @param {Element} scopeElement - The workspace, or any element of its scope. Its context `files` (a `FileService`)
@@ -19863,8 +19854,8 @@ declare namespace __workspace_documents_HeliosDocumentSwitch {
      * (`documents.open(id)`) after the drawer closed, "Manage" opens the dialog
      * "Manage workspace", "New workspace…" runs the command `workspace.new`,
      * "Open file…" the command `workspace.open`, and an example is opened with
-     * `documents.openExample(example)`. After a document or an example was
-     * opened, the overview is shown when the panel `workspace` is registered.
+     * `documents.openExample(example)`. A document that opens shows the panels
+     * it was saved with; an example keeps the panels that are open.
      *
      * A workspace with documents puts the switch in its rail by itself; it is
      * hidden while there is no controller.
@@ -19905,21 +19896,13 @@ declare namespace __workspace_documents_HeliosDocumentSwitch {
 
 declare namespace __workspace_documents_manageDialog {
     /**
-     * Shows the overview of the workspace, the tab "Contents" of the panel
-     * `workspace`, when that panel is registered and the scope has the command
-     * `panel.open`. Nothing happens otherwise.
-     * @param {Element} element - An element of the workspace or scope.
-     * @returns {void}
-     */
-    export function showWorkspaceOverview(element: Element): void;
-    /**
      * Opens "Manage workspace" for one document: a field "Workspace name"
      * holding its name, selected, and the actions Rename, Duplicate, Download,
      * Save workspace (the current document only) and Delete (any other
      * document; it asks first). Each action that succeeds closes the dialog and
      * shows its notice ("Renamed workspace", "Duplicated workspace", "Saved
      * workspace", "Deleted workspace"); one that fails shows its message in the
-     * dialog, which stays open. Duplicate then shows the overview. Download
+     * dialog, which stays open. Download
      * saves `documents.exportFile(id)` through the file service of the scope,
      * named after the document, with the portable ending (`.zxnet`).
      *

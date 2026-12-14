@@ -222,10 +222,11 @@ Rules:
 
 A document can have no network: a new workspace before anything is imported. The engine always holds a network, so "empty" is a state of the workspace, not of the engine.
 
-1. While empty, the workspace has `data-empty`, the canvas is inert and shows nothing of the previous network, the capability `network` is false (so every panel but Workspace is disabled in the rail and `ui.open` of another panel opens the Workspace overview), "Save network" and "Arrange" are disabled, a running layout is stopped and running analyses are cancelled. **Mockup:** `showEmpty`, lines 958 to 968; `show`, line 516.
+1. While empty, the workspace has `data-empty`, the canvas is inert and shows nothing of the previous network, the capability `network` is false (so every panel but Workspace is disabled in the rail, the Workspace overview takes the place of the panels that are open, and `ui.open` of another panel opens the Workspace overview), "Save network" and "Arrange" are disabled, a running layout is stopped and running analyses are cancelled. **Mockup:** `showEmpty`, lines 958 to 968; `show`, line 516.
 2. The canvas area shows the welcome: the heading "Add a network" and three buttons, "Open network…" (primary), "Import tables…" and "Generate…". **Mockup:** lines 948 to 953.
-3. Leaving the empty state (a network is opened, imported or generated) shows the network with the default mapping, frames it without animation, and opens the Workspace overview in the right dock. **Mockup:** `installGraph`, lines 969 to 984.
+3. Leaving the empty state (a network is opened, imported or generated) shows the network with the default mapping, frames it without animation, and opens the Workspace overview in the right dock. When the state is left because another document was opened, that document's own panels are shown instead (rule 5). **Mockup:** `installGraph`, lines 969 to 984.
 4. The counts in the rail read "0 nodes · 0 edges" and "0 selected". **Mockup:** `stats`, lines 141 to 155.
+5. The workspace shows the overview by itself only for these two changes of the empty state. Opening a document or an example, duplicating a document, and importing or generating into a document that has a network change no panel: a document shows the arrangement it was saved with, and one that was saved without an arrangement (an example) keeps the panels that are open. What the workspace opens for the empty state is part of the document operation and is not an edit: the document stays `saved`. **Mockup deviation:** the mockup ended every one of these operations by showing the overview, which was its start panel; as built at the owner's request the start panel is another one ([07, section 9](07_docks_and_arrangement.md)), and a panel opened after the operation would be an edit of the document that was just opened (file 18).
 
 Checks:
 
@@ -237,6 +238,7 @@ Checks:
 | shell-start-04 | Generating a network from the empty state fills the same document, frames the network and opens the overview. | Browser test |
 | shell-start-05 | An arrangement that names a panel registered 200 milliseconds later shows that panel when it arrives. | Port of `studio-panel.mjs` lines 132 on |
 | shell-start-06 | With a network given by the host and one unfinished session, the notice offers "Resume"; pressing it shows the session; editing first dismisses it. | Browser test with a seeded session |
+| shell-start-07 | Opening an example, duplicating a document and generating into a document with a network keep the open panels; a new workspace shows the overview in their place; a document opened again shows the panels it was saved with; after each the state is `saved`. | Browser test |
 
 ---
 
@@ -341,7 +343,7 @@ Rules:
 
 | # | Check | How to verify |
 | --- | --- | --- |
-| shell-doc-01 | Opening an example from the list shows its name in the switch, closes the list, and shows its network name and node count in the overview. | Port of `workspace-navigation.mjs` lines 20 to 26 |
+| shell-doc-01 | Opening an example from the list shows its name in the switch, closes the list and keeps the open panels; the overview, once opened, shows its network name and node count. | Port of `workspace-navigation.mjs` lines 20 to 26 |
 | shell-doc-02 | Renaming the workspace and the network changes the state to `dirty`, then `draft`; saving gives `saved`; after a reload both names are there and the state is `saved`. | Port of lines 35 to 48 |
 | shell-doc-03 | Ten `save()` calls in a row write ten times in order and end `saved`. | Unit test with a slow catalogue |
 | shell-doc-04 | Opening a document whose network cannot be read shows the error and leaves the previous document on screen, unchanged. | Unit test with a corrupt record |
@@ -487,7 +489,7 @@ A [`HeliosDialog`](06_windows_and_overlays.md#4-heliosdialog) headed "Manage wor
 | --- | --- | --- |
 | "Name": a text field named "Workspace name", selected on opening | | |
 | Rename | `rename(value, id)` | "Renamed workspace" |
-| Duplicate | `duplicate(id)`, then the overview | "Duplicated workspace" |
+| Duplicate | `duplicate(id)` | "Duplicated workspace" |
 | Download | `exportFile(id)`, saved as "{name}" with the portable extension | |
 | Save workspace (the current document only) | `save()` | "Saved workspace" |
 | Delete (not the current document) | asks "Delete {name}? This cannot be undone.", then `remove(id)` | "Deleted workspace". **New** |
@@ -518,7 +520,7 @@ Each is a [`HeliosDialog`](06_windows_and_overlays.md#4-heliosdialog) opened by 
 
 ### New workspace
 
-A text field named "New workspace name" holding "Untitled workspace", selected; a button "Create workspace". It calls `newDocument(name)`, closes, shows the overview, and notifies "Created workspace". **Mockup:** `newDialog`, `studio.js` 771 to 780.
+A text field named "New workspace name" holding "Untitled workspace", selected; a button "Create workspace". It calls `newDocument(name)`, closes, and notifies "Created workspace"; the workspace shows the overview for the empty document (section 4, "The empty workspace"). **Mockup:** `newDialog`, `studio.js` 771 to 780.
 
 ### Generate network
 
@@ -543,7 +545,7 @@ The models call the network library's generators (`generateWattsStrogatz`, `gene
 3. With both tables read: the status "{n} nodes · {m} edges"; selects "Node ID" (the nodes' columns), "Source" and "Target" (the edges' columns, defaulting to the first and second) and "Direction" (Undirected, Directed); a preview of the edge table's first three rows; the action button, "Import network" into an empty workspace, else "Import as new workspace" (`studio.js` 782 to 784).
 4. **Validation on import:** "Each node ID must be present and unique."; "Choose different source and target columns."; "Unknown endpoint: {value}".
 5. **Attributes.** Every other column becomes an attribute of its scope; a column whose values are all finite numbers becomes Float, else String; the node id column is always String; columns whose name starts with `_helios_` are skipped.
-6. The result is given to `addNetwork('Imported tables', network)`; the dialog closes, the overview is shown and the notice reads "Opened {name}" (`createFromGraph`, `studio.js` 788 to 802). Generate network ends the same way.
+6. The result is given to `addNetwork('Imported tables', network)`; the dialog closes and the notice reads "Opened {name}" (`createFromGraph`, `studio.js` 788 to 802); the panels stay as they are (section 4, "The empty workspace", rule 5). Generate network ends the same way.
 7. Parsing a large file must not block the page: above 5 megabytes it runs in slices with a progress bar. **New:** the mockup parses in one pass.
 
 ### Open network

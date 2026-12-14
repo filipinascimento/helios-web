@@ -56,14 +56,14 @@ test.describe('presets of the interface', () => {
     // The rail lists the built-in panel.
     await expect(page.locator('.helios-navigation-rail').getByRole('button', { name: 'Scene' })).toBeVisible();
 
-    // The overview the studio arrangement opened is in the arrangement the instance keeps, so the next interface shows it too.
-    expect(await made({ preset: 'panels' })).toEqual({ preset: 'panels', rail: false, docks: true, toolbar: true, panels: ['workspace'], shortcuts: 'host' });
+    // The panel the studio arrangement opened is in the arrangement the instance keeps, so the next interface shows it too.
+    expect(await made({ preset: 'panels' })).toEqual({ preset: 'panels', rail: false, docks: true, toolbar: true, panels: ['mapping'], shortcuts: 'host' });
     expect(await made({ preset: 'viewer' })).toMatchObject({ preset: 'viewer', rail: false, toolbar: true, panels: [], shortcuts: 'host' });
-    // Without a frame the overview of the kept arrangement floats in a window (07, section 2: a panel that is restored
+    // Without a frame the panel of the kept arrangement floats in a window (07, section 2: a panel that is restored
     // in a dock a workspace does not have). The viewer before it showed none and kept the arrangement.
-    expect(await made({ preset: 'none' })).toEqual({ preset: 'none', rail: false, docks: false, toolbar: false, panels: ['workspace'], shortcuts: 'none' });
+    expect(await made({ preset: 'none' })).toEqual({ preset: 'none', rail: false, docks: false, toolbar: false, panels: ['mapping'], shortcuts: 'none' });
     expect(await made({ preset: 'none', panels: false })).toMatchObject({ preset: 'none', panels: [] });
-    expect((await made({})).panels).toEqual(['workspace']);
+    expect((await made({})).panels).toEqual(['mapping']);
     watch.assertClean();
   });
 

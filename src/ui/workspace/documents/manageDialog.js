@@ -21,29 +21,13 @@ import { manageDialogStyles } from './manageDialog.styles.js';
 const isDocuments = (value) => Boolean(value) && typeof value.list === 'function' && typeof value.rename === 'function';
 
 /**
- * Shows the overview of the workspace, the tab "Contents" of the panel
- * `workspace`, when that panel is registered and the scope has the command
- * `panel.open`. Nothing happens otherwise.
- * @param {Element} element - An element of the workspace or scope.
- * @returns {void}
- */
-export function showWorkspaceOverview(element) {
-  const commands = contextOf(element, 'commands');
-  const registry = contextOf(element, 'registry');
-  if (typeof commands?.has !== 'function' || !commands.has('panel.open')) return;
-  if (!registry?.panels?.has?.('workspace')) return;
-  // The command reports its own errors to the listeners of its collection.
-  Promise.resolve(commands.run('panel.open', { id: 'workspace', tab: 'contents' })).catch(() => {});
-}
-
-/**
  * Opens "Manage workspace" for one document: a field "Workspace name"
  * holding its name, selected, and the actions Rename, Duplicate, Download,
  * Save workspace (the current document only) and Delete (any other
  * document; it asks first). Each action that succeeds closes the dialog and
  * shows its notice ("Renamed workspace", "Duplicated workspace", "Saved
  * workspace", "Deleted workspace"); one that fails shows its message in the
- * dialog, which stays open. Duplicate then shows the overview. Download
+ * dialog, which stays open. Download
  * saves `documents.exportFile(id)` through the file service of the scope,
  * named after the document, with the portable ending (`.zxnet`).
  *
@@ -146,7 +130,6 @@ export async function openManageDialog(scopeElement, id) {
       done = action;
       dialog.close('api');
       if (message) notify(message);
-      if (action === 'duplicate') showWorkspaceOverview(element);
     } catch (reason) {
       setError(reason);
     } finally {

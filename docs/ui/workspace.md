@@ -96,7 +96,7 @@ A preset says which parts the workspace has. Every option of the same name given
 
 | Preset | Rail | Docks | Canvas toolbar | Panels | Arrangement | Shortcuts heard | Use |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `studio` | yes, with the status and the save state | yes | yes | all | `explore` (opens the Workspace panel) | anywhere in the page | The whole application. |
+| `studio` | yes, with the status and the save state | yes | yes | all | `explore` (opens the "Mapping & style" panel) | anywhere in the page | The whole application. |
 | `panels` | no | yes | yes | all, opened by code | none | inside the workspace and its canvas | Panels over the canvas, as a 0.12 embed. |
 | `viewer` | no | (empty) | yes | none | none | inside the workspace | A figure with its toolbar. Give `panels: [...]` to allow some. |
 | `none` | no | no | no | all, placed by you | none | none | Your layout, with `ui.mount`. An opened panel floats in a window. |
@@ -156,7 +156,7 @@ An arrangement is a set of panels in places, applied in one step.
 
 | Id | Name | Panels |
 | --- | --- | --- |
-| `explore` | Explore | `workspace` (Overview tab) on the right |
+| `explore` | Explore | `mapping` (Nodes tab) on the right |
 | `inspect-data` | Inspect data | `data` (Nodes tab) in the bottom row, `inspect` on the right |
 | `design-figure` | Design a figure | `mapping` (Nodes tab) on the left, `export` (Figure tab) on the right |
 

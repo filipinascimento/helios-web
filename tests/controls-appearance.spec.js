@@ -16,11 +16,11 @@ function panelByTitle(page, title) {
 // Opens a panel (or a section as a panel) of the workspace, with `options` as `ui.open` takes them, and returns it.
 // A name of the design preview (`debug`) opens a panel of another id (`workspace`): the panel opened is returned.
 async function openPanel(page, id, options = {}) {
-  const panelId = await page.evaluate(([id, options]) => {
-    window.__heliosUI.open(id, options);
-    return window.__heliosUI.panel(id)?.getAttribute('panel-id') ?? id;
-  }, [id, options]);
-  const panel = page.locator(`helios-panel[panel-id="${panelId}"]`).first();
+  await page.evaluate(([id, options]) => { window.__heliosUI.open(id, options); }, [id, options]);
+  // An earlier name opens the panel that took its place (`debug` is the Workspace panel), which is drawn in the next
+  // frame when it was not open: its id is read once it is there.
+  const found = await page.waitForFunction((id) => window.__heliosUI.panel(id)?.getAttribute('panel-id') ?? null, id);
+  const panel = page.locator(`helios-panel[panel-id="${await found.jsonValue()}"]`).first();
   await expect(panel).toBeVisible();
   return panel;
 }

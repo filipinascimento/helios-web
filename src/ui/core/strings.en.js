@@ -1120,8 +1120,6 @@ export const STRINGS_EN = Object.freeze({
   'view.workspace.meanDegree': 'Mean degree',
   'view.workspace.meanOutDegree': 'Mean out-degree',
   'view.workspace.noNetwork': 'No network loaded.',
-  'view.workspace.actions': 'Actions',
-  'view.workspace.arrange': 'Arrange panels…',
   'view.workspace.import.networkFile': 'Network file',
   'view.workspace.import.openNetwork': 'Open a network…',
   'view.workspace.import.formats': '{list}.',

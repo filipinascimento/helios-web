@@ -247,11 +247,11 @@ test.describe('touch editing', () => {
       h.cameraControls({ autoFit: false });
       return [h.network.nodeCount, h.network.edgeCount];
     });
-    // On a phone the studio opens with the Workspace panel over the lower part of the canvas: close it, as a person
+    // On a phone the studio opens with its first panel over the lower part of the canvas: close it, as a person
     // would, so that the taps below reach the graph.
     await page.evaluate(() => window.__heliosUI.ready);
-    await page.getByRole('button', { name: 'Close Workspace', exact: true }).tap();
-    await expect(page.locator('helios-panel[panel-id="workspace"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close Mapping & style', exact: true }).tap();
+    await expect(page.locator('helios-panel[panel-id="mapping"]')).toHaveCount(0);
     const { x, y } = await graphCenter(page);
     await toolbar(page, 'add-node').tap();
     await page.touchscreen.tap(x - 45, y + 100);

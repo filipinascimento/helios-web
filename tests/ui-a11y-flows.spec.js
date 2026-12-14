@@ -77,9 +77,12 @@ async function pressUntil(say, key, target, max = 40) {
 // From anywhere in the workspace: back to the rail's toolbar with Shift+Tab, then along it to a panel's button,
 // and Enter, which moves focus into the panel.
 async function openFromRail(say, name, { until } = {}) {
-  const railButton = /^button "(Workspace|Network data|Inspect & select|Analyze|Mapping & style|Layout|Scene & effects|Export)"/;
+  const order = ['Workspace', 'Network data', 'Inspect & select', 'Analyze', 'Mapping & style', 'Layout', 'Scene & effects', 'Export'];
+  const railButton = new RegExp(`^button "(${order.join('|')})"`);
   if (!railButton.test(say.focusLine)) await pressUntil(say, 'Shift+Tab', railButton);
-  if (!say.focusLine.startsWith(`button "${name}"`)) await pressUntil(say, 'ArrowDown', `button "${name}"`, 12);
+  // The rail does not wrap: up to a button above the focused one, down to one below.
+  const from = order.indexOf(railButton.exec(say.focusLine)[1]);
+  if (!say.focusLine.startsWith(`button "${name}"`)) await pressUntil(say, order.indexOf(name) < from ? 'ArrowUp' : 'ArrowDown', `button "${name}"`, 12);
   return say.press('Enter', { until: until ?? `enter region "${name}"` });
 }
 
@@ -96,14 +99,16 @@ test.describe('what a screen reader is given on the main flows', () => {
     const say = await listenTo(page);
     // What a rotor lists: the landmarks, the open panel as a region named by its title, and its heading.
     const outline = await say.outline();
-    expect(outline).toEqual(expect.arrayContaining(['navigation "Workspace navigation"', 'toolbar "Workspace tools"', 'toolbar "Canvas tools"', 'region "Workspace"', 'heading 2 "Workspace"']));
+    expect(outline).toEqual(expect.arrayContaining(['navigation "Workspace navigation"', 'toolbar "Workspace tools"', 'toolbar "Canvas tools"', 'region "Mapping & style"', 'heading 2 "Mapping & style"']));
 
     expect(await say.press('Tab')).toEqual(['enter navigation "Workspace navigation"', 'button "Expand navigation", collapsed']);
     expect(await say.press('Tab')).toEqual(['button "Manage workspaces · Untitled workspace", collapsed, has popup dialog']);
     // The panel buttons are one stop; the one of the focused panel is current.
-    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Workspace", current']);
-    expect(await say.press('ArrowDown')).toEqual(['button "Network data"']);
-    expect(await say.press('ArrowDown')).toEqual(['button "Inspect & select"']);
+    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Mapping & style", current']);
+    expect(await say.press('ArrowDown')).toEqual(['button "Layout"']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Mapping & style", current']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Analyze"']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Inspect & select"']);
     expect(await say.press('ArrowUp')).toEqual(['button "Network data"']);
     // Enter opens the panel, and focus follows into it: the region, the tab list and the selected tab are said.
     const opened = await say.press('Enter', { until: 'tab "Network"' });
@@ -133,7 +138,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Layout', { until: 'combobox "Algorithm"' });
     expect(say.focusLine).toBe('combobox "Algorithm", value "Static (no layout)", collapsed, has popup menu, description "Active layout implementation."');
     // A native select: a letter chooses; the new value is said, and the layout monitor says the layout runs.
@@ -175,7 +180,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Network data', { until: 'tab "Network"' });
     await say.press('ArrowRight');
     await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
@@ -218,7 +223,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Inspect & select', { until: 'tab "Inspector"' });
     await say.press('ArrowRight');
     // The tab panel arrives with its counts (a status that is new is not always read: see the records).
@@ -256,7 +261,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Mapping & style', { until: 'tab "Nodes"' });
     expect(await say.press('Tab')).toEqual(['enter tabpanel "Nodes"', 'searchbox "Find mapping attribute"']);
     expect(await say.press('Tab')).toEqual(['enter group "Attributes"', 'button "Attribute kind", not pressed']);
@@ -289,7 +294,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Analyze', { until: 'combobox "Method"' });
     expect(say.focusLine).toBe('combobox "Method", value "Degree", collapsed, has popup menu');
     await pressUntil(say, 'Tab', 'button "Calculate"');
@@ -309,7 +314,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const watch = watchPage(page);
     await openStudio(page);
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Network data', { until: 'tab "Network"' });
     expect(await say.press('Tab')).toEqual(['enter tabpanel "Network"', 'enter group "Network summary"', 'button "Browse 12 nodes"']);
     // "Browse 12 nodes" shows the Nodes tab; focus goes to the tab, not to the page.
@@ -346,7 +351,7 @@ test.describe('what a screen reader is given on the main flows', () => {
       window.__ui.helios.behavior.exporter.exportBlob = async () => { throw new Error('The figure could not be drawn.'); };
     });
     const say = await listenTo(page);
-    await pressUntil(say, 'Tab', 'button "Workspace", current');
+    await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Export', { until: 'tab "Figure"' });
     await pressUntil(say, 'Tab', 'button "Export"');
     const exported = await say.press('Enter', { until: 'status: "The figure could not be drawn."' });
@@ -465,7 +470,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     await openStudio(page, { width: 390, height: 844 });
     const say = await listenTo(page);
     expect(await say.press('Tab')).toEqual(['enter navigation "Workspace navigation"', 'button "Manage workspaces · Untitled workspace", collapsed, has popup dialog']);
-    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Workspace", current']);
+    expect(await say.press('Tab')).toEqual(['enter toolbar "Workspace tools"', 'button "Mapping & style", current']);
     // The part of the strip that scrolls is not a stop of its own.
     expect(await say.press('Tab')).toEqual(['button "Arrange workspace"']);
     await pressUntil(say, 'Tab', 'separator "Resize panel"');
@@ -474,11 +479,11 @@ test.describe('what a screen reader is given on the main flows', () => {
     const higher = await say.press('ArrowUp');
     expect(higher).toEqual([expect.stringMatching(/^now: separator "Resize panel", value "\d+"$/)]);
     expect(Number(/value "(\d+)"/.exec(higher[0])[1])).toBeGreaterThan(Number(/value "(\d+)"/.exec(grip)[1]));
-    expect(await say.press('Tab')).toEqual(['enter region "Workspace"', expect.stringMatching(/^button "Change sheet height · \w+"$/)]);
+    expect(await say.press('Tab')).toEqual(['enter region "Mapping & style"', expect.stringMatching(/^button "Change sheet height · \w+"$/)]);
     expect(await say.press('Enter')).toEqual([expect.stringMatching(/^now: button "Change sheet height · \w+"$/)]);
-    await pressUntil(say, 'Tab', 'button "Close Workspace"');
+    await pressUntil(say, 'Tab', 'button "Close Mapping & style"');
     // Closing the panel in the sheet gives focus back to its button in the strip.
-    expect(await say.press('Enter')).toEqual(['enter navigation "Workspace navigation"', 'enter toolbar "Workspace tools"', 'button "Workspace"']);
+    expect(await say.press('Enter')).toEqual(['enter navigation "Workspace navigation"', 'enter toolbar "Workspace tools"', 'button "Mapping & style"']);
     // Opening another from the strip: focus goes into the sheet.
     await pressUntil(say, 'ArrowRight', 'button "Layout"', 8);
     const opened = await say.press('Enter', { until: 'enter region "Layout"' });
@@ -506,13 +511,15 @@ test.describe('the flows without the tree', () => {
     // Tab to the rail's toolbar: no stop on the way that a reader could not name (Firefox stopped on the bar's
     // scrolling track before it had tabindex -1).
     const stops = [];
-    for (let press = 0; press < 6 && await focused() !== 'button Workspace'; press += 1) {
+    for (let press = 0; press < 6 && await focused() !== 'button Mapping & style'; press += 1) {
       await page.keyboard.press(tab);
       stops.push(await focused());
     }
     expect(stops.filter((stop) => !/^button \S/.test(stop))).toEqual([]);
-    expect(await focused()).toBe('button Workspace');
-    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toBe('button Mapping & style');
+    // Up the rail to "Network data".
+    for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowUp');
+    expect(await focused()).toBe('button Network data');
     await page.keyboard.press('Enter');
     await expect.poll(focused).toBe('tab Network');
     await page.keyboard.press('ArrowRight');

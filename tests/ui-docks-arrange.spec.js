@@ -332,7 +332,7 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
     const rows = dialog.locator('.helios-button[data-variant="row"]');
     const listed = () => rows.evaluateAll((buttons) => buttons.map((button) => [button.label, button.caption]));
     expect(await listed()).toEqual([
-      ['Explore', 'Workspace contents'],
+      ['Explore', 'Mapping and style'],
       ['Inspect data', 'Table and inspector'],
       ['Design a figure', 'Mapping and figure preview'],
       ['Classic', 'Every setting in two side docks'],
@@ -340,7 +340,7 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
       ['Undo arrangement', ''],
     ]);
     // The caption describes the button; the name is the label.
-    await expect(dialog.getByRole('button', { name: 'Explore', exact: true })).toHaveAccessibleDescription('Workspace contents');
+    await expect(dialog.getByRole('button', { name: 'Explore', exact: true })).toHaveAccessibleDescription('Mapping and style');
     await page.keyboard.press('Escape');
 
     // One that a host registers, and an arrangement given as an object.
@@ -374,7 +374,8 @@ test.describe('the arrange dialog of a panel, and named arrangements', () => {
   });
 
   test('docks-arrangements-02: the reset returns to the default arrangement and the undo to what was there; no other setting changes', async ({ page }) => {
-    await mountWorkspace(page, { width: 1440, height: 900, props: { defaultArrangement: 'explore' } });
+    // A default of its own, with a panel that "Design a figure" does not hold: the reset is told from that arrangement.
+    await mountWorkspace(page, { width: 1440, height: 900, props: { defaultArrangement: { panels: [{ key: 'workspace', tab: 'contents', dock: 'right' }] } } });
     await page.evaluate(() => {
       window.__ui.lib.registerBuiltins(window.__registry);
       window.__settings.register('lab.name', { type: 'string', default: 'Untitled' });

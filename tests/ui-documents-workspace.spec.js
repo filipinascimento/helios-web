@@ -277,6 +277,84 @@ test.describe('the documents of an interface', () => {
     watch.assertClean();
   });
 
+  test('shell-start-07: an example, a copy and a generated network keep the open panels; a new workspace shows the overview; a document opened again shows its own panels; each stays saved', async ({ page }) => {
+    const watch = watchPage(page);
+    await create(page);
+    await page.evaluate(async () => {
+      const { lib, helios } = window.__ui;
+      const small = async (count) => {
+        const network = await helios.network.constructor.create({ directed: false, initialNodes: 0 });
+        const nodes = network.addNodes(count);
+        network.addEdges(Array.from(nodes).slice(1).map((id, index) => [nodes[index], id]));
+        return { network };
+      };
+      const examples = [{ id: 'example:path', name: 'Path', icon: 'network', nodes: 6, edges: 5, load: () => small(6) }];
+      const ui = new lib.HeliosUI({ helios, preset: 'studio', examples, documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false, draftDelay: 40 } });
+      window.__host = { ui };
+      await ui.ready;
+    });
+    // What is shown and what the documents say, once a draft would have been written.
+    const read = async () => {
+      await page.waitForTimeout(160);
+      return page.evaluate(() => {
+        const { ui } = window.__host;
+        return { panels: ui.arrangement.openKeys(), state: ui.documents.state, name: ui.documents.current().name, empty: ui.documents.empty() };
+      });
+    };
+    const first = await read();
+    expect(first).toMatchObject({ panels: ['mapping'], state: 'saved', empty: false });
+
+    // An example: the panel that was open stays.
+    await page.getByRole('button', { name: /^Manage workspaces · / }).click();
+    await page.locator('helios-document-list').getByRole('button', { name: 'Open Path' }).click();
+    await expect.poll(() => page.evaluate(() => window.__host.ui.documents.current().name)).toBe('Path');
+    expect(await read()).toEqual({ panels: ['mapping'], state: 'saved', name: 'Path', empty: false });
+
+    // The user's own change of panel is an edit, and it is saved with the document.
+    await page.evaluate(async () => {
+      const { ui } = window.__host;
+      ui.open('layout');
+      await ui.documents.save();
+    });
+    expect(await read()).toEqual({ panels: ['layout'], state: 'saved', name: 'Path', empty: false });
+
+    // A copy, made from the dialog "Manage workspace", shows what its original shows.
+    await page.getByRole('button', { name: /^Manage workspaces · / }).click();
+    await page.locator('helios-document-list').getByRole('button', { name: 'Manage Path' }).click();
+    const manage = page.getByRole('dialog', { name: 'Manage workspace' });
+    await manage.getByRole('button', { name: 'Duplicate' }).click();
+    await expect(manage).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__host.ui.documents.current().name)).toBe('Path copy');
+    expect(await read()).toEqual({ panels: ['layout'], state: 'saved', name: 'Path copy', empty: false });
+
+    // A network generated into a document that has one: a new document, the same panels.
+    await page.evaluate(() => { window.__host.ui.commands.run('network.generate'); });
+    const generate = page.getByRole('dialog', { name: 'Generate network' });
+    await generate.locator('[data-action="submit"]').click();
+    await expect(generate).toHaveCount(0);
+    const generated = await read();
+    expect(generated).toMatchObject({ panels: ['layout'], state: 'saved', empty: false });
+
+    // A new workspace has no network: the overview takes the place of the panel that needs one.
+    await page.evaluate(() => { window.__host.ui.commands.run('workspace.new'); });
+    const created = page.getByRole('dialog', { name: 'New workspace' });
+    await created.getByRole('textbox').fill('Blank');
+    await page.keyboard.press('Enter');
+    await expect(created).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.__host.ui.documents.current().name)).toBe('Blank');
+    expect(await read()).toEqual({ panels: ['workspace'], state: 'saved', name: 'Blank', empty: true });
+    await expect(page.locator('helios-panel[panel-id="workspace"]').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+
+    // The example that was saved with the Layout panel shows it again.
+    await page.evaluate(async () => {
+      const { ui } = window.__host;
+      const path = (await ui.documents.list()).find((entry) => entry.name === 'Path');
+      await ui.documents.open(path.id);
+    });
+    expect(await read()).toEqual({ panels: ['layout'], state: 'saved', name: 'Path', empty: false });
+    watch.assertClean();
+  });
+
   test('shell-start-03, -04: a new workspace shows "Add a network", offers nothing of the network before, and a generated network fills it', async ({ page }) => {
     const watch = watchPage(page);
     await create(page);

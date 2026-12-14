@@ -82,7 +82,7 @@ What counts as an edit: the controller follows the engine's network, attribute, 
 | `saving` | A save is running. |
 | `error` | The last save failed. |
 
-A recovery draft is written `draftDelay` milliseconds after the last edit, when the setting "Keep a local recovery draft" (`workspace.drafts`, on by default) is on and the catalogue keeps drafts. With `confirmLeave`, leaving the page in the state `dirty` asks first.
+A recovery draft is written `draftDelay` milliseconds after the last edit, when the setting "Keep a local recovery draft" (`workspace.drafts`, on by default; its switch is in the History tab of the Workspace panel) is on and the catalogue keeps drafts. With `confirmLeave`, leaving the page in the state `dirty` asks first.
 
 ### Events
 
@@ -221,7 +221,8 @@ A new document has no network. While `ui.documents.empty()` is true the workspac
 - The capability `network` reads `false`: panels that need a network are disabled in the rail, the counts read 0, and tools and commands that need a network are not enabled.
 - The middle of the canvas shows "Add a network" with "Open network…", "Import tables…" and "Generate…", which run `network.open`, `network.import-tables` and `network.generate`.
 - `ui.open(id)` of a panel that needs a network opens the Workspace panel instead.
-- On entering, a running layout stops and running analyses are cancelled. On leaving, the graph is framed and the Workspace panel opens at its Overview tab.
+- On entering, a running layout stops, running analyses are cancelled and the Workspace panel opens at its Overview tab, in the place of the panels that need a network. On leaving because the document got its network, the graph is framed and the Overview stays open; on leaving because another document was opened, that document shows the panels it was saved with.
+- Nothing else opens the Overview by itself: opening a document or an example, duplicating one, and importing or generating into a document that has a network leave the panels as they are. A panel that the workspace opens for the empty state is not an edit of the document.
 
 `openNewWorkspaceDialog(scopeElement)`, `openGenerateDialog(scopeElement)` and `openImportTablesDialog(scopeElement)` open the three dialogs from your own buttons; each resolves with whether something was made. With documents their result goes to `documents.newDocument` or `documents.addNetwork`; without them Generate and Import replace the network of the instance.
 

@@ -162,8 +162,6 @@ The document as a whole: its names, its size, how to bring data in, and its save
 | Names (`names`) | Workspace name | text field, required | the document's name ([13](13_shell_and_documents.md)) | | | Bound |
 | Names | Network name | text field | a network attribute: the first of `title`, `name`, `_studio_network_name` that is a String, else the first of the three that does not exist | empty | | Bound |
 | Measures (`measures`) | Nodes, Edges, Network type, Mean degree | [stat list](09_data_and_charts.md#106-heliosstatlist) | read from the network | | | Bound |
-| Actions (`actions`) | Keep a local recovery draft | check box | `preferences.autosave` | `false` (mockup: on) | `localStorage` `helios-studio.autodraft` | Bound |
-| Actions | Arrange panels… | button | command `arrange.open` | | | Bound |
 | Session (`session`) | Auto sync network persistence | switch | `network.persistence.autosave` | `false` | | Bound |
 | Session | the sync status: "Unsynced positions", "Not synced yet." or "Last synced {time}.", and the reason when auto sync was turned off for size | text, `role="status"` | read from `helios.storage.persistenceStatus()` | | | Current only |
 | Session | Sync now | button | `helios.storage.sync(...)` | | | Current only |
@@ -192,7 +190,7 @@ Columns in a row dock. Needs the `files` capability; without it the tab is not l
 Rules:
 
 1. The list of formats is read from the engine's importers, not written in the view. **New**
-2. The three dialogs are specified with the document model in [13](13_shell_and_documents.md). Each ends by opening the new document and showing this panel's Overview, with the notice "Opened {name}" ("Created workspace" for a new empty one). **Mockup:** `createFromGraph`, `studio.js` 788 to 797; `newDialog`, 771 to 780.
+2. The three dialogs are specified with the document model in [13](13_shell_and_documents.md). Each ends by opening the new document, with the notice "Opened {name}" ("Created workspace" for a new empty one). The panels stay as they are; a new empty document shows this panel's Overview ([13, section 4](13_shell_and_documents.md), "The empty workspace", rule 5). **Mockup:** `createFromGraph`, `studio.js` 788 to 797; `newDialog`, 771 to 780.
 3. A file can also be dropped on the canvas or on this tab; the tab shows a dashed outline while a file is dragged over the window. **Current:** the canvas drop of the app. **New** for the tab.
 
 ### Tab: History (`history`)
@@ -202,6 +200,7 @@ Rules:
 | Saved revisions (`revisions`) | Last explicit save | a list button: the label, and the time of the save below it | pressing it reverts to the last save; notice "Restored last save" | Bound |
 | Saved revisions | Previous save | a list button of the same form | shown when a previous revision exists; notice "Restored previous revision" | Bound |
 | Saved revisions | Current draft | the text "Current draft · {time}" | shown when a recovery draft exists | Bound |
+| Saved revisions | Keep a local recovery draft | switch | the state key `workspace.drafts` (on by default); the mockup kept it in the Overview tab (`localStorage` `helios-studio.autodraft`) | Bound |
 | Diagnostics (`diagnostics`), a fold | Tracked states, State changes, UI changes, Persistence changes, Network status, Session | read-only values | from `helios.storage.debugStats({ windowMs: 300000, includeRecent: false, includeKeys: false, includeNetworkData: false })` | Bound |
 | Diagnostics | Refresh counts | button | reads again | Bound |
 

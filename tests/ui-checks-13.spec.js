@@ -457,7 +457,7 @@ test.describe('ui-checks 13: the shell and the documents', () => {
     watch.assertClean();
   });
 
-  test('shell-doc-01: opening an example from the list shows its name in the switch, closes the list, and shows its network name and node count in the overview', async ({ page }) => {
+  test('shell-doc-01: opening an example from the list shows its name in the switch, closes the list and keeps the open panels; the overview shows its network name and node count', async ({ page }) => {
     const watch = watchPage(page);
     await engine(page);
     await page.evaluate(async () => {
@@ -492,6 +492,8 @@ test.describe('ui-checks 13: the shell and the documents', () => {
     await list.getByRole('button', { name: 'Open Les Misérables' }).click();
     await expect(button).toHaveAccessibleName('Manage workspaces · Les Misérables');
     await expect(list).toBeHidden();
+    // The panel that was open stays, and nothing of the opening is an edit of the example.
+    expect(await page.evaluate(() => [window.__host.ui.arrangement.openKeys(), window.__host.ui.documents.state])).toEqual([['mapping'], 'saved']);
     // The overview of the Workspace panel names the network and counts its nodes.
     await page.evaluate(() => window.__host.ui.open('workspace', { tab: 'overview' }));
     const panel = page.locator('helios-panel[panel-id="workspace"]');
