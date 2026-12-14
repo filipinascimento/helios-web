@@ -55,6 +55,26 @@ const groups = (page) => page.evaluate(() => [...window.__shell.panel('data').qu
 
 const state = (page, key) => page.evaluate((key) => window.__ui.helios.states.get(key), key);
 
+// Runs a built-in method on the network through the workspace's analysis book, as the Analyze panel does, with the
+// method's initial parameters and `params` over them.
+const runMethod = (page, id, params = {}) => page.evaluate(async ([id, params]) => {
+  const { lib, helios } = window.__ui;
+  const method = window.__shell.registry.analysis.get(id);
+  const initial = Object.fromEntries(method.parameters.map((parameter) => [parameter.key, parameter.initial]));
+  const book = window.__shell.analysis.book(helios.network);
+  const report = await lib.runAnalysis({ helios, book, method, params: { ...initial, ...params } });
+  return Boolean(report);
+}, [id, params]);
+
+// The rows of the Metrics group: [label, attribute, value, note, state].
+const metricRows = (page) => page.evaluate(() => [...window.__shell.panel('data').querySelectorAll('.helios-data-view__metric')].map((row) => [
+  row.querySelector('.helios-data-view__metric-label')?.textContent ?? '',
+  row.querySelector('.helios-data-view__metric-attribute:not([hidden])')?.textContent ?? '',
+  row.querySelector('.helios-data-view__metric-value')?.textContent ?? '',
+  row.querySelector('.helios-data-view__metric-note:not([hidden])')?.textContent ?? '',
+  row.dataset.state ?? '',
+]));
+
 const selectedTab = (panel) => panel.getByRole('tab', { selected: true });
 
 test.describe('data view', () => {
@@ -76,7 +96,7 @@ test.describe('data view', () => {
       view: ['helios-data-view', true],
       builtin: true,
     });
-    expect(await groups(page)).toEqual(['summary', 'details', 'editing']);
+    expect(await groups(page)).toEqual(['summary', 'metrics']);
     await expect(panel.getByRole('group', { name: 'Network summary' })).toBeVisible();
     await panel.getByRole('tab', { name: 'Nodes' }).click();
     await expect(panel.locator('.helios-data-table')).toHaveCount(1);
@@ -209,7 +229,6 @@ test.describe('data view', () => {
     const watch = watchPage(page);
     const panel = await openData(page);
     const summary = panel.getByRole('group', { name: 'Network summary' });
-    await panel.getByText('Details').click();
     const mean = panel.locator('.helios-data-view__value');
     await expect(mean).toHaveText('2.00');
     await page.evaluate(() => {
@@ -235,7 +254,6 @@ test.describe('data view', () => {
     for (const [width, height] of [[1440, 900], [390, 844], [320, 640]]) {
       const panel = await openData(page, { width, height, layout: 'auto' });
       await expect(panel.getByRole('group', { name: 'Network summary' })).toBeVisible();
-      await panel.getByText('Details').click();
       await frames(page);
       const sizes = await page.evaluate(() => {
         const panel = window.__shell.panel('data');
@@ -388,6 +406,191 @@ test.describe('data view', () => {
     expect(sized.content.height).toBeGreaterThan(side.content.height + 80);
     expect(sized.table.height).toBeGreaterThan(sized.content.height - 16);
     expect(sized.table.bottom).toBeLessThanOrEqual(sized.content.bottom + 1);
+    watch.assertClean();
+  });
+  test('views-data-09: the Metrics group lists the mean degree, then a metric calculated in the Analyze panel, whose attribute opens the Attributes tab', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page);
+    const metrics = panel.getByRole('group', { name: 'Metrics' });
+    await expect(metrics.getByRole('heading', { name: 'Metrics' })).toBeVisible();
+    expect(await metricRows(page)).toEqual([['Mean degree', '', '2.00', '', '']]);
+    // Calculated in the Analyze panel, with its Calculate button.
+    await page.evaluate(() => window.__shell.open('analyze'));
+    const analyze = page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Analyze', exact: true }) });
+    await analyze.getByRole('button', { name: 'Calculate', exact: true }).click();
+    await expect(analyze.locator('.helios-analyze-view__feedback')).toHaveText(/^Wrote degree · \d+ ms$/);
+    await page.evaluate(() => window.__shell.open('data', { tab: 'network' }));
+    await expect.poll(() => metricRows(page)).toEqual([
+      ['Mean degree', '', '2.00', '', ''],
+      ['Degree', 'degree', 'Mean 2 · max 2', '', 'current'],
+    ]);
+    // A current metric has no button to recalculate it.
+    await expect(metrics.getByRole('button', { name: /^Recalculate/ })).toHaveCount(0);
+    // Its attribute is a button that shows it in the Attributes tab.
+    await metrics.getByRole('button', { name: 'Show degree in Attributes' }).click();
+    await expect(selectedTab(panel)).toHaveText('Attributes');
+    await expect.poll(() => page.evaluate(() => window.__shell.panel('data').querySelector('.helios-attribute-list')?.activeAttribute?.name)).toBe('degree');
+    watch.assertClean();
+  });
+
+  test('views-data-10: adding a node or an edge marks a metric out of date in words; its button calculates it again, and cancels while it runs', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page);
+    const metrics = panel.getByRole('group', { name: 'Metrics' });
+    expect(await runMethod(page, 'degree')).toBe(true);
+    expect(await runMethod(page, 'community')).toBe(true);
+    await expect.poll(() => metricRows(page)).toEqual([
+      ['Mean degree', '', '2.00', '', ''],
+      ['Degree', 'degree', 'Mean 2 · max 2', '', 'current'],
+      ['Leiden', 'community', expect.stringMatching(/^\d+ communities · modularity 0\.\d+$/), '', 'current'],
+    ]);
+    // A node more: every metric is out of date, says so, and has a button to recalculate it.
+    await page.evaluate(() => { window.__ui.helios.network.addNodes(1); });
+    await expect.poll(() => metricRows(page)).toEqual([
+      ['Mean degree', '', '1.85', '', ''],
+      ['Degree', 'degree', 'Mean 2 · max 2', 'Network changed · recalculate', 'network'],
+      ['Leiden', 'community', expect.stringMatching(/communities/), 'Network changed · recalculate', 'network'],
+    ]);
+    const recalculate = metrics.getByRole('button', { name: 'Recalculate Degree', exact: true });
+    await expect(recalculate).toBeVisible();
+    await recalculate.hover();
+    await expect(page.locator('.helios-tooltip, [role="tooltip"]').filter({ hasText: 'Recalculate Degree' }).first()).toBeVisible();
+    await recalculate.click();
+    // Twelve nodes of degree 2 and one of degree 0: the value is replaced, and the row is current again.
+    await expect.poll(async () => (await metricRows(page))[1]).toEqual(['Degree', 'degree', 'Mean 1.846 · max 2', '', 'current']);
+    await expect(recalculate).toHaveCount(0);
+    expect((await metricRows(page))[2][4]).toBe('network');
+    // An edge more: out of date again; an output written under another name is a row of its own.
+    await page.evaluate(() => { window.__ui.helios.network.addEdges([[0, 12]]); });
+    await expect.poll(async () => (await metricRows(page))[1][3]).toBe('Network changed · recalculate');
+    expect(await runMethod(page, 'degree', { output: 'degree_2' })).toBe(true);
+    await expect.poll(async () => (await metricRows(page)).slice(1).map((row) => [row[1], row[4]])).toEqual([['degree', 'network'], ['community', 'network'], ['degree_2', 'current']]);
+    await expect(metrics.getByRole('button', { name: 'Recalculate Degree · degree', exact: true })).toHaveCount(0);
+    await expect(metrics.getByRole('button', { name: 'Recalculate Degree', exact: true })).toBeVisible();
+
+    // A method in steps: while it runs its row says how far it is, and the button cancels it.
+    expect(await runMethod(page, 'betweenness', { sourceChunk: 1, yieldMs: 40 })).toBe(true);
+    await page.evaluate(() => { window.__ui.helios.network.addNodes(1); });
+    const betweenness = metrics.getByRole('button', { name: 'Recalculate Betweenness centrality · betweenness_centrality', exact: true });
+    await betweenness.click();
+    const cancel = metrics.getByRole('button', { name: 'Cancel Betweenness centrality · betweenness_centrality', exact: true });
+    await expect(cancel).toBeVisible();
+    const row = panel.locator('.helios-data-view__metric[data-method="betweenness"]');
+    await expect(row).toHaveAttribute('data-state', 'running');
+    await expect(row.locator('.helios-data-view__metric-note')).toHaveText(/^(Calculating…|\d+ \/ 14 sources)$/);
+    await cancel.click();
+    await expect(row.locator('.helios-data-view__metric-note')).toHaveText('Canceled');
+    await expect(row).toHaveAttribute('data-state', 'network');
+    await expect(betweenness).toBeVisible();
+    watch.assertClean();
+  });
+
+  test('views-data-11: the metrics are patched in place: the group and the other rows keep their elements', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page);
+    expect(await runMethod(page, 'degree')).toBe(true);
+    expect(await runMethod(page, 'clustering')).toBe(true);
+    await expect.poll(async () => (await metricRows(page)).length).toBe(3);
+    await page.evaluate(() => {
+      const panel = window.__shell.panel('data');
+      window.__drawn = 0;
+      const view = panel.viewInstance;
+      const render = view.renderNetworkTab.bind(view);
+      view.renderNetworkTab = (...args) => { window.__drawn += 1; return render(...args); };
+      window.__kept = [panel.querySelector('.helios-setting-group[data-group="metrics"]'), ...panel.querySelectorAll('.helios-data-view__metric')];
+    });
+    const same = () => page.evaluate(() => {
+      const panel = window.__shell.panel('data');
+      const now = [panel.querySelector('.helios-setting-group[data-group="metrics"]'), ...panel.querySelectorAll('.helios-data-view__metric')];
+      return now.length === window.__kept.length && now.every((element, index) => element === window.__kept[index]);
+    });
+    await page.evaluate(() => { window.__ui.helios.network.addNodes(1); });
+    await expect.poll(async () => (await metricRows(page))[1][4]).toBe('network');
+    expect(await same()).toBe(true);
+    await panel.getByRole('button', { name: 'Recalculate Degree', exact: true }).click();
+    await expect.poll(async () => (await metricRows(page))[1][4]).toBe('current');
+    expect(await same()).toBe(true);
+    // Another attribute defined and removed: the rows are patched, not drawn again.
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      helios.network.defineNodeAttribute('extra', AttributeType.Float, 1);
+      helios.network.removeNodeAttribute('extra');
+    });
+    await frames(page);
+    expect(await same()).toBe(true);
+    expect(await page.evaluate(() => window.__drawn)).toBe(0);
+    watch.assertClean();
+  });
+
+  test('views-data-12: with nothing calculated the Metrics group offers to open the Analyze panel, and not without one', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page);
+    const open = panel.getByRole('group', { name: 'Metrics' }).getByRole('button', { name: 'Calculate metrics in Analyze' });
+    await expect(open).toBeVisible();
+    await open.click();
+    await expect.poll(() => page.evaluate(() => window.__shell.isOpen('analyze'))).toBe(true);
+    // Once a metric is listed, the action goes.
+    await page.evaluate(() => window.__shell.open('data', { tab: 'network' }));
+    expect(await runMethod(page, 'degree')).toBe(true);
+    await expect(open).toBeHidden();
+    // A scope without the Analyze panel has no such action.
+    await openData(page);
+    await page.evaluate(async () => {
+      window.__shell.registry.panels.unregister('analyze');
+      window.__shell.close('data');
+      window.__shell.open('data');
+      await window.__shell.panel('data').updateComplete;
+    });
+    await frames(page);
+    await expect(panel.getByRole('group', { name: 'Metrics' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Calculate metrics in Analyze' })).toBeHidden();
+    watch.assertClean();
+  });
+
+  test('views-data-13: "Editable network" ends the summary line in a wide panel, goes to the right end of the next line in a narrow one, and the tab never scrolls sideways', async ({ page }) => {
+    const watch = watchPage(page);
+    const place = () => page.evaluate(() => {
+      const panel = window.__shell.panel('data');
+      const box = (element) => element.getBoundingClientRect();
+      const group = panel.querySelector('.helios-data-view__summary-group');
+      const body = group.querySelector('.helios-setting-group__body');
+      const editing = panel.querySelector('.helios-data-view__editing');
+      const counts = box(panel.querySelector('.helios-data-view__summary .helios-stat-list__action'));
+      const control = box(editing.querySelector('[role="switch"]'));
+      const scroller = panel.contentElement.scroller ?? panel.contentElement;
+      return {
+        inSummary: editing.parentElement === body && body.lastElementChild === editing,
+        line: Math.abs((control.top + control.height / 2) - (counts.top + counts.height / 2)),
+        below: control.top >= counts.bottom - 1,
+        right: Math.abs(box(body).right - box(editing).right),
+        height: box(editing).height,
+        sideways: [scroller.scrollWidth - scroller.clientWidth, panel.bodyElement.scrollWidth - panel.bodyElement.clientWidth],
+      };
+    });
+    for (const [width, line] of [[640, true], [300, false]]) {
+      const panel = await openData(page, { width: 1200, height: 800, open: { place: 'float' } });
+      await page.evaluate((width) => window.__shell.panel('data').closest('helios-window').resizeTo(width, 520), width);
+      await frames(page, 4);
+      await expect(panel.getByRole('group', { name: 'Network summary' }).getByRole('switch', { name: 'Editable network' })).toBeVisible();
+      const at = await place();
+      expect(at.inSummary, `${width}`).toBe(true);
+      if (line) expect(at.line, `${width}: on the line of the counts`).toBeLessThanOrEqual(4);
+      else expect(at.below, `${width}: under the counts`).toBe(true);
+      expect(at.right, `${width}: at the right end`).toBeLessThanOrEqual(1);
+      for (const extra of at.sideways) expect(extra, `${width}: no sideways scroll`).toBeLessThanOrEqual(1);
+    }
+    // On a phone the switch keeps a touch height, and the tab stays inside the screen.
+    const phone = await openData(page, { width: 390, height: 844, layout: 'auto' });
+    await expect(phone.getByRole('switch', { name: 'Editable network' })).toBeVisible();
+    const at = await place();
+    expect(at.inSummary).toBe(true);
+    expect(at.height).toBeGreaterThanOrEqual(36);
+    expect(at.right).toBeLessThanOrEqual(1);
+    for (const extra of at.sideways) expect(extra).toBeLessThanOrEqual(1);
+    // The switch is a setting of the store: its mark shows while it differs from its default.
+    await phone.getByRole('switch', { name: 'Editable network' }).click();
+    await expect(phone.locator('.helios-data-view__editing .helios-setting-mark')).toBeVisible();
+    expect(await state(page, 'editing.enabled')).toBe(true);
     watch.assertClean();
   });
 });

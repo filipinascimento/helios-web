@@ -240,14 +240,22 @@ What is in the network: a summary, the tables of nodes and edges, and the attrib
 | --- | --- | --- | --- | --- | --- | --- |
 | Network summary (`summary`) | Type | text: "Directed" or "Undirected" | read | | | Bound |
 | Network summary | Browse {n} nodes, Browse {m} edges | two count buttons of a [stat list](09_data_and_charts.md#106-heliosstatlist) | | | | Bound |
-| Details (`details`), a fold | Mean degree | text | read | | | Bound |
-| Editing (`editing`) | Editable network | switch | to register: `editing.enabled`, bound to `helios.editing()` | `false` | `inspector.edit` | Bound |
+| Network summary | Editable network | switch, the last item of the line | to register: `editing.enabled`, bound to `helios.editing()` | `false` | `inspector.edit` | Bound |
+| Metrics (`metrics`), headed "Metrics" | Mean degree | text | read | | | Bound |
+| Metrics | (list) | one row per result of the network's analysis book: the method, its output attribute (a button), the method's `summarize`, a note, and Recalculate {label} | `registry.analysis.book(network)` | | | **New** |
+| Metrics | Calculate metrics in Analyze | quiet button, while nothing was calculated: `panel.open` with `{ id: 'analyze' }` | | | | **New** |
 
 Rules:
 
 1. **The summary is one line**: the type, then the two counts, in that order and on one baseline. Each count is a button 44 to 85 pixels wide with no border, at least 36 high on a phone; the number is large and the word below it. Pressing one shows the Nodes or Edges tab. The group has the role `group` and the name "Network summary". **Mockup:** `data-table.css` 113 to 142; `network-overview.mjs` lines 18 to 38 and 43 to 48.
 2. **Editable network** turns the engine's editing on and off. With it on, the edit tools appear in the canvas toolbar ([08, section 4](08_bars_and_tools.md)) and the Inspector's values become controls. The switch is here and nowhere else: the Inspector has no editing switch of its own. The value is saved with the workspace. **Mockup:** `network-overview.mjs` lines 49 to 76.
-3. The tab never scrolls sideways. **Mockup:** line 38.
+   **New:** the switch is the last item of the summary group, a settings row of the store (`ui.setting('editing.enabled')`, with its mark). It stands on the line of the type and the counts, at its right end, when the panel is wide enough; otherwise it goes to the next line and stays at the right end. It is at least 36 pixels high on a phone. The separate group `editing` of the mockup is gone (the owner's request: in a small panel the switch was lost at the bottom of the tab).
+3. The tab never scrolls sideways, in a panel of 300 and 390 pixels and on a phone. **Mockup:** line 38.
+4. **Metrics. New.** The group lists the mean degree (read from the network, always current), then every result the workspace keeps for the network shown ([5.3, rule 9](#53-tab-analysis-metrics)): one row per method and output attribute, in the order they were first calculated. A row shows the method's label, its output attribute as a button that shows it in the Attributes tab (`inspectField('node', name)`), and the one line its method's `summarize` makes of the result ([5.1](#51-the-method-contract)); a method without `summarize` has a row without a value. The row is named, in its button, "{method}" or "{method} · {attribute}" when the attribute is not the method's id, as the Analyze view names a result.
+5. **Out of date.** While `reportState` is not `current` the row says so in words ("Network changed · recalculate", "Output attribute changed · recalculate"), its value is muted, and it has an icon button "Recalculate {label}" with that tooltip, which runs the method again with the result's own parameters (`runAnalysis`). While the method runs, each of its rows shows the run's message ("Calculating…", "{current} / {total} {unit}") and the button is "Cancel {label}"; a run that records nothing leaves its message ("Canceled", an error) in the row. A finished run replaces the row's value and clears the note. A current row has no button.
+6. **In place.** The group follows the book (`book.subscribe`), `topology`, `attributes` and `network`, and the `attribute:changed` events of the attributes its results depend on; it patches the rows that changed, adds a row at the end for a new result and removes the row of a result that is gone. It never draws the tab again. Another network shows the rows of its own book.
+7. While nothing was calculated the group offers one quiet action, "Calculate metrics in Analyze", which runs `panel.open` with `{ id: 'analyze' }`. It is hidden when the scope has no such command or no panel `analyze`.
+8. The book lives in memory for the session ([5.3, rule 13](#53-tab-analysis-metrics)): after a reload the attributes a method wrote are in the network, but they are not listed as metrics until they are calculated again.
 
 ### Tabs: Nodes (`nodes`) and Edges (`edges`)
 
@@ -282,7 +290,7 @@ Rules:
 
 ### Group ids
 
-`summary`, `details`, `editing` (Network); `attributes`, `field`, `internal` (Attributes). The table tabs have no groups; a contribution to them is placed in the table's `actions` slot.
+`summary`, `metrics` (Network); `attributes`, `field`, `internal` (Attributes). The table tabs have no groups; a contribution to them is placed in the table's `actions` slot.
 
 ### Checks
 
@@ -290,12 +298,17 @@ Rules:
 | --- | --- | --- |
 | views-data-01 | The summary shows the type and the two counts on one line, in order, with the stated widths; on a phone each is at least 36 high. | Port of `network-overview.mjs` lines 26 to 37 |
 | views-data-02 | Enter on "Browse 119 nodes" selects the Nodes tab; the same for edges. | Port of lines 43 to 48 |
-| views-data-03 | "Editable network" off by default; on, the "Add node" tool appears; off again, it goes. | Port of lines 49 to 53 and 75 to 76 |
+| views-data-03 | "Editable network" (in the summary group) off by default; on, the "Add node" tool appears; off again, it goes. | Port of lines 49 to 53 and 75 to 76 |
 | views-data-04 | A double click on a node row opens the Inspector with an editable field for that node; the Inspector has no editing switch; turning editing off removes the field; editing survives a save and reload. | Port of lines 54 to 74 |
 | views-data-05 | The Network tab does not scroll sideways at 1440, 390 and 320 pixels. | Port of line 38 |
 | views-data-06 | "Map to node color" on a Category attribute sets the node colour channel to that attribute in the engine and opens Mapping & style. | Browser test with `getChannelConfig` |
 | views-data-07 | A table heading opens the Attributes tab with that attribute chosen. | data-table-05 |
 | views-data-08 | The search text of the Nodes tab is still there after visiting another tab. | Browser test |
+| views-data-09 | The Metrics group lists "Mean degree"; after Calculate in the Analyze panel it lists Degree with its attribute and "Mean 2 · max 2", without a Recalculate button; the attribute's button shows it in the Attributes tab. | Browser test |
+| views-data-10 | Adding a node or an edge marks each metric "Network changed · recalculate" with a button "Recalculate {label}"; pressing it brings the new value back and the row is current; while a method in steps runs, its row shows its progress and the button cancels it ("Canceled"). | Browser test |
+| views-data-11 | Out of date, recalculated, and after an attribute was defined and removed, the Metrics group and its other rows are the same elements, and the tab was not drawn again. | Element identity |
+| views-data-12 | With nothing calculated, "Calculate metrics in Analyze" opens the Analyze panel; it goes once a metric is listed, and a scope without the panel `analyze` does not show it. | Browser test |
+| views-data-13 | "Editable network" is the last item of the summary group: on the line of the counts at its right end in a panel of 640 pixels, under them at the right end at 300; at least 36 high on a phone (390 × 844); the tab does not scroll sideways at 640, 300 or on the phone; its mark shows once it is on. | Browser test |
 
 ---
 
@@ -454,6 +467,7 @@ interface AnalysisMethod {
   parameters: AnalysisParameter[];
   run(network, params, context): unknown | Promise<unknown>;     // returns compact report data
   renderResult(result): Node[];
+  summarize?(result, { t }): string;     // one line for the whole network, for the Metrics list of Network data
   channels?: ('color' | 'size')[];       // the "Map to node …" actions offered; default both
 }
 interface AnalysisParameter {
@@ -480,6 +494,7 @@ Rules, all **Mockup** ([`analysis-methods.js` 11 to 44](https://github.com/filip
 2. `run` returns summary data only (the bins of a histogram, the six largest groups), never the values themselves. The values go to the output attribute inside the network.
 3. Registering and unregistering update an open view at once. If the method being shown is removed, the view shows the first method.
 4. A parameter named `output` is the name of the node attribute the method writes; a parameter named `weight` names the edge weight it reads. The view gives these two names meaning (rules of 5.3).
+5. **New.** `summarize(result, { t })`, optional, sums up what `run` returned in one short line for the whole network, in the language of `t`: the Metrics list of the Network data view ([section 3, rule 4](#3-network-data-view-data)) shows it beside the method. It reads the result only: it computes nothing over the network and keeps no copy of its values. A method without it is listed without a value; a `summarize` that is not a function makes registering throw a `TypeError`. The built-in methods give "Mean {mean} · max {max}" (the five node measures), "Global max {max}" (Dimensionality) and "{n} communities · modularity {q}" (Leiden), with numbers of four significant digits, and "No finite values" for a result without values.
 
 ### 5.2 Built-in methods
 
@@ -542,6 +557,7 @@ Rules. **Mockup** line numbers are of `analysis-view.js`.
 | views-analyze-09 | A method registered at run time appears in the select, runs, and takes a changed parameter; removing it returns the select to Degree. | Port of lines 177 to 194 |
 | views-analyze-10 | A run started before the panel is closed has finished when it is reopened, and its result is shown. | Browser test |
 | views-analyze-11 | During a stepped run no task is longer than 50 milliseconds. | Long task observer |
+| views-analyze-12 | Each built-in method has `summarize`; on results of real runs it gives the texts of 5.1 rule 5, the same for a copy of the result; it uses the `t` it is given; registering a method whose `summarize` is not a function throws. | Unit test |
 
 ---
 

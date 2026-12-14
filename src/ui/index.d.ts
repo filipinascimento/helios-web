@@ -2572,8 +2572,12 @@ declare namespace __core_strings_en {
         'view.data.browseNodes.other': "Browse {value} nodes";
         'view.data.browseEdges.one': "Browse {value} edge";
         'view.data.browseEdges.other': "Browse {value} edges";
-        'view.data.details': "Details";
         'view.data.meanDegree': "Mean degree";
+        'view.data.metrics': "Metrics";
+        'view.data.metrics.open': "Calculate metrics in Analyze";
+        'view.data.metrics.recalculate': "Recalculate {label}";
+        'view.data.metrics.cancel': "Cancel {label}";
+        'view.data.metrics.showAttribute': "Show {attribute} in Attributes";
         'view.data.editable': "Editable network";
         'view.data.inspectSelection': "Inspect selection";
         'view.data.attributes': "Attributes";
@@ -2707,6 +2711,11 @@ declare namespace __core_strings_en {
         'analysis.extra.sources': "Sources";
         'analysis.extra.yes': "Yes";
         'analysis.extra.no': "No";
+        'analysis.summary.distribution': "Mean {mean} · max {max}";
+        'analysis.summary.dimension': "Global max {max}";
+        'analysis.summary.communities.one': "{value} community";
+        'analysis.summary.communities.other': "{value} communities";
+        'analysis.summary.modularity': "modularity {value}";
         'analysis.error.weightRequired': "Choose an edge weight for the weighted variant.";
         'analysis.error.sources': "Unable to process the requested sources. Check the edge weights.";
         'analysis.error.outputType': "Output attribute must be a scalar float.";
@@ -3304,6 +3313,7 @@ declare namespace __core_icons {
         'chevron-left': "M15 6l-6 6 6 6";
         more: "M6 12a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0";
         reset: "M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5";
+        refresh: "M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5";
         search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20";
         plus: "M12 5v14M5 12h14";
         minus: "M5 12h14";
@@ -7619,32 +7629,35 @@ declare namespace __views_HeliosMappingView {
 
 declare namespace __views_HeliosDataView {
     /**
-     * The Network data panel. Tabs: `network` (the type, the counts, the mean
-     * degree, and the "Editable network" switch), `nodes` and `edges` (a data
+     * The Network data panel. Tabs: `network` (the type, the counts and the
+     * "Editable network" switch on one line, then the metrics: the mean degree
+     * and every metric calculated on the network), `nodes` and `edges` (a data
      * table each, which fills the panel), and `fields` (the attributes, with
      * the details of one and "Map to node color").
      *
-     * The counts follow the network in place; the tables and the attribute list
-     * follow it themselves. The search of each table and the state of the
-     * Attributes tab are kept for the session under `data.<scope>.query`,
-     * `data.<scope>.selectedOnly` and `data.fields.*`.
+     * The counts and the metrics follow the network and its analysis book in
+     * place: a metric whose result no longer matches the network says so and
+     * has a button that calculates it again with its own parameters. The tables
+     * and the attribute list follow the network themselves. The search of each
+     * table and the state of the Attributes tab are kept for the session under
+     * `data.<scope>.query`, `data.<scope>.selectedOnly` and `data.fields.*`.
      *
      * Opened with `params: { attribute: { scope, name } }` at the tab `fields`
      * (what `HeliosUI.inspectField(scope, name)` does), the view chooses that
      * attribute and shows every scope.
      *
-     * Group ids: `summary`, `details`, `editing` (Network); `attributes`,
+     * Group ids: `summary`, `metrics` (Network); `attributes`,
      * `field` (drawn by the attribute list), `internal` (Attributes). Each is
      * drawn by a method of its own, `render<Group>Group(ui, context)`; the
      * tables by `renderTable(ui, scope, context)`.
      *
      * @public
      * @example
-     * // The built-in panel, with one more row in the Details fold.
+     * // The built-in panel, with one more row under the metrics.
      * class LabDataView extends HeliosDataView {
      *   static tag = 'lab-data-view';
-     *   renderDetailsGroup(ui, context) {
-     *     const group = super.renderDetailsGroup(ui, context);
+     *   renderMetricsGroup(ui, context) {
+     *     const group = super.renderMetricsGroup(ui, context);
      *     group.append(ui.setting('lab.data.showDensity'));
      *     return group;
      *   }
@@ -7701,26 +7714,29 @@ declare namespace __views_HeliosDataView {
         renderNetworkTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
          * The group `summary`: the type of the network and its two counts, on one
-         * line. A count is a button that shows its table.
+         * line, then the switch "Editable network" at the end of that line, or at
+         * the right end of the next one when the line is too narrow for it. A
+         * count is a button that shows its table.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
          */
         renderSummaryGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `details`: a fold with the mean degree.
+         * The group `metrics`, headed "Metrics": the mean degree, then one row per
+         * result the network's analysis book keeps (one per method and output
+         * attribute). A row shows the method, its output attribute (a button that
+         * shows it in the Attributes tab) and what the method's `summarize` makes
+         * of the result. A result that no longer matches the network says so and
+         * has a button that calculates it again with its own parameters; while
+         * its method runs the row says how far it is and the button cancels.
+         * With no result the group offers to open the Analyze panel. The rows are
+         * patched in place when the book or the network changes.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
          */
-        renderDetailsGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
-        /**
-         * The group `editing`: the switch that turns the engine's editing on and off.
-         * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
-         * @param {object} context
-         * @returns {HTMLElement}
-         */
-        renderEditingGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
+        renderMetricsGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
          * The tab `nodes`: the table of the nodes.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
@@ -8684,6 +8700,7 @@ declare namespace __core_analysisCollection {
      * @property {AnalysisParameter[]} parameters - The rows of the method.
      * @property {(network: object, params: Record<string, unknown>, context: AnalysisContext) => unknown} run - Runs the method; returns compact report data (the bins of a histogram, the largest groups), never a value per node. May return a promise.
      * @property {(result: unknown, options?: { t?: Function, document?: Document }) => Node[]} renderResult - Draws what `run` returned.
+     * @property {(result: unknown, options: { t: (key: string, params?: Record<string, unknown>) => string }) => string} [summarize] - Sums up what `run` returned in one short line for the whole network ("Mean 2.4 · max 9", "4 communities · modularity 0.41"), for the Metrics list of the Network data view. It reads the result only: it computes nothing over the network. Without it the list shows the method without a value.
      * @property {Array<'color' | 'size'>} [channels] - The "Map to node …" actions the result offers. Default both.
      */
     /**
@@ -8694,7 +8711,7 @@ declare namespace __core_analysisCollection {
      * @public
      * @param {AnalysisMethod} method
      * @returns {AnalysisMethod} The same object.
-     * @throws {TypeError} When the method has no id, label, group, parameter list, `run` or `renderResult`.
+     * @throws {TypeError} When the method has no id, label, group, parameter list, `run` or `renderResult`, or has a `summarize` that is not a function.
      * @example
      * normalizeAnalysisMethod({ id: 'count', label: 'Node count', group: 'Metrics', parameters: [], run: (network) => network.nodeCount, renderResult: (n) => [document.createTextNode(String(n))] });
      */
@@ -8888,6 +8905,12 @@ declare namespace __core_analysisCollection {
             t?: Function;
             document?: Document;
         }) => Node[];
+        /**
+         * - Sums up what `run` returned in one short line for the whole network ("Mean 2.4 · max 9", "4 communities · modularity 0.41"), for the Metrics list of the Network data view. It reads the result only: it computes nothing over the network. Without it the list shows the method without a value.
+         */
+        summarize?: ((result: unknown, options: {
+            t: (key: string, params?: Record<string, unknown>) => string;
+        }) => string) | undefined;
         /**
          * - The "Map to node …" actions the result offers. Default both.
          */

@@ -203,10 +203,11 @@ registerAnalysisMethod({
     return distribution(Array.from(network.measureDegree().values, (value) => value ** power));
   },
   renderResult: renderDistribution,
+  summarize: ({ mean, max }) => `Mean ${mean.toFixed(2)} · max ${max}`,
 });
 ```
 
-`registerAnalysisMethod(method, registry)` registers in the default registry unless given one; `ui.analysis.register(method)` registers in one interface. A parameter is `{ key, label, type ('select', 'number', 'text', 'toggle'), initial, options, min, max, step, sliderMax, advanced, when, limit }`; the key `output` names the node attribute the method writes and `weight` the edge weight it reads. `run(network, params, context)` returns compact report data (the bins of a histogram, the largest groups), never a value per node; `context` gives `signal`, `check()`, `yield()`, `progress(current, total, unit)` and `t`. Long work calls `await context.yield()` between steps so the page stays responsive, and `context.check()` to stop when the run was cancelled. `channels` (`['color', 'size']` by default) are the "Map to node …" actions the result offers.
+`registerAnalysisMethod(method, registry)` registers in the default registry unless given one; `ui.analysis.register(method)` registers in one interface. A parameter is `{ key, label, type ('select', 'number', 'text', 'toggle'), initial, options, min, max, step, sliderMax, advanced, when, limit }`; the key `output` names the node attribute the method writes and `weight` the edge weight it reads. `run(network, params, context)` returns compact report data (the bins of a histogram, the largest groups), never a value per node; `context` gives `signal`, `check()`, `yield()`, `progress(current, total, unit)` and `t`. Long work calls `await context.yield()` between steps so the page stays responsive, and `context.check()` to stop when the run was cancelled. `channels` (`['color', 'size']` by default) are the "Map to node …" actions the result offers. `summarize(result, { t })`, optional, sums the result up in one short line for the whole network; the Metrics list of the Network data panel shows it beside the method (a method without it is listed without a value). It reads the result only, and computes nothing over the network.
 
 ## A new mapping method
 

@@ -161,6 +161,50 @@ test('views-analyze contract: each registry keeps its own book per network', asy
   other.delete?.();
 });
 
+test('views-analyze-12: each built-in method sums its result up in one line, from what its run returned', async () => {
+  const sum = (id, result, options) => methodOf(id).summarize(result, options);
+  for (const method of BUILTIN_ANALYSIS_METHODS) assert.equal(typeof method.summarize, 'function', method.id);
+  // The results of real runs. The summary reads the result only: a copy of it, away from the network, gives the same text.
+  const line = await path();
+  const texts = {};
+  for (const id of ['degree', 'clustering', 'eigenvector', 'betweenness']) {
+    const { report } = await run(line, id);
+    texts[id] = sum(id, structuredClone(report.result), {});
+    assert.equal(sum(id, report.result), texts[id], id);
+  }
+  assert.equal(texts.degree, 'Mean 1.6 · max 2');
+  assert.match(texts.clustering, /^Mean 0 · max 0$/);
+  assert.match(texts.eigenvector, /^Mean 0\.\d+ · max 0\.\d+$/);
+  assert.equal(texts.betweenness, 'Mean 0.3333 · max 0.6667');
+  line.defineEdgeAttribute('weight', AttributeType.Float, 1);
+  line.withBufferAccess(() => {
+    const view = line.getEdgeAttributeBuffer('weight').view;
+    Array.from(line.edgeIndices).forEach((id, index) => { view[id] = index + 1; });
+  }, { edgeIndices: true });
+  const strength = await run(line, 'strength', { weight: 'weight' });
+  assert.equal(sum('strength', strength.report.result), 'Mean 4 · max 7');
+  const dimension = await run(line, 'dimension', { maxLevel: 3 });
+  assert.equal(sum('dimension', dimension.report.result), 'Global max 0.4252');
+  const pair = await HeliosNetwork.create({ directed: false, initialNodes: 6 });
+  pair.addEdges([[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3], [2, 3]]);
+  const community = await run(pair, 'community');
+  assert.equal(sum('community', community.report.result), '2 communities · modularity 0.3571');
+  // One community, a partition without a modularity, and results without values.
+  assert.equal(sum('community', { groups: 1, top: [] }), '1 community');
+  assert.equal(sum('degree', { count: 0, bins: [] }), 'No finite values');
+  assert.equal(sum('dimension', { global: [], local: [], max: -Infinity, nodes: 0, level: 0 }), 'No finite values');
+  // The texts are in the caller's language.
+  const asked = [];
+  const t = (key, params) => { asked.push(key); return `${key}:${JSON.stringify(params ?? {})}`; };
+  assert.equal(sum('degree', { count: 2, min: 1, max: 3, mean: 2, bins: [1, 1] }, { t }), 'analysis.summary.distribution:{"mean":"2","max":"3"}');
+  assert.equal(sum('community', { groups: 3, modularity: 0.5, top: [] }, { t }), 'analysis.summary.communities:{"count":3,"value":"3"} · analysis.summary.modularity:{"value":"0.5"}');
+  assert.deepEqual(asked, ['analysis.summary.distribution', 'analysis.summary.communities', 'analysis.summary.modularity']);
+  // `summarize` is optional; when it is given it is a function.
+  const method = { id: 'count', label: 'Count', group: 'Metrics', parameters: [], run: () => 1, renderResult: () => [] };
+  assert.equal(normalizeAnalysisMethod({ ...method, summarize: (count) => `${count}` }).summarize(4), '4');
+  assert.throws(() => normalizeAnalysisMethod({ ...method, summarize: 'mean' }), TypeError);
+});
+
 test('the edge weights are the numeric edge attributes of dimension 1', async () => {
   const network = await path();
   network.defineEdgeAttribute('weight', AttributeType.Float, 1);

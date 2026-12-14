@@ -12,11 +12,17 @@
  * check their run after each yield, and write the output attribute only once
  * they have finished, so a cancelled run leaves it as it was.
  *
+ * Each method also sums its result up in one line (`summarize`), from what
+ * its `run` returned and nothing else: the mean and the maximum of a node
+ * measure, the greatest global dimension, the number of communities and the
+ * modularity.
+ *
  * Specification: docs/ui/spec/11_views_project_and_data.md, section 5.2.
  */
 import { summarizeCommunities } from '../../charts/communities.js';
 import { summarizeDimension } from '../../charts/dimension.js';
 import { distribution } from '../../charts/distribution.js';
+import { formatNumber } from '../../charts/numbers.js';
 import { renderCommunities, renderDimension, renderDistribution } from '../../charts/renderResults.js';
 import { resolveString } from '../../../core/strings.js';
 import { STRINGS_EN } from '../../../core/strings.en.js';
@@ -131,10 +137,36 @@ function nextChunk(chunk, limit, elapsed) {
 
 const now = () => globalThis.performance?.now?.() ?? Date.now();
 
+// --- the summaries of a result ---------------------------------------------------------------------
+// One line for the whole network, from what `run` returned: the Metrics list of the Network data view shows it.
+
+// The text of a key in the language of the caller (`options.t`), else English.
+const tell = (options, key, params) => (typeof options?.t === 'function' ? options.t(key, params) : resolveString(STRINGS_EN, key, params));
+
+// A histogram's result: its mean and its greatest value.
+function summarizeDistributionText(result, options) {
+  if (!result?.count) return tell(options, 'chart.empty');
+  return tell(options, 'analysis.summary.distribution', { mean: formatNumber(result.mean), max: formatNumber(result.max) });
+}
+
+// A dimension profile: its greatest global value.
+function summarizeDimensionText(result, options) {
+  if (!Number.isFinite(result?.max)) return tell(options, 'chart.empty');
+  return tell(options, 'analysis.summary.dimension', { max: formatNumber(result.max) });
+}
+
+// A partition: the number of communities, and the modularity when the method gave one.
+function summarizeCommunitiesText(result, options) {
+  const count = Number(result?.groups) || 0;
+  const parts = [tell(options, 'analysis.summary.communities', { count, value: count.toLocaleString() })];
+  if (Number.isFinite(result?.modularity)) parts.push(tell(options, 'analysis.summary.modularity', { value: formatNumber(result.modularity) }));
+  return parts.join(' · ');
+}
+
 // --- the methods ---------------------------------------------------------------------------
 
 /* @__NO_SIDE_EFFECTS__ */
-const distributionMethod = (id, parameters, run) => method(id, 'Metrics', { parameters, run, renderResult: renderDistribution });
+const distributionMethod = (id, parameters, run) => method(id, 'Metrics', { parameters, run, renderResult: renderDistribution, summarize: summarizeDistributionText });
 
 const degree = distributionMethod('degree', [direction(), output('degree')],
   (network, p) => distribution(network.measureDegree(config(p)).values));
@@ -284,6 +316,7 @@ const dimension = method('dimension', 'Metrics', {
     }
   },
   renderResult: renderDimension,
+  summarize: summarizeDimensionText,
 });
 
 const community = method('community', 'Communities', {
@@ -309,6 +342,7 @@ const community = method('community', 'Communities', {
     return summarizeCommunities(network, p.output, result);
   },
   renderResult: renderCommunities,
+  summarize: summarizeCommunitiesText,
 });
 
 /**

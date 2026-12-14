@@ -49,6 +49,7 @@ import { RegistryCollection } from './RegistryCollection.js';
  * @property {AnalysisParameter[]} parameters - The rows of the method.
  * @property {(network: object, params: Record<string, unknown>, context: AnalysisContext) => unknown} run - Runs the method; returns compact report data (the bins of a histogram, the largest groups), never a value per node. May return a promise.
  * @property {(result: unknown, options?: { t?: Function, document?: Document }) => Node[]} renderResult - Draws what `run` returned.
+ * @property {(result: unknown, options: { t: (key: string, params?: Record<string, unknown>) => string }) => string} [summarize] - Sums up what `run` returned in one short line for the whole network ("Mean 2.4 · max 9", "4 communities · modularity 0.41"), for the Metrics list of the Network data view. It reads the result only: it computes nothing over the network. Without it the list shows the method without a value.
  * @property {Array<'color' | 'size'>} [channels] - The "Map to node …" actions the result offers. Default both.
  */
 
@@ -60,7 +61,7 @@ import { RegistryCollection } from './RegistryCollection.js';
  * @public
  * @param {AnalysisMethod} method
  * @returns {AnalysisMethod} The same object.
- * @throws {TypeError} When the method has no id, label, group, parameter list, `run` or `renderResult`.
+ * @throws {TypeError} When the method has no id, label, group, parameter list, `run` or `renderResult`, or has a `summarize` that is not a function.
  * @example
  * normalizeAnalysisMethod({ id: 'count', label: 'Node count', group: 'Metrics', parameters: [], run: (network) => network.nodeCount, renderResult: (n) => [document.createTextNode(String(n))] });
  */
@@ -74,6 +75,9 @@ export function normalizeAnalysisMethod(method) {
     || typeof method.renderResult !== 'function'
   ) {
     throw new TypeError('An analysis method needs an id, label, group, parameters, run and renderResult.');
+  }
+  if (method.summarize !== undefined && typeof method.summarize !== 'function') {
+    throw new TypeError('The summarize of an analysis method is a function.');
   }
   return method;
 }

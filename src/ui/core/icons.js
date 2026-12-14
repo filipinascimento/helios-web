@@ -84,6 +84,7 @@ export const ICON_PATHS = Object.freeze({
   'chevron-left': 'M15 6l-6 6 6 6',
   more: 'M6 12a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0',
   reset: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5',
+  refresh: 'M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5',
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
