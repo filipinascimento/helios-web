@@ -15,7 +15,8 @@
     <script type="module">
       // A data table over a network with no engine around it: ?nodes=1000001&scope=node
       // The network is a path (node i to node i + 1) with the String attribute "Name"; node 14 and edge 21 are
-      // removed, so that ids and positions differ. `window.__ui.meter` counts what is read from the network.
+      // removed, so that ids and positions differ. `window.__ui.meter` counts what is asked of the network: `ids`,
+      // how many ids it was asked about (whether each is an element), and `values`, how many values were read.
       import HeliosNetwork, { AttributeType } from 'helios-network';
       import * as lib from '../../src/ui/index.js';
 
@@ -37,22 +38,17 @@
       network.removeNodes([14]);
       network.removeEdges([21]);
 
-      // Ids are read one at a time: a read of the whole list of indices is an error.
+      // The network's lists of active elements are the order it draws in, which changes with the selection: a
+      // table that read one would be an error. What a table asks is whether an id is an element, one id at a time.
       for (const key of ['nodeIndices', 'edgeIndices']) {
-        const get = Object.getOwnPropertyDescriptor(HeliosNetwork.prototype, key).get;
-        Object.defineProperty(network, key, {
-          get() {
-            return new Proxy(get.call(this), {
-              get(target, prop) {
-                if (typeof prop === 'string' && /^[0-9]+$/.test(prop)) {
-                  ui.meter.ids += 1;
-                  return target[prop];
-                }
-                throw new Error(`Unexpected bulk read ${String(prop)}`);
-              },
-            });
-          },
-        });
+        Object.defineProperty(network, key, { get() { throw new Error(`Unexpected read of ${key}`); } });
+      }
+      for (const key of ['hasNodeIndex', 'hasEdgeIndex']) {
+        const has = network[key];
+        network[key] = function asked(id) {
+          ui.meter.ids += 1;
+          return has.call(this, id);
+        };
       }
       const getBuffer = network.getNodeAttributeBuffer;
       network.getNodeAttributeBuffer = function getNodeAttributeBuffer(...args) {

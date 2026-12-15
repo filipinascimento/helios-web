@@ -568,14 +568,16 @@ When a port is armed and focus moves by keyboard to a port that can take it, tha
 ### Accessibility
 
 1. Body buttons are named "Attribute {name}" and "{channel} channel". Port buttons are named "Attribute port, {name}" and "Visual port, {channel}", with the state in the description: "Color from Score. Drag to rewire. Press to disconnect." or "Choose or drag to an attribute". **Mockup:** lines 87 to 88 and 151 to 156.
-2. A connection can be made, moved and removed with the keyboard alone: arm a port with Enter, move to the other port, Enter. `mapping-cables.mjs` lines 116 to 123 do exactly this.
-3. The same connections can be made without the board at all: the channel editor has a "Source attribute" select, and the attribute details have "Connect to" ([section 6](#6-helioschanneleditor)). The board is a faster view of the same state, not the only way.
-4. The grip is a `separator` with `aria-orientation="horizontal"`, `aria-valuemin` 72, `aria-valuemax` 420 and `aria-valuenow`, named "Mapping board height".
-5. Cables respect reduced motion ([section 5](#5-mappingcords)).
+2. **An item says what it is connected to** in the description of its body button (`aria-description`), patched in place when a connection changes: an attribute "Mapped to Color", or "Mapped to Color and Size" for more than one visual (the visuals in the order of the board, as a list in the language of the page, `Intl.ListFormat`), and no description when it is not mapped; a channel "Mapped from Score", and none when it is free. **New.** The pressed state of a body (`aria-pressed`, which the macOS accessibility interface gives as the value 1 or 0 of a toggle button) says only whose details or editor is shown (behaviour 1): it is not the connection.
+3. A connection can be made, moved and removed with the keyboard alone: arm a port with Enter, move to the other port, Enter. `mapping-cables.mjs` lines 116 to 123 do exactly this.
+4. The same connections can be made without the board at all: the channel editor has a "Source attribute" select, and the attribute details have "Connect to" ([section 6](#6-helioschanneleditor)). The board is a faster view of the same state, not the only way.
+5. The grip is a `separator` with `aria-orientation="horizontal"`, `aria-valuemin` 72, `aria-valuemax` 420 and `aria-valuenow`, named "Mapping board height".
+6. Cables respect reduced motion ([section 5](#5-mappingcords)).
+7. The two lists are groups named by their headings, "Attributes" and "Visuals". The board has no other group.
 
 ### Strings
 
-`board.find` "Find attribute", `board.attributes` "Attributes", `board.visuals` "Visuals", `board.empty` "No matching attributes", `board.height` "Mapping board height", `board.connected` "{attribute} connected to {channel}", `board.disconnected` "{channel} disconnected".
+`board.find` "Find attribute", `board.attributes` "Attributes", `board.visuals` "Visuals", `board.empty` "No matching attributes", `board.height` "Mapping board height", `board.connected` "{attribute} connected to {channel}", `board.disconnected` "{channel} disconnected", `board.attributeMapped` "Mapped to {channels}", `board.channelMapped` "Mapped from {attribute}".
 
 ### Example
 
@@ -618,6 +620,7 @@ board.addEventListener('helios-connect', (e) => applyToMyChart(e.detail.channel,
 | edit-board-16 | Removing the board leaves no listener on `window` or `document` and no animation frame. | Listener and frame counts |
 | edit-board-17 | A board narrower than 360 pixels stacks its lists: at 229 pixels with ports of the touch size (the Mapping panel at 200% zoom), and at 220 and 359 pixels with a pointer, each list is as wide as the board and neither scrolls sideways; every name of a row is shown in full (`scrollWidth` equals `clientWidth`), "Outline width" and "Outline color" included; every port is at the right of its body; each scroll track is 24 pixels or more from its connectors; no two buttons of the board overlap. At 360 pixels the lists stand side by side; a board resized across that width changes layout, and its cables end on their connectors in both. | Browser test with measured boxes |
 | edit-board-18 | With the lists stacked a cable starts and ends at the centres of its two connectors, which stand one above the other, bends to the right between them and to the left of neither, and stays clear of the scroll tracks; cables of a higher rank bend further out. The end of a row scrolled out of view is at the edge of its list, in the lane to the right of the connectors. Every port that is shown takes a press across its whole width, where a cable passes too; a cable dragged from its bend to another visual moves there. | Browser test; unit test of `cableEnd` |
+| edit-board-19 | The body of an attribute is described "Mapped to Color", or "Mapped to Size and Outline width" for two visuals, and has no description when it is not mapped; the body of a channel is described "Mapped from Score". A connection made, removed or set by the host changes the descriptions of both ends on the same buttons. | Browser test of `aria-description` and of the description the browser computes; flow 5 of `ui-a11y-flows.spec.js` for what is said |
 
 ---
 

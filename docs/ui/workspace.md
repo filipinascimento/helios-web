@@ -22,6 +22,8 @@ With `isolate: true` the workspace stands in the open shadow root of one host el
 
 An instance has one interface. A second `HeliosUI` on the same instance with the same layer name throws; destroy the first, or give the second a `container`.
 
+While the workspace is in the page it names the canvas the network is drawn in for assistive technology: the canvas of the instance has `role="img"` and the name "Network view" (the string `workspace.canvas`). Give the canvas your own `aria-label` (or `aria-labelledby`) before you create the interface to name it yourself, for example with the title of the network; the workspace keeps a name that is there, and takes off what it wrote when it is destroyed. Nothing the engine draws or hears changes.
+
 ## Options
 
 | Option | Default | Meaning |

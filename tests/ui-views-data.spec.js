@@ -207,6 +207,52 @@ test.describe('data view', () => {
     watch.assertClean();
   });
 
+  test('data-source-07 (with the engine): a row that is selected stays where its id puts it: the rows do not follow the order the engine draws in', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page, { open: { tab: 'nodes' } });
+    const rows = panel.locator('.helios-data-table__row');
+    const ids = () => rows.evaluateAll((list) => list.map((row) => Number(row.dataset.id)));
+    // The order the network is drawn in: the engine draws a selected element last.
+    const drawn = (key) => page.evaluate((key) => {
+      const network = window.__ui.helios.network;
+      return network.withBufferAccess(() => Array.from(network[key]), { [key]: true });
+    }, key);
+    const redraw = () => page.evaluate(() => {
+      for (const table of window.__shell.panel('data').querySelectorAll('helios-data-table')) table.refresh();
+    });
+    await expect(rows.first()).toBeVisible();
+    const before = await ids();
+    expect(before.length).toBeGreaterThan(5);
+    expect(before).toEqual(before.map((id, index) => index));
+    expect(await drawn('nodeIndices')).toEqual(before);
+
+    await rows.nth(1).click();
+    await rows.nth(3).click({ modifiers: ['Shift'] });
+    await expect.poll(async () => (await drawn('nodeIndices')).slice(-2)).toEqual([1, 3]);
+    await redraw();
+    expect(await ids()).toEqual(before);
+    expect(await rows.evaluateAll((list) => list.filter((row) => row.getAttribute('aria-selected') === 'true').map((row) => Number(row.dataset.id)))).toEqual([1, 3]);
+    // Enter opens the Inspector; the table that is shown again has the same rows.
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.__shell.isOpen('inspect'))).toBe(true);
+    await page.evaluate(() => { window.__shell.close('inspect'); window.__shell.open('data', { tab: 'network' }); window.__shell.open('data', { tab: 'nodes' }); });
+    await frames(page);
+    await expect(rows.first()).toBeVisible();
+    expect(await ids()).toEqual(before);
+
+    // The edges too.
+    await page.evaluate(() => window.__shell.open('data', { tab: 'edges' }));
+    await expect(rows.first()).toBeVisible();
+    const edges = await ids();
+    expect(edges).toEqual(edges.map((id, index) => index));
+    await rows.nth(0).click();
+    await expect.poll(async () => (await drawn('edgeIndices')).at(-1)).toBe(0);
+    await redraw();
+    expect(await ids()).toEqual(edges);
+    await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+    watch.assertClean();
+  });
+
   test('"Inspect selection" is disabled with no selection, follows the selection in place, and opens the Inspector', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openData(page, { open: { tab: 'nodes' } });

@@ -332,6 +332,43 @@ test.describe('ui-checks 13: the shell and the documents', () => {
     watch.assertClean();
   });
 
+  test('shell-workspace-05: the canvas that shows the network is an image named "Network view" while the workspace hosts it', async ({ page }) => {
+    const watch = watchPage(page);
+    await engine(page);
+    const canvas = page.locator('#canvas canvas.helios-layer-canvas3d');
+    const named = () => canvas.evaluate((element) => [element.getAttribute('role'), element.getAttribute('aria-label')]);
+    const drawn = () => canvas.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return [element.width, element.height, box.width, box.height, getComputedStyle(element).pointerEvents, element.tabIndex];
+    });
+    await expect(canvas).toHaveCount(1);
+    expect(await named()).toEqual([null, null]);
+    const before = await drawn();
+    await studio(page);
+    expect(await named()).toEqual(['img', 'Network view']);
+    await expect(page.getByRole('img', { name: 'Network view', exact: true })).toHaveCount(1);
+    // The name is all that changed: the canvas has the size it had, hears the pointer as before, and is no stop.
+    expect(await drawn()).toEqual(before);
+    // The name is a string of the catalogue: it follows the strings of the workspace, in place.
+    await page.evaluate(async () => {
+      const workspace = window.__host.ui.element;
+      workspace.strings = { 'workspace.canvas': 'Graph' };
+      await workspace.updateComplete;
+    });
+    expect(await named()).toEqual(['img', 'Graph']);
+    // The interface leaves: what it wrote on the canvas leaves with it.
+    await page.evaluate(() => window.__host.ui.destroy());
+    expect(await named()).toEqual([null, null]);
+
+    // A name the host gave the canvas stays, with the interface and after it.
+    await canvas.evaluate((element) => element.setAttribute('aria-label', 'Co-authorship network'));
+    await studio(page);
+    expect(await named()).toEqual(['img', 'Co-authorship network']);
+    await page.evaluate(() => window.__host.ui.destroy());
+    expect(await named()).toEqual([null, 'Co-authorship network']);
+    watch.assertClean();
+  });
+
   test('shell-workspace-01: the workspace fills the overlay layer and the render canvas keeps its size when docks open and close', async ({ page }) => {
     const watch = watchPage(page);
     await page.setViewportSize({ width: 1300, height: 900 });

@@ -253,17 +253,19 @@ export class Listener {
   }
 
   // Where a node in a table is: "row 3 of 13, column "ID"", from aria-rowindex and aria-rowcount (what a reader
-  // passes on) and the header of the cell's column.
+  // passes on) and the header of the cell's column. A row that has the focus itself says "row 3 of 13".
   async #cell(tree, node) {
     const ancestors = this.#ancestors(tree, node.nodeId).filter((item) => !item.ignored);
-    const cell = [node, ...ancestors].find((item) => ['cell', 'gridcell', 'columnheader', 'rowheader'].includes(item.role?.value));
-    const row = ancestors.find((item) => item.role?.value === 'row');
+    const own = node.role?.value === 'row';
+    const cell = own ? null : [node, ...ancestors].find((item) => ['cell', 'gridcell', 'columnheader', 'rowheader'].includes(item.role?.value));
+    const row = own ? node : ancestors.find((item) => item.role?.value === 'row');
     const table = ancestors.find((item) => ['table', 'grid', 'treegrid'].includes(item.role?.value));
-    if (!cell || !row || !table) return '';
+    if ((!cell && !own) || !row || !table) return '';
     const [rowAttributes, tableAttributes] = await Promise.all([this.#attributes(row), this.#attributes(table)]);
     const rows = this.#descendants(tree, table.nodeId).filter((item) => item.role?.value === 'row');
     const index = rowAttributes['aria-rowindex'] ?? String(rows.findIndex((item) => item.nodeId === row.nodeId) + 1);
     const count = tableAttributes['aria-rowcount'] ?? String(rows.length);
+    if (own) return `row ${index} of ${count}`;
     const cells = this.#children(tree, row.nodeId);
     const column = cells.findIndex((item) => item.nodeId === cell.nodeId);
     const head = rows.map((item) => this.#children(tree, item.nodeId)).find((items) => items.some((item) => item.role?.value === 'columnheader'));

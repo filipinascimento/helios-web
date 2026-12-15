@@ -216,8 +216,9 @@ test.describe('what a screen reader is given on the main flows', () => {
     await openFromRail(say, 'Network data', { until: 'tab "Network"' });
     await say.press('ArrowRight');
     await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
-    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 13 rows, 3 columns', 'button "0", row 2 of 13, column "ID"']);
-    expect(await say.press('ArrowDown')).toEqual(['button "1", row 3 of 13, column "ID"']);
+    // The table of rows that can be selected is a grid: the arrow keys move the focus by rows.
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter grid, 13 rows, 3 columns', 'row "0 west 1", row 2 of 13']);
+    expect(await say.press('ArrowDown')).toEqual(['row "1 east 2", row 3 of 13']);
     // Enter selects the element and opens the Inspector, which takes focus in place of the panel that closed.
     await say.press('Enter', { until: 'tab "Inspector"' });
     // The status bar says the selection, once. The rail is collapsed: the count is not drawn, and it is said.
@@ -320,7 +321,14 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(await say.press('Shift+Tab')).toEqual(['enter group "Attributes"', 'button "Attribute kind", not pressed']);
     expect(await say.press('ArrowRight')).toEqual(['button "Attribute port, kind", not pressed, description "Choose or drag to a visual"']);
     const connected = await say.press('Enter', { until: 'status: "kind connected to Color"' });
-    expect(connected).toEqual(['enter group "Visuals"', 'button "Color channel", pressed', 'status: "kind connected to Color"']);
+    // The item that has focus says what it is connected to: its pressed state says only that its editor is shown.
+    expect(connected).toEqual(['enter group "Visuals"', 'button "Color channel", pressed, description "Mapped from kind"', 'status: "kind connected to Color"']);
+    expect(await say.press('ArrowDown')).toEqual(['button "Size channel", not pressed']);
+    await say.press('ArrowUp');
+    // The attribute says its side of the connection. On the way back: the mark of the visuals, which changed.
+    expect(await say.press('Shift+Tab')).toEqual(['button "Visuals: changed from the defaults", collapsed, has popup menu']);
+    expect(await say.press('Shift+Tab')).toEqual(['enter group "Attributes"', 'button "Attribute port, kind", not pressed, description "Connected to Color. Choose or drag to a visual"']);
+    expect(await say.press('ArrowLeft')).toEqual(['button "Attribute kind", not pressed, description "Mapped to Color"']);
     // The channel editor: its source attribute, its palette, its assignments.
     await pressUntil(say, 'Tab', 'combobox "Source attribute"');
     expect(say.lines.at(-2)).toBe('enter group "Color mapping"');
@@ -368,10 +376,19 @@ test.describe('what a screen reader is given on the main flows', () => {
     // "Browse 12 nodes" shows the Nodes tab; focus goes to the tab, not to the page.
     expect(await say.press('Enter', { until: 'tab "Nodes"' })).toEqual(['enter tablist "Network data"', 'tab "Nodes", selected, 2 of 4']);
     await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
-    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 13 rows, 3 columns', 'button "0", row 2 of 13, column "ID"']);
-    expect(await say.press('End')).toEqual(['button "11", row 13 of 13, column "ID"']);
-    expect(await say.press('Home')).toEqual(['button "0", row 2 of 13, column "ID"']);
-    expect(await say.press('PageDown')).toEqual([expect.stringMatching(/^button "\d+", row \d+ of 13, column "ID"$/)]);
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter grid, 13 rows, 3 columns', 'row "0 west 1", row 2 of 13']);
+    expect(await say.press('End')).toEqual(['row "11 west 12", row 13 of 13']);
+    expect(await say.press('Home')).toEqual(['row "0 west 1", row 2 of 13']);
+    // Space selects the row: the line that has focus says so, and the status bar says the selection.
+    await say.press('Space');
+    const picked = await heardBy(say, 'status: "1 selected"');
+    expect(picked.filter((line) => !statusOf([line]).length)).toEqual(['now: row "0 west 1", selected, row 2 of 13']);
+    expect(statusOf(picked)).toEqual(['status: "1 selected"']);
+    // Space with Ctrl or Cmd takes it out of the selection again.
+    await say.press('ControlOrMeta+Space');
+    const dropped = await heardBy(say, 'status: "0 selected"');
+    expect(dropped.filter((line) => !statusOf([line]).length)).toEqual(['now: row "0 west 1", row 2 of 13']);
+    expect(await say.press('PageDown')).toEqual([expect.stringMatching(/^row "\d+ \w+ \d+", row \d+ of 13$/)]);
     // The column headings are buttons in their header cells: one opens the attribute in the Attributes tab.
     await pressUntil(say, 'Shift+Tab', 'button "kind"', 4);
     expect(say.focusLine).toBe('button "kind", row 1 of 13');
@@ -385,7 +402,7 @@ test.describe('what a screen reader is given on the main flows', () => {
     const found = await say.press('1', { until: /^live: "/ });
     expect(found).toEqual(['now: searchbox "Find by ID", value "1"', 'live: "1 to 1 of 1"']);
     await pressUntil(say, 'Tab', 'region "Scrollable node rows"');
-    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 2 rows, 3 columns', 'button "1", row 2 of 2, column "ID"']);
+    expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter grid, 2 rows, 3 columns', 'row "1 east 2", row 2 of 2']);
     expect(say.problems).toEqual([]);
     expectQuiet(watch);
   });
@@ -600,7 +617,8 @@ test.describe('the flows without the tree', () => {
     await expect.poll(focused).toBe('tab Nodes');
     for (let press = 0; press < 6 && !(await focused()).startsWith('region'); press += 1) await page.keyboard.press(tab);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(focused).toBe('button 0');
+    // The row itself has the focus.
+    await expect.poll(() => page.evaluate(() => [document.activeElement.getAttribute('role'), document.activeElement.dataset.id])).toEqual(['row', '0']);
     await page.keyboard.press('Enter');
     await expect.poll(focused).toBe('tab Inspector');
     await expect(page.getByRole('table', { name: 'Node 0' })).toBeVisible();

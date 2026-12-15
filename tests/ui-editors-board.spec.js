@@ -208,6 +208,60 @@ test.describe('mapping board, with a host\'s lists', () => {
     expect(await page.locator('.helios-mapping-board__sources button[tabindex="0"]').count()).toBe(1);
   });
 
+  test('edit-board-19: an item says what it is connected to in its description, patched in place', async ({ page }) => {
+    await mountHost(page, { connections: { color: 'Group', size: 'Score' } });
+    const described = (row) => body(row).getAttribute('aria-description');
+    await page.evaluate(() => { window.__bodies = [...document.querySelectorAll('.helios-mapping-board__body')]; });
+    expect(await described(src(page, 'Group'))).toBe('Mapped to Color');
+    expect(await described(src(page, 'Score'))).toBe('Mapped to Size');
+    expect(await described(src(page, 'Metric0'))).toBeNull();
+    expect(await described(dst(page, 'color'))).toBe('Mapped from Group');
+    expect(await described(dst(page, 'size'))).toBe('Mapped from Score');
+    expect(await described(dst(page, 'shape'))).toBeNull();
+    // The browser gives it as the description of the button, after its name.
+    await expect(body(src(page, 'Group'))).toHaveAccessibleName('Attribute Group');
+    await expect(body(src(page, 'Group'))).toHaveAccessibleDescription('Mapped to Color');
+    await expect(body(dst(page, 'size'))).toHaveAccessibleDescription('Mapped from Score');
+    await expect(body(dst(page, 'shape'))).toHaveAccessibleDescription('');
+    // Whether an item is pressed says whose details are shown, not what is connected.
+    await expect(body(src(page, 'Group'))).toHaveAttribute('aria-pressed', 'false');
+    await expect(body(dst(page, 'size'))).toHaveAttribute('aria-pressed', 'false');
+
+    // A second and a third visual of one attribute, by the keyboard: the visuals are a list, in the order of the board.
+    for (const channel of ['outline', 'shape']) {
+      await port(dst(page, channel)).focus();
+      await page.keyboard.press('Enter');
+      await port(src(page, 'Score')).focus();
+      await page.keyboard.press('Enter');
+      expect(await connection(page, channel)).toBe('Score');
+      expect(await described(src(page, 'Score'))).toBe(channel === 'outline' ? 'Mapped to Size and Outline width' : 'Mapped to Size, Shape, and Outline width');
+      expect(await described(dst(page, channel))).toBe('Mapped from Score');
+    }
+    // A connection that is removed leaves the descriptions of both ends.
+    await body(dst(page, 'size')).focus();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    expect(await described(dst(page, 'size'))).toBeNull();
+    expect(await described(src(page, 'Score'))).toBe('Mapped to Shape and Outline width');
+    // Connections the host sets are said too.
+    await page.evaluate(() => {
+      window.__ui.element.connections = { color: 'Score' };
+      return window.__ui.element.updateComplete;
+    });
+    expect(await described(src(page, 'Group'))).toBeNull();
+    expect(await described(src(page, 'Score'))).toBe('Mapped to Color');
+    expect(await described(dst(page, 'color'))).toBe('Mapped from Score');
+    expect(await described(dst(page, 'shape'))).toBeNull();
+    // The buttons are the ones that were there: only the attribute changed.
+    expect(await page.evaluate(() => {
+      const now = [...document.querySelectorAll('.helios-mapping-board__body')];
+      return window.__bodies.length === now.length && window.__bodies.every((element, index) => element === now[index]);
+    })).toBe(true);
+    // Every group of the board has a name.
+    expect(await page.evaluate(() => [...window.__ui.element.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label')
+      ?? document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent.trim() ?? ''))).toEqual(['Attributes', 'Visuals']);
+  });
+
   test('each list is one tab stop from the start, before anything was focused, and stays one when rows are added', async ({ page }) => {
     await mountHost(page);
     const stops = () => page.evaluate(() => ['sources', 'channels'].map((list) => {

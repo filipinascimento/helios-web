@@ -7,7 +7,7 @@ import {
   attributeTypeLabel, attributeTypeName, describeAttribute, fieldColor, fieldColorIndex, isMappable, isNumericType, listAttributes,
 } from '../src/ui/components/data/attributes.js';
 import { categoryLabels, cellReader, floatText, objectText } from '../src/ui/components/data/cellText.js';
-import { NetworkTableSource } from '../src/ui/components/data/NetworkTableSource.js';
+import { NetworkTableSource, TABLE_ORDER_BLOCK } from '../src/ui/components/data/NetworkTableSource.js';
 
 // What a table source needs of a Helios instance: the network, the selection and the events.
 class Instance extends EventTarget {
@@ -312,6 +312,184 @@ test('the edge table: ID, From, To, then the attributes', async () => {
     assert.deepEqual(rowsOf(source, [0, 1]).map((row) => row[1]), [1, 2]);
     await source.setQuery({});
     assert.equal(source.count, 4);
+  } finally {
+    network.dispose();
+  }
+});
+
+test('data-source-07: the rows are in the order of their ids, whatever the order the network draws them in', async () => {
+  const { network, nodes } = await fixture();
+  try {
+    const helios = new Instance(network);
+    const source = new NetworkTableSource(helios, { columns: ['Name'] });
+    const edges = new NetworkTableSource(helios, { scope: 'edge', columns: [] });
+    const ids = (from, count = from.count) => rowsOf(from, Array.from({ length: count }, (_, index) => index)).map((row) => row[1]);
+    const drawn = () => network.withBufferAccess(() => [...network.nodeIndices], { nodeIndices: true });
+    assert.deepEqual(ids(source), [0, 1, 2, 3, 4, 5]);
+    // The engine draws a selected, a highlighted and a hovered element last: it moves it to the end of the
+    // network's list of active elements. The table does not follow that list.
+    network.promoteActiveNodesToRenderEnd([nodes[1], nodes[3]]);
+    network.promoteActiveEdgesToRenderEnd([0]);
+    assert.deepEqual(drawn(), [0, 2, 4, 5, 1, 3], 'the network draws nodes 1 and 3 last');
+    assert.deepEqual(ids(source), [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(rowsOf(source, [1, 3]), [[1, 1, 'Napoleon'], [3, 3, 'Orchid']]);
+    assert.deepEqual(ids(edges), [0, 1, 2, 3, 4]);
+    assert.deepEqual(rowsOf(edges, [0]), [[0, 0, '0', '1']]);
+    // A search answers in the order of the ids too.
+    network.promoteActiveNodesToRenderEnd([nodes[3]]);
+    await source.setQuery({ text: 'orchid' });
+    assert.deepEqual(ids(source), [3, 4]);
+    await source.setQuery({});
+
+    // Elements that were removed leave gaps in the ids: the rows are the elements that are left, in order.
+    const changes = [];
+    const stop = source.subscribe((change) => changes.push(change));
+    const stopEdges = edges.subscribe(() => {});
+    network.removeNodes([nodes[2]]);
+    assert.ok(changes.some((change) => change.rows));
+    assert.equal(source.count, 5);
+    assert.equal(source.searching, false, 'a small network is put in order in one slice');
+    assert.deepEqual(ids(source), [0, 1, 3, 4, 5]);
+    assert.deepEqual(rowsOf(source, [2, 5]), [[2, 3, 'Orchid']]);
+    // Node 2 took its two edges with it.
+    assert.deepEqual(ids(edges), [0, 3, 4]);
+    network.promoteActiveNodesToRenderEnd([nodes[0]]);
+    assert.deepEqual(drawn(), [1, 3, 4, 5, 0]);
+    assert.deepEqual(ids(source), [0, 1, 3, 4, 5]);
+    await source.setQuery({ text: 'o' });
+    assert.deepEqual(ids(source), [1, 3, 4], 'Napoleon, Orchid, orchid house');
+    await source.setQuery({});
+    assert.deepEqual(ids(source), [0, 1, 3, 4, 5]);
+    // A new node takes the id that was free: the ids are whole again.
+    const [again] = network.addNodes(1);
+    assert.equal(again, 2);
+    assert.deepEqual(ids(source), [0, 1, 2, 3, 4, 5]);
+    stop();
+    stopEdges();
+
+    // A source nobody listens to reads the network as it is: also after an element left.
+    network.removeNodes([nodes[4]]);
+    assert.equal(source.count, 5);
+    assert.deepEqual(ids(source), [0, 1, 2, 3, 5]);
+    const late = new NetworkTableSource(helios, { columns: [] });
+    assert.deepEqual(ids(late), [0, 1, 2, 3, 5]);
+    // What changed while nobody listened is read when a table listens again.
+    network.removeNodes([nodes[0]]);
+    const back = source.subscribe(() => {});
+    assert.equal(source.count, 4);
+    assert.deepEqual(ids(source), [1, 2, 3, 5]);
+    back();
+  } finally {
+    network.dispose();
+  }
+});
+
+test('a network that elements were removed from: every position has its row, near and far, forwards and backwards', async () => {
+  const network = await HeliosNetwork.create();
+  try {
+    const nodes = network.addNodes(5000);
+    network.defineNodeAttribute('name', AttributeType.String, 1);
+    // Gaps of every kind: single ids, a run across several blocks of the source, the first ids and the last.
+    const gone = new Set([0, 1, 2, 4999]);
+    for (let id = 5; id < 5000; id += 7) gone.add(id);
+    for (let id = 1000; id < 1400; id += 1) gone.add(id);
+    network.removeNodes([...gone]);
+    const left = Array.from(nodes).filter((id) => !gone.has(id));
+    const source = new NetworkTableSource(new Instance(network), { columns: [] });
+    assert.equal(source.count, left.length);
+    const idsAt = (ordinals) => rowsOf(source, ordinals).map((row) => row[1]);
+    const all = Array.from({ length: left.length }, (_, index) => index);
+    assert.deepEqual(idsAt(all), left);
+    assert.deepEqual(idsAt([...all].reverse()), [...left].reverse());
+    assert.ok(left.length > 3900);
+    const far = [0, left.length - 1, 1, 857, 858, 3000, 2, 856, 3900, 3901, 3902, 12];
+    assert.deepEqual(idsAt(far), far.map((ordinal) => left[ordinal]));
+    assert.deepEqual(rowsOf(source, [left.length, left.length + 5]), [], 'a position after the last row has none');
+    // A search goes through the ids, not through the removed ones.
+    network.setNodeStringAttribute('name', 3, 'first');
+    network.setNodeStringAttribute('name', 4998, 'last first');
+    await source.setQuery({ text: 'first' });
+    assert.deepEqual(idsAt([0, 1, 2]), [3, 4998]);
+    await source.setQuery({});
+    assert.deepEqual(idsAt([0, 1]), [3, 4]);
+    // No list of the ids is kept: only one count for each block of ids.
+    assert.ok(TABLE_ORDER_BLOCK >= 32);
+  } finally {
+    network.dispose();
+  }
+});
+
+test('a large network that an element was removed from is put in order in slices, and reads few ids for a row', async () => {
+  const network = await HeliosNetwork.create();
+  try {
+    network.addNodes(600_000);
+    network.removeNodes([123_456]);
+    const asked = { count: 0 };
+    const has = network.hasNodeIndex.bind(network);
+    network.hasNodeIndex = (id) => { asked.count += 1; return has(id); };
+    // The list of active elements is the order the network draws in: the source does not read it.
+    Object.defineProperty(network, 'nodeIndices', { get() { throw new Error('the order of drawing was read'); } });
+    const source = new NetworkTableSource(new Instance(network), { columns: [] });
+    const changes = [];
+    const stop = source.subscribe((change) => changes.push(change));
+    const rows = () => rowsOf(source, [0, 123_455, 123_456, 599_998]).map((row) => row[1]);
+    // The first read starts the scan: no row is shown while it runs.
+    assert.deepEqual(rows(), []);
+    assert.equal(source.searching, true);
+    assert.equal(source.count, 0);
+    while (source.searching) await turn();
+    assert.ok(changes.some((change) => change.rows));
+    assert.equal(source.count, 599_999);
+    assert.equal(asked.count, 600_000, 'one pass over the ids');
+    asked.count = 0;
+    assert.deepEqual(rows(), [0, 123_455, 123_457, 599_999]);
+    assert.ok(asked.count <= 4 * TABLE_ORDER_BLOCK, `four rows far from one another asked about ${asked.count} ids`);
+    // Twenty rows in a row: the ids of the block, or of the two blocks, they are in.
+    asked.count = 0;
+    const window = Array.from({ length: 20 }, (_, index) => 300_000 + index);
+    assert.deepEqual(rowsOf(source, window).map((row) => row[1]), window.map((ordinal) => ordinal + 1));
+    assert.ok(asked.count <= 2 * TABLE_ORDER_BLOCK, `twenty rows asked about ${asked.count} ids`);
+    stop();
+
+    // The last listener leaves while the ids are gone through: the scan ends, and no row is shown.
+    const again = source.subscribe(() => {});
+    assert.equal(source.searching, false);
+    network.removeNodes([42]);
+    assert.equal(source.searching, true, 'the removal was told, and the ids are gone through again');
+    assert.equal(source.count, 599_998, 'the rows of the last answer stay meanwhile');
+    await source.setQuery({ text: '7' });
+    const cleared = source.setQuery({});
+    assert.equal(source.searching, true);
+    assert.equal(source.count, 0, 'no row of an older answer is shown for a new query');
+    again();
+    assert.equal(source.searching, false);
+    await cleared;
+    asked.count = 0;
+    await turn();
+    assert.equal(asked.count, 0, 'nothing is asked of the network after the last listener');
+    // A listener comes back: the scan runs again, and the rows are those of the network.
+    const back = source.subscribe(() => {});
+    assert.equal(source.searching, true);
+    while (source.searching) await turn();
+    assert.equal(source.count, 599_998);
+    assert.deepEqual(rowsOf(source, [41, 42, 123_454, 123_455]).map((row) => row[1]), [41, 43, 123_455, 123_457]);
+    // The places stay true for a search and after it, while the network does not change: nothing is gone through.
+    await source.setQuery({ text: '599999' });
+    assert.deepEqual(rowsOf(source, [0, 1]).map((row) => row[1]), [599_999]);
+    asked.count = 0;
+    const whole = source.setQuery({});
+    assert.equal(source.searching, false);
+    assert.equal(source.count, 599_998);
+    await whole;
+    assert.equal(asked.count, 0);
+    back();
+    // A source nobody listens to finds the places itself when it is read after a removal.
+    network.removeNodes([7]);
+    assert.equal(source.searching, false);
+    rowsOf(source, [7]);
+    assert.equal(source.searching, true);
+    while (source.searching) await turn();
+    assert.deepEqual(rowsOf(source, [6, 7, 41]).map((row) => row[1]), [6, 8, 43]);
   } finally {
     network.dispose();
   }

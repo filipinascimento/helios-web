@@ -728,6 +728,8 @@ export class HeliosMappingBoard extends HeliosElement {
       const name = connections[channel.id];
       if (name && this.#sourceRows.has(name)) feeds.set(name, [...(feeds.get(name) ?? []), channel.label ?? channel.id]);
     }
+    // "Color and Size": the visuals of an attribute, as a list in the language of the page.
+    const listed = feeds.size ? new Intl.ListFormat(this.ownerDocument.documentElement?.lang || undefined, { type: 'conjunction' }) : null;
     for (const [name, record] of this.#sourceRows) {
       const { row, body, port } = record;
       const list = colors.attributes.get(name) ?? [];
@@ -739,6 +741,8 @@ export class HeliosMappingBoard extends HeliosElement {
       setStyle(row, '--helios-mapping-socket-mix', list.length > 1 ? mixedConnector(list) : '');
       setAttr(body, 'aria-pressed', String(name === this.inspected));
       setAttr(body, 'aria-label', this.t('board.attribute', { name }));
+      // What it is connected to is the description of the item: the pressed state says only whose details are shown.
+      setAttr(body, 'aria-description', feeds.has(name) ? this.t('board.attributeMapped', { channels: listed.format(feeds.get(name)) }) : null);
       setAttr(port, 'aria-pressed', String(name === this.#armed));
       setAttr(port, 'aria-label', this.t('board.attributePort', { name }));
       setAttr(port, 'aria-description', feeds.has(name) ? this.t('board.attributeTo', { channels: feeds.get(name).join(', ') }) : this.t('board.attributeFree'));
@@ -758,6 +762,7 @@ export class HeliosMappingBoard extends HeliosElement {
       setStyle(row, '--helios-mapping-socket', colors.channels.get(channel.id) ?? '');
       setAttr(body, 'aria-pressed', String(current));
       setAttr(body, 'aria-label', this.t('board.channel', { channel: label }));
+      setAttr(body, 'aria-description', attribute ? this.t('board.channelMapped', { attribute }) : null);
       setAttr(body, 'aria-keyshortcuts', 'Delete Backspace');
       setAttr(port, 'aria-pressed', String(channel.id === this.#awaiting));
       setAttr(port, 'aria-label', this.t('board.channelPort', { channel: label }));

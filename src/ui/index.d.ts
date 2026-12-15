@@ -331,6 +331,7 @@ export import NetworkTableSource = __components_data_NetworkTableSource.NetworkT
 export import TABLE_ATTRIBUTE_COLUMN_WIDTH = __components_data_NetworkTableSource.TABLE_ATTRIBUTE_COLUMN_WIDTH;
 export import TABLE_DEFAULT_ATTRIBUTES = __components_data_NetworkTableSource.TABLE_DEFAULT_ATTRIBUTES;
 export import TABLE_ID_COLUMN_WIDTH = __components_data_NetworkTableSource.TABLE_ID_COLUMN_WIDTH;
+export import TABLE_ORDER_BLOCK = __components_data_NetworkTableSource.TABLE_ORDER_BLOCK;
 export import TABLE_SCAN_BUDGET_MS = __components_data_NetworkTableSource.TABLE_SCAN_BUDGET_MS;
 export import TABLE_SCAN_CHUNK = __components_data_NetworkTableSource.TABLE_SCAN_CHUNK;
 export import HeliosDataTable = __components_data_HeliosDataTable.HeliosDataTable;
@@ -2119,6 +2120,7 @@ declare namespace __core_strings_en {
         'documents.resume.several': "Resume a previous session?";
         'documents.resume.action': "Resume";
         'documents.resume.choose': "Choose…";
+        'workspace.canvas': "Network view";
         'workspace.welcome.heading': "Add a network";
         'workspace.welcome.open': "Open network…";
         'workspace.welcome.import': "Import tables…";
@@ -2631,6 +2633,8 @@ declare namespace __core_strings_en {
         'board.disconnected': "{channel} disconnected";
         'board.attribute': "Attribute {name}";
         'board.channel': "{channel} channel";
+        'board.attributeMapped': "Mapped to {channels}";
+        'board.channelMapped': "Mapped from {attribute}";
         'board.attributePort': "Attribute port, {name}";
         'board.channelPort': "Visual port, {channel}";
         'board.channelFrom': "{channel} from {attribute}. Drag to rewire. Press to disconnect.";
@@ -12930,6 +12934,8 @@ declare namespace __components_data_NetworkTableSource {
     export const TABLE_SCAN_CHUNK: 256;
     /** How long a scan works before it gives the page a turn, in milliseconds. */
     export const TABLE_SCAN_BUDGET_MS: 7;
+    /** How many ids one entry of the places of a scope with gaps in its ids covers. */
+    export const TABLE_ORDER_BLOCK: 64;
     /**
      * @typedef {object} TableColumn
      * @property {string} id - The column's id, unique in the table.
@@ -12964,8 +12970,17 @@ declare namespace __components_data_NetworkTableSource {
      */
     /**
      * The nodes or the edges of a Helios instance as the rows of a table: the
-     * active elements in the network's order, with their id, for edges their two
+     * elements in the order of their ids, with their id, for edges their two
      * ends, and a few attributes.
+     *
+     * The rows do not follow the network's own list of active elements
+     * (`nodeIndices`, `edgeIndices`): that list is the order the network is drawn
+     * in, and the engine moves an element that is selected, highlighted or under
+     * the pointer to its end. While every id from the first to the last is an
+     * element, the row at a position is found by counting. After elements were
+     * removed the source goes through the ids once, in slices, and keeps how
+     * many elements come before each block of `TABLE_ORDER_BLOCK` ids, not the
+     * ids themselves.
      *
      * The source follows the network while a table is subscribed to it, and has
      * no listener and no timer otherwise.
@@ -13001,7 +13016,7 @@ declare namespace __components_data_NetworkTableSource {
         get nameField(): string | null;
         /** The placeholder of the search field: "Find by ID or {name}", or "Find by ID". @returns {string} */
         get searchPlaceholder(): string;
-        /** Whether a scan for the current query is still running. @returns {boolean} */
+        /** Whether a scan is still running: for the current query, or for the places of the rows of a network that elements were removed from. @returns {boolean} */
         get searching(): boolean;
         /** The current query. @returns {{ text: string, selectedOnly: boolean }} */
         get query(): {
@@ -13165,6 +13180,13 @@ declare namespace __components_data_HeliosDataTable {
      * The table changes its rows by keys, never by rebuilding: a scroll fills
      * the rows that entered, a changed selection changes one attribute of the
      * rows it touches, and at most one draw happens per frame.
+     *
+     * With a source whose rows can be selected (`isSelected`) the table is a
+     * `grid`: the arrow keys move the focus from row to row, and a row says
+     * whether it is selected in its own line (`aria-selected` on a `row` of a
+     * grid, which assistive technology is given). With a source without
+     * selection it stays a `table`, and the focus is on the button of a row's
+     * id.
      *
      * A child with `slot="actions"` stands at the end of the foot.
      *

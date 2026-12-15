@@ -133,7 +133,7 @@ export const dataTableStyles = css`
   .helios-data-table__row:where([aria-selected="true"]) {
     background: var(--helios-ui-table-selected-bg, var(--helios-ui-selected-bg));
   }
-  .helios-data-table__row:where(:has(:focus-visible)) {
+  .helios-data-table__row:where(:has(:focus-visible), :focus-visible) {
     outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
     outline-offset: -2px;
   }

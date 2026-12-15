@@ -26,6 +26,13 @@ import { TABLE_HEAD_HEIGHT, TABLE_MAX_TRACK, TABLE_ROW_HEIGHT, TableWindow } fro
  * the rows that entered, a changed selection changes one attribute of the
  * rows it touches, and at most one draw happens per frame.
  *
+ * With a source whose rows can be selected (`isSelected`) the table is a
+ * `grid`: the arrow keys move the focus from row to row, and a row says
+ * whether it is selected in its own line (`aria-selected` on a `row` of a
+ * grid, which assistive technology is given). With a source without
+ * selection it stays a `table`, and the focus is on the button of a row's
+ * id.
+ *
  * A child with `slot="actions"` stands at the end of the foot.
  *
  * @public
@@ -98,6 +105,8 @@ export class HeliosDataTable extends HeliosElement {
   #columnsDirty = true;
   #selectionDirty = false;
   #active = -1;               // the ordinal of the row the keyboard is on
+  #selects = false;           // the rows can be selected: the table is a grid, and its rows take the focus
+  #held = false;              // the focus was in a row when the rows were made again: the row in its place takes it
   #observer = null;
   #stopChildren = null;
   #schedule = frameThrottle(() => this.#draw());
@@ -366,6 +375,16 @@ export class HeliosDataTable extends HeliosElement {
   #buildColumns() {
     this.#columnsDirty = false;
     const columns = this.#current?.columns ?? [];
+    // A table whose rows can be selected is a grid: the selected state of a row is given only with the roles of
+    // a grid. A table without selection stays a table.
+    const selects = typeof this.#current?.isSelected === 'function';
+    this.#selects = selects;
+    for (const [element, role] of [[this.#grid, 'grid'], [this.#headRow, 'row']]) {
+      if (selects) element.setAttribute('role', role);
+      else element.removeAttribute('role');
+    }
+    if (selects) this.#grid.setAttribute('aria-multiselectable', 'true');
+    else this.#grid.removeAttribute('aria-multiselectable');
     this.#shown = columns;
     this.#cells = columns.filter((column) => column.kind !== 'id');
     this.#headRow.replaceChildren();
@@ -377,6 +396,7 @@ export class HeliosDataTable extends HeliosElement {
       least += Number.isFinite(column.width) ? column.width : column.minWidth ?? TABLE_ATTRIBUTE_COLUMN_WIDTH;
       this.#cols.append(col);
       const heading = this.el('th', { class: 'helios-data-table__heading', attrs: { scope: 'col' } });
+      if (selects) heading.setAttribute('role', 'columnheader');
       if (column.kind === 'attribute') {
         // The heading of an attribute is a control: it shows the attribute elsewhere.
         const button = this.el('button', { class: 'helios-data-table__column', attrs: { type: 'button' } }, column.label);
@@ -389,8 +409,16 @@ export class HeliosDataTable extends HeliosElement {
     }
     // Below the least width of its columns the table scrolls sideways.
     this.#grid.style.minWidth = `${least}px`;
-    // Rows of other columns are not reused.
-    for (const row of this.#drawn.values()) row.remove();
+    // Rows of other columns are not reused. Focus in one of them stays in the table, and the draw gives it to the
+    // row that stands in its place.
+    const focused = activeElementOf(this);
+    for (const row of this.#drawn.values()) {
+      if (focused && row.contains(focused)) {
+        this.#held = true;
+        this.#viewport.focus({ preventScroll: true });
+      }
+      row.remove();
+    }
     this.#drawn.clear();
     this.#free = [];
     this.#dirty = true;
@@ -398,9 +426,11 @@ export class HeliosDataTable extends HeliosElement {
   }
 
   #newRow() {
-    const row = this.el('tr', { class: 'helios-data-table__row' });
+    const selects = this.#selects;
+    // The row of a grid takes the focus by the arrow keys, not by Tab.
+    const row = this.el('tr', { class: 'helios-data-table__row', attrs: selects ? { role: 'row', tabindex: '-1' } : {} });
     for (const column of this.#shown) {
-      const cell = this.el('td', { class: 'helios-data-table__cell' });
+      const cell = this.el('td', { class: 'helios-data-table__cell', attrs: selects ? { role: 'gridcell' } : {} });
       if (column.kind === 'id') cell.append(this.el('button', { class: 'helios-data-table__id', attrs: { type: 'button', tabindex: '-1' } }));
       row.append(cell);
     }
@@ -479,10 +509,11 @@ export class HeliosDataTable extends HeliosElement {
           }
         }
       });
-      // A row the source had nothing for is not shown.
+      // A row the source had nothing for is not shown, and focus on it stays in the table.
       for (const ordinal of fill) {
         if (filled.has(ordinal)) continue;
         const row = this.#drawn.get(ordinal);
+        if (row?.contains(activeElementOf(this))) viewport.focus({ preventScroll: true });
         row?.remove();
         this.#drawn.delete(ordinal);
       }
@@ -496,6 +527,13 @@ export class HeliosDataTable extends HeliosElement {
         const selected = String(source.isSelected(this.#idOf(row)) === true);
         if (row.getAttribute('aria-selected') !== selected) row.setAttribute('aria-selected', selected);
       }
+    }
+    // The rows were made again under the focus: the row the keyboard is on has it again, unless the focus went on.
+    if (this.#held) {
+      this.#held = false;
+      const row = this.#active >= 0 ? this.#drawn.get(this.#active) : null;
+      const target = this.#selects ? row : row?.querySelector('.helios-data-table__id');
+      if (target && activeElementOf(this) === viewport) target.focus({ preventScroll: true });
     }
     const text = source?.searching ? this.t('table.searching')
       : count ? this.t('table.range', { first: rows.firstVisible + 1, last: rows.pastVisible, count })
@@ -544,6 +582,9 @@ export class HeliosDataTable extends HeliosElement {
     const row = event.target.closest?.('.helios-data-table__row');
     if (!row || !this.#body.contains(row)) return;
     this.#active = Number(row.dataset.ordinal);
+    // In a grid the row has the focus, wherever in it the press was: the keys go on from it, and its line says
+    // whether it is selected.
+    if (this.#selects) row.focus({ preventScroll: true });
     this.#pick(row, event);
   }
 
@@ -609,11 +650,13 @@ export class HeliosDataTable extends HeliosElement {
     return Number.isFinite(first) ? first : 0;
   }
 
-  // Moves the keyboard to a row: the row comes into view, and the button of its id takes the focus.
+  // Moves the keyboard to a row: the row comes into view and takes the focus; in a table without selection, the
+  // button of its id does.
   #activate(ordinal) {
     this.#active = ordinal;
     this.scrollToRow(ordinal, 'nearest');
-    const button = this.#drawn.get(ordinal)?.querySelector('.helios-data-table__id');
-    (button ?? this.#viewport).focus({ preventScroll: true });
+    const row = this.#drawn.get(ordinal);
+    const target = this.#selects ? row : row?.querySelector('.helios-data-table__id');
+    (target ?? this.#viewport).focus({ preventScroll: true });
   }
 }

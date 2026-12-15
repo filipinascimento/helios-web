@@ -143,6 +143,7 @@ The root element: the grid of rail, rows, docks and canvas area, and the overlay
 4. **It calls `refresh(reason)`** on the views of open panels for the reasons of [11, section 1](11_views_project_and_data.md#1-heliosview): it listens to `network:replaced`, `topology:changed`, `attribute:defined` and `attribute:removed`, the selection behavior's change, `mode:changed`, `editing:changed` and the document controller. **Mockup:** lines 893 to 895 and 1015 to 1046.
 5. **Notices** are shown in the canvas area by the notices service ([06, section 9](06_windows_and_overlays.md#9-heliosnotice)). The mockup's first notice, "Opening workspace…", is shown from construction until start-up has finished (`index.html` line 67, `studio.js` line 1059).
 6. **The page title** is not touched by the library. The app sets "{document name} · Helios" from `helios-document-change`. **Mockup:** line 990, which sets it directly.
+7. **It names the network view.** The network is drawn in the canvas of the instance (`helios.layers.canvas`), which a browser gives assistive technology as an image without a name. While the workspace is in the page with an instance, that canvas has `role="img"` and `aria-label` "Network view" (the string `workspace.canvas`, read from the strings of the workspace). Nothing else of the canvas changes: not what the engine draws, not its size, not its events, and it is no tab stop. A role or a name that is on the canvas already (the host's) stays, and what the workspace wrote is taken off when the workspace leaves the page or is given another instance. **New.**
 
 ### Checks
 
@@ -152,6 +153,7 @@ The root element: the grid of rail, rows, docks and canvas area, and the overlay
 | shell-workspace-02 | A control inside any panel, window, sheet or dialog of the workspace resolves the same store and theme. | Context test |
 | shell-workspace-03 | `data-ready` appears once, after the first document is shown, and `ui.ready` settles then. | Browser test |
 | shell-workspace-04 | In a 600 pixel wide `container` the workspace uses the phone layout although the window is wide. | Container test ([01, section 12](01_architecture.md#12-layout-mode)) |
+| shell-workspace-05 | With the interface over an instance the engine's canvas is an image named "Network view"; the name follows the strings of the workspace, a name of the host stays, the canvas keeps its size and is no tab stop, and after `destroy()` the canvas has the attributes it had. | Browser test; the platform's tree in Chrome on macOS (`AXImage` with the name) |
 
 ---
 

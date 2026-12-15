@@ -27,6 +27,8 @@ export const TABLE_DEFAULT_ATTRIBUTES = 4;
 export const TABLE_SCAN_CHUNK = 256;
 /** How long a scan works before it gives the page a turn, in milliseconds. */
 export const TABLE_SCAN_BUDGET_MS = 7;
+/** How many ids one entry of the places of a scope with gaps in its ids covers. */
+export const TABLE_ORDER_BLOCK = 64;
 
 // The attribute a text query searches: the first with one of these names, in any case.
 const NAME_FIELDS = Object.freeze(['topic', 'name', 'label']);
@@ -68,8 +70,17 @@ const NAME_FIELDS = Object.freeze(['topic', 'name', 'label']);
 
 /**
  * The nodes or the edges of a Helios instance as the rows of a table: the
- * active elements in the network's order, with their id, for edges their two
+ * elements in the order of their ids, with their id, for edges their two
  * ends, and a few attributes.
+ *
+ * The rows do not follow the network's own list of active elements
+ * (`nodeIndices`, `edgeIndices`): that list is the order the network is drawn
+ * in, and the engine moves an element that is selected, highlighted or under
+ * the pointer to its end. While every id from the first to the last is an
+ * element, the row at a position is found by counting. After elements were
+ * removed the source goes through the ids once, in slices, and keeps how
+ * many elements come before each block of `TABLE_ORDER_BLOCK` ids, not the
+ * ids themselves.
  *
  * The source follows the network while a table is subscribed to it, and has
  * no listener and no timer otherwise.
@@ -93,6 +104,9 @@ export class NetworkTableSource {
   #labels = new Map();
   #matches = null;        // the ids that answer the query, or null for every row
   #matchCount = 0;
+  #order = null;          // for every row of a scope whose ids have gaps: how many elements come before each block of ids, for one state of the network
+  #unplaced = false;      // every row is asked for, the ids have gaps, and nothing says where the rows are yet
+  #cut = false;           // the last scan ended before its answer: with the last listener, or by its signal
   #query = Object.freeze({ text: '', selectedOnly: false });
   #token = 0;
   #searching = false;
@@ -126,6 +140,7 @@ export class NetworkTableSource {
   /** The number of rows after the current query. @returns {number} */
   get count() {
     if (this.#matches) return this.#matchCount;
+    if (this.#unplaced) return 0;
     const network = this.#network;
     return network ? network[this.#scope === 'node' ? 'nodeCount' : 'edgeCount'] : 0;
   }
@@ -138,7 +153,7 @@ export class NetworkTableSource {
     return this.#nameField ? this.#translate('table.search.name', { name: this.#nameField.name }) : this.#translate('table.search.id');
   }
 
-  /** Whether a scan for the current query is still running. @returns {boolean} */
+  /** Whether a scan is still running: for the current query, or for the places of the rows of a network that elements were removed from. @returns {boolean} */
   get searching() { return this.#searching; }
 
   /** The current query. @returns {{ text: string, selectedOnly: boolean }} */
@@ -152,31 +167,39 @@ export class NetworkTableSource {
    */
   read(ordinals, write) {
     const network = this.#current();
+    if (!network) return;
+    // What the network may have to work out comes before any view: the range of the ids.
+    const span = this.#matches ? null : this.#span(network);
+    // Every row, and the places of the rows are known for another state of the network, or for none: they are found
+    // again. This is how a source nobody listens to follows a network that elements were removed from.
+    if (span && !this.#searching && (this.#unplaced || (!span.whole && this.#order?.version !== span.version))) this.#run(false);
+    const matches = this.#matches;
     const total = this.count;
-    const wanted = (ordinals ?? []).filter((ordinal) => Number.isInteger(ordinal) && ordinal >= 0 && ordinal < total);
-    if (!network || !wanted.length) return;
+    const asked = (ordinals ?? []).filter((ordinal) => Number.isInteger(ordinal) && ordinal >= 0 && ordinal < total);
+    if (!asked.length) return;
+    // The id of each row: of the answer of the query, or the id that many elements after the first.
+    const found = matches ? asked.map((ordinal) => matches[ordinal])
+      : span.whole ? asked.map((ordinal) => span.start + ordinal)
+        : this.#place(network, asked);
+    const wanted = asked.filter((ordinal, index) => found[index] !== undefined);
+    const ids = found.filter((id) => id !== undefined);
+    if (!wanted.length) return;
     const nodes = this.#scope === 'node';
     const fields = this.#fields;
     const lead = nodes ? 0 : 2;
     // What allocates comes before any view: the labels of the category columns.
     const labels = fields.map((field) => (field.type === 'Category' ? this.#labelsOf(network, field.name) : null));
-    const matches = this.#matches;
-    const indexKey = nodes ? 'nodeIndices' : 'edgeIndices';
-    const ids = new Array(wanted.length);
     const cells = wanted.map(() => new Array(lead + fields.length));
-    // Only the ids of the rows that are asked for are read.
-    network.withBufferAccess(() => {
-      const ends = nodes ? null : network.edgesView;
-      const all = matches ?? network[indexKey];
-      for (let index = 0; index < wanted.length; index += 1) {
-        const id = all[wanted[index]];
-        ids[index] = id;
-        if (ends) {
-          cells[index][0] = String(ends[2 * id]);
-          cells[index][1] = String(ends[2 * id + 1]);
+    // Only the ends of the edges that are asked for are read.
+    if (!nodes) {
+      network.withBufferAccess(() => {
+        const ends = network.edgesView;
+        for (let index = 0; index < wanted.length; index += 1) {
+          cells[index][0] = String(ends[2 * ids[index]]);
+          cells[index][1] = String(ends[2 * ids[index] + 1]);
         }
-      }
-    }, { [indexKey]: !matches, edgesView: !nodes });
+      }, { edgesView: true });
+    }
     // Each attribute has a session of its own: its reader is made and used in it.
     fields.forEach((field, column) => {
       network.withBufferAccess(() => {
@@ -257,6 +280,51 @@ export class NetworkTableSource {
     return this.#network;
   }
 
+  // The ids of the scope: the first, how many ids lie from it to the last, whether every one of them is an element,
+  // and the state of the network this is true for. Asked outside a session: the network may have to work it out.
+  #span(network) {
+    const nodes = this.#scope === 'node';
+    const count = network[nodes ? 'nodeCount' : 'edgeCount'];
+    const range = count ? network[nodes ? 'nodeValidRange' : 'edgeValidRange'] : { start: 0, end: 0 };
+    const length = range.end - range.start;
+    return { start: range.start, length, whole: length === count, version: network.getTopologyVersions()[nodes ? 'node' : 'edge'] };
+  }
+
+  // The ids at some positions of a scope whose ids have gaps, `undefined` for a position without an element. The
+  // block of ids that holds a position is found in the counts; the ids of that block are gone through, and the
+  // network is asked which of them are elements. Positions in one block go on from the last one.
+  #place(network, ordinals) {
+    const order = this.#order;
+    if (!order?.ranks.length) return ordinals.map(() => undefined);
+    const has = this.#scope === 'node' ? 'hasNodeIndex' : 'hasEdgeIndex';
+    const { start, length, ranks } = order;
+    let block = -1;
+    let id = 0;
+    let before = 0;             // how many elements have an id below `id`
+    return ordinals.map((ordinal) => {
+      // The last block that at most `ordinal` elements come before: it holds the element.
+      let low = 0;
+      let high = ranks.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (ranks[middle] <= ordinal) low = middle;
+        else high = middle - 1;
+      }
+      if (low !== block || ordinal < before) {
+        block = low;
+        id = start + low * TABLE_ORDER_BLOCK;
+        before = ranks[low];
+      }
+      const end = Math.min(start + length, start + (low + 1) * TABLE_ORDER_BLOCK);
+      for (; id < end; id += 1) {
+        if (!network[has](id)) continue;
+        if (before === ordinal) return id;
+        before += 1;
+      }
+      return undefined;
+    });
+  }
+
   // Takes the network of the instance and describes its columns.
   #bind() {
     const network = this.#helios?.network ?? null;
@@ -264,6 +332,9 @@ export class NetworkTableSource {
       this.#network = network;
       this.#matches = null;
       this.#matchCount = 0;
+      this.#order = null;
+      this.#unplaced = false;
+      this.#cut = false;
       this.#token += 1;
       this.#searching = false;
     }
@@ -306,6 +377,8 @@ export class NetworkTableSource {
     this.#bind();
     this.#stops.push(followReasons(this.#helios, (reason, detail) => this.#onReason(reason, detail)));
     this.#followNetwork();
+    // A scan that ended with the last listener has no answer: the query is answered again.
+    if (this.#cut) this.#run(false);
   }
 
   #unfollow() {
@@ -313,6 +386,7 @@ export class NetworkTableSource {
     this.#stops = [];
     // A scan that nobody waits for ends at its next slice.
     this.#token += 1;
+    if (this.#searching) this.#cut = true;
     this.#searching = false;
   }
 
@@ -375,13 +449,26 @@ export class NetworkTableSource {
     const nodes = this.#scope === 'node';
     const has = nodes ? 'hasNodeIndex' : 'hasEdgeIndex';
     this.#searching = false;
-    const finish = (matches, count) => {
+    this.#cut = false;
+    // The places of the rows of a scope with gaps (`order`) stay with an answer that does not use them: they are
+    // true for one state of the network, whatever the query.
+    const finish = (matches, count, order = this.#order) => {
       this.#matches = matches;
       this.#matchCount = count;
+      this.#order = order;
+      this.#unplaced = false;
       this.#searching = false;
       this.#tell({ rows: true, cells: true, reset });
     };
-    if (!network || (!term && !only)) {
+    // What the network may have to work out comes before any view: the range of the ids.
+    const span = network ? this.#span(network) : null;
+    // Every row, and every id from the first to the last is an element: a row is found by counting.
+    if (!network || (!term && !only && span.whole)) {
+      finish(null, 0, null);
+      return Promise.resolve();
+    }
+    // Every row of a scope with gaps, and the places of its rows are known for this state of the network.
+    if (!term && !only && this.#order?.version === span.version) {
       finish(null, 0);
       return Promise.resolve();
     }
@@ -397,9 +484,11 @@ export class NetworkTableSource {
     // What allocates comes before any view: the labels of a name field that is a category.
     const nameLabels = term && nameField.type === 'Category' ? this.#labelsOf(network, nameField.name) : null;
     const selection = only ? (selected ?? new Set()).values() : null;
-    const count = only ? selected?.size ?? 0 : network[nodes ? 'nodeCount' : 'edgeCount'];
-    const indexKey = nodes ? 'nodeIndices' : 'edgeIndices';
-    let found = new Uint32Array(Math.min(Math.max(count, 16), 1024));
+    // What is gone through: the selection in the order it was made, or the ids from the first to the last.
+    const count = only ? selected?.size ?? 0 : span.length;
+    // Every row of a scope whose ids have gaps: no id is kept, only how many elements come before each block of ids.
+    const ranks = !term && !only ? new Uint32Array(Math.ceil(count / TABLE_ORDER_BLOCK)) : null;
+    let found = new Uint32Array(ranks ? 0 : Math.min(Math.max(count, 16), 1024));
     let size = 0;
     const push = (id) => {
       if (size === found.length) {
@@ -411,7 +500,12 @@ export class NetworkTableSource {
       size += 1;
     };
     let from = 0;
-    if (reset || !this.#matches) {
+    // A new query, or no answer of the same kind to show meanwhile: no row is shown while the scan runs.
+    if (ranks) {
+      this.#unplaced = reset || this.#matches !== null || !this.#order;
+      this.#matches = null;
+      this.#matchCount = 0;
+    } else if (reset || !this.#matches) {
       this.#matches = new Uint32Array(0);
       this.#matchCount = 0;
     }
@@ -420,6 +514,11 @@ export class NetworkTableSource {
     return new Promise((resolve) => {
       const slice = () => {
         if (token !== this.#token || signal?.aborted || this.#helios?.network !== network) {
+          // Ended by its signal, and no newer scan took its place: it does not run any more, and it has no answer.
+          if (token === this.#token) {
+            this.#searching = false;
+            this.#cut = true;
+          }
           resolve();
           return;
         }
@@ -428,19 +527,21 @@ export class NetworkTableSource {
           const end = Math.min(count, from + TABLE_SCAN_CHUNK);
           network.withBufferAccess(() => {
             const read = term && nameField ? cellReader(network, nameField, { labels: nameLabels }) : null;
-            const ids = selection ? null : network[indexKey];
             for (; from < end; from += 1) {
-              const id = selection ? selection.next().value : ids[from];
-              if (selection && (id === undefined || id === null || !network[has](id))) continue;
-              if (!term || String(id) === term || (read && read(id).toLowerCase().includes(term))) push(id);
+              if (ranks && from % TABLE_ORDER_BLOCK === 0) ranks[from / TABLE_ORDER_BLOCK] = size;
+              const id = selection ? selection.next().value : span.start + from;
+              if (selection ? id === undefined || id === null || !network[has](id) : !span.whole && !network[has](id)) continue;
+              if (ranks) size += 1;
+              else if (!term || String(id) === term || (read && read(id).toLowerCase().includes(term))) push(id);
             }
-          }, { [indexKey]: !selection });
+          });
         } while (from < count && performance.now() < deadline);
         if (from < count) {
           setTimeout(slice, 0);
           return;
         }
-        finish(found, size);
+        if (ranks) finish(null, 0, { start: span.start, length: span.length, version: span.version, ranks });
+        else finish(found, size);
         resolve();
       };
       slice();

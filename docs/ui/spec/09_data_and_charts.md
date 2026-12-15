@@ -111,7 +111,7 @@ interface TableSource {
 
 | Aspect | Rule | Mockup |
 | --- | --- | --- |
-| Rows | the active indices of the scope (`nodeIndices` or `edgeIndices`), or the matches of the query | lines 219 and 233 |
+| Rows | the elements of the scope in the order of their ids, or the matches of the query, in that order too (with "Selected rows" and no text: in the order the elements were selected). **New:** the mockup reads the network's list of active elements (`nodeIndices`, `edgeIndices`), which is the order the network is drawn in: the engine moves an element that is selected, highlighted or under the pointer to its end (`interactionRenderOrder`), so a row that was selected left its place, and in a long table left the view. The source never reads that list. See "The order of the rows" below. | lines 219 and 233 |
 | Columns | `ID`; for edges also `From` and `To`; then the attributes named in `columns`, by default the first four that do not start with `_` | `schema`, lines 88 to 118 |
 | Column widths | 52 pixels for `ID`, `From`, `To`; attributes share the rest, at least 108 each. The grid's least width is the sum, and the viewport scrolls sideways below it. | lines 101 and 114 |
 | Name field | the first attribute named `topic`, `name` or `label` (any case). The search placeholder is "Find by ID or {name}", or "Find by ID". | lines 92 to 95 |
@@ -119,6 +119,13 @@ interface TableSource {
 | Query | section 3.2 | `find`, lines 254 to 315 |
 | Selection | reads `selection.state.selectedNodes` or `selectedEdges`; `select` calls `selectNodes` or `selectEdges` with the mode | lines 50 and 119 to 124 |
 | Changes | rule 5 of section 1. A change of topology runs the query again; a defined or removed attribute rebuilds the columns; a changed attribute redraws its cells, or runs the query again when it is the name field and a search is active. | lines 327 to 348 |
+
+### The order of the rows
+
+1. **Ids that are whole.** While every id from the first to the last is an element (`nodeValidRange` or `edgeValidRange` spans as many ids as the scope has elements), the row at a position is `first id + position`. Nothing is scanned and nothing is kept.
+2. **Ids with gaps**, after elements were removed. The source goes through the ids once, in slices (section 1, rule 4), asks the network of each whether it is an element (`hasNodeIndex`, `hasEdgeIndex`), and keeps one number for every block of 64 ids (`TABLE_ORDER_BLOCK`): how many elements come before the block. It keeps no id. The row at a position is then found by a binary search of those numbers and a walk through one block. The numbers are true for one state of the network (`getTopologyVersions()`): they stay through a search and after it, and are found again when the topology changed. Meanwhile the rows of the last answer stay; when there is none yet the table shows "Searching…".
+3. A source nobody listens to finds the places again by itself when it is read after the network changed. A scan that ended with its last listener runs again when a listener comes back.
+4. A search goes through the ids in the same order, and asks of each id whether it is an element only when the ids have gaps.
 
 ### 3.1 Cell text by attribute type
 
@@ -136,7 +143,7 @@ A cell's full text is also its tooltip, because cells are cut with an ellipsis.
 
 ### 3.2 The query
 
-1. No text and "Selected rows" off: all rows, no scan.
+1. No text and "Selected rows" off: all rows. No scan while the ids are whole; one pass over the ids after elements were removed ("The order of the rows", rule 2).
 2. Text and no name field: the text matches only when it is exactly the id of an existing element (and that element is selected, with "Selected rows" on). No scan.
 3. Otherwise a scan in slices (section 1, rule 4) over all rows, or over the selection with "Selected rows" on: a row matches when the text is empty, equals its id, or is contained in its name field without regard to case.
 4. While a scan runs the feedback text is "Searching…". A new query, a change of the network or the end of the lifetime cancels it.
@@ -147,11 +154,12 @@ A cell's full text is also its tooltip, because cells are cut with an ellipsis.
 | # | Check | How to verify |
 | --- | --- | --- |
 | data-source-01 | Each row of the cell text table gives the stated text, for a fixture network with one attribute of each type. | Node test with `helios-network` |
-| data-source-02 | Reading 20 rows of a million-node network reads at most 40 ids and 40 values per column. | Port of `data-table.mjs` lines 89 to 91, with the same meter |
+| data-source-02 | Reading 20 rows of a million-node network reads at most 40 values per column, and asks the network about the ids of at most two blocks of 64 (after one pass over the ids, when elements were removed; about none while the ids are whole). It never reads the network's list of active elements. | Port of `data-table.mjs` lines 89 to 91, with a meter of the values read and of the ids asked about; the list of active elements throws in the fixture |
 | data-source-03 | A search for a name finds the matching rows without regard to case; a search for an id finds that row. | Port of lines 128 to 137 |
 | data-source-04 | During a scan of a million rows no single turn takes longer than 12 milliseconds. | Long task observer in a browser test |
 | data-source-05 | Removing an attribute while its column is shown rebuilds the columns without an error. | Browser test |
 | data-source-06 | The source keeps no typed array between two `read` calls. | The source-rule test of section 1; a test that grows the heap between two reads |
+| data-source-07 | The rows are in the order of their ids whatever the order the network is drawn in: an element the engine draws last (selected, highlighted, under the pointer) keeps its row, for nodes and for edges, with and without a search, and after elements were removed. | Node test with `promoteActiveNodesToRenderEnd`; browser test with the engine: a row is selected, the table is drawn again and shown again, and its rows are where they were |
 
 ---
 
@@ -188,7 +196,7 @@ A table with virtual rows, a search field and selection.
 | tools | `__tools` | a search field (flexible, at most 20rem), and a check box "Selected rows" |
 | viewport | `__viewport` | the scrolling region; holds the track and the grid |
 | head | `thead` | one cell per column; an attribute's heading is a button with the field mark (section 5) |
-| rows | `tbody` | recycled `tr` elements, with a spacer before and after |
+| rows | `tbody` | recycled `tr` elements, with a spacer before and after. In a table whose rows can be selected each is a `row` of a grid that takes the focus (`tabindex="-1"`). |
 | foot | `__foot` | the range text, and the slot `actions` (the Network data view puts "Inspect selection" there) |
 
 Cell padding `5px 6px`, a 1 pixel line of `--helios-ui-border` under each row, no wrapping, an ellipsis when cut. Head: `--helios-ui-table-head-bg`, muted text, weight 500. Selected row: `--helios-ui-table-selected-bg`. Hover: `--helios-ui-table-hover`. Numbers in the foot use tabular figures.
@@ -243,15 +251,21 @@ The least height is `min(content, 84px)`. The container tells the table which ca
 | Key | Action |
 | --- | --- |
 | Tab | search field, check box, viewport, then the foot's actions |
-| ArrowDown, ArrowUp in the viewport | moves the active row (`aria-activedescendant`). **New:** the mockup's viewport only scrolls. |
+| ArrowDown, ArrowUp in the viewport | moves the focus to the next or the previous row, which comes into view. In a table whose rows can be selected the row itself takes the focus; in a table without selection the button of its id does. **New:** the mockup's viewport only scrolls. |
 | PageDown, PageUp, Home, End | a page, the first row, the last row |
-| Space | selects the active row; with Shift adds; with Ctrl or Cmd toggles |
+| Space | selects the row that has the focus; with Shift adds; with Ctrl or Cmd toggles |
 | Enter | fires `helios-row-activate` |
 | Ctrl or Cmd with F, while focus is in the table | moves focus to the search field. **New** |
 
 ### Accessibility
 
-The viewport is a focusable `region` with its label. The grid is a native `table` with `aria-rowcount` (rows plus the head) and each row has `aria-rowindex`, so a screen reader announces the position in the full table. The id cell holds a button, which gives every row a control to activate. Selected rows have `aria-selected="true"`. **Mockup:** lines 60 to 62, 194, 224 and 134 to 137; `aria-selected` is **New** (the mockup marks selection with a class only).
+The viewport is a focusable `region` with its label. The table has `aria-rowcount` (rows plus the head) and each row has `aria-rowindex`, so a screen reader announces the position in the full table. The id cell holds a button, which gives every row a control to press. **Mockup:** lines 60 to 62, 194, 224 and 134 to 137.
+
+**The model is a grid's**: one tab stop, and the arrow keys, Home, End and the page keys move the focus by rows. So a table whose rows can be selected (a source with `isSelected`) is a `grid`: the `table` has `role="grid"` and `aria-multiselectable="true"`, the row of the head and the rows are `row`, the headings `columnheader`, the cells `gridcell`. A row has `aria-selected` (`true` or `false`) and is the element that takes the focus, so the selection is said in the row's own line, on the element that has the focus when Space selects it. A press anywhere in a row gives the focus to the row. **New:** `aria-selected` and the grid (the mockup marks selection with a class only). A native `table` does not carry `aria-selected` on its rows: Chrome gave the macOS accessibility interface every row as not selected (`AXSelected=0`) until the table was a grid.
+
+A table whose source has no `isSelected` **stays a `table`**: no role of a grid on any part, no `aria-selected`, rows that do not take the focus, and the arrow keys move the focus to the button of a row's id.
+
+**Focus stays in the table.** A focused row that scrolls out of view, or that the source has nothing for any more, leaves the focus on the viewport. When the rows are made again (`refresh()`, or a source that tells `columns`), the row that stands where the focused one stood takes the focus, so Enter, Space and the arrow keys go on from it.
 
 ### Example
 
@@ -289,9 +303,10 @@ table.source = {
 | data-table-08 | The edge table shows `ID`, `From`, `To`; its first row is `0, 0, 1`; a search that matches nothing shows "No rows". | Port of lines 149 to 157 |
 | data-table-09 | In a 390 by 640 window the table draws fewer rows than on the desktop. | Port of lines 159 to 162 |
 | data-table-10 | Selecting a node on the canvas marks its row without rebuilding the rows. | Element identity before and after |
-| data-table-11 | ArrowDown moves the active row and scrolls it into view at the end of the viewport. | Keyboard test |
+| data-table-11 | ArrowDown moves the focus to the next row and scrolls it into view at the end of the viewport. | Keyboard test |
 | data-table-12 | A table with a host's source works without a Helios instance. | The second example above, in a page with no canvas |
 | data-table-13 | Closing the panel during a search leaves no timer and no listener on the network. | core-life-03; listener count |
+| data-table-14 | A table whose rows can be selected is a `grid` (`row`, `columnheader`, `gridcell`, `aria-multiselectable`); the arrow keys and a press give the focus to the row itself, which has `aria-selected` and whose line says "selected" after Space. After `refresh()` the focus is on the row that stands in the focused row's place, and Enter activates it. A table without selection is a `table` with none of these roles, and its focus is on the button of a row's id. | Browser test of the roles and of the focus; the platform's tree in Chrome on macOS (`AXRow` with `AXFocused=1` and `AXSelected=1`) |
 
 ---
 

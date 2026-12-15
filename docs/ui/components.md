@@ -185,6 +185,10 @@ The workspace builds these for its frame; a host rarely writes them. `<helios-do
 
 Inside a scope with a Helios instance a table shows the nodes or the edges by itself (`scope="node"`). Give it another source with `source`: a `NetworkTableSource`, or any object with `columns`, `count`, `read(ordinals, write)` and `subscribe`.
 
+The rows of a `NetworkTableSource` are in the order of their ids. They do not follow the order the network is drawn in, which changes when an element is selected, highlighted or under the pointer. After elements were removed from a large network the table says "Searching…" for a moment while the source goes through the ids once.
+
+A table whose source can select rows (`isSelected`, `select`) is a `grid` to assistive technology: the arrow keys move the focus from row to row, Space selects the row that has the focus, and that row says "selected" itself. A table whose source cannot select stays a `table`, with the focus on the button of a row's id.
+
 ```js
 import { NetworkTableSource } from 'helios-web/ui';
 

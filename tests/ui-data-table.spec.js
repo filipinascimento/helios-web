@@ -1,5 +1,7 @@
 // The data table: docs/ui/spec/09_data_and_charts.md, sections 3 and 4.
-// A port of heliosweb-dev/tests/data-table.mjs, with the same meter of what is read from the network.
+// A port of heliosweb-dev/tests/data-table.mjs, with a meter of what is asked of the network: how many ids (whether
+// each is an element) and how many values. The network of the fixture has a node and an edge removed, so the table
+// goes through its ids once to know where its rows are, and asks about one block of ids and the rows for a draw.
 import { test, expect } from '@playwright/test';
 import { classicScrollbars, mountCustom, openGallery, readBoundaries, watchPage } from './ui-helpers.js';
 
@@ -9,6 +11,8 @@ async function open(page, { nodes = 1000001, scope = 'node' } = {}) {
   await page.goto(`/tests/fixtures/ui-data-table.html?nodes=${nodes}&scope=${scope}`);
   await classicScrollbars(page);
   await page.waitForFunction(() => window.__ui?.ready === true, null, { timeout: 90000 });
+  // The ids of the fixture's network have gaps: the table goes through them once, in slices, before it has rows.
+  await page.waitForFunction(() => window.__ui.table.activeSource?.searching !== true);
   await settle(page);
 }
 
@@ -16,6 +20,9 @@ const rows = (page) => page.locator('.helios-data-table__row');
 const region = (page) => page.getByRole('region');
 const range = (page) => page.locator('.helios-data-table__range');
 const meter = (page) => page.evaluate(() => ({ ...window.__ui.meter }));
+// How many ids one entry of the source's places covers (`TABLE_ORDER_BLOCK`): a draw asks about the ids of the block,
+// or of the two blocks, its rows are in.
+const BLOCK = 64;
 const resetMeter = (page) => page.evaluate(() => { window.__ui.meter.ids = 0; window.__ui.meter.values = 0; });
 
 // The head stays at the top edge of the viewport during a jump of the scrollbar, before and after the next draw.
@@ -50,7 +57,9 @@ test.describe('data table', () => {
     await expect(range(page)).toHaveText(/^1 to \d+ of 1000000$/);                  // data-table-01
     expect(await rows(page).count()).toBeLessThan(30);
     const first = await meter(page);                                                // data-source-02
-    expect(first.ids).toBeLessThan(40);
+    // One pass over the ids, which says where the rows are (a node was removed), then the rows that are drawn.
+    expect(first.ids).toBeGreaterThanOrEqual(1000001);
+    expect(first.ids).toBeLessThanOrEqual(1000001 + 2 * BLOCK);
     expect(first.values).toBeLessThan(40);
     await expect(region(page)).toHaveAccessibleName('Scrollable node rows');
     expect(await page.locator('.helios-data-table__grid').getAttribute('aria-rowcount')).toBe('1000001');
@@ -64,17 +73,19 @@ test.describe('data table', () => {
     // Scrolling changes the range text, which is not read out: only a new number of rows is.
     await expect(range(page)).toHaveAttribute('aria-live', 'off');
     const moved = await meter(page);
-    expect(moved.ids).toBeGreaterThan(0);
-    expect(moved.ids).toBeLessThan(15);
-    expect(moved.values).toBe(moved.ids);
+    expect(moved.values).toBeGreaterThan(0);
+    expect(moved.values).toBeLessThan(15);
+    expect(moved.ids).toBeGreaterThanOrEqual(moved.values);
+    expect(moved.ids).toBeLessThanOrEqual(2 * BLOCK);
 
     // To the end: the last row, its id is in the network, and rows were reused.
     await resetMeter(page);
     await jumpAndCheckHead(page, 1);                                                // data-table-02
     await expect(range(page)).toHaveText(/ to 1000000 of 1000000$/);
     const jumped = await meter(page);
-    expect(jumped.ids).toBeLessThan(30);
-    expect(jumped.values).toBe(jumped.ids);
+    expect(jumped.values).toBeLessThan(30);
+    expect(jumped.ids).toBeGreaterThanOrEqual(jumped.values);
+    expect(jumped.ids).toBeLessThanOrEqual(2 * BLOCK);
     expect(await page.evaluate(() => [...document.querySelectorAll('.helios-data-table__row')].some((row) => window.__initialRows.has(row)))).toBe(true);
     const last = await rows(page).last().getAttribute('data-id');
     expect(last).toBe('1000000');
@@ -280,6 +291,97 @@ test.describe('data table', () => {
     watch.assertClean();
   });
 
+  test('data-table-14: a table whose rows can be selected is a grid whose rows take the focus and say that they are selected; without selection it is a table', async ({ page }) => {
+    const watch = watchPage(page);
+    await page.setViewportSize({ width: 900, height: 720 });
+    // What the parts are: the role of the table and of its parts, and whether a row can take the focus.
+    const parts = () => page.evaluate(() => {
+      const of = (selector, name) => [...new Set([...document.querySelectorAll(selector)].map((element) => element.getAttribute(name)))];
+      const grid = document.querySelector('.helios-data-table__grid');
+      return {
+        table: [grid.getAttribute('role'), grid.getAttribute('aria-multiselectable')],
+        head: of('.helios-data-table__grid thead tr', 'role'),
+        headings: of('.helios-data-table__heading', 'role'),
+        rows: of('.helios-data-table__row', 'role'),
+        cells: of('.helios-data-table__cell', 'role'),
+        focusable: of('.helios-data-table__row', 'tabindex'),
+        marked: of('.helios-data-table__row', 'aria-selected'),
+      };
+    });
+    const focused = () => page.evaluate(() => {
+      const element = document.activeElement;
+      return [element.localName, element.getAttribute('role'), element.closest('.helios-data-table__row')?.dataset.id ?? null, element.getAttribute('aria-selected')];
+    });
+    await open(page, { nodes: 400 });
+    expect(await parts()).toEqual({ table: ['grid', 'true'], head: ['row'], headings: ['columnheader'], rows: ['row'], cells: ['gridcell'], focusable: ['-1'], marked: ['false'] });
+    // The arrow keys move the focus by rows: the row is the element that has it, and its own line says its state.
+    await region(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toEqual(['tr', 'row', '1', 'false']);
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'the focus ring is the row\'s').toBe('solid');
+    // The selected state is drawn with the next frame.
+    await page.keyboard.press('Space');
+    await expect.poll(focused).toEqual(['tr', 'row', '1', 'true']);
+    await expect(page.getByRole('row', { selected: true })).toHaveCount(1);
+    await expect(page.getByRole('row', { selected: true })).toBeFocused();
+    await expect(page.getByRole('grid')).toHaveCount(1);
+    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    expect(await rows(page).nth(3).getByRole('gridcell').count()).toBe(2);
+    // A press anywhere in a row gives the focus to the row, on a cell and on the button of the id.
+    await rows(page).nth(4).locator('.helios-data-table__cell').last().click();
+    await expect.poll(focused).toEqual(['tr', 'row', '4', 'true']);
+    await rows(page).nth(6).locator('.helios-data-table__id').click();
+    await expect.poll(focused).toEqual(['tr', 'row', '6', 'true']);
+    await page.keyboard.press('ArrowUp');
+    expect(await focused()).toEqual(['tr', 'row', '5', 'false']);
+    // The columns are made again (`refresh()`, a change of the attributes): the rows are new elements, and the
+    // focus is on the row that stands where the focused one stood, so the keys go on.
+    const again = await page.evaluate(() => {
+      const table = document.querySelector('helios-data-table');
+      const row = document.activeElement;
+      window.__activated = [];
+      table.addEventListener('helios-row-activate', (event) => window.__activated.push(event.detail.id));
+      table.refresh();
+      return [row.isConnected, document.activeElement === row];
+    });
+    expect(again).toEqual([false, false]);
+    expect(await focused()).toEqual(['tr', 'row', '5', 'false']);
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.__activated)).toEqual([5]);
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toEqual(['tr', 'row', '6', 'true']);
+    await page.keyboard.press('ArrowUp');
+    // A focused row that scrolls out of view leaves the focus in the table.
+    await region(page).evaluate((viewport) => { viewport.scrollTop = viewport.scrollHeight; });
+    await settle(page);
+    await expect(region(page)).toBeFocused();
+    watch.assertClean();
+
+    // A source without selection: a table, no role of a grid on any part, and the focus on the button of a row's id.
+    await mountCustom(page, ({ lib, el }) => el(lib.HeliosDataTable, {
+      source: {
+        columns: [{ id: 'id', label: 'ID', width: 70, kind: 'id' }, { id: 'title', label: 'Title' }],
+        count: 40,
+        read: (ordinals, write) => ordinals.forEach((index) => write(index, `p${index}`, [`Paper ${index}`])),
+        subscribe: () => () => {},
+      },
+    }), { width: 420 });
+    await settle(page);
+    expect(await parts()).toEqual({ table: [null, null], head: [null], headings: [null], rows: [null], cells: [null], focusable: [null], marked: [null] });
+    await expect(page.getByRole('table')).toHaveCount(1);
+    await expect(page.getByRole('grid')).toHaveCount(0);
+    await region(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toEqual(['button', null, 'p1', null]);
+    await page.evaluate(() => document.querySelector('helios-data-table').refresh());
+    expect(await focused(), 'the columns made again: the focus is on the button of the same row').toEqual(['button', null, 'p1', null]);
+    // Space selects nothing where nothing can be selected.
+    await page.keyboard.press('Space');
+    expect((await parts()).marked).toEqual([null]);
+  });
+
   test('data-table-13, data-source-04: a search of a million rows works in short turns and ends with the table', async ({ page }) => {
     const watch = watchPage(page);
     await open(page);
@@ -344,10 +446,10 @@ test.describe('data table', () => {
       ui.scope.append(ui.table);
       await ui.table.updateComplete;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      return { listeners: { ...ui.listeners }, range: ui.table.rangeElement.textContent };
+      return { listeners: { ...ui.listeners } };
     });
     expect(back.listeners.network).toBeGreaterThan(0);
-    expect(back.range).toMatch(/^1 to \d+ of 1000000$/);
+    await expect(range(page)).toHaveText(/^1 to \d+ of 1000000$/);
     watch.assertClean();
   });
 

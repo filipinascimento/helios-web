@@ -169,7 +169,7 @@ export { NETWORK_GENERATOR_MODELS, attributeTypeCode, createNetwork, generateNet
 export { NETWORK_NAME_ATTRIBUTES, networkNameAttribute, readNetworkName, writeNetworkName } from './components/data/attributes.js';
 export { CELL_COMPONENT_LIMIT, categoryLabels, cellReader, floatText, objectText } from './components/data/cellText.js';
 export {
-  NetworkTableSource, TABLE_ATTRIBUTE_COLUMN_WIDTH, TABLE_DEFAULT_ATTRIBUTES, TABLE_ID_COLUMN_WIDTH, TABLE_SCAN_BUDGET_MS, TABLE_SCAN_CHUNK,
+  NetworkTableSource, TABLE_ATTRIBUTE_COLUMN_WIDTH, TABLE_DEFAULT_ATTRIBUTES, TABLE_ID_COLUMN_WIDTH, TABLE_ORDER_BLOCK, TABLE_SCAN_BUDGET_MS, TABLE_SCAN_CHUNK,
 } from './components/data/NetworkTableSource.js';
 export { HeliosDataTable } from './components/data/HeliosDataTable.js';
 export { HeliosAttributePicker } from './components/data/HeliosAttributePicker.js';

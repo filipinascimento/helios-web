@@ -35,6 +35,7 @@ import { resolvePanel } from '../core/panelSpec.js';
 import { setInternal } from '../core/properties.js';
 import { ScopeContexts } from '../core/scopeContexts.js';
 import { Shortcuts } from '../core/shortcuts.js';
+import { resolveString } from '../core/strings.js';
 import { SurfaceManager } from '../theme/surface.js';
 import { workspaceCommands } from './commands.js';
 import { workspaceStyles } from './HeliosWorkspace.styles.js';
@@ -255,6 +256,7 @@ export class HeliosWorkspace extends HeliosElement {
   #welcome = null;              // "Add a network", in the canvas area
   #coverColor = null;           // ends following the background of the instance
   #railPlace = null;            // the part of the frame the rail stands in
+  #surfaceNamed = null;         // the canvas of the instance the workspace named, and what it wrote on it
 
   render() {
     // The 0.12 root class, kept for host style sheets and readers until 1.0 (14, section 10).
@@ -329,6 +331,37 @@ export class HeliosWorkspace extends HeliosElement {
       // Of a panel in the frame: a panel a host placed is arranged by the host.
       if (typeof id === 'string' && id && this.#presenter?.panel(id) === event.target) this.openArrangeDialog(id);
     });
+  }
+
+  // The network is drawn in the canvas of the instance, which assistive technology is given as an image without a
+  // name. The workspace hosts that canvas, so it names it: an image, "Network view". It changes nothing of what
+  // the engine draws or hears. A role or a name that is on the canvas already (the host's, the engine's) stays,
+  // and what the workspace wrote leaves when the workspace leaves the page or shows another instance.
+  #nameSurface() {
+    const canvas = this.isConnected ? this.helios?.layers?.canvas ?? null : null;
+    const named = this.#surfaceNamed;
+    if (named && named.canvas !== canvas) {
+      if (named.role && named.canvas.getAttribute('role') === 'img') named.canvas.removeAttribute('role');
+      if (named.label !== null && named.canvas.getAttribute('aria-label') === named.label) named.canvas.removeAttribute('aria-label');
+      this.#surfaceNamed = null;
+    }
+    if (typeof canvas?.setAttribute !== 'function') return;
+    // The strings the workspace provides, with what the host overrode.
+    const label = resolveString(contextOf(this, 'strings'), 'workspace.canvas');
+    const mine = this.#surfaceNamed;
+    if (!mine) {
+      const role = !canvas.hasAttribute('role');
+      const free = !canvas.hasAttribute('aria-label') && !canvas.hasAttribute('aria-labelledby');
+      if (role) canvas.setAttribute('role', 'img');
+      if (free) canvas.setAttribute('aria-label', label);
+      this.#surfaceNamed = { canvas, role, label: free ? label : null };
+      return;
+    }
+    // The strings changed: the name the workspace wrote is written again, unless someone else wrote another since.
+    if (mine.label !== null && mine.label !== label && canvas.getAttribute('aria-label') === mine.label) {
+      canvas.setAttribute('aria-label', label);
+      mine.label = label;
+    }
   }
 
   // The engine is told which part of its canvas the frame leaves free: after a size changed, once per frame.
@@ -425,6 +458,8 @@ export class HeliosWorkspace extends HeliosElement {
     this.#coverColor = null;
     // The capabilities stay, with what the host set; they follow no instance while the workspace is away.
     if (this.#capabilities) this.#capabilities.helios = null;
+    // The name the workspace gave the canvas leaves with it: before the strings do.
+    this.#nameSurface();
     this.#contexts.release();
   }
 
@@ -433,6 +468,7 @@ export class HeliosWorkspace extends HeliosElement {
     this.#syncToolbar();
     this.#syncRail();
     this.#syncEmpty();
+    this.#nameSurface();
     if (this.#defaultOwed) {
       this.#defaultOwed = false;
       this.#applyDefault(true);
