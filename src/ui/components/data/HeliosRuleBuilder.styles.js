@@ -77,7 +77,6 @@ export const ruleBuilderStyles = css`
     min-block-size: calc(2 * (max(24px, var(--helios-ui-target-min)) + 1px));
     max-block-size: calc(4 * (max(24px, var(--helios-ui-target-min)) + 1px));
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   /* stacked: every row is as wide as the builder (a rule card). The range is the histogram, then the track as

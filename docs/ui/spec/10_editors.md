@@ -59,7 +59,7 @@ Chooses one palette or colormap from a searchable list. The value is the palette
 | trigger | `__trigger` | a button, at least 25 high (the touch target when the pointer is coarse), padding `3px 7px`; a grid `minmax(36px, 32%) minmax(0, 1fr) auto` with a gap of 7 |
 | strip | `__strip` | 12 high, radius 2, a 1 pixel inner line. A gradient of the palette's colours; hard steps for a scheme or when `discrete` is set; one flat colour for a single colour. Hidden from assistive technology. |
 | list panel | `__panel` | below the trigger, inside the flow of the panel: margin 4, padding 5, a 1 pixel border, radius 5 |
-| list | `__list` | at most 185 high, scrolls, `overscroll-behavior: contain` |
+| list | `__list` | at most 185 high, with scrolling continuing in the parent at either end |
 | row | `__item` | 12px text, family in 10px muted text; hover and the active row are filled; the chosen row has a 2 pixel bar of `--helios-ui-accent` at its left edge |
 | empty | `__empty` | "No matching palettes", a `status` |
 
@@ -348,7 +348,7 @@ What a channel takes its value from:
 | Contrast with text | label `outlineColor` | `'auto-contrast'` |
 | Custom mapping | a channel whose config has functions | shown, not editable; the editor shows the description and source the config carries |
 
-`listSources(helios, scope, channel)` returns them in the order of the mockup (lines 224 to 245). The channel's own unassigned source is "Label settings" for labels, "Layout" for position, else "Fixed value" (`unassignedSource`, lines 210 to 212): disconnecting a cable sets it.
+`listSources(helios, scope, channel, { internal: true })` includes compatible underscore-prefixed attributes of the current scope. By default `listSources(helios, scope, channel)` returns them in the order of the mockup (lines 224 to 245). The channel's own unassigned source is "Label settings" for labels, "Layout" for position, else "Fixed value" (`unassignedSource`, lines 210 to 212): disconnecting a cable sets it.
 
 ### 3.3 Methods
 
@@ -460,17 +460,19 @@ Two lists side by side, attributes at the left and visual channels at the right,
 
 | Part | Class | Rule | Mockup |
 | --- | --- | --- | --- |
-| search | `__search` | a search field "Find attribute", named "Find mapping attribute" | lines 35 to 38 |
-| grid | `__grid` | two columns with a gap of `clamp(54px, 15%, 84px)`, the cable gutter. A grid narrower than 360 pixels stacks the two lists ("Stacked" below). | css 7 to 11 |
+| search | `__search` | a search field "Find attribute", named "Find mapping attribute", and an eye toggle named "Show hidden attributes" on network boards | lines 35 to 38 |
+| grid | `__grid` | two columns with a gap of `clamp(32px, 15%, 84px)`, the cable gutter. A grid narrower than 200 pixels stacks the two lists ("Stacked" below). | css 7 to 11 |
 | column head | | "Attributes" and "Visuals", group label style | lines 42 to 50 |
-| list | `__sources`, `__channels` | at most 185 high (or the chosen height), scrolls on its own. **The scroll track of each list is in the gutter**: the visuals list is laid out right to left so its track is on its inner side, and both lists reach into the gutter by `clamp(16px, 7.5cqi - 11px, 31px)` so a scroll thumb never covers a connector. | css 4 to 41 |
-| row | `__socket` | a body button (a type mark and the name) and a port button with the connector. Attribute rows have the port at the right, channel rows at the left (at the right too when the lists are stacked). Rows shrink with their list; a name longer than its row ends in an ellipsis. The name of every built-in channel is read in full in a board of 220 pixels or more, stacked or side by side, with one exception of a fifth of a pixel: in a board of exactly 360 pixels with ports of the touch size "Outline width" ends in an ellipsis after "Outline wid". | lines 81 to 121; css 261 to 295 |
+| list | `__sources`, `__channels` | up to seven rows by default, or the chosen height. Scrolling at the ends continues in the parent. **The scroll track of each list is in the gutter**: the visuals list is laid out right to left so its track is on its inner side, and both lists reach into the gutter by `clamp(10px, 7.5cqi - 11px, 31px)` so a scroll thumb never covers a connector. | css 4 to 41 |
+| row | `__socket` | a body button (a type mark and the name) and a port button with the connector. Attribute rows have the port at the right, channel rows at the left (at the right too when the lists are stacked). Rows shrink with their list; a name longer than its row ends in an ellipsis. Hover, focus or tap the body to read the full name. | lines 81 to 121 |
 | connector | `__connector` | a 9 pixel ring, 2 pixels of `--helios-ui-socket`. Filled when connected. The port button is 18 wide (the touch target when the pointer is coarse). | css 51 to 71 and 288 to 315 |
 | cables | `__wires` | an SVG over the grid, above the lists, hidden from assistive technology | lines 47 to 50; css 79 to 118 |
 | height grip | `__grip` | a `separator`, 11 high (18 for touch), with a 23 by 3 bar | lines 51 to 59; css 119 to 134 |
 | status | `__status` | a visually hidden `status` that announces connections | line 60 |
 
-**Stacked.** Side by side, a row of the visuals with ports of the touch size keeps 80 pixels for its name in a board of 360 pixels: `(360 - 54) / 2 - 12 - 61`. That is the width of the longest name of a built-in channel, "Outline width" (80.2 pixels in the system font of the reference machine; from 361 pixels it is whole). A narrower board cannot give both columns that room (in the Mapping panel of a page of 1280 pixels zoomed to 200% the board is 229 pixels wide, and its two rows keep 39 pixels for both names), so a least width for one column, with the other yielding, has nothing to take from. The lists are stacked instead, by a container query on the grid (`@container helios-mapping-board (max-width: 359.9px)`): the width of the board decides, in a dock, a window or a phone, and not the width of the page. **New**
+**Compact boards.** The columns stay side by side down to 200 pixels of board width. Below 360 pixels the rows use smaller type and less padding. Multiword channel names can wrap. Between 200 and 270 pixels the decorative marks give way to the names. Only boards narrower than 200 pixels stack their lists.
+
+**Hidden attributes.** The eye toggle adds Index (`$index`) and mappable underscore-prefixed attributes in muted rows after the ordinary attributes. Search uses their full names. Hiding the rows preserves the mappings. The setting `mapping.<scope>.board.showHidden` defaults to false.
 
 ```
  Attributes
@@ -510,7 +512,7 @@ All **Mockup**, lines 158 to 182, and the test `mapping-connectors.mjs`:
 | --- | --- | --- | --- |
 | `scope` | `'node'`, `'edge'`, `'label'` | `'node'` | Shorthand: the board reads channels, attributes and connections from the scope's Helios instance through the channel model, and writes through it. |
 | `channels` | `{ id, label, colorToken?, icon? }[]` | from the model | |
-| `attributes` | `{ name, kind }[]` | from the network | |
+| `sources` | `{ name, kind }[]` | from the network | |
 | `connections` | `Record<channelId, attributeName or null>` | from the model | |
 | `canConnect` | `(channel, attribute) => boolean` | `channelMethods(...).length > 0` | |
 | `selected` | string | `'color'` | the channel whose editor is shown |
@@ -518,7 +520,7 @@ All **Mockup**, lines 158 to 182, and the test `mapping-connectors.mjs`:
 | `listHeight` | number or null | `null` | the chosen height of the lists, 72 to 420 |
 | `query` | string | `''` | the search text |
 
-With `scope` set, the last four are bound to the UI's settings under `mapping.<scope>.board.*` (`height`, `query`, `sourcesTop`, `channelsTop`) and `mapping.<scope>.channel`. **Mockup:** `readView` and `saveView`, lines 30 to 31 and [`style-views.js` 250 to 251](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/style-views.js#L250-L251).
+With `scope` set, the board stores its presentation settings under `mapping.<scope>.board.*` (`height`, `query`, `showHidden`, `sourcesTop`, `channelsTop`) and `mapping.<scope>.channel`. **Mockup:** `readView` and `saveView`, lines 30 to 31 and [`style-views.js` 250 to 251](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/style-views.js#L250-L251).
 
 Used without `scope`, the board is a general patch board: a host gives the four lists and handles the events itself.
 
@@ -529,7 +531,7 @@ Used without `scope`, the board is a general patch board: a host gives the four 
 | `disconnect(channel)` | removes the channel's connection and keeps its attribute armed (see behaviour 6) |
 | `helios-connect` | `{ channel, attribute, from }`: a cable was made. `from` is the channel it was moved from, when an existing cable was rewired to another channel. Cancelable. |
 | `helios-disconnect` | `{ channel, attribute }`. Cancelable. |
-| `helios-select` | `{ channel }` or `{ attribute }`: a body button was pressed |
+| `helios-select` | `{ channel }` or `{ attribute }`: a row was selected, including a return from attribute details to a channel |
 | `helios-preview` | `{ channel, attribute }` or `{}`: a possible connection is under the pointer or has focus, or no longer. A view may preview the mapping on the canvas. |
 
 With `scope` set, the board performs the connection itself after the event (through `connectDraft` and `setChannelConfig`), unless the event was cancelled.
@@ -555,7 +557,7 @@ Each row has two buttons, so that selecting and connecting never conflict.
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Tab | | the search field, then each button of each row in order, then the grip. **New:** each list is one tab stop with arrow keys moving between rows and between the body and the port ([architecture 11](01_architecture.md#11-focus)). The mockup has one stop per button. |
+| Tab | | search, the eye toggle when present, the two lists and the grip. **New:** each list is one tab stop with arrow keys moving between rows and between the body and the port ([architecture 11](01_architecture.md#11-focus)). The mockup has one stop per button. |
 | Enter, Space | body | selects |
 | Enter, Space | port | arms, connects to the armed end, or disconnects, as a click does |
 | Delete, Backspace | a channel row | disconnects (the row declares `aria-keyshortcuts`) |
@@ -570,14 +572,14 @@ When a port is armed and focus moves by keyboard to a port that can take it, tha
 1. Body buttons are named "Attribute {name}" and "{channel} channel". Port buttons are named "Attribute port, {name}" and "Visual port, {channel}", with the state in the description: "Color from Score. Drag to rewire. Press to disconnect." or "Choose or drag to an attribute". **Mockup:** lines 87 to 88 and 151 to 156.
 2. **An item says what it is connected to** in the description of its body button (`aria-description`), patched in place when a connection changes: an attribute "Mapped to Color", or "Mapped to Color and Size" for more than one visual (the visuals in the order of the board, as a list in the language of the page, `Intl.ListFormat`), and no description when it is not mapped; a channel "Mapped from Score", and none when it is free. **New.** The pressed state of a body (`aria-pressed`, which the macOS accessibility interface gives as the value 1 or 0 of a toggle button) says only whose details or editor is shown (behaviour 1): it is not the connection.
 3. A connection can be made, moved and removed with the keyboard alone: arm a port with Enter, move to the other port, Enter. `mapping-cables.mjs` lines 116 to 123 do exactly this.
-4. The same connections can be made without the board at all: the channel editor has a "Source attribute" select, and the attribute details have "Connect to" ([section 6](#6-helioschanneleditor)). The board is a faster view of the same state, not the only way.
+4. The same connections can be made without the board at all: the channel editor has a "Source" select, and the attribute details have "Connect to" ([section 6](#6-helioschanneleditor)). The board is a faster view of the same state, not the only way.
 5. The grip is a `separator` with `aria-orientation="horizontal"`, `aria-valuemin` 72, `aria-valuemax` 420 and `aria-valuenow`, named "Mapping board height".
 6. Cables respect reduced motion ([section 5](#5-mappingcords)).
 7. The two lists are groups named by their headings, "Attributes" and "Visuals". The board has no other group.
 
 ### Strings
 
-`board.find` "Find attribute", `board.attributes` "Attributes", `board.visuals` "Visuals", `board.empty` "No matching attributes", `board.height` "Mapping board height", `board.connected` "{attribute} connected to {channel}", `board.disconnected` "{channel} disconnected", `board.attributeMapped` "Mapped to {channels}", `board.channelMapped` "Mapped from {attribute}".
+`board.find` "Find attribute", `board.showHidden` "Show hidden attributes", `board.attributes` "Attributes", `board.visuals` "Visuals", `board.empty` "No matching attributes", `board.height` "Mapping board height", `board.connected` "{attribute} connected to {channel}", `board.disconnected` "{channel} disconnected", `board.attributeMapped` "Mapped to {channels}", `board.channelMapped` "Mapped from {attribute}".
 
 ### Example
 
@@ -587,7 +589,7 @@ When a port is armed and focus moves by keyboard to a port that can take it, tha
 
 ```js
 const board = document.createElement('helios-mapping-board');
-board.attributes = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
+board.sources = [{ name: 'Voltage', kind: 'number' }, { name: 'Zone', kind: 'category' }];
 board.channels = [{ id: 'fill', label: 'Fill' }, { id: 'height', label: 'Height' }];
 board.connections = { fill: 'Zone', height: null };
 board.canConnect = (channel, attribute) => channel !== 'height' || attribute === 'Voltage';
@@ -613,12 +615,12 @@ board.addEventListener('helios-connect', (e) => applyToMyChart(e.detail.channel,
 | edit-board-09 | Tap on a body, tap on two ports, and a touch drag from a connector all work. | Port of lines 150 to 169 (the touch drag in Chromium) |
 | edit-board-10 | Each line has its own colour; both connectors of a line have its colour as ring and fill; unconnected connectors are plain rings. | Port of `mapping-connectors.mjs` lines 49 to 63 |
 | edit-board-11 | An attribute that feeds two visuals has a conic gradient that contains both colours. | Port of lines 65 to 75 |
-| edit-board-12 | Side by side (a board of 360 pixels or more), both scroll tracks are in the gutter: the visuals list is right to left, both lists reach at least 16 pixels into the gutter, each track is at least 24 pixels from its connectors, and the lists are at least 12 pixels apart. | Port of lines 77 to 97 |
+| edit-board-12 | With two columns, the scroll tracks face the gutter and leave the ports accessible. | Browser check |
 | edit-board-13 | In a narrow panel no row is wider than its list and no connector leaves it. | Port of lines 99 to 114 |
 | edit-board-14 | With `scope="node"`, a connection made on the board is in `getChannelConfig('node', channel)`, and a config set from code draws its cable. | Browser test with the engine |
 | edit-board-15 | A board with a host's lists works with no Helios instance. | The second example above |
 | edit-board-16 | Removing the board leaves no listener on `window` or `document` and no animation frame. | Listener and frame counts |
-| edit-board-17 | A board narrower than 360 pixels stacks its lists: at 229 pixels with ports of the touch size (the Mapping panel at 200% zoom), and at 220 and 359 pixels with a pointer, each list is as wide as the board and neither scrolls sideways; every name of a row is shown in full (`scrollWidth` equals `clientWidth`), "Outline width" and "Outline color" included; every port is at the right of its body; each scroll track is 24 pixels or more from its connectors; no two buttons of the board overlap. At 360 pixels the lists stand side by side; a board resized across that width changes layout, and its cables end on their connectors in both. | Browser test with measured boxes |
+| edit-board-17 | A board 200 pixels wide or wider keeps both columns. Below 200 pixels the visuals appear below the attributes. | Browser check |
 | edit-board-18 | With the lists stacked a cable starts and ends at the centres of its two connectors, which stand one above the other, bends to the right between them and to the left of neither, and stays clear of the scroll tracks; cables of a higher rank bend further out. The end of a row scrolled out of view is at the edge of its list, in the lane to the right of the connectors. Every port that is shown takes a press across its whole width, where a cable passes too; a cable dragged from its bend to another visual moves there. | Browser test; unit test of `cableEnd` |
 | edit-board-19 | The body of an attribute is described "Mapped to Color", or "Mapped to Size and Outline width" for two visuals, and has no description when it is not mapped; the body of a channel is described "Mapped from Score". A connection made, removed or set by the host changes the descriptions of both ends on the same buttons. | Browser test of `aria-description` and of the description the browser computes; flow 5 of `ui-a11y-flows.spec.js` for what is said |
 
@@ -687,7 +689,7 @@ The settings of one channel's mapper: where the value comes from and how it beco
 
 ### Anatomy
 
-A setting group headed "{channel} mapping" ("Color mapping"). Its first row is always "Source attribute". The rows after it depend on the source and the method:
+A setting group headed "{channel} mapping" ("Color mapping"). Its first row is always "Source". The rows after it depend on the source and the method:
 
 | Source and method | Rows | Mockup |
 | --- | --- | --- |
@@ -701,9 +703,9 @@ A setting group headed "{channel} mapping" ("Color mapping"). Its first row is a
 | Layout, Label settings, Node color, Contrast with text | no further rows | 315 |
 | Custom mapping | a fold "Custom mapping" with "Description" and "Source", read only | 480 to 487 |
 
-The last row, when the source is an attribute, is the button "Disconnect" (line 488).
+For an attribute, index, visual or node source, the × button beside Source disconnects the mapping.
 
-**The value control of a channel** (`valueEditor`, lines 284 to 296): a select of the choices for a discrete channel; a [colour field](03_controls.md#13-helioscolorfield) for a colour; a [vector field](03_controls.md#15-heliosvectorfield) for a position (the mockup uses a text "0, 0, 0"); a number field otherwise.
+**The value control of a channel** (`valueEditor`, lines 284 to 296): a select of the choices for a discrete channel; a [colour field](03_controls.md#13-helioscolorfield) for a colour; a [vector field](03_controls.md#15-heliosvectorfield) for a position (the mockup uses a text "0, 0, 0"); a slider and number field for numeric channels.
 
 **An override** is three rows: "Override when" (`=`, `<`, `≤`, `>`, `≥`, `NaN`, `Null`), "Match value" and "Override value"; "Add override" and "Remove last override" manage the list (lines 455 to 476). They become the `rules` of the config.
 
@@ -716,6 +718,7 @@ The last row, when the source is an attribute, is the button "Disconnect" (line 
 | `scope` | `'node'`, `'edge'`, `'label'` | `'node'` | |
 | `channel` | string | `'color'` | |
 | `attribute` | string or null | `null` | when set, the attribute details are shown |
+| `internal` | boolean | `false` | include compatible underscore-prefixed attributes in Source |
 | `apply` | `'live'` or `'manual'` | `'live'` | see behaviour 2 |
 | `draft` | `ChannelDraft` | from the engine | readable; a host may set it |
 
@@ -886,7 +889,7 @@ Two lines, each on the columns of a setting row, so they stand in line with the 
 | 2 | The palette list opens in place (mockup) or as a popover (current)? | In place. It works in a narrow dock, a row and a phone sheet without positioning. A host that prefers a popover wraps the picker in [`HeliosPopover`](06_windows_and_overlays.md#6-heliospopover). |
 | 3 | The current picker has groups, filter chips ("Diverging", "Scheme") and thumbnails drawn lazily. The mockup has search only, and the `kind` property filters in advance. | Search and `kind` only in the first release. The family is in each row and is searched, which covers the groups. |
 | 4 | Should a cable be allowed between an attribute and a channel when only an indirect method exists (a String to a number channel through Categories and "Distribute over")? | Yes, as in the mockup: any pair with at least one method can be connected, and the first method is chosen. |
-| 5 | The board lists attributes of one scope. Edge channels can also take node attributes ("Node · degree"), which the mockup offers only in the "Source attribute" select. | Keep the mockup's rule in the first release. Showing node attributes on the edge board (a second group in the attribute list) is a follow-up; the model already names the source `node:<name>`. |
+| 5 | The board lists attributes of one scope. Edge channels can also take node attributes ("Node · degree"), which the mockup offers only in the "Source" select. | Keep the mockup's rule in the first release. Showing node attributes on the edge board (a second group in the attribute list) is a follow-up; the model already names the source `node:<name>`. |
 | 6 | The engine's node `opacity` channel is missing from the mockup's list. | List it. It exists in the engine and in the current panel. |
 | 7 | Category rows above the cap and "Other values": the mockup caps at 64 by default. Is that enough for attributes with thousands of categories? | Keep 64. The table is for assigning by hand; above that, a palette that cycles is the right tool, and the cap is a setting. |
 | 8 | A host cannot add a palette: the engine's `colormaps` object is fixed, and a mapper config names a palette by key. | Add `registerColormap(key, descriptor)` to the engine as a core change (it also serves code that never opens the interface), and have `paletteCatalog()` read the engine's list each time it is called. Until then the picker offers only the engine's palettes. |

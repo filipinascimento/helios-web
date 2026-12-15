@@ -110,6 +110,9 @@ function createHints(scroller, {
 
   // What the page says now: which edges hide content, and where the client area lies in the host. Nothing is written.
   function measure() {
+    // A closed <details> can still report its list's full layout. Its arrows live
+    // outside the disclosure, where they would show and extend the parent's scroll range.
+    if (scroller.closest('details:not([open])')) return null;
     const { scrollTop, scrollLeft, clientWidth, clientHeight, scrollWidth, scrollHeight } = scroller;
     const shown = clientWidth > 0 && clientHeight > 0;
     const before = Math.abs(scrollLeft) > 1;
@@ -144,7 +147,12 @@ function createHints(scroller, {
   }
 
   // Shows and places the hints as measured. Nothing is read.
-  function place({ edges, box, clientWidth, clientHeight }) {
+  function place(measured) {
+    if (!measured) {
+      for (const element of hints.values()) element.hidden = true;
+      return;
+    }
+    const { edges, box, clientWidth, clientHeight } = measured;
     for (const [axis, edge, visible] of edges) {
       const element = hint(edge);
       element.hidden = !visible;
@@ -185,7 +193,7 @@ function createHints(scroller, {
     refresh,
     measure: () => (released ? null : measure()),
     place(measured) {
-      if (!released && measured) place(measured);
+      if (!released) place(measured);
     },
     release() {
       if (released) return;
@@ -321,6 +329,8 @@ export function attachInnerScrollHints(root, { label = null, tooltips = null } =
     if (found) schedule();
   });
   changes.observe(root, { childList: true, subtree: true });
+  // A disclosure can toggle without changing the size of a constrained parent.
+  root.addEventListener('toggle', placeAll, true);
   schedule();
 
   return {
@@ -332,6 +342,7 @@ export function attachInnerScrollHints(root, { label = null, tooltips = null } =
     release() {
       if (released) return;
       released = true;
+      root.removeEventListener('toggle', placeAll, true);
       changes.disconnect();
       shifts.disconnect();
       if (frame) view.cancelAnimationFrame(frame);

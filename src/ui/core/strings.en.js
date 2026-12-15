@@ -615,6 +615,7 @@ export const STRINGS_EN = Object.freeze({
   'rule.reading': 'Reading range…',
   'rule.expression': 'Expression',
   'rule.expressionPlaceholder': 'Degree > 4',
+  'board.showHidden': 'Show hidden attributes',
   'board.find': 'Find attribute',
   'board.findName': 'Find mapping attribute',
   'board.attributes': 'Attributes',
@@ -732,7 +733,7 @@ export const STRINGS_EN = Object.freeze({
   'analysis.error.communityOutput': 'Enter an output attribute for community membership.',
   // The channel editor and the assignment table (docs/ui/spec/10_editors.md, sections 6 and 7).
   'channelEditor.heading': '{channel} mapping',
-  'channelEditor.source': 'Source attribute',
+  'channelEditor.source': 'Source',
   'channelEditor.mapWith': 'Map with',
   'channelEditor.value': 'Value',
   'channelEditor.endpoints': 'Endpoints',

@@ -14,10 +14,11 @@ import { followReasons } from '../../core/reasons.js';
 import { defaultRegistry } from '../../core/registry.js';
 import { debounce, frameThrottle } from '../../core/timing.js';
 import { listAttributes } from '../data/attributes.js';
+import { HeliosIconButton } from '../controls/HeliosIconButton.js';
 import { HeliosSearchField } from '../controls/HeliosSearchField.js';
 import { HeliosSettingMark } from '../settings/HeliosSettingMark.js';
 import { listChannels } from './channels.js';
-import { channelMethods, parseSource, sourceOf } from './channelSources.js';
+import { boardSourceId, channelMethods, parseSource, sourceAttribute, sourceOf } from './channelSources.js';
 import { applyDraft, connectDraft, DEFAULT_CATEGORY_PALETTE, disconnectDraft, draftFromConfig } from './channelDraft.js';
 import { createMappingCords } from './MappingCords.js';
 import {
@@ -49,11 +50,14 @@ const CATEGORY_COLOR_COUNT = 18;
 // The keys of the board's state in the settings of its scope, under `mapping.<scope>.`.
 const STATE_KEYS = Object.freeze({
   height: { suffix: 'board.height', type: 'number', initial: null },
+  showHidden: { suffix: 'board.showHidden', type: 'boolean', initial: false },
   query: { suffix: 'board.query', type: 'string', initial: '' },
   sourcesTop: { suffix: 'board.sourcesTop', type: 'number', initial: 0 },
   channelsTop: { suffix: 'board.channelsTop', type: 'number', initial: 0 },
   channel: { suffix: 'channel', type: 'string', initial: 'color' },
 });
+
+const hiddenField = (name) => name === '$index' || name.startsWith('_');
 
 const mappersOf = (helios) => helios?.behavior?.mappers ?? helios?.useBehavior?.('mappers') ?? null;
 
@@ -96,7 +100,11 @@ function setStyle(element, name, value) {
  * right, joined by cables. Each row has two buttons, a body that selects and
  * a port that connects, so that selecting and connecting never conflict.
  *
- * A board narrower than 360 pixels (a panel in a page zoomed to 200%, a
+ * Hover, focus or tap a shortened name to read it in full. On a network
+ * board the eye beside search reveals the index and mappable underscore
+ * attributes. The choice is stored in `mapping.<scope>.board.showHidden`.
+ *
+ * A board narrower than 200 pixels (a panel in a page zoomed to 200%, a
  * narrow dock) stacks the two lists, the attributes above the visuals, each
  * as wide as the board, with the ports of both at the right; the cables then
  * run down a lane at the right of the connectors. The width of the board
@@ -132,7 +140,7 @@ function setStyle(element, name, value) {
  * @public
  * @fires helios-connect - `{ channel, attribute, from }`: a cable was made; `from` is the channel it was moved from when a cable was rewired to another channel, else `null`. Cancelable.
  * @fires helios-disconnect - `{ channel, attribute }`: a cable was removed. Cancelable.
- * @fires helios-select - `{ channel }` or `{ attribute }`: a body button was pressed.
+ * @fires helios-select - `{ channel }` or `{ attribute }`: a row was selected, including a return from attribute details to a channel.
  * @fires helios-preview - `{ channel, attribute }` while a possible connection is under the pointer or has focus, `{}` when no longer.
  * @example
  * <helios-mapping-board scope="node"></helios-mapping-board>
@@ -173,6 +181,8 @@ export class HeliosMappingBoard extends HeliosElement {
   };
 
   #search;
+  #visibility;
+  #showHidden = false;
   #grid;
   #svg;
   #sourcesList;
@@ -254,6 +264,11 @@ export class HeliosMappingBoard extends HeliosElement {
 
   render() {
     this.#search = this.el(HeliosSearchField, { class: 'helios-mapping-board__search', delay: 0 });
+    this.#visibility = this.el(HeliosIconButton, {
+      class: 'helios-mapping-board__visibility', icon: 'eye', size: 'control',
+      label: this.t('board.showHidden'), pressed: false,
+    });
+    const tools = this.el('div', { class: 'helios-mapping-board__tools' }, this.#search, this.#visibility);
     this.#svg = this.ownerDocument.createElementNS(SVG_NS, 'svg');
     this.#svg.setAttribute('class', 'helios-mapping-board__wires');
     this.#svg.setAttribute('aria-hidden', 'true');
@@ -285,7 +300,7 @@ export class HeliosMappingBoard extends HeliosElement {
       'aria-valuemax': String(BOARD_HEIGHT_MAX),
     }, this.el('span', { class: 'helios-mapping-board__grip-bar' }));
     this.#status = this.el('span', { class: 'helios-mapping-board__status helios-visually-hidden', role: 'status' });
-    this.append(this.#search, this.#grid, this.#grip, this.#status);
+    this.append(tools, this.#grid, this.#grip, this.#status);
   }
 
   connected() {
@@ -294,6 +309,11 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#observer = new view.ResizeObserver(() => this.#queueDraw());
     this.#observer.observe(this.#grid);
 
+    this.listen(this.#visibility, 'helios-press', ({ detail }) => {
+      this.#clearArming();
+      this.#setVisibility(detail.pressed);
+      this.#write('showHidden', detail.pressed);
+    });
     this.listen(this.#search, 'change', (event) => {
       if (event.target !== this.#search || typeof event.detail?.value !== 'string') return;
       this.#setQuery(event.detail.value, { user: true });
@@ -504,6 +524,15 @@ export class HeliosMappingBoard extends HeliosElement {
     return name && this.#sourceRows.has(name) ? name : null;
   }
 
+  #setVisibility(show) {
+    if (this.#showHidden === show) return;
+    this.#showHidden = show;
+    this.#readModel();
+    this.#patch();
+    // Return to the channel if the attribute being inspected has left the board.
+    if (this.inspected && !this.#sourceRows.has(this.inspected)) this.#select(this.selected);
+  }
+
   // The attributes and connections of the engine.
   #readModel() {
     if (!this.#bound()) {
@@ -513,9 +542,15 @@ export class HeliosMappingBoard extends HeliosElement {
     const helios = this.#helios();
     const scope = this.scope;
     const channels = listChannels(scope);
-    const attributes = listAttributes(helios.network, scope === 'label' ? 'node' : scope)
-      .filter((attribute) => channels.some((channel) => channelMethods(scope, channel.id, attribute).length > 0))
-      .map((attribute) => ({ name: attribute.name, kind: attributeKind(attribute), type: attribute.type, dimension: attribute.dimension }));
+    const fields = listAttributes(helios.network, scope === 'label' ? 'node' : scope, { internal: this.#showHidden });
+    const attributes = [];
+    const hidden = [];
+    for (const field of fields) {
+      if (field.name === '$index' || !channels.some((channel) => channelMethods(scope, channel.id, field).length)) continue;
+      (field.name.startsWith('_') ? hidden : attributes).push(field);
+    }
+    // Keep ordinary fields in place when the extra rows appear.
+    if (this.#showHidden) attributes.push(sourceAttribute(helios.network, scope, 'index'), ...hidden);
     this.#model = { attributes, connections: this.#model.connections };
     this.#readConnections();
   }
@@ -529,7 +564,8 @@ export class HeliosMappingBoard extends HeliosElement {
     for (const channel of listChannels(scope)) {
       const config = mappers?.getChannelConfig?.(scope, channel.id) ?? null;
       const source = parseSource(sourceOf(config, scope, channel.id));
-      connections[channel.id] = source.kind === 'attribute' ? source.name : null;
+      const name = source.kind === 'index' ? '$index' : source.kind === 'attribute' ? source.name : null;
+      connections[channel.id] = name && !this.#showHidden && hiddenField(name) ? null : name;
     }
     this.#model.connections = connections;
   }
@@ -598,6 +634,7 @@ export class HeliosMappingBoard extends HeliosElement {
     const settings = this.#settings;
     if (!settings) return;
     const get = (name) => settings.get(`${this.#boundPrefix}.${STATE_KEYS[name].suffix}`);
+    this.#setVisibility(get('showHidden') === true);
     const height = get('height');
     setInternal(this, 'listHeight', Number.isFinite(height) ? clampBoardHeight(height) : null);
     const query = get('query');
@@ -631,6 +668,9 @@ export class HeliosMappingBoard extends HeliosElement {
     if (this.#channelsTitle.textContent !== visuals) this.#channelsTitle.textContent = visuals;
     if (this.#mark && this.#mark.name !== visuals) this.#mark.name = visuals;
     this.#empty.textContent = this.t('board.empty');
+    this.#visibility.hidden = !this.#bound() || Array.isArray(this.sources);
+    this.#visibility.pressed = this.#showHidden;
+    this.#visibility.label = this.t('board.showHidden');
     this.#search.label = this.t('board.findName');
     this.#search.placeholder = this.t('board.find');
     if (this.#search.value !== this.query && !this.#search.editing) this.#search.value = this.query;
@@ -650,6 +690,7 @@ export class HeliosMappingBoard extends HeliosElement {
 
   #syncRows(items, rows, container, side) {
     const keyOf = (item) => (side === 'attribute' ? item.name : item.id);
+    const networkFields = side === 'attribute' && !this.sources && this.#bound();
     const wanted = new Set(items.map(keyOf));
     let changed = false;
     for (const [key, record] of rows) {
@@ -676,14 +717,16 @@ export class HeliosMappingBoard extends HeliosElement {
           connector: row.querySelector(`.${CONNECTOR}`),
           name: row.querySelector('.helios-mapping-board__name'),
           kind,
-          label,
         };
         rows.set(key, record);
         changed = true;
-      } else if (record.label !== label) {
-        record.label = label;
-        if (record.name) record.name.textContent = label;
       }
+      setAttr(record.body, 'data-helios-tooltip', label);
+      const internal = networkFields && hiddenField(key);
+      setAttr(record.row, 'data-internal', internal);
+      // Preserve the distinguishing end of the engine's visual names in a narrow column.
+      const display = !internal ? label : key === '$index' ? this.t('channel.source.index') : key.replace(/^_helios_visuals_(?=.)/, '');
+      if (record.name && record.name.textContent !== display) record.name.textContent = display;
       if (record.row !== reference) container.insertBefore(record.row, reference);
       else reference = reference.nextElementSibling;
     }
@@ -947,10 +990,12 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#status.textContent = this.t('board.disconnected', { channel: this.#channelLabel(channel) });
   }
 
-  #select(channel) {
+  #select(channel, { notify = Boolean(this.inspected) } = {}) {
     setInternal(this, 'selected', channel);
     setInternal(this, 'inspected', null);
     this.#write('channel', channel);
+    // Reconnecting the selected channel leaves the setting unchanged, but closes attribute details.
+    if (notify) this.emit('helios-select', { channel });
   }
 
   // The colours of the default category palette, as the engine reads them (`values()` of the palette entry).
@@ -976,7 +1021,7 @@ export class HeliosMappingBoard extends HeliosElement {
         if (this.#pending.get(from) === null) this.#pending.delete(from);
       }
       const previous = draftFromConfig(helios, scope, channel, mappers?.getChannelConfig?.(scope, channel) ?? null);
-      const draft = await connectDraft(helios, scope, channel, `attribute:${attribute}`, { signal: controller.signal, from: previous, colors: this.#paletteColors() });
+      const draft = await connectDraft(helios, scope, channel, boardSourceId(attribute), { signal: controller.signal, from: previous, colors: this.#paletteColors() });
       if (controller.signal.aborted) return;
       if (draft) applyDraft(helios, draft);
     } finally {
@@ -1041,16 +1086,20 @@ export class HeliosMappingBoard extends HeliosElement {
       }
       return;
     }
-    if (!event.target.closest(`.${BODY}`)) return;
+    const body = event.target.closest(`.${BODY}`);
+    if (!body) return;
+    const name = body.querySelector('.helios-mapping-board__name');
+    if (name && (name.scrollWidth > name.clientWidth || name.textContent !== body.dataset.heliosTooltip)) {
+      this.context('tooltips')?.show(body, { text: body.dataset.heliosTooltip, kind: 'name' });
+    }
     this.#clearArming();
     if (attribute) {
       setInternal(this, 'inspected', attribute);
       this.#refreshStates();
       this.emit('helios-select', { attribute });
     } else {
-      this.#select(channel);
+      this.#select(channel, { notify: true });
       this.#refreshStates();
-      this.emit('helios-select', { channel });
     }
   }
 

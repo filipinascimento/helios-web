@@ -14,9 +14,7 @@ const KNOWN_GAPS = Object.freeze({
     // Not a gap: with nothing selected the Inspector tab is one line of text, "No nodes selected.", and has no control.
     'inspect/inspect | panel | no control reached by Tab',
   ],
-  zoom: [
-    'mapping/nodes | helios-palette-picker > button.helios-palette-picker__trigger | clipped at 200% (text cut)',
-  ],
+  zoom: [],
 });
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {

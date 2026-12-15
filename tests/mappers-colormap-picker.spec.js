@@ -24,7 +24,7 @@ async function ensureMappersPanelVisible(page) {
 // source attribute (the index of a node, as the 0.12 default).
 async function chooseColormap(panel) {
   const channel = panel.getByRole('group', { name: 'Color mapping' });
-  const source = channel.getByRole('combobox', { name: 'Source attribute', exact: true });
+  const source = channel.getByRole('combobox', { name: 'Source', exact: true });
   await source.selectOption({ label: 'Index' });
   // "Map with" is a list when the source offers more than one method, else the name of the one it offers.
   const method = channel.getByRole('combobox', { name: 'Map with', exact: true });

@@ -89,10 +89,9 @@ export const disclosureStyles = css`
   }
   .helios-disclosure__content {
     container: helios-settings / inline-size;
-    margin-inline-start: 8px;
-    padding: 3px 6px 5px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--helios-ui-fg) 6%, transparent);
+    padding: 3px 5px 5px;
+    border-radius: var(--helios-ui-radius-control);
+    background: color-mix(in srgb, var(--helios-ui-selected-bg) 24%, transparent);
   }
   @media (prefers-reduced-motion: no-preference) {
     :where(.helios-disclosure__details[open]) .helios-disclosure__content {

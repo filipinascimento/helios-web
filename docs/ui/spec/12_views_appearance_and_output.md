@@ -55,7 +55,7 @@ The view wires them:
 
 1. The board's selected channel is `mapping.<scope>.channel` (UI state, default `color`); the editor shows that channel. Selecting a channel on the board, or connecting an attribute to one, shows it in the editor.
 2. `helios-connect` and `helios-disconnect` from the board go through the [channel model](10_editors.md#3-the-channel-model): `connectDraft` or `disconnectDraft`, `configFromDraft`, then `helios.behavior.mappers.setChannelConfig(scope, channel, config)`. The view listens to `mappers:changed` and updates the board's connections and the editor's draft, so a mapping set from code, from the Analyze view or from the Attributes tab appears at once.
-3. The editor's "Disconnect" button is shown when the channel's source is an attribute. **Mockup:** line 488.
+3. The eye beside search reveals internal attributes on the board and in the Source menu. The × beside Source disconnects an attribute, Index, visual or node mapping.
 4. `apply` is `'live'` unless the workspace option `mapping: { apply: 'manual' }` is set ([10, open question 1](10_editors.md#10-open-questions)).
 5. In a row dock the board is one column and the editor the next ([`row-mapping-nodes`](reference/images/row-mapping-nodes.png)).
 6. Opening the view with a channel asked for (`ui.open('mapping', { tab: 'nodes', params: { channel: 'size' } })`, used by the map actions of 11) selects that channel before the first draw.
@@ -108,7 +108,7 @@ Columns in a row dock. One group, "Label display", whose first row decides wheth
 | the same fold | Outline width | slider with number | `behaviors.labels.outlineWidth` | 2 | 0 to 5, step 0.05 | `…display.width` | Stored only |
 | the same fold | Offset | slider with number | `behaviors.labels.offsetPx` | 4 | 0 to 25, step 0.1 | `…display.offset` | Stored only |
 | the same fold | Maximum characters | slider with number | `behaviors.labels.maxChars` | 45 | 1 to 120, step 1 | `…display.chars` | Stored only |
-| the same fold | Maximum lines | number | `behaviors.labels.maxRows` | 2 | 1 to 8 | `…display.lines` | Stored only |
+| the same fold | Maximum lines | slider with number | `behaviors.labels.maxRows` | 2 | 1 to 8 | `…display.lines` | Stored only |
 | fold "Visibility budget" | Maximum labels | slider with number | `behaviors.labels.maxVisible` | 120 | 0 to 100, step 1 | `…display.budget` | Stored only |
 | the same fold | Minimum screen radius | slider with number | `behaviors.labels.minScreenRadiusPx` | 0 | 0 to 100, step 0.1 | `…display.radius` | Stored only |
 | the same fold | Stability | select | `behaviors.labels.stability` | `balanced` | Stable, Balanced, Responsive | `…display.stability` | Stored only |

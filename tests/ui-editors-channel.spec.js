@@ -93,7 +93,7 @@ async function show(page, scope, channel, value) {
   await frames(page, 2);
 }
 
-const sourceSelect = (editor) => editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+const sourceSelect = (editor) => editor.getByRole('combobox', { name: 'Source', exact: true });
 
 // The value of a HeliosSelect (its native options carry labels, not values).
 const valueOf = (locator) => locator.evaluate((input) => input.closest('.helios-select').value);

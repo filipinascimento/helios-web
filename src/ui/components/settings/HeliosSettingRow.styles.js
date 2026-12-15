@@ -83,6 +83,18 @@ export const settingRowStyles = css`
     display: none;
   }
 
+  /* Give interval tracks and palette previews room in a narrow group. */
+  @container helios-settings (max-width: 335px) {
+    .helios-setting-row:where(:not([layout]), [layout="columns"]):where(:has(.helios-interval, .helios-palette-picker)) {
+      grid-template-columns: minmax(0, 1fr);
+      --h-interval-field: clamp(4em, 50% - 28px, 6.4em);
+      padding-block: 3px;
+    }
+    :where(.helios-setting-row:is(:not([layout]), [layout="columns"]):has(.helios-interval, .helios-palette-picker)) .helios-setting-row__label {
+      text-align: start;
+      padding-block: 0 2px;
+    }
+  }
   /* In a group too narrow for two columns the control goes below the label. */
   @container helios-settings (max-width: 149.9px) {
     .helios-setting-row:where(:not([layout]), [layout="columns"]) {

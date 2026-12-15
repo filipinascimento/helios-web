@@ -104,6 +104,11 @@ await helios.ready;
 helios.ui.open('mapping', { tab: 'nodes' });
 ```
 
+In Mapping & style, the eye beside search reveals Index and hidden attributes.
+The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappingboard)
+share that choice for each scope. For a standalone editor, set
+`editor.internal = true` to include underscore-prefixed sources.
+
 The package has two entries. `helios-web` is the engine; it also re-exports
 `HeliosUI` and the other interface names 0.12 exported. `helios-web/ui` is the
 interface library: the workspace, the panels and every component, for an

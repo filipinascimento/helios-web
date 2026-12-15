@@ -136,7 +136,7 @@ test('edit and clear a categorical font style in the label mapper tab', async ({
   await page.goto('/?dataset=edge-styles&renderer=webgl&mode=2d&layout=none&session=0&interface=studio&documents=0');
   await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready);
   const { editor: panel } = await openLabelChannel(page, 'style', 'Font style');
-  const source = panel.getByRole('combobox', { name: 'Source attribute', exact: true });
+  const source = panel.getByRole('combobox', { name: 'Source', exact: true });
   await source.selectOption({ label: 'role' });
   await panel.getByText('Category assignments', { exact: true }).first().click();
   const table = panel.getByRole('group', { name: 'Category assignments' });
@@ -164,17 +164,17 @@ test('choose Node color for either label color channel in the panel', async ({ p
   };
   for (const channel of ['color', 'outlineColor']) {
     const editor = await choose(channel);
-    const source = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const source = editor.getByRole('combobox', { name: 'Source', exact: true });
     await source.selectOption({ label: 'Node color' });
     await expect.poll(async () => (await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel))?.type).toBe('passthrough');
     const config = await page.evaluate(c => window.__helios.behavior.mappers.getSerializedChannelConfig('label', c), channel);
     expect(config).toMatchObject({ type: 'passthrough', attributes: 'color' });
   }
-  const source = panel.getByRole('group', { name: 'Outline color mapping', exact: true }).getByRole('combobox', { name: 'Source attribute', exact: true });
+  const source = panel.getByRole('group', { name: 'Outline color mapping', exact: true }).getByRole('combobox', { name: 'Source', exact: true });
   await source.selectOption({ label: 'Contrast with text' });
   await expect.poll(async () => (await page.evaluate(() => window.__helios.behavior.mappers.getSerializedChannelConfig('label', 'outlineColor')))?.type).not.toBe('passthrough');
   await choose('size');
   const outline = await choose('outlineColor');
-  await expect(outline.getByRole('combobox', { name: 'Source attribute', exact: true }).locator('option:checked')).toHaveText('Contrast with text');
+  await expect(outline.getByRole('combobox', { name: 'Source', exact: true }).locator('option:checked')).toHaveText('Contrast with text');
 
 });

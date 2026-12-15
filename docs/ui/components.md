@@ -83,9 +83,9 @@ Composite controls for one kind of value. They extend `HeliosControl` (the first
 | `<helios-palette-picker>` | `HeliosPalettePicker` | Chooses a colour palette from the registered ones, with search. | `value`, `kind` (`any`, `sequential`, `diverging`, `categorical`), `discrete`, `choices`; `helios-toggle` |
 | `<helios-direction-globe>` | `HeliosDirectionGlobe` | A direction in space, aimed on a globe or typed as components or angles. | `value` (`[x, y, z]`), `mode` (`light`, `axis`), `representation`, `basis`; `helios-representation` |
 | `<helios-layout-monitor>` | `HeliosLayoutMonitor` | The state of a layout (running, paused) with run and reheat buttons and a trace. | `layout`, `quantity` |
-| `<helios-channel-editor>` | `HeliosChannelEditor` | Edits how an attribute drives one visual channel (colour, size, …). | `scope`, `channel`, `attribute`, `methods`; `helios-draft-change`, `helios-apply`, `helios-select` |
+| `<helios-channel-editor>` | `HeliosChannelEditor` | Edits how an attribute drives one visual channel (colour, size, …). | `scope`, `channel`, `attribute`, `internal` (include underscore-prefixed sources), `methods`; `helios-draft-change`, `helios-apply`, `helios-select` |
 | `<helios-assignment-table>` | `HeliosAssignmentTable` | A value per category, or per range of a number. | `mode`, `entries`, `values`, `bounds`, `palette`, `kind`; `helios-change` |
-| `<helios-mapping-board>` | `HeliosMappingBoard` | Attributes and channels in two columns, joined by cables the user draws. | `scope`, `channels`, `sources`, `connections`, `selected`, `markKeys` (the keys a setting mark after the heading of the visuals covers); `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
+| `<helios-mapping-board>` | `HeliosMappingBoard` | Two columns joined by cables. The eye beside search reveals Index and hidden fields on network boards. | `scope`, `channels`, `sources`, `connections`, `selected`, `markKeys` (the keys a setting mark after the heading of the visuals covers); `helios-connect`, `helios-disconnect`, `helios-select`, `helios-preview` |
 
 The palette picker offers the palettes of `registry.palettes`. A host that makes its own `HeliosUI` registers the engine's colour maps with `registerPalettes(colormaps, ui.registry)`; the engine does this for an interface it creates.
 

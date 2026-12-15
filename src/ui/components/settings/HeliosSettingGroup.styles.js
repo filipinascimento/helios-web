@@ -5,7 +5,7 @@ export const settingGroupStyles = css`
     display: block;
     box-sizing: border-box;
     margin: 0;
-    padding: 8px 1px;
+    padding: 6px 1px;
     border-block-end: 1px solid var(--helios-ui-border);
     min-inline-size: 0;
     /* A group stays whole when a body flows into columns. */
@@ -26,17 +26,13 @@ export const settingGroupStyles = css`
     min-block-size: 25px;
     margin: 0 0 4px;
     padding: 3px 6px 3px 8px;
-    border-radius: 3px;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--helios-ui-fg) 14%, transparent),
-      color-mix(in srgb, var(--helios-ui-fg) 5%, transparent)
-    );
+    border-radius: var(--helios-ui-radius-control);
+    background: color-mix(in srgb, var(--helios-ui-selected-bg) 48%, transparent);
     color: var(--helios-ui-fg-strong);
     font-size: var(--helios-ui-font-size-small);
     font-weight: var(--helios-ui-font-weight-group);
     line-height: 1.35;
-    letter-spacing: 0.015em;
+    letter-spacing: 0.01em;
     --helios-ui-icon-button-size: 19px;
     --helios-ui-icon-button-icon: 14px;
   }

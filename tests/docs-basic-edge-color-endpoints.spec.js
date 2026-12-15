@@ -24,7 +24,7 @@ test.describe('docs main app mappers', () => {
     await expect(editor).toBeVisible();
 
     // The sources of the edge colour: the node attributes are named "Node · {name}".
-    const nodeAttrSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const nodeAttrSelect = editor.getByRole('combobox', { name: 'Source', exact: true });
     const nodeAttrOptions = await nodeAttrSelect.evaluate((sel) => {
       return Array.from(sel.options ?? []).map((opt) => (opt.textContent ?? '').trim());
     });

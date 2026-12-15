@@ -85,7 +85,7 @@ test.describe('mappers panel', () => {
     // The refitted domain is written to the engine, as the 0.12 panel did.
     await expect.poll(() => page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'color')?.domain ?? null)).toEqual([0, 31]);
 
-    const sourceSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const sourceSelect = editor.getByRole('combobox', { name: 'Source', exact: true });
     const typeOf = () => page.evaluate(() => window.__helios.behavior.mappers.getChannelConfig('node', 'color')?.type ?? null);
 
     // A fixed value has no method: the rows of the value.

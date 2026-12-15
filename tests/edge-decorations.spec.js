@@ -123,7 +123,7 @@ test('edit a relationship category and switch to existing flags in the edge mapp
     return net.withBufferAccess(() => net.getEdgeAttributeBuffer('_helios_visuals_edge_state').view[1] >>> 28 & 3);
   });
   await expect.poll(flags).toBe(2);
-  const source = channel.getByRole('combobox', { name: 'Source attribute' });
+  const source = channel.getByRole('combobox', { name: 'Source' });
   await source.selectOption({ label: 'Edge state flags' });
   await expect.poll(() => page.evaluate(() => window.__helios.network.__heliosVisualConfig.edge.decoration.writesState)).toBe(false);
   expect(await flags()).toBe(2);
@@ -160,7 +160,7 @@ test('edit numeric decoration ranges and restore them from a portable network', 
   const channel = panel.getByRole('group', { name: 'Decoration mapping' });
   await channel.getByText('Category assignments', { exact: true }).click();
   await expect(panel.getByRole('group', { name: 'Category assignments' })).toBeVisible();
-  await channel.getByRole('combobox', { name: 'Source attribute' }).selectOption({ label: 'weight' });
+  await channel.getByRole('combobox', { name: 'Source' }).selectOption({ label: 'weight' });
   const table = panel.getByRole('group', { name: 'Range assignments' });
   await expect(table).toBeVisible();
   // The editor applies each edit as it is made: a bound out of order is refused by the field, not by an Apply button.

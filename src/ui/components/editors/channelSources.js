@@ -103,6 +103,15 @@ export function channelMethods(scope, channel, attribute) {
 }
 
 /**
+ * The mapper source id of a board row, including the virtual index.
+ * @param {string} name - The name on the board.
+ * @returns {string} The source id for a channel draft.
+ */
+export function boardSourceId(name) {
+  return name === '$index' ? 'index' : `attribute:${name}`;
+}
+
+/**
  * Splits a source id.
  *
  * @public
@@ -168,14 +177,16 @@ export function sourceAttributeName(source) {
  * @param {{ network?: object } | null} helios - The engine; its network gives the attributes. Without one only the special sources are listed.
  * @param {'node' | 'edge' | 'label'} scope - The scope of the channel.
  * @param {string} channel - The channel's id.
+ * @param {object} [options]
+ * @param {boolean} [options.internal=false] - Include compatible underscore-prefixed attributes of the board's scope.
  * @returns {SourceDescription[]} Empty for a channel the scope does not have.
  */
-export function listSources(helios, scope, channel) {
+export function listSources(helios, scope, channel, { internal = false } = {}) {
   const info = channelInfo(scope, channel);
   if (!info) return [];
   const network = helios?.network ?? null;
   const attributeScope = scope === 'label' ? 'node' : scope;
-  const names = listAttributes(network, attributeScope).map((entry) => entry.name);
+  const names = listAttributes(network, attributeScope, { internal }).map((entry) => entry.name);
   const local = scope === 'node' ? [...new Set([...names, ...Object.keys(NODE_VISUAL_SOURCES)])] : names;
   const out = [];
   const special = (id) => out.push({ id, label: STRINGS_EN[`channel.source.${id}`], labelKey: `channel.source.${id}`, group: 'special', methods: [] });

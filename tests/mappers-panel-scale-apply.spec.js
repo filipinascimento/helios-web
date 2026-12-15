@@ -75,7 +75,7 @@ test.describe('mappers panel', () => {
 
     const editor = await chooseChannel(panel, 'Size');
 
-    const attributeSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const attributeSelect = editor.getByRole('combobox', { name: 'Source', exact: true });
     await attributeSelect.selectOption({ label: 'Index' });
 
     await expect.poll(() => methodOf(editor)).toBe('Scale');
@@ -116,7 +116,7 @@ test.describe('mappers panel', () => {
 
     const panel = await ensurePanelVisible(page, 'mapping');
     const editor = panel.getByRole('group', { name: 'Color mapping', exact: true });
-    const attributeSelect = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const attributeSelect = editor.getByRole('combobox', { name: 'Source', exact: true });
 
     await expectValue(attributeSelect, 'index');
     await expect.poll(() => methodOf(editor)).toBe('Color scale');
@@ -173,7 +173,7 @@ test.describe('mappers panel', () => {
     await fixedShape.selectOption({ label: 'Triangle' });
     // Written as it is chosen: there is no Apply button.
     await expect.poll(() => page.evaluate(() => window.__helios.renderer.graphLayer.renderNodeShape)).toBe('triangle');
-    const source = editor.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const source = editor.getByRole('combobox', { name: 'Source', exact: true });
     await source.selectOption({ label: 'group' });
     await editor.getByText('Category assignments', { exact: true }).first().click();
     await expect(editor.getByRole('group', { name: 'Category assignments' })).toBeVisible();

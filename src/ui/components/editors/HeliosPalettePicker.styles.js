@@ -98,7 +98,6 @@ export const palettePickerStyles = css`
     max-block-size: 185px;
     margin-block-start: 4px;
     overflow: auto;
-    overscroll-behavior: contain;
     scrollbar-width: thin;
   }
   .helios-palette-picker__item {

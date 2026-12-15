@@ -2631,6 +2631,7 @@ declare namespace __core_strings_en {
         'rule.reading': "Reading range…";
         'rule.expression': "Expression";
         'rule.expressionPlaceholder': "Degree > 4";
+        'board.showHidden': "Show hidden attributes";
         'board.find': "Find attribute";
         'board.findName': "Find mapping attribute";
         'board.attributes': "Attributes";
@@ -2746,7 +2747,7 @@ declare namespace __core_strings_en {
         'analysis.error.separateAttributes': "Use separate attributes for the maximum and the distance profile.";
         'analysis.error.communityOutput': "Enter an output attribute for community membership.";
         'channelEditor.heading': "{channel} mapping";
-        'channelEditor.source': "Source attribute";
+        'channelEditor.source': "Source";
         'channelEditor.mapWith': "Map with";
         'channelEditor.value': "Value";
         'channelEditor.endpoints': "Endpoints";
@@ -3338,6 +3339,7 @@ declare namespace __core_icons {
         more: "M6 12a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0";
         reset: "M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5";
         refresh: "M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5";
+        eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0";
         search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20";
         plus: "M12 5v14M5 12h14";
         minus: "M5 12h14";
@@ -10241,7 +10243,7 @@ declare namespace __components_editors_HeliosChannelEditor {
     /**
      * The settings of one channel's mapper: where the value comes from, and how
      * it becomes a colour, a size, a shape. A setting group headed "{channel}
-     * mapping" whose first row is "Source attribute"; the rows after it depend
+     * mapping" whose first row is "Source"; the rows after it depend
      * on the source and the method.
      *
      * The engine is the source of truth. The draft is read from
@@ -10267,7 +10269,7 @@ declare namespace __components_editors_HeliosChannelEditor {
      * "Apply"; "Revert" reads the engine again. A draft the engine would refuse
      * is not written: the row at fault shows the reason.
      *
-     * The group and its "Source attribute" row are built once. The rows of a
+     * The group and its "Source" row are built once. The rows of a
      * method are built when the source kind or the method changes and kept while
      * only values change; folds keep their open state when the rows are built
      * again. The attribute's extent and histogram are read in slices and never
@@ -10305,6 +10307,8 @@ declare namespace __components_editors_HeliosChannelEditor {
         scope: "node" | "edge" | "label";
         /** The channel's id: `'color'`, `'size'`, `'shape'`… (`listChannels(scope)`). */
         channel: string;
+        /** Include compatible underscore-prefixed attributes in Source. Defaults to false. */
+        internal: boolean;
         /** An attribute's name. When set, the attribute's details are shown instead of the channel. */
         attribute: string | null;
         /** `'live'` writes each edit; `'manual'` writes on "Apply". */
@@ -10784,7 +10788,11 @@ declare namespace __components_editors_HeliosMappingBoard {
      * right, joined by cables. Each row has two buttons, a body that selects and
      * a port that connects, so that selecting and connecting never conflict.
      *
-     * A board narrower than 360 pixels (a panel in a page zoomed to 200%, a
+     * Hover, focus or tap a shortened name to read it in full. On a network
+     * board the eye beside search reveals the index and mappable underscore
+     * attributes. The choice is stored in `mapping.<scope>.board.showHidden`.
+     *
+     * A board narrower than 200 pixels (a panel in a page zoomed to 200%, a
      * narrow dock) stacks the two lists, the attributes above the visuals, each
      * as wide as the board, with the ports of both at the right; the cables then
      * run down a lane at the right of the connectors. The width of the board
@@ -10820,7 +10828,7 @@ declare namespace __components_editors_HeliosMappingBoard {
      * @public
      * @fires helios-connect - `{ channel, attribute, from }`: a cable was made; `from` is the channel it was moved from when a cable was rewired to another channel, else `null`. Cancelable.
      * @fires helios-disconnect - `{ channel, attribute }`: a cable was removed. Cancelable.
-     * @fires helios-select - `{ channel }` or `{ attribute }`: a body button was pressed.
+     * @fires helios-select - `{ channel }` or `{ attribute }`: a row was selected, including a return from attribute details to a channel.
      * @fires helios-preview - `{ channel, attribute }` while a possible connection is under the pointer or has focus, `{}` when no longer.
      * @example
      * <helios-mapping-board scope="node"></helios-mapping-board>
@@ -11515,6 +11523,12 @@ declare namespace __components_editors_channelSources {
      */
     export function channelMethods(scope: "node" | "edge" | "label", channel: string, attribute: SourceAttribute | "index" | null): Array<"scale" | "color-scale" | "categories" | "ranges" | "passthrough">;
     /**
+     * The mapper source id of a board row, including the virtual index.
+     * @param {string} name - The name on the board.
+     * @returns {string} The source id for a channel draft.
+     */
+    export function boardSourceId(name: string): string;
+    /**
      * Splits a source id.
      *
      * @public
@@ -11563,11 +11577,15 @@ declare namespace __components_editors_channelSources {
      * @param {{ network?: object } | null} helios - The engine; its network gives the attributes. Without one only the special sources are listed.
      * @param {'node' | 'edge' | 'label'} scope - The scope of the channel.
      * @param {string} channel - The channel's id.
+     * @param {object} [options]
+     * @param {boolean} [options.internal=false] - Include compatible underscore-prefixed attributes of the board's scope.
      * @returns {SourceDescription[]} Empty for a channel the scope does not have.
      */
     export function listSources(helios: {
         network?: object;
-    } | null, scope: "node" | "edge" | "label", channel: string): SourceDescription[];
+    } | null, scope: "node" | "edge" | "label", channel: string, { internal }?: {
+        internal?: boolean | undefined;
+    }): SourceDescription[];
     /**
      * The source of an engine config, for the board.
      *

@@ -647,6 +647,9 @@ test('listSources lists the sources in the mockup’s order', async () => {
     assert.deepEqual(ids('label', 'style'), ['label-settings', 'fixed', 'attribute:group', 'attribute:name']);
     const node = listSources(helios, 'edge', 'width').at(-1);
     assert.equal(node.label, 'Node · outline');
+    helios.network.defineNodeAttribute('_score', AttributeType.Float, 1);
+    assert.ok(!ids('node', 'size').includes('attribute:_score'));
+    assert.ok(listSources(helios, 'node', 'size', { internal: true }).some(({ id }) => id === 'attribute:_score'));
     assert.deepEqual(listSources(null, 'node', 'position').map((source) => source.id), ['layout', 'fixed', 'visual:position']);
   } finally {
     helios.network.dispose();

@@ -11,6 +11,7 @@ import { createFpsThrottle, frameThrottle } from '../../core/timing.js';
 import { HeliosHistogram } from '../charts/HeliosHistogram.js';
 import { HeliosButton } from '../controls/HeliosButton.js';
 import { HeliosColorField } from '../controls/HeliosColorField.js';
+import { HeliosIconButton } from '../controls/HeliosIconButton.js';
 import { HeliosInterval } from '../controls/HeliosInterval.js';
 import { HeliosNumberField } from '../controls/HeliosNumberField.js';
 import { HeliosSegmented } from '../controls/HeliosSegmented.js';
@@ -30,7 +31,7 @@ import { DEFAULT_CATEGORY_CAP, orderCategoricalEntries, spreadOver } from './ass
 import { HeliosAssignmentTable } from './HeliosAssignmentTable.js';
 import { channelEditorStyles } from './HeliosChannelEditor.styles.js';
 import { channelInfo, listChannels, NODE_VISUAL_SOURCES, SHAPE_CYCLE } from './channels.js';
-import { listSources, parseSource, sourceAttribute, sourceOf } from './channelSources.js';
+import { boardSourceId, listSources, parseSource, sourceAttribute, sourceOf } from './channelSources.js';
 import {
   CATEGORY_ORDERS,
   CATEGORY_STRING_LIMIT,
@@ -66,7 +67,7 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
 /**
  * The settings of one channel's mapper: where the value comes from, and how
  * it becomes a colour, a size, a shape. A setting group headed "{channel}
- * mapping" whose first row is "Source attribute"; the rows after it depend
+ * mapping" whose first row is "Source"; the rows after it depend
  * on the source and the method.
  *
  * The engine is the source of truth. The draft is read from
@@ -92,7 +93,7 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
  * "Apply"; "Revert" reads the engine again. A draft the engine would refuse
  * is not written: the row at fault shows the reason.
  *
- * The group and its "Source attribute" row are built once. The rows of a
+ * The group and its "Source" row are built once. The rows of a
  * method are built when the source kind or the method changes and kept while
  * only values change; folds keep their open state when the rows are built
  * again. The attribute's extent and histogram are read in slices and never
@@ -132,6 +133,8 @@ export class HeliosChannelEditor extends HeliosElement {
     scope: { type: String, default: 'node', values: ['node', 'edge', 'label'] },
     /** The channel's id: `'color'`, `'size'`, `'shape'`… (`listChannels(scope)`). */
     channel: { type: String, default: 'color' },
+    /** Include compatible underscore-prefixed attributes in Source. Defaults to false. */
+    internal: { type: Boolean, default: false },
     /** An attribute's name. When set, the attribute's details are shown instead of the channel. */
     attribute: { type: String, default: null },
     /** `'live'` writes each edit; `'manual'` writes on "Apply". */
@@ -156,7 +159,6 @@ export class HeliosChannelEditor extends HeliosElement {
   #sourceSelect = null;
   #rows = null;
   #note = null;
-  #actions = null;
   #disconnect = null;
   #applyBar = null;
   #applyButton = null;
@@ -203,19 +205,21 @@ export class HeliosChannelEditor extends HeliosElement {
   render() {
     this.#sourceSelect = this.el(HeliosSelect, { class: 'helios-channel-editor__source' });
     this.#sourceSelect.addEventListener('change', (event) => this.#changeSource(String(event.detail?.value ?? '')));
-    this.#sourceRow = this.el(HeliosSettingRow, { class: 'helios-channel-editor__row' }, this.#sourceSelect);
     this.#rows = this.el('div', { class: 'helios-channel-editor__rows' });
     this.#note = this.el(HeliosSettingNote, { class: 'helios-channel-editor__note', role: 'alert', hidden: true });
-    this.#disconnect = this.el(HeliosButton, { class: 'helios-channel-editor__button' });
+    this.#disconnect = this.el(HeliosIconButton, {
+      class: 'helios-channel-editor__button', icon: 'close', label: this.t('channelEditor.disconnect'), hidden: true,
+    });
     this.#disconnect.addEventListener('helios-press', () => this.#disconnectSource());
-    this.#actions = this.el('div', { class: 'helios-channel-editor__actions' }, this.#disconnect);
+    this.#sourceRow = this.el(HeliosSettingRow, { class: 'helios-channel-editor__row', for: this.#sourceSelect },
+      this.el('div', { class: 'helios-channel-editor__source-controls' }, this.#sourceSelect, this.#disconnect));
     this.#revertButton = this.el(HeliosButton, { class: 'helios-channel-editor__button' });
     this.#applyButton = this.el(HeliosButton, { class: 'helios-channel-editor__button', variant: 'primary' });
     this.#revertButton.addEventListener('helios-press', () => this.revert());
     this.#applyButton.addEventListener('helios-press', () => this.commit());
     this.#applyBar = this.el('div', { class: 'helios-channel-editor__actions helios-channel-editor__apply' }, this.#revertButton, this.#applyButton);
     this.#group = this.el(HeliosSettingGroup, { class: 'helios-channel-editor__group', groupId: 'channel' },
-      this.#sourceRow, this.#rows, this.#note, this.#actions, this.#applyBar);
+      this.#sourceRow, this.#rows, this.#note, this.#applyBar);
 
     this.#typeText = this.el('span', { class: 'helios-channel-editor__text' });
     this.#typeRow = this.el(HeliosSettingRow, { class: 'helios-channel-editor__row' }, this.#typeText);
@@ -589,7 +593,7 @@ export class HeliosChannelEditor extends HeliosElement {
       this.#build(draft);
     }
     this.#section?.patch(draft);
-    this.#actions.hidden = parseSource(draft.source).kind !== 'attribute';
+    this.#disconnect.hidden = !['attribute', 'index', 'visual', 'node'].includes(parseSource(draft.source).kind);
     this.#syncButtons();
     this.#showValidity();
     this.#loadData(draft);
@@ -603,7 +607,7 @@ export class HeliosChannelEditor extends HeliosElement {
   }
 
   #syncSources(draft) {
-    const options = listSources(this.#helios, this.scope, this.channel).map((source) => ({
+    const options = listSources(this.#helios, this.scope, this.channel, { internal: this.internal }).map((source) => ({
       value: source.id,
       label: this.#sourceLabel(source),
     }));
@@ -611,6 +615,8 @@ export class HeliosChannelEditor extends HeliosElement {
       options.push({ value: draft.source, label: this.#sourceLabel({ id: draft.source }), disabled: true });
     }
     if (!same(this.#sourceSelect.options, options)) this.#sourceSelect.options = options;
+    const label = this.#sourceLabel({ id: draft.source });
+    if (this.#sourceSelect.dataset.heliosTooltip !== label) this.#sourceSelect.dataset.heliosTooltip = label;
     this.#show(this.#sourceSelect, draft.source);
   }
 
@@ -735,7 +741,7 @@ export class HeliosChannelEditor extends HeliosElement {
 
   /**
    * The value control of the channel: a select of the choices, a colour
-   * field, a vector field for a position, a number field otherwise.
+   * field, a vector field for a position, a slider and field for numbers.
    */
   #valueControl(value, onChange, { hideAlpha = false } = {}) {
     const info = this.#info();
@@ -743,8 +749,11 @@ export class HeliosChannelEditor extends HeliosElement {
     if (info.kind === 'choice') control = this.el(HeliosSelect, { options: this.#choiceOptions(), value: value ?? info.fallback });
     else if (info.kind === 'color') control = this.el(HeliosColorField, { value: value ?? info.fallback, hideAlpha });
     else if (info.kind === 'position') control = this.el(HeliosVectorField, { size: 3, value: Array.isArray(value) ? value : [0, 0, 0] });
-    else control = this.el(HeliosNumberField, { value: Number.isFinite(value) ? value : info.fallback });
-    return this.#wire(control, (next, final) => onChange(next, final), { live: info.kind === 'color' });
+    else control = this.el(HeliosValueControl, {
+      value: Number.isFinite(value) ? value : info.fallback,
+      softMin: 0, softMax: info.range[1], step: this.channel === 'opacity' ? 0.01 : 0.05,
+    });
+    return this.#wire(control, (next, final) => onChange(next, final), { live: info.kind === 'color' || info.kind === 'number' });
   }
 
   #valueOrFallback(value) {
@@ -943,7 +952,9 @@ export class HeliosChannelEditor extends HeliosElement {
       categories.order = value;
       this.#relist(next);
     }));
-    const cap = this.#wire(this.el(HeliosNumberField, { min: 1, step: 1, integer: true, value: draft.categories?.cap ?? DEFAULT_CATEGORY_CAP }),
+    const cap = this.#wire(this.el(HeliosValueControl, {
+      min: 1, softMax: DEFAULT_CATEGORY_CAP, step: 1, value: draft.categories?.cap ?? DEFAULT_CATEGORY_CAP,
+    }),
       (value) => this.#edit((next) => {
         const categories = next.categories ?? (next.categories = { entries: [] });
         categories.cap = Math.max(1, Math.round(Number(value) || 1));
@@ -1083,8 +1094,8 @@ export class HeliosChannelEditor extends HeliosElement {
       options: transforms.map((id) => [id, this.t(`channelEditor.transform.${id}`)]),
       value: draft.scale?.transform ?? 'linear',
     }), (value) => this.#edit((next) => { next.scale = { ...(next.scale ?? {}), transform: value }; }));
-    const exponent = this.#wire(this.el(HeliosNumberField, { value: draft.scale?.exponent ?? 1 }),
-      (value) => this.#edit((next) => { next.scale = { ...(next.scale ?? {}), exponent: Number(value) }; }));
+    const exponent = this.#wire(this.el(HeliosValueControl, { softMin: 0.1, softMax: 4, step: 0.05, value: draft.scale?.exponent ?? 1 }),
+      (value, final) => this.#edit((next) => { next.scale = { ...(next.scale ?? {}), exponent: Number(value) }; }, { final }), { live: true });
     const missing = this.#valueControl(this.#valueOrFallback(draft.scale?.missing), (value, final) => this.#edit((next) => {
       next.scale = { ...(next.scale ?? {}), missing: value };
     }, { final }));
@@ -1305,6 +1316,7 @@ export class HeliosChannelEditor extends HeliosElement {
   #disconnectSource() {
     if (!this.#draft) return;
     this.#replace(disconnectDraft(this.scope, this.channel, this.#draft));
+    this.#sourceSelect.focus({ preventScroll: true });
   }
 
   // --- the network's values ---------------------------------------------------------
@@ -1469,14 +1481,14 @@ export class HeliosChannelEditor extends HeliosElement {
     if (!name || !this.rendered) return;
     const network = this.#helios?.network ?? null;
     const elements = this.scope === 'edge' ? 'edge' : 'node';
-    const described = network ? describeAttribute(network, elements, name) : null;
+    const source = boardSourceId(name);
+    const attribute = sourceAttribute(network, this.scope, source);
+    const described = source === 'index' ? attribute : describeAttribute(network, elements, name);
     this.#details.heading = this.t('channelEditor.attributeHeading', { name });
     this.#typeRow.label = this.t('channelEditor.dataType');
     this.#typeRow.hint = this.t('channelEditor.hint.dataType');
     const type = described ? attributeTypeLabel(described.type, described.dimension) : '';
     if (this.#typeText.textContent !== type) this.#typeText.textContent = type;
-    const source = `attribute:${name}`;
-    const attribute = network ? sourceAttribute(network, this.scope, source) : null;
     const used = [];
     const free = [];
     for (const channel of listChannels(this.scope)) {
@@ -1510,6 +1522,7 @@ export class HeliosChannelEditor extends HeliosElement {
     if (!same(this.#connectSelect.options, options)) this.#connectSelect.options = options;
     this.#show(this.#connectSelect, '');
     this.#viewButton.label = this.t('channelEditor.viewData');
+    this.#viewBar.hidden = source === 'index' || name.startsWith('_');
     this.#viewButton.disabled = !this.#commands();
   }
 
@@ -1532,7 +1545,7 @@ export class HeliosChannelEditor extends HeliosElement {
     const name = this.attribute;
     const helios = this.#helios;
     if (!name || !helios) return;
-    const source = `attribute:${name}`;
+    const source = boardSourceId(name);
     const attribute = sourceAttribute(helios.network ?? null, this.scope, source);
     const method = applicableChannelMethods(this.#collection(), this.scope, channel, attribute)[0];
     if (!method) return;

@@ -12,7 +12,6 @@ export const assignmentTableStyles = css`
     max-block-size: 164px;
     min-inline-size: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
   /* The rows of the window and the two spacers that stand for the rows out of it: none of them shrinks. */
   .helios-assignment-table__item,

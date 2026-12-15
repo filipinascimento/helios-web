@@ -6,7 +6,7 @@ import { css } from '../../core/styles.js';
  * to left, and both lists reach into the gutter by the lane, so that a scroll
  * thumb never covers a connector, even one that takes no space.
  *
- * A board narrower than 360 pixels stacks the two lists, the attributes
+ * A board narrower than 200 pixels stacks the two lists, the attributes
  * above the visuals, each as wide as the board (the last rules of the sheet).
  */
 export const mappingBoardStyles = css`
@@ -19,17 +19,27 @@ export const mappingBoardStyles = css`
     font-size: var(--helios-ui-font-size);
     line-height: var(--helios-ui-line-height);
   }
-  /* The field keeps its own display: it is a row of the icon, the input and the clear button. */
-  .helios-mapping-board__search {
+  .helios-mapping-board__tools {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     margin-block-end: 6px;
+  }
+  .helios-mapping-board__search {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .helios-mapping-board__visibility:where([hidden]) {
+    display: none;
   }
   /* The board reads from the attributes to the visuals, in either direction of the text. */
   .helios-mapping-board__grid {
-    --helios-mapping-board-lane: clamp(16px, calc(7.5cqi - 11px), 31px);
+    --helios-mapping-board-lane: clamp(10px, calc(7.5cqi - 11px), 31px);
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: clamp(54px, 15%, 84px);
+    /* In the narrowest docks, reserve room for "Decoration" beside a touch port. */
+    grid-template-columns: minmax(0, 1fr) minmax(min(49%, 111px), 1fr);
+    column-gap: clamp(32px, 15%, 84px);
     container: helios-mapping-board / inline-size;
     direction: ltr;
   }
@@ -53,14 +63,15 @@ export const mappingBoardStyles = css`
     align-content: start;
     gap: 4px;
     block-size: var(--helios-mapping-board-height, auto);
-    max-block-size: var(--helios-mapping-board-height, 185px);
+    /* Seven visual rows, including gaps and the two half-gaps at the ends. */
+    --helios-board-row: max(24px, var(--helios-ui-target-min));
+    max-block-size: var(--helios-mapping-board-height, calc(7 * (var(--helios-board-row) + 4px)));
     overflow-x: hidden;
     overflow-y: auto;
     padding-block: 2px;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
     scrollbar-color: var(--helios-ui-border-strong) transparent;
-    overscroll-behavior: contain;
   }
   .helios-mapping-board__sources {
     margin-right: calc(-1 * var(--helios-mapping-board-lane));
@@ -72,6 +83,9 @@ export const mappingBoardStyles = css`
     margin-left: calc(-1 * var(--helios-mapping-board-lane));
     padding-left: calc(var(--helios-mapping-board-lane) + 9px);
     padding-right: 3px;
+  }
+  .helios-mapping-board__channels:where(:not(:has(> :nth-child(8)))) {
+    max-block-size: var(--helios-mapping-board-height, none);
   }
   .helios-mapping-board__empty {
     direction: ltr;
@@ -91,7 +105,7 @@ export const mappingBoardStyles = css`
     display: flex;
     align-items: stretch;
     min-inline-size: 0;
-    min-block-size: max(24px, var(--helios-ui-target-min));
+    min-block-size: var(--helios-board-row);
     direction: ltr;
     border: var(--helios-ui-border-width) solid var(--helios-ui-control-border);
     border-radius: var(--helios-ui-radius-control);
@@ -102,6 +116,11 @@ export const mappingBoardStyles = css`
   }
   .helios-mapping-board__socket:where([hidden]) {
     display: none;
+  }
+  .helios-mapping-board__socket:where([data-internal]) {
+    color: var(--helios-ui-muted);
+    background: color-mix(in srgb, var(--helios-ui-control-bg) 55%, transparent);
+    border-color: var(--helios-ui-border);
   }
   .helios-mapping-board__socket:where([data-current]) {
     border-color: var(--helios-ui-selected-border);
@@ -270,15 +289,26 @@ export const mappingBoardStyles = css`
     background: var(--helios-ui-accent);
   }
 
-  /* Stacked. Side by side, a row of the visuals with ports of the touch size keeps 80 pixels for its name in a
-     board of 360 pixels: (360 - 54) / 2 - 12 - 61. That is the width of the longest name of a built-in channel,
-     "Outline width" (80.2 pixels: at 360 exactly it ends in an ellipsis after "Outline wid", and from 361 it is
-     whole). A narrower board (a panel in a page zoomed to 200%, a narrow dock) would cut the names shorter and
-     shorter, so it stacks the lists: each takes the width of the board, the ports of both are at the right, and
-     the cables run down the lane the lists keep there, between the connectors and the scroll tracks: 40 pixels,
-     for the reach of a cable (30 pixels from its connector, 8.5 of them inside the row), a scroll track of 15,
-     and 3.5 to spare. The lane variable is at its least, 16 pixels, at every width that stacks. */
-  @container helios-mapping-board (max-width: 359.9px) {
+  /* Make room for names before stacking. Keep both port targets and the cable lane. */
+  @container helios-mapping-board (min-width: 200px) and (max-width: 359.9px) {
+    .helios-mapping-board__sources { padding-right: calc(var(--helios-mapping-board-lane) + 3px); }
+    .helios-mapping-board__channels { padding-left: calc(var(--helios-mapping-board-lane) + 3px); }
+    :where([data-channel]) .helios-mapping-board__name {
+      white-space: normal;
+      line-height: 1.2;
+    }
+    .helios-mapping-board__body {
+      gap: 3px;
+      padding-left: 2px;
+      font-size: var(--helios-ui-font-size-small);
+    }
+  }
+  @container helios-mapping-board (min-width: 200px) and (max-width: 269.9px) {
+    .helios-mapping-board__type { display: none; }
+    .helios-mapping-board__head { font-size: var(--helios-ui-font-size-small); }
+  }
+  /* Below the smallest regular dock, both ports face the lane at the right. */
+  @container helios-mapping-board (max-width: 199.9px) {
     .helios-mapping-board__column {
       grid-column: 1 / -1;
     }
@@ -290,7 +320,7 @@ export const mappingBoardStyles = css`
       direction: ltr;
       margin-inline: 0;
       padding-left: 3px;
-      padding-right: calc(var(--helios-mapping-board-lane) + 24px);
+      padding-right: 40px;
     }
     .helios-mapping-board__socket:where([data-channel]) {
       flex-direction: row-reverse;

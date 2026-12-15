@@ -353,6 +353,8 @@ export class HeliosMappingView extends HeliosView {
       board.selected = channel;
       this.#write(key, channel);
     }, { signal });
+    const hiddenKey = `mapping.${scope}.board.showHidden`;
+    this.watch([hiddenKey], (get) => { editor.internal = get(hiddenKey) === true; }, signal);
     // The board writes the key when a cable is made; a host or a document may write it too.
     this.watch([key], () => {
       const channel = shown();
@@ -506,7 +508,7 @@ export class HeliosMappingView extends HeliosView {
         row('outlineWidth', 'mapping.labels.outlineWidth'),
         row('offsetPx', 'mapping.labels.offset'),
         row('maxChars', 'mapping.labels.maxChars'),
-        row('maxRows', 'mapping.labels.maxRows', { control: 'number' })),
+        row('maxRows', 'mapping.labels.maxRows')),
       ui.more({ name: 'mapping.budget', title: this.t('mapping.labels.budget') },
         row('maxVisible', 'mapping.labels.maxVisible'),
         row('minScreenRadiusPx', 'mapping.labels.minRadius'),

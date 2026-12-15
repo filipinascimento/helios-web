@@ -54,7 +54,7 @@ test.describe('docs main app mappers', () => {
     const panel = await openNodeColor(page);
 
     const attributeRow = panel.getByRole('group', { name: 'Color mapping', exact: true });
-    const attributeSelect = attributeRow.getByRole('combobox', { name: 'Source attribute', exact: true });
+    const attributeSelect = attributeRow.getByRole('combobox', { name: 'Source', exact: true });
     await expect(attributeSelect).toBeVisible();
     await attributeSelect.selectOption({ label: 'weight' });
 

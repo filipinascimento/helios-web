@@ -13,6 +13,15 @@ export const channelEditorStyles = css`
   .helios-channel-editor__button:where([hidden]) {
     display: none;
   }
+  .helios-channel-editor__source-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .helios-channel-editor__source {
+    flex: 1 1 0;
+  }
   .helios-channel-editor__rows,
   .helios-channel-editor__overrides {
     display: flex;
@@ -42,7 +51,7 @@ export const channelEditorStyles = css`
      its own width, as the interval in it does, and names the width it brings to a place sized by its content. */
   .helios-channel-editor__domain {
     display: grid;
-    grid-template-columns: minmax(34px, 4em) minmax(20px, 1fr) minmax(34px, 4em);
+    grid-template-columns: minmax(34px, var(--h-interval-field, 4em)) minmax(20px, 1fr) minmax(34px, var(--h-interval-field, 4em));
     gap: 5px;
     align-items: stretch;
     min-inline-size: 0;

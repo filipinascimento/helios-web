@@ -132,9 +132,107 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     watch.assertClean();
   });
 
+  test('a compact side dock keeps both columns, reveals full names and grows with the base values', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { height: 1000 });
+    const name = 'Measurement across all communities';
+    await panel.evaluate((el, name) => {
+      el.closest('.helios-dock').width = 280;
+      const { helios, AttributeType } = window.__ui;
+      const network = helios.network;
+      network.defineNodeAttribute(name, AttributeType.String, 1);
+      for (let id = 0; id < 12; id += 1) network.setNodeStringAttribute(name, id, String(id));
+      network.categorizeNodeAttribute(name);
+    }, name);
+    const field = body(panel, 'attribute', name);
+    await expect(field).toBeVisible();
+    const lists = panel.locator('.helios-mapping-board__list');
+    const [left, right] = await lists.evaluateAll((items) => items.map((el) => el.getBoundingClientRect().toJSON()));
+    expect(left.top).toBeCloseTo(right.top, 0);
+    expect(left.right).toBeLessThan(right.left);
+    await field.hover();
+    await expect(page.getByRole('tooltip')).toHaveText(name);
+    await field.click();
+    await expect(page.getByRole('tooltip')).toHaveText(name);
+    await port(panel, 'attribute', name).click();
+    await port(panel, 'channel', 'color').click();
+    await expect.poll(() => attributeOf(page, 'node', 'color')).toBe(name);
+    const categories = panel.getByRole('button', { name: 'Category assignments', exact: true });
+    const arrows = panel.locator('.helios-scroll-hints-layer .helios-scroll-hint:visible');
+    await expect(categories).toBeVisible();
+    await frames(page);
+    await expect(arrows).toHaveCount(0);
+    await categories.click();
+    await expect(arrows).toHaveCount(1);
+    await categories.click();
+    await expect(arrows).toHaveCount(0);
+    const fold = panel.getByRole('button', { name: 'Outline & base values', exact: true });
+    const initial = (await panel.boundingBox()).height;
+    await fold.click();
+    await frames(page);
+    expect((await panel.boundingBox()).height).toBeGreaterThan(initial + 90);
+    const dock = page.locator('.helios-dock').filter({ has: panel });
+    await expect(dock.locator('.helios-scroll-hint:visible')).toHaveCount(0);
+    await dock.evaluate((el) => { el.style.maxBlockSize = '480px'; });
+    const arrow = dock.locator(':scope > .helios-scroll-hint[data-edge="down"]');
+    await expect(arrow).toBeVisible();
+    const box = await arrow.boundingBox();
+    const frame = await dock.boundingBox();
+    expect(box.y + box.height).toBeCloseTo(frame.y + frame.height, 0);
+    await expect(panel.locator('.helios-scroll-hint:visible')).toHaveCount(0);
+    await dock.evaluate((el) => { el.style.maxBlockSize = ''; });
+    await expect(arrow).toBeHidden();
+    watch.assertClean();
+  });
+
+  test('hidden sources can be searched, inspected, mapped and disconnected beside Source', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    const toggle = panel.getByRole('button', { name: 'Show hidden attributes' });
+    const menu = panel.locator('.helios-channel-editor__source select');
+    const hiddenOptions = menu.locator('option').filter({ hasText: /^_/ });
+    await expect(hiddenOptions).toHaveCount(0);
+    const index = body(panel, 'attribute', '$index');
+    await expect(index).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(index).toBeVisible();
+    await expect(hiddenOptions.first()).toBeAttached();
+    await expect(panel.locator('[data-internal][data-attribute^="_"]').first()).toBeVisible();
+    const find = panel.getByRole('searchbox', { name: 'Find mapping attribute' });
+    await find.fill('index');
+    await expect(body(panel, 'attribute', 'Score')).toBeHidden();
+    await index.click();
+    await expect(panel.getByText('Integer', { exact: true })).toBeVisible();
+    await port(panel, 'attribute', '$index').click();
+    await expect(port(panel, 'channel', 'shape')).toBeDisabled();
+    await port(panel, 'channel', 'size').click();
+    await expect.poll(() => attributeOf(page, 'node', 'size')).toBe('$index');
+    await expect(panel.locator('[data-channel="size"][data-mapped]')).toBeVisible();
+    await find.fill('');
+    await toggle.click();
+    await expect(index).toBeHidden();
+    await expect(hiddenOptions).toHaveCount(0);
+    expect(await attributeOf(page, 'node', 'size')).toBe('$index');
+    const source = panel.getByRole('combobox', { name: 'Source', exact: true });
+    await expect(source.locator('option:checked')).toHaveText('Index');
+    const disconnect = panel.getByRole('button', { name: 'Disconnect', exact: true });
+    expect(Math.abs((await disconnect.boundingBox()).y - (await source.boundingBox()).y)).toBeLessThan(3);
+    await disconnect.click();
+    await expect.poll(() => attributeOf(page, 'node', 'size')).toBeNull();
+    await expect(disconnect).toBeHidden();
+    const value = panel.locator('.helios-channel-editor').getByRole('slider').first();
+    await value.press('Home');
+    await value.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.mappers.getChannelConfig('node', 'size').value)).toBeCloseTo(0.05);
+    watch.assertClean();
+  });
+
   test('the arrow under the list of visuals stays on the list when the editor appears and when the palette list opens below it; the palette list has its own', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openMapping(page, { open: { tab: 'nodes' }, height: 640 });
+    // The automatic height fits all built-in channels. Deliberately shorten the lists with the grip.
+    await panel.getByRole('separator', { name: 'Mapping board height' }).press('ArrowUp');
     // How far below the lower edge of a list its arrow is: 0, or what is wrong.
     const offsets = () => page.evaluate(() => {
       const panel = window.__shell.panel('mapping');

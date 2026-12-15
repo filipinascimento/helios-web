@@ -5,7 +5,7 @@ export const intervalStyles = css`
     /* The 0.12 token --helios-ui-range2-thumb, a thumb size, is read first (deprecated, removed in 1.0). */
     --h-thumb: var(--helios-ui-range2-thumb, clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px));
     display: grid;
-    grid-template-columns: minmax(34px, 4em) minmax(20px, 1fr) minmax(34px, 4em);
+    grid-template-columns: minmax(34px, var(--h-interval-field, 4em)) minmax(20px, 1fr) minmax(34px, var(--h-interval-field, 4em));
     align-items: center;
     gap: 5px;
     min-inline-size: 0;
