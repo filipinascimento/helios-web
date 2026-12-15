@@ -81,6 +81,10 @@ export function reportState(helios, report) {
   if (!same) return 'network';
   const output = report.params?.output;
   if (output && !(network.hasNodeAttribute(output) && network.getNodeAttributeVersion(output) === report.outputVersion)) return 'attribute';
+  if (report.params?.saveLevels) {
+    const levels = report.params.levels || 'dimension_levels';
+    if (!network.hasNodeAttribute(levels) || network.getNodeAttributeVersion(levels) !== report.levelsVersion) return 'attribute';
+  }
   return 'current';
 }
 
@@ -169,6 +173,7 @@ export async function runAnalysis({ helios, book, method, params, t = englishT, 
     });
     check();
     const output = typeof params.output === 'string' ? params.output : '';
+    const levels = params.saveLevels ? params.levels || 'dimension_levels' : null;
     const parts = [];
     if (output) parts.push(t('view.analyze.wrote', { attribute: output }));
     parts.push(t('view.analyze.duration', { ms: Math.round(now() - started) }));
@@ -179,6 +184,7 @@ export async function runAnalysis({ helios, book, method, params, t = englishT, 
       network,
       stamp: before,
       outputVersion: output && network.hasNodeAttribute(output) ? network.getNodeAttributeVersion(output) : null,
+      levelsVersion: levels && network.hasNodeAttribute(levels) ? network.getNodeAttributeVersion(levels) : null,
       message: parts.join(' · '),
     };
     run.message = report.message;
@@ -188,7 +194,7 @@ export async function runAnalysis({ helios, book, method, params, t = englishT, 
       settings.set(LAST_RUN_KEY, { method: method.id, attribute: output, time: Date.now() }, { source: 'ui' });
     }
     // The attributes the run wrote, as 0.12 kept them; the network has new values to save.
-    const written = [...new Set([output, ...(params.saveLevels ? [params.levels || 'dimension_levels'] : [])].filter(Boolean))];
+    const written = [...new Set([output, levels].filter(Boolean))];
     if (written.length && settings?.entry?.(LAST_OUTPUT_KEY)) {
       const reason = `metrics:${method.id}`;
       settings.set(LAST_OUTPUT_KEY, { metric: method.id, attributes: written, updatedAt: Date.now() }, { source: 'ui', reason, debounceMs: 500 });

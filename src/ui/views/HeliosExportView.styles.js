@@ -15,6 +15,12 @@ export const exportViewStyles = css`
   .helios-export-view__output {
     font-variant-numeric: tabular-nums;
   }
+  .helios-export-view__format {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
   .helios-export-view__actions {
     display: flex;
     flex-wrap: wrap;

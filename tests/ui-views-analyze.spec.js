@@ -54,22 +54,66 @@ async function openAnalyze(page, { nodes = 0, edges = 0, tab } = {}) {
 
 // The parts of the panel.
 const parts = (panel) => ({
-  method: panel.getByRole('combobox', { name: 'Method', exact: true }),
+  method: panel.locator('.helios-analyze-view__list'),
   result: panel.locator('.helios-analyze-view__result'),
   feedback: panel.locator('.helios-analyze-view__feedback'),
   recent: panel.locator('.helios-analyze-view__recent'),
 });
 
-// The native select names its options by their labels.
+// The disclosure buttons name the methods.
 const LABELS = Object.freeze({
   degree: 'Degree', strength: 'Strength', clustering: 'Local clustering', eigenvector: 'Eigenvector centrality',
   betweenness: 'Betweenness centrality', dimension: 'Dimensionality', community: 'Leiden', nodes: 'Node count',
 });
-const choose = (select, id) => select.selectOption({ label: LABELS[id] });
+const choose = async (list, id) => {
+  const trigger = list.getByRole('button', { name: LABELS[id], exact: true });
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+};
 const metric = (page) => page.evaluate(() => window.__ui.helios.states.get('analysis.metric'));
 const running = (page) => page.evaluate(() => window.__shell.analysis.book(window.__ui.helios.network).running);
 
 test.describe('analyze view', () => {
+
+  test('quick actions track settings and network changes even on closed metrics', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openAnalyze(page);
+    const button = (name) => panel.getByRole('button', { name, exact: true });
+    const field = await panel.getByRole('textbox', { name: 'Output attribute' }).boundingBox();
+    const action = await button('Calculate').boundingBox();
+    expect(Math.abs(field.x - action.x)).toBeLessThan(3);
+    expect(Math.abs(field.width - action.width)).toBeLessThan(5);
+    await button('Degree').click();
+    await expect(button('Calculate')).toBeHidden();
+    await button('Run Degree').click();
+    const current = button('Recalculate Degree · Up to date');
+    const stale = button('Update Degree · Out of sync');
+    await expect(current).toBeVisible();
+    const direction = panel.getByRole('combobox', { name: 'Direction' });
+    await direction.selectOption({ label: 'Incoming' });
+    await expect(stale).toBeVisible();
+    await direction.selectOption({ label: 'Both' });
+    await expect(current).toBeVisible();
+    await button('Run Strength').click();
+    await expect(button('Recalculate Strength · Up to date')).toBeVisible();
+    await expect(button('Degree')).toHaveAttribute('aria-expanded', 'false');
+    await page.evaluate(() => { window.__ui.helios.network.addNodes(1); });
+    await expect(stale).toBeVisible();
+    await stale.click();
+    await expect(current).toBeVisible();
+    const updateStrength = button('Update Strength · Out of sync');
+    await expect(updateStrength).toBeVisible();
+    await button('Strength').click();
+    await panel.getByRole('combobox', { name: 'Edge weight' }).selectOption({ label: 'weight' });
+    await updateStrength.click();
+    await expect(button('Recalculate Strength · Up to date')).toBeVisible();
+    await button('Strength').click();
+    await page.evaluate(() => window.__ui.helios.network.bumpEdgeAttributeVersion('weight'));
+    await expect(updateStrength).toBeVisible();
+    await expect(current).toBeVisible();
+    await page.evaluate(() => window.__ui.helios.network.bumpNodeAttributeVersion('degree'));
+    await expect(stale).toBeVisible();
+    watch.assertClean();
+  });
 
   test('views-analyze-01, -02, -04, -05, -06: the method groups; each method runs and shows its chart; mapping; Replace; recent results', async ({ page }) => {
     test.setTimeout(90000);
@@ -77,7 +121,7 @@ test.describe('analyze view', () => {
     const panel = await openAnalyze(page);
     const { method, result } = parts(panel);
     // views-analyze-01.
-    expect(await method.locator('optgroup').evaluateAll((groups) => groups.map((group) => [group.label, group.childElementCount])))
+    expect(await method.locator(':scope > [role=group]').evaluateAll((groups) => groups.map((group) => [group.getAttribute('aria-label'), group.childElementCount])))
       .toEqual([['Metrics', 6], ['Communities', 1]]);
     // views-analyze-02.
     for (const id of ['degree', 'strength', 'clustering', 'eigenvector', 'betweenness', 'dimension', 'community']) {

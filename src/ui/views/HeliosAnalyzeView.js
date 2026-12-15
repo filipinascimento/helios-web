@@ -11,6 +11,7 @@
  * (`registry.analysis.book(network)`), so a run goes on while the panel is
  * closed, and the panel shows it when it is opened again.
  */
+import { HeliosIconButton } from '../components/controls/HeliosIconButton.js';
 import { HeliosButton } from '../components/controls/HeliosButton.js';
 import { reportState, runAnalysis, weightNames, LAST_OUTPUT_ENTRY, LAST_OUTPUT_KEY, LAST_RUN_KEY } from '../components/data/analysis/runner.js';
 import { DEFAULT_CATEGORY_PALETTE, applyDraft, connectDraft, draftFromConfig } from '../components/editors/channelDraft.js';
@@ -18,7 +19,7 @@ import { hasString } from '../core/strings.js';
 import { analyzeViewStyles } from './HeliosAnalyzeView.styles.js';
 import { HeliosView } from './HeliosView.js';
 
-/** The state key of the Method select. */
+/** The state key of the metric list. */
 const METRIC_KEY = 'analysis.metric';
 
 /** The method shown first. */
@@ -48,7 +49,7 @@ const UI_STATE = Object.freeze({
 const NUMBER = 'number';
 
 /**
- * The Analyze panel. One tab, `metrics` (Analysis): the Method select, one
+ * The Analyze panel. One tab, `metrics` (Analysis): the metric list, one
  * row per parameter of the method (the advanced ones in the fold
  * "Calculation settings"), Calculate with its feedback and progress bar, the
  * result, and buttons for the other results and the running methods.
@@ -132,17 +133,18 @@ export class HeliosAnalyzeView extends HeliosView {
     if (this.#shown && (reason === 'topology' || reason === 'attributes')) {
       if (reason === 'attributes') this.#syncOptions();
       this.#syncRun();
+      this.#syncMethodIcons();
       this.#syncResult();
     }
     super.refresh(reason, detail);
   }
 
-  /** The analysis methods of the registry, in the order of the Method select. @returns {object[]} */
+  /** The analysis methods of the registry, in the order of the metric list. @returns {object[]} */
   get methods() {
     return this.registry?.analysis?.list?.() ?? [];
   }
 
-  /** The method the Method select shows. @returns {object | null} */
+  /** The selected method. @returns {object | null} */
   get method() {
     const methods = this.methods;
     const id = this.settings?.get?.(METRIC_KEY);
@@ -170,7 +172,9 @@ export class HeliosAnalyzeView extends HeliosView {
       method: null,
       editor: null,
       fields: new Map(),
-      select: null,
+      list: null,
+      rows: new Map(),
+      controls: null,
       parameters: null,
       button: null,
       hint: '',
@@ -191,23 +195,28 @@ export class HeliosAnalyzeView extends HeliosView {
       shown.editor?.abort();
       if (this.#shown === shown) this.#shown = null;
     }, { once: true });
-    const groups = [
-      this.renderMethodGroup(ui, context),
-      this.renderParametersGroup(ui, context),
-      this.renderRunGroup(ui, context),
-      this.renderResultGroup(ui, context),
-      this.renderRecentGroup(ui, context),
-    ];
+    const methods = this.renderMethodGroup(ui, context);
+    shown.controls = this.el('div', { class: 'helios-analyze-view__controls' },
+      this.renderParametersGroup(ui, context), this.renderRunGroup(ui, context));
+    this.#buildMethods();
+    const groups = [methods, this.renderResultGroup(ui, context), this.renderRecentGroup(ui, context)];
     // The runs of this network tell when they start, move on and end; the methods when one comes or goes.
     const stopBook = shown.book?.subscribe(() => this.#sync());
     const stopMethods = this.registry?.analysis?.subscribe?.(() => this.#methodsChanged());
     signal.addEventListener('abort', () => { stopBook?.(); stopMethods?.(); }, { once: true });
-    // A result depends on two attributes: every other attribute event is dropped before any work.
+    // Even a collapsed row can depend on a changed weight or output.
     network?.addEventListener?.('attribute:changed', (event) => {
-      const params = shown.book?.shown?.params;
-      if (!params) return;
       const { scope, name } = event?.detail ?? {};
-      if ((scope === 'edge' && name === params.weight) || (scope === 'node' && name === params.output)) this.#syncResult();
+      for (const run of shown.book?.runs.values() ?? []) {
+        for (const { params } of run.reports.values()) {
+          const profile = params.saveLevels && name === (params.levels || 'dimension_levels');
+          if ((scope === 'edge' && name === params.weight) || (scope === 'node' && (name === params.output || profile))) {
+            this.#syncMethodIcons();
+            this.#syncResult();
+            return;
+          }
+        }
+      }
     }, { signal });
     this.watch([METRIC_KEY], () => this.#showMethod(), signal);
     this.watch([METRICS_PREFIX], () => this.#syncLastOutput(), signal);
@@ -215,16 +224,16 @@ export class HeliosAnalyzeView extends HeliosView {
   }
 
   /**
-   * The group `method`: the Method select, with an option group per method group.
+   * The group `method`: a disclosure per metric and its quick action.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
    */
   // eslint-disable-next-line no-unused-vars
   renderMethodGroup(ui, context) {
-    const select = ui.select(METRIC_KEY, this.#methodOptions(), DEFAULT_METHOD);
-    if (this.#shown) this.#shown.select = select;
-    return ui.group({ id: 'method', title: '' }, ui.row(this.t('view.analyze.method'), select));
+    const list = this.el('div', { class: 'helios-analyze-view__list', role: 'group', 'aria-label': this.t('view.analyze.method') });
+    if (this.#shown) this.#shown.list = list;
+    return ui.group({ id: 'method', title: '' }, list);
   }
 
   /**
@@ -260,7 +269,7 @@ export class HeliosAnalyzeView extends HeliosView {
     const release = this.context('tooltips')?.attach?.(button, { text: () => this.#shown?.hint ?? '', kind: 'hint' });
     if (typeof release === 'function') signal.addEventListener('abort', release, { once: true });
     if (this.#shown) Object.assign(this.#shown, { button, feedback, progress });
-    return ui.group({ id: 'run', title: '' }, this.el('div', { class: 'helios-analyze-view__actions' }, button), feedback, progress);
+    return ui.group({ id: 'run', title: '' }, this.el('div', { class: 'helios-view__submit' }, button), feedback, progress);
   }
 
   /**
@@ -392,12 +401,69 @@ export class HeliosAnalyzeView extends HeliosView {
     return this.#text(method?.labelKey, method?.label);
   }
 
-  #methodOptions() {
-    return this.methods.map((method) => ({
-      value: method.id,
-      label: this.#methodLabel(method),
-      group: this.#text(`analysis.group.${String(method.group).toLowerCase()}`, method.group),
-    }));
+  #buildMethods() {
+    const shown = this.#shown;
+    if (!shown?.list) return;
+    const groups = new Map();
+    shown.rows.clear();
+    for (const method of this.methods) {
+      const { id, group } = method;
+      if (!groups.has(group)) {
+        const label = this.#text(`analysis.group.${String(group).toLowerCase()}`, group);
+        groups.set(group, this.el('div', { role: 'group', 'aria-label': label }));
+      }
+      const label = this.#methodLabel(method);
+      const fold = shown.ui.more(label);
+      fold.classList.add('helios-analyze-view__method');
+      const action = this.el(HeliosIconButton, {
+        class: 'helios-analyze-view__quick', icon: 'play', label: this.t('view.analyze.idle', { method: label }),
+      });
+      fold.lineElement.append(action);
+      action.addEventListener('click', (event) => event.stopPropagation());
+      action.addEventListener('helios-press', () => {
+        if (shown.signal.aborted) return;
+        this.#selectMethod(id);
+        this.calculate();
+      });
+      // Switch editors during the press. The native toggle arrives later and
+      // also covers a disclosure opened by find-in-page.
+      const show = () => {
+        if (!shown.signal.aborted && fold.isOpen && shown.method?.id !== id) this.#selectMethod(id);
+      };
+      fold.addEventListener('click', show);
+      fold.addEventListener('helios-toggle', show);
+      shown.rows.set(id, { fold, action, method });
+      groups.get(group).append(fold);
+    }
+    shown.list.replaceChildren(...groups.values());
+  }
+
+  #selectMethod(id) {
+    if (this.settings?.get?.(METRIC_KEY) !== id) this.settings.set(METRIC_KEY, id, { source: 'ui' });
+    // A quick run needs the selected method's fields even before the store notifies.
+    this.#showMethod();
+  }
+
+  #syncMethodIcons() {
+    const shown = this.#shown;
+    if (!shown) return;
+    const icons = { idle: 'play', current: 'check', stale: 'refresh', running: 'close' };
+    for (const [id, { action, method }] of shown.rows) {
+      const run = shown.book?.runs.get(id);
+      let state = 'idle';
+      if (run?.controller) state = 'running';
+      else if (run?.reports.size) {
+        const params = this.#values(method);
+        const report = run.reports.get(params.output ?? '');
+        const matches = report?.method === method && method.parameters.every(({ key, when }) =>
+          (typeof when === 'function' && !when(params)) || Object.is(report.params[key], params[key]));
+        state = matches && reportState(this.helios, report) === 'current' ? 'current' : 'stale';
+      }
+      if (action.dataset.state === state) continue;
+      action.dataset.state = state;
+      action.icon = icons[state];
+      action.label = this.t(`view.analyze.${state === 'running' ? 'stop' : state}`, { method: this.#methodLabel(method) });
+    }
   }
 
   // The choices of a select parameter, with their texts in the language of the scope.
@@ -409,13 +475,13 @@ export class HeliosAnalyzeView extends HeliosView {
       : entry));
   }
 
-  // The values of the parameters of the method shown, as `run` receives them.
-  #values() {
-    const shown = this.#shown;
-    const settings = this.settings;
+  // The parameters as `run` receives them, including those of collapsed methods.
+  #values(method = this.#shown?.method) {
     const values = {};
-    for (const [key, { param, name }] of shown?.fields ?? []) {
-      const value = settings?.get?.(name);
+    for (const param of method?.parameters ?? []) {
+      const key = param.key;
+      const name = `analysis.${method.id}.${key}`;
+      const value = this.settings?.entry?.(name) ? this.settings.get(name) : param.initial;
       if (param.type === NUMBER) values[key] = value === '' || value == null ? Number.NaN : Number(value);
       else if (param.type === 'toggle') values[key] = value === true;
       else if (param.type === 'text') values[key] = String(value ?? '').trim();
@@ -424,16 +490,21 @@ export class HeliosAnalyzeView extends HeliosView {
     return values;
   }
 
-  // Shows the method of the select: its parameter rows replace the ones before.
+  // Only the selected method mounts its editor. Collapsing it keeps its values.
   #showMethod() {
     const shown = this.#shown;
     if (!shown) return;
     const method = this.method;
     const settings = this.settings;
     if (method && settings?.get?.(METRIC_KEY) !== method.id && settings?.entry?.(METRIC_KEY)) {
-      // A method that is gone: the select shows the first one, and the store says so.
+      // A method that is gone: show the first one, and the store says so.
       settings.set(METRIC_KEY, method.id, { source: 'ui' });
       return;
+    }
+    for (const [id, { fold }] of shown.rows) {
+      const open = id === method?.id;
+      if (fold.open !== open) fold.open = open;
+      if (open && shown.controls.parentNode !== fold.contentRoot) fold.contentRoot.append(shown.controls);
     }
     if (method === shown.method) {
       this.#sync();
@@ -534,14 +605,12 @@ export class HeliosAnalyzeView extends HeliosView {
   #methodsChanged() {
     const shown = this.#shown;
     if (!shown) return;
-    if (shown.select) shown.select.options = this.#methodOptions();
-    const method = this.method;
-    // The method shown was removed or replaced: the select shows another, or the new one.
-    if (method !== shown.method) this.#showMethod();
-    else this.#syncRecent();
+    this.#buildMethods();
+    this.#showMethod();
   }
 
   #sync() {
+    this.#syncMethodIcons();
     this.#syncRun();
     this.#syncResult();
     this.#syncRecent();
@@ -721,7 +790,7 @@ export class HeliosAnalyzeView extends HeliosView {
       }
       run.message = '';
     }
-    if (settings?.entry?.(METRIC_KEY)) settings.set(METRIC_KEY, id, { source: 'ui' });
+    if (settings?.entry?.(METRIC_KEY)) this.#selectMethod(id);
     shown.book.notify();
   }
 

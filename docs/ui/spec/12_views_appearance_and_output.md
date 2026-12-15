@@ -397,11 +397,11 @@ Columns in a row dock: the settings, the preview, the folds. The exporter behavi
 | Save figure | SVG content (for SVG) | select, with a warning mark | `svgMode` | `auto` | Auto, Vector, Hybrid (tooltip "Image with vector overlays") | `figure.svgMode` | Bound |
 | Save figure | Size | select | `preset` | `window@x2` | `exporter.getCapabilities().presets`: Window, Window @2x, Window @4x, 1080p, 4K, 8K, Custom | `figure.preset` | Bound |
 | Save figure | Width (px), Height (px) (for Custom) | numbers, at least 1, step 1 | `width`, `height` | the window's | | `figure.width`, `figure.height` | Bound |
-| Save figure | File name | text | `baseName` | `figure` | | `figure.baseName` | Bound |
-| (`preview`) | (preview) | an image, at most 150 pixels high, with the alternative text "Export preview" | `helios.exportFigurePreviewBlob(options, { maxWidth: 320, maxHeight: 180 })` | | | | Bound |
+| Save figure | File name | text | `baseName` | automatic | | `figure.baseName` | Bound |
+| (`preview`) | Preview | collapsible image, at most 150 pixels high, with the alternative text "Export preview" | `helios.exportFigurePreviewBlob(options, { maxWidth: 320, maxHeight: 180 })` | | | | Bound |
 | (`preview`) | Output | read-only text "{width}×{height}" | `getResolvedOptions(options)` | | | | Bound |
-| (`preview`) | Export | primary button | `helios.exportFigure(options)` | | | | Bound |
-| (`preview`) | (status) | a `status` text under "Export": a size the renderer cannot produce, the message of a failed export, or the file a figure was written to ("Exported figure.png") | | | | | Bound |
+| Save figure | Export | primary button aligned under File name | `helios.exportFigure(options)` | | | | Bound |
+| Save figure | (status) | a `status` text under "Export": a size the renderer cannot produce, the message of a failed export, or the file a figure was written to ("Exported figure.png") | | | | | Bound |
 | fold "Layers & background" (`layers`) | Labels | switch | `includeLabels` | `false` | | `figure.includeLabels` | Bound |
 | the same fold | Legends | switch | `includeLegends` | `true` | | `figure.includeLegends` | Bound |
 | the same fold | Legend scale | slider with number | `legendScale` | 1 | 0.01 to 4, step 0.1 | `figure.legendScale` | Bound |
@@ -413,7 +413,7 @@ Columns in a row dock: the settings, the preview, the folds. The exporter behavi
 
 Rules. **Mockup** line numbers are of `view-views.js`.
 
-1. **The preview follows the options.** Any change asks for a new preview; a newer request discards an older one's result; nothing is drawn after the view has left the page. The first preview is requested one frame after the tab is shown. Lines 412 and 428 to 451, 470.
+1. **Preview** opens by default. While open, the image follows the scene and rendering options. Closing it stops captures and discards pending results. Reopening it requests a fresh image. The session remembers the choice in `export.preview.open`. Export, size validation and cropping still work with Preview closed.
 2. **Size too large.** When the resolved size exceeds what the renderer can produce, "Export" is disabled and the status reads "These dimensions exceed the renderer limit." Lines 439 to 441.
 3. **The SVG warning.** When the exporter reports an `svgWarning`, a warning mark with that text as its name and tooltip is shown beside "SVG content". Lines 435 to 438.
 4. **Export** is disabled while an export runs; a failure shows the error's message in the status. Lines 405 to 410. A figure that was written is said there too, with the name of its file: "Exported {name}" ("Exported figure.png"). The status is a polite live region (role `status`), so a screen reader hears how the export ended; it is visible, where the failure is shown, and focus stays on "Export". The line is about one file: it is emptied when the next export starts (so the same file written again is said again) and when an option changes. **New:** the 0.12 panel and the mockup say nothing after a figure was written.
@@ -425,11 +425,12 @@ Rules. **Mockup** line numbers are of `view-views.js`.
 
 | Group (id) | Label | Control | Action | Default | Options | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Network format (`network`) | Network format | select | UI state `export.network.format` | `bxnet` | bxnet, zxnet, xnet, gml, gt (the engine's writers) | Bound |
-| Network format | Download network | button | the file of the format (rule below), saved as "{document name}.{format}" | | | Bound |
+| Network format (`network`) | File name | editable text | file name for this network | automatic | | Bound |
+| Network format | Network format | select | UI state `export.network.format` | `bxnet` | bxnet, zxnet, xnet, gml, gt (the engine's writers) | Bound |
+| Network format | Download network | button beside the format chooser | saves "{file name}.{format}" | | | Bound |
 | Network format | (status) | a `status` text under the button: the file that was written, "Saved {file name}" (string `view.export.saved`). Empty while a download runs, after a failure (which is a notice), and when another format is chosen. | | | | Bound |
 
-Rules: a file of a format the engine lists as `complete` (`helios.networkFileFormats()`: bxnet, zxnet, xnet) is the snapshot of the storage, `helios.storage.saveNetworkSnapshot(format, { output: 'blob', includeVisualization: true, includeCurrentPositions: true, fullVisualizationState: true, layoutRuntime: { preferDelegate: true }, storage: { includeJournal: false } })`: the network with the state of the view and the positions the layout has now, as "Save network" of 0.12 wrote. A file of another format (gml, gt) is `helios.saveNetwork(format, { output: 'blob' })` after `helios.syncDelegatePositionsToNetwork()`; for these a warning mark (`role="img"`, focusable, named by its sentence, which is also its tooltip) is shown beside the select. Without a document the file is named after the file the network was loaded from (`helios.networkFile().baseName`), else "network". The button shows progress while the file is built and is disabled meanwhile; a failure is a notice. A host can take the file instead of the browser's download with the workspace option `files: { save(blob, name) }` ([13](13_shell_and_documents.md)). Each format has a one-line description below the select ("bxnet: binary, smallest, keeps every attribute"). **New.** The rail's "Save network" opens this tab. **Mockup:** `network-overview.mjs` lines 77 to 83.
+Rules: a file of a format the engine lists as `complete` (`helios.networkFileFormats()`: bxnet, zxnet, xnet) is the snapshot of the storage, `helios.storage.saveNetworkSnapshot(format, { output: 'blob', includeVisualization: true, includeCurrentPositions: true, fullVisualizationState: true, layoutRuntime: { preferDelegate: true }, storage: { includeJournal: false } })`: the network with the state of the view and the positions the layout has now, as "Save network" of 0.12 wrote. A file of another format (gml, gt) is `helios.saveNetwork(format, { output: 'blob' })` after `helios.syncDelegatePositionsToNetwork()`; for these a warning mark (`role="img"`, focusable, named by its sentence, which is also its tooltip) is shown beside the select. Both Figure and Network use the network title, then the workspace name, then the imported file name. Without a name, each uses its own default (“figure” or “network”). Each field can be edited independently. Clear it to resume automatic naming. The chosen format determines the extension. The button shows progress while the file is built and is disabled meanwhile; a failure is a notice. A host can take the file instead of the browser's download with the workspace option `files: { save(blob, name) }` ([13](13_shell_and_documents.md)). Each format has a one-line description below the select ("bxnet: binary, smallest, keeps every attribute"). **New.** The rail's "Save network" opens this tab. **Mockup:** `network-overview.mjs` lines 77 to 83.
 
 ### 5.3 Tab: Workspace (`workspace`)
 

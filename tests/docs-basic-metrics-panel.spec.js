@@ -19,7 +19,7 @@ async function ensureToggleOn(locator) {
   await expect(locator).toHaveAttribute('aria-checked', 'true');
 }
 
-// The 0.12 Metrics panel is the Analyze panel; each 0.12 section is a method of its Method select.
+// The 0.12 Metrics panel is the Analyze panel; each 0.12 section is a collapsible method.
 async function openAnalyze(page) {
   await page.evaluate(async () => { await window.__heliosUI.ready; window.__heliosUI.open('analyze'); });
   return page.locator('[panel-id="analyze"]').first();
@@ -27,20 +27,19 @@ async function openAnalyze(page) {
 
 async function expandPanel(panel) {
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole('combobox', { name: 'Method', exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Degree', exact: true })).toBeVisible();
 }
 
 async function showMethod(panel, label) {
-  await panel.getByRole('combobox', { name: 'Method', exact: true }).selectOption({ label });
+  const trigger = panel.getByRole('button', { name: label, exact: true });
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
 }
 
 // The fold "Calculation settings" of the method shown (the 0.12 "Advanced").
 async function openAdvanced(panel) {
-  // The disclosure whose line says so; its content stands in a <details>.
-  const disclosure = panel.locator('.helios-disclosure').filter({ has: panel.page().locator('.helios-disclosure__summary', { hasText: 'Calculation settings' }) }).first();
-  const fold = disclosure.locator(':scope > details');
-  if (!(await fold.evaluate((details) => details.open))) await disclosure.locator(':scope > .helios-disclosure__line > .helios-disclosure__summary').click();
-  await expect(fold).toHaveAttribute('open', '');
+  const trigger = panel.getByRole('button', { name: 'Calculation settings', exact: true });
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 }
 
 async function fillNumber(panel, name, value) {

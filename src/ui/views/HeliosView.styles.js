@@ -12,6 +12,18 @@ export const viewStyles = css`
   .helios-view:where([hidden]) {
     display: none;
   }
+  .helios-view__submit {
+    display: grid;
+    grid-template-columns: var(--helios-ui-label-col) var(--helios-ui-control-col);
+    column-gap: var(--helios-ui-label-gap, 14px);
+    margin-block: 4px 2px;
+  }
+  .helios-button:where(.helios-view__submit > *) {
+    grid-column: 2;
+    inline-size: 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
   .helios-view__note {
     margin: 0;
     padding: 8px 2px;

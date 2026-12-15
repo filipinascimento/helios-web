@@ -313,6 +313,10 @@ test('dimensionality: the global and per-node profiles up to the maximum distanc
   assert.equal(report.result.local.length, 4);
   assert.ok(Math.abs(report.result.max - 0.4252) < 1e-3);
   assert.ok(network.hasNodeAttribute('dimension_max'));
+  const profile = await run(network, 'dimension', { saveLevels: true, levels: 'profile' });
+  assert.equal(reportState({ network }, profile.report), 'current');
+  network.bumpNodeAttributeVersion('profile');
+  assert.equal(reportState({ network }, profile.report), 'attribute');
   const same = await run(network, 'dimension', { saveLevels: true, levels: 'dimension_max' });
   assert.equal(same.run.message, 'Use separate attributes for the maximum and the distance profile.');
   const order = methodOf('dimension').parameters.find((parameter) => parameter.key === 'order');

@@ -58,6 +58,53 @@ const previewSize = (page) => page.evaluate(() => {
 
 test.describe('export view', () => {
 
+  test('names follow the workspace and network until edited, and a closed preview stays idle', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openExport(page, { hostSave: true, documents: true });
+    const name = panel.getByRole('textbox', { name: 'File name' });
+    const preview = panel.getByRole('button', { name: 'Preview', exact: true });
+    const save = panel.getByRole('button', { name: 'Export', exact: true });
+    await page.evaluate(() => window.__shell.documents.rename('Field work'));
+    await expect(name).toHaveValue('Field work');
+    await expect.poll(() => previewSize(page)).toBeTruthy();
+    await preview.click();
+    await expect(preview).toHaveAttribute('aria-expanded', 'false');
+    const initial = await page.evaluate(() => window.__previews.length);
+    await setState(page, 'preset', '1080p');
+    await page.evaluate(() => window.__ui.helios.network.networkAttribute('title', 'Sample A', { type: 'string' }));
+    await expect(name).toHaveValue('Sample A');
+    await name.fill('Chart 1.2.png');
+    await name.press('Enter');
+    await page.evaluate(() => window.__shell.documents.rename('New workspace'));
+    await expect(name).toHaveValue('Chart 1.2');
+    const field = await name.boundingBox();
+    const action = await save.boundingBox();
+    expect(Math.abs(field.x - action.x)).toBeLessThan(3);
+    expect(Math.abs(field.width - action.width)).toBeLessThan(5);
+    expect(action.y).toBeGreaterThan(field.y);
+    await save.click();
+    await expect.poll(() => page.evaluate(() => window.__saved[0]?.name)).toBe('Chart 1.2.png');
+    await page.waitForTimeout(1100);
+    expect(await page.evaluate(() => window.__previews.length)).toBe(initial);
+    await panel.getByRole('tab', { name: 'Network' }).click();
+    await expect(name).toHaveValue('Sample A');
+    const format = panel.getByRole('combobox', { name: 'Network format' });
+    const download = panel.getByRole('button', { name: 'Download network' });
+    await name.fill('My network.gml');
+    await format.selectOption('zxnet');
+    expect(Math.abs((await format.boundingBox()).y - (await download.boundingBox()).y)).toBeLessThan(4);
+    await download.click();
+    await expect.poll(() => page.evaluate(() => window.__saved[1]?.name)).toBe('My network.zxnet');
+    await panel.getByRole('tab', { name: 'Figure' }).click();
+    await expect(name).toHaveValue('Chart 1.2');
+    await expect(preview).toHaveAttribute('aria-expanded', 'false');
+    await frames(page);
+    expect(await page.evaluate(() => window.__previews.length)).toBe(initial);
+    await preview.click();
+    await expect.poll(() => previewSize(page)).toEqual([320, 180]);
+    watch.assertClean();
+  });
+
   test('views-export-02: ten quick option changes leave the preview of the last one', async ({ page }) => {
     const watch = watchPage(page);
     await openExport(page, { slow: true });

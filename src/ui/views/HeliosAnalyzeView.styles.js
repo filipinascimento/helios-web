@@ -1,13 +1,43 @@
 import { css } from '../core/styles.js';
 
 export const analyzeViewStyles = css`
+  .helios-analyze-view__method {
+    margin: 0;
+    padding-block: 2px;
+    border-block-end: 1px solid var(--helios-ui-border);
+  }
+  .helios-disclosure__line:where(.helios-analyze-view__method > *) {
+    min-block-size: max(32px, var(--helios-ui-target-min));
+    padding-inline: 6px 2px;
+    color: var(--helios-ui-fg);
+    font-size: var(--helios-ui-font-size);
+  }
+  .helios-disclosure__line:where(.helios-analyze-view__method > *:has(> [aria-expanded="true"])) {
+    background: color-mix(in srgb, var(--helios-ui-selected-bg) 65%, transparent);
+    color: var(--helios-ui-fg-strong);
+  }
+  .helios-analyze-view__quick {
+    margin-inline-start: auto;
+  }
+  .helios-analyze-view__quick:where([data-state="current"]) {
+    color: var(--helios-ui-status-success);
+  }
+  .helios-analyze-view__quick:where([data-state="stale"]) {
+    color: var(--helios-ui-status-running);
+  }
+  .helios-analyze-view__quick:where([data-state="running"]) {
+    color: var(--helios-ui-danger);
+  }
+  .helios-setting-group:where(.helios-analyze-view__controls > *) {
+    padding-block: 2px;
+    border: 0;
+  }
   .helios-analyze-view__actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin-block: 4px 2px;
   }
-  /* The feedback keeps its line, so that the progress bar does not jump when a message comes and goes. */
   .helios-analyze-view__feedback {
     display: block;
     min-block-size: 1.3em;
@@ -15,6 +45,9 @@ export const analyzeViewStyles = css`
     font-size: var(--helios-ui-font-size-small);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+  }
+  .helios-analyze-view__feedback:where(:empty) {
+    display: none;
   }
   .helios-analyze-view__progress {
     display: block;

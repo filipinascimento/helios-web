@@ -2652,6 +2652,10 @@ declare namespace __core_strings_en {
         'board.attributeTo': "Connected to {channels}. Choose or drag to a visual";
         'board.attributeFree': "Choose or drag to a visual";
         'view.analyze.method': "Method";
+        'view.analyze.idle': "Run {method}";
+        'view.analyze.current': "Recalculate {method} · Up to date";
+        'view.analyze.stale': "Update {method} · Out of sync";
+        'view.analyze.stop': "Stop {method}";
         'view.analyze.calculationSettings': "Calculation settings";
         'view.analyze.calculate': "Calculate";
         'view.analyze.replace': "Replace {attribute}";
@@ -2878,6 +2882,7 @@ declare namespace __core_strings_en {
         'view.export.figure.width': "Width (px)";
         'view.export.figure.height': "Height (px)";
         'view.export.figure.baseName': "File name";
+        'view.export.figure.previewTitle': "Preview";
         'view.export.figure.preview': "Export preview";
         'view.export.figure.output': "Output";
         'view.export.figure.outputSize': "{width}×{height}";
@@ -8152,7 +8157,7 @@ declare namespace __views_HeliosInspectView {
 
 declare namespace __views_HeliosAnalyzeView {
     /**
-     * The Analyze panel. One tab, `metrics` (Analysis): the Method select, one
+     * The Analyze panel. One tab, `metrics` (Analysis): the metric list, one
      * row per parameter of the method (the advanced ones in the fold
      * "Calculation settings"), Calculate with its feedback and progress bar, the
      * result, and buttons for the other results and the running methods.
@@ -8212,9 +8217,9 @@ declare namespace __views_HeliosAnalyzeView {
         static resolveTab(tab: string, context?: {
             settings?: object | null;
         }): string;
-        /** The analysis methods of the registry, in the order of the Method select. @returns {object[]} */
+        /** The analysis methods of the registry, in the order of the metric list. @returns {object[]} */
         get methods(): object[];
-        /** The method the Method select shows. @returns {object | null} */
+        /** The selected method. @returns {object | null} */
         get method(): object | null;
         /**
          * The tab `metrics`.
@@ -8224,7 +8229,7 @@ declare namespace __views_HeliosAnalyzeView {
          */
         renderMetricsTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
-         * The group `method`: the Method select, with an option group per method group.
+         * The group `method`: a disclosure per metric and its quick action.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8404,9 +8409,7 @@ declare namespace __views_HeliosExportView {
          */
         renderFigureGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `preview`: the preview image, the Output size, "Export" and
-         * the status, where a size the renderer cannot produce, a failed export
-         * and a figure that was written ("Exported figure.png") are said.
+         * The group `preview`: a collapsible preview image and its output size.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8455,8 +8458,7 @@ declare namespace __views_HeliosExportView {
         renderNetworkGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
          * Saves the network in a format and gives the file to the file service, as
-         * "{name}{extension}": the name of the current document, else of the file
-         * the network came from, else "network". A file of a complete format
+         * "{name}{extension}" using the editable file name. A file of a complete format
          * (`complete` of `helios.networkFileFormats()`) is the snapshot of the
          * storage: the network with the state of the view and the positions the
          * layout has now. A file of another format is `helios.saveNetwork`, after

@@ -142,6 +142,8 @@ The maintained documentation lives at <https://heliosweb.io/docs/>. Start with:
 - [Mapping edge styles](docs/README.md#straight-edge-styles)
 - [Highlighting incoming and outgoing edges](docs/states.md#highlight-outgoing-or-incoming-edges)
 - [Routing directed and parallel edges](docs/README.md#parallel-edges)
+- [Calculate metrics and check whether results are current](docs/ui/spec/11_views_project_and_data.md#5-analyze-view-analyze)
+- [Name figure and network exports and control the preview](docs/ui/spec/12_views_appearance_and_output.md#5-export-view-export)
 - [Export editable SVG, hybrid SVG, or PNG](docs/figure-export.md)
 - [Renderer settings](docs/README.md#renderer-convenience-accessors)
 - [Release notes](CHANGES.md)

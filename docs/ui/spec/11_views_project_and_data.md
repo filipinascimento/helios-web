@@ -464,7 +464,7 @@ The registry collection `analysis` ([architecture 8.2](01_architecture.md#82-col
 interface AnalysisMethod {
   id: string;
   label: string;
-  group: string;                         // the option group in the Method select: 'Metrics', 'Communities'
+  group: string;                         // the group in the metric list: 'Metrics', 'Communities'
   parameters: AnalysisParameter[];
   run(network, params, context): unknown | Promise<unknown>;     // returns compact report data
   renderResult(result): Node[];
@@ -515,13 +515,15 @@ Rules, all **Mockup** ([`analysis-methods.js` 11 to 44](https://github.com/filip
 
 | Group (id) | Label | Control | State key | Default | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| (`method`) | Method | select with option groups | UI state `analysis.metric` | `degree` | `analysis.metric` | Bound |
+| (`method`) | Method | collapsible metric rows with a run or sync button | UI state `analysis.metric` | `degree` | `analysis.metric` | Bound |
 | (`parameters`) | one row per parameter | by its `type`: select, number (with a slider when `sliderMax` is given), text, switch | UI state `analysis.<method>.<key>` | the parameter's `initial` | the same | Bound |
 | (`parameters`), fold "Calculation settings" | the advanced parameters | | | | | Bound |
 | (`run`) | Calculate | button | | | | Bound |
 | (`run`) | (feedback) | a polite live `output`, and a progress bar named "Analysis progress" | | | | Bound |
 | (`result`) | | a region named "Analysis result": the method's label, what `renderResult` returns, a note, and the map actions | | | | Bound |
 | (`recent`) | | buttons for other results and running methods | | | | Bound |
+
+Each metric has a button that opens its settings and a separate action on the right. Only one editor opens at a time. Its Calculate button aligns with the input fields. The action runs the metric with its current settings, or stops a running calculation. A check indicates a current result. A refresh arrow indicates changed settings, topology, weights or output attributes, including the optional distance profile. Reverting the settings restores the check if the matching result is still valid.
 
 Rules. **Mockup** line numbers are of `analysis-view.js`.
 
@@ -547,7 +549,7 @@ Rules. **Mockup** line numbers are of `analysis-view.js`.
 
 | # | Check | How to verify |
 | --- | --- | --- |
-| views-analyze-01 | The Method select has the groups Metrics with six entries and Communities with one. | Port of `analysis.mjs` lines 75 to 83 |
+| views-analyze-01 | The metric list has the groups Metrics with six entries and Communities with one. | Port of `analysis.mjs` lines 75 to 83 |
 | views-analyze-02 | Each of the seven methods runs on the fixture network and shows its chart and its summary text. | Port of lines 84 to 121 |
 | views-analyze-03 | While betweenness runs in steps, choosing Degree shows a recent button for Betweenness and keeps the previous result on screen. | Port of lines 100 to 110 |
 | views-analyze-04 | "Map to node color" after Leiden sets the node colour channel to `community` in the engine and opens Mapping & style at Nodes. | Port of lines 122 to 126, asserting `getChannelConfig` |
@@ -555,7 +557,7 @@ Rules. **Mockup** line numbers are of `analysis-view.js`.
 | views-analyze-06 | Two degree results with different outputs are both recallable, and recalling one restores its parameters. | Port of lines 131 to 145 |
 | views-analyze-07 | The betweenness values written by the stepped run equal the engine's direct result within a millionth. | Port of lines 146 to 156 |
 | views-analyze-08 | Adding a node disables the map action; Cancel during a run shows "Canceled"; a run cancelled by parking the network leaves the attribute's version unchanged; replacing the network removes the result. | Port of lines 157 to 176 |
-| views-analyze-09 | A method registered at run time appears in the select, runs, and takes a changed parameter; removing it returns the select to Degree. | Port of lines 177 to 194 |
+| views-analyze-09 | A method registered at run time appears in the list and accepts changed parameters. Removing the selected method opens Degree. | Port of lines 177 to 194 |
 | views-analyze-10 | A run started before the panel is closed has finished when it is reopened, and its result is shown. | Browser test |
 | views-analyze-11 | During a stepped run no task is longer than 50 milliseconds. | Long task observer |
 | views-analyze-12 | Each built-in method has `summarize`; on results of real runs it gives the texts of 5.1 rule 5, the same for a copy of the result; it uses the `t` it is given; registering a method whose `summarize` is not a function throws. | Unit test |

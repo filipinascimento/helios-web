@@ -2,6 +2,9 @@
 
 ## 0.13.0
 
+- Figure and Network exports suggest editable names from the network or workspace. Download network sits beside the format. Export sits under the file name and stays available when Preview is closed. Closing Preview stops image updates.
+- Analyze lists collapsible metrics with one-click calculation, cancellation and status icons. A check shows a current calculation and a refresh arrow flags changed settings, graph data or outputs.
+
 - Pressing the palette button again in Safari closes the list without reopening it or changing the palette.
 - Restored the blue accent of Helios 0.12 to the dark theme and the original blue slider fill in light mode. Sliders and ranges share rounded 6 px tracks and 16 px thumbs, with 22 px thumbs on touch screens.
 

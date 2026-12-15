@@ -5,10 +5,11 @@
  * Specification: docs/ui/spec/12_views_appearance_and_output.md, section 5.
  *
  * The figure options are the exporter's own state keys
- * (`behaviors.exporter.<option>`): every row is bound to one and follows it,
- * and a change asks for a new preview. Files leave through the file service
+ * (`behaviors.exporter.<option>`). Rendering changes request a preview
+ * while the preview disclosure is open. Files leave through the file service
  * of the scope, so that a host that takes files receives them.
  */
+import { NETWORK_NAME_ATTRIBUTES, readNetworkName } from '../components/data/attributes.js';
 import { createFigurePreviewSchedule } from '../core/figurePreviewSchedule.js';
 import { fileBaseName } from '../core/files.js';
 import { createTrailingThrottle, frameThrottle } from '../core/timing.js';
@@ -32,17 +33,19 @@ const TRANSPARENT = option('transparentBackground');
 const ALPHA = option('alphaMode');
 const SHOW_FRAME = option('showFrame');
 
-/** Every figure option: a change of one asks for a new preview. */
+/** The rendering options: a change of one asks for a new preview. */
 const FIGURE_KEYS = Object.freeze([
-  FORMAT, SVG_MODE, PRESET, WIDTH, HEIGHT, BASE_NAME, SUPERSAMPLING,
+  FORMAT, SVG_MODE, PRESET, WIDTH, HEIGHT, SUPERSAMPLING,
   LABELS, LEGENDS, LEGEND_SCALE, INTERFACE, TRANSPARENT, ALPHA, SHOW_FRAME,
 ]);
 
 /** The state key of the Network format select. */
 const NETWORK_FORMAT = 'export.network.format';
+const PREVIEW_OPEN = 'export.preview.open';
 
 /** The state of the interface the view keeps for the session. Registered by the view, owned by its panel. */
 const UI_STATE = Object.freeze({
+  [PREVIEW_OPEN]: Object.freeze({ type: 'boolean', default: true }),
   [NETWORK_FORMAT]: Object.freeze({ type: 'string', default: 'bxnet' }),
 });
 
@@ -201,9 +204,8 @@ export class HeliosExportView extends HeliosView {
    * @type {Readonly<Record<string, readonly string[]>>}
    */
   static tabRequires = TAB_REQUIRES;
-  // Bound rows follow their keys, and the figure tab follows the size of the canvas itself: only what the scope
-  // can do draws a tab again.
-  static refreshOn = ['capabilities'];
+  // Rebind the network name listener when another network is loaded.
+  static refreshOn = ['capabilities', 'network'];
   /** The state keys the view shows: the exporter's figure options and its own UI state. Read by the parity test. */
   static keys = ['behaviors.exporter', 'export'];
 
@@ -220,6 +222,9 @@ export class HeliosExportView extends HeliosView {
   #figure = null;
   // The button of the Network tab, and of the Workspace tab, with its title.
   #network = null;
+  #networkNames = new WeakMap();
+  // The exporter also uses the literal file name “figure” as its unset value.
+  #literalFigure = false;
   #workspace = null;
   // The settings store the view last stood in: "Show crop on graph" is turned off there when the panel closes.
   #lastSettings = null;
@@ -273,8 +278,11 @@ export class HeliosExportView extends HeliosView {
    * @param {unknown} [detail]
    */
   refresh(reason = '', detail = undefined) {
-    if (reason === 'network') this.#figure?.soon?.();
     if (reason === 'document') this.#syncDocumentName();
+    if (reason === 'document' || (reason === 'attributes' && detail?.scope === 'network')) {
+      this.#network?.syncName?.();
+      this.#figure?.syncName?.();
+    }
     super.refresh(reason, detail);
   }
 
@@ -289,6 +297,7 @@ export class HeliosExportView extends HeliosView {
    */
   renderFigureTab(ui, context) {
     if (!this.#allowed('figure')) return this.#unavailable();
+    this.#ensureState(ui);
     const figure = this.#beginFigure(context);
     const nodes = [
       this.renderFigureGroup(ui, context),
@@ -332,36 +341,44 @@ export class HeliosExportView extends HeliosView {
     if (figure) {
       Object.assign(figure, { formatRow: format, presetRow: preset, presets: JSON.stringify(presets), mark, tooltips: tooltips ? { service: tooltips, tip } : null });
     }
+    const button = ui.action(this.t('view.export.figure.export'), () => { this.exportFigure(); }, 'primary');
+    const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
+    if (figure) Object.assign(figure, { button, status });
     return ui.group({ id: 'figure', title: this.t('view.export.figure.group') },
       format,
       svg,
       preset,
       ui.setting(WIDTH, { label: this.t('view.export.figure.width'), when: custom }),
       ui.setting(HEIGHT, { label: this.t('view.export.figure.height'), when: custom }),
-      ui.setting(BASE_NAME, { label: this.t('view.export.figure.baseName') }));
+      this.#nameRow(ui, 'figure', figure, context.signal),
+      this.el('div', { class: 'helios-view__submit' }, button), status);
   }
 
   /**
-   * The group `preview`: the preview image, the Output size, "Export" and
-   * the status, where a size the renderer cannot produce, a failed export
-   * and a figure that was written ("Exported figure.png") are said.
+   * The group `preview`: a collapsible preview image and its output size.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
    */
-  // eslint-disable-next-line no-unused-vars
   renderPreviewGroup(ui, context) {
     const image = this.el('img', { class: 'helios-export-view__preview', alt: this.t('view.export.figure.preview') });
     // The role, which an output has implicitly, lets the row's label name it "Output".
     const output = this.el('output', { class: 'helios-export-view__output', role: 'status' });
-    const button = ui.action(this.t('view.export.figure.export'), () => { this.exportFigure(); }, 'primary');
-    const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
-    if (this.#figure) Object.assign(this.#figure, { image, output, button, status });
-    return ui.group({ id: 'preview', title: '' },
-      image,
-      ui.row(this.t('view.export.figure.output'), output),
-      this.el('div', { class: 'helios-export-view__actions' }, button),
-      status);
+    const fold = ui.more(this.t('view.export.figure.previewTitle'),
+      image, ui.row(this.t('view.export.figure.output'), output));
+    fold.open = this.settings?.get?.(PREVIEW_OPEN) ?? true;
+    const figure = this.#figure;
+    if (figure) {
+      Object.assign(figure, { image, output, fold });
+      fold.addEventListener('helios-toggle', () => {
+        if (figure.settings?.get?.(PREVIEW_OPEN) !== fold.isOpen) {
+          figure.settings?.set?.(PREVIEW_OPEN, fold.isOpen, { source: 'ui' });
+        }
+        if (!fold.isOpen) figure.request += 1;
+        figure.schedule?.setVisible(fold.isOpen);
+      }, { signal: context.signal });
+    }
+    return ui.group({ id: 'preview', title: '' }, fold);
   }
 
   /**
@@ -419,8 +436,10 @@ export class HeliosExportView extends HeliosView {
     const exporter = helios?.behavior?.exporter ?? null;
     const figure = this.#figure;
     if (!exporter || figure?.running) return false;
-    const resolved = exporter.getResolvedOptions();
+    const base = this.#baseName('figure');
+    const resolved = exporter.getResolvedOptions({ baseName: base });
     if (resolved.fitsCapability !== true) return false;
+    const filename = `${base}.${resolved.format}`;
     const files = this.context('files') ?? null;
     if (figure) {
       figure.running = true;
@@ -430,9 +449,9 @@ export class HeliosExportView extends HeliosView {
     }
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
-      const blob = await exporter.exportBlob();
-      await files.save(blob, resolved.filename, { purpose: 'figure' });
-      if (figure) figure.done = this.t('view.export.figure.exported', { name: resolved.filename });
+      const blob = await exporter.exportBlob({ baseName: base });
+      await files.save(blob, filename, { purpose: 'figure' });
+      if (figure) figure.done = this.t('view.export.figure.exported', { name: filename });
       return true;
     } catch (error) {
       if (figure) figure.error = messageOf(error);
@@ -485,7 +504,7 @@ export class HeliosExportView extends HeliosView {
       mark.setAttribute('title', warning);
     }
     const note = ui.note('');
-    const button = ui.action(this.t('view.export.network.download'), () => { this.downloadNetwork(); });
+    const button = ui.action(this.t('view.export.network.download'), () => { this.downloadNetwork(); }, 'primary');
     // Says the file that was written, to a screen reader too; a failure is a notice.
     const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
     const shown = { button, status };
@@ -503,13 +522,13 @@ export class HeliosExportView extends HeliosView {
       if (status.textContent !== '') status.textContent = '';
     }, signal);
     return ui.group({ id: 'network', title: this.t('view.export.network.group') },
-      select, note, this.el('div', { class: 'helios-export-view__actions' }, button), status);
+      this.#nameRow(ui, 'network', shown, signal),
+      this.el('div', { class: 'helios-export-view__format' }, select, button), note, status);
   }
 
   /**
    * Saves the network in a format and gives the file to the file service, as
-   * "{name}{extension}": the name of the current document, else of the file
-   * the network came from, else "network". A file of a complete format
+   * "{name}{extension}" using the editable file name. A file of a complete format
    * (`complete` of `helios.networkFileFormats()`) is the snapshot of the
    * storage: the network with the state of the view and the positions the
    * layout has now. A file of another format is `helios.saveNetwork`, after
@@ -529,6 +548,7 @@ export class HeliosExportView extends HeliosView {
     if (!helios || !entry || shown?.button.busy) return false;
     const files = this.context('files') ?? null;
     const notices = this.context('notices') ?? null;
+    const name = `${this.#baseName('network')}${entry.extensions?.[0] ?? `.${entry.id}`}`;
     this.#busy(shown?.button, true);
     this.#say(shown?.status, '');
     try {
@@ -541,7 +561,6 @@ export class HeliosExportView extends HeliosView {
         data = await helios.saveNetwork(entry.id, { output: 'blob' });
       }
       const blob = data instanceof Blob ? data : new Blob([data]);
-      const name = `${this.#networkBaseName()}${entry.extensions?.[0] ?? `.${entry.id}`}`;
       await files.save(blob, name, { purpose: 'network' });
       this.#say(shown?.status, this.t('view.export.saved', { name }));
       return true;
@@ -688,7 +707,7 @@ export class HeliosExportView extends HeliosView {
     this.#followScene(figure);
     this.#syncFigure(figure, false);
     // The first preview: the schedule takes one at once.
-    figure.schedule.setVisible(true);
+    figure.schedule.setVisible(figure.fold?.isOpen === true);
   }
 
   // The preview and the SVG warning follow the frames the graph draws; input on the graph holds the previews.
@@ -869,11 +888,11 @@ export class HeliosExportView extends HeliosView {
   // preview of the schedule is also discarded when input on the graph began while it ran (`isCurrent`).
   async #requestPreview(figure, isCurrent = null) {
     const exporter = this.helios?.behavior?.exporter ?? null;
-    if (typeof exporter?.exportPreviewBlob !== 'function') return;
+    if (!figure.fold?.isOpen || typeof exporter?.exportPreviewBlob !== 'function') return;
     figure.request += 1;
     const id = figure.request;
     const scene = figure.scene;
-    const current = () => id === figure.request && (!isCurrent || isCurrent()) && !figure.signal.aborted
+    const current = () => figure.fold.isOpen && id === figure.request && (!isCurrent || isCurrent()) && !figure.signal.aborted
       && this.#figure === figure && Boolean(figure.image?.isConnected);
     // The engine draws the graph again once the preview is taken.
     figure.ownFrames = 1;
@@ -938,10 +957,57 @@ export class HeliosExportView extends HeliosView {
     return key ? this.t(key) : this.t('view.export.network.format.other', { id: entry.id, description: entry.description ?? '' });
   }
 
-  #networkBaseName() {
-    const current = this.context('documents')?.current?.() ?? null;
-    const name = current?.name || this.helios?.networkFile?.()?.baseName || '';
-    return fileBaseName(name, 'network');
+  // Automatic names follow renames without writing a default into the document.
+  #baseName(kind) {
+    const network = this.helios?.network;
+    let manual = this.#networkNames.get(network);
+    if (kind === 'figure') {
+      const configured = this.settings?.get?.(BASE_NAME);
+      manual = configured === 'figure' && !this.#literalFigure ? '' : configured;
+    }
+    const workspace = this.context('documents')?.current?.()?.name?.trim();
+    const name = manual || readNetworkName(network).trim() || workspace || this.helios?.networkFile?.()?.baseName;
+    const base = fileBaseName(name, kind);
+    const extensions = kind === 'network'
+      ? this.#networkFormats().flatMap((entry) => entry.extensions ?? [`.${entry.id}`])
+      : ['.png', '.svg', '.jpg', '.jpeg', '.webp'];
+    const suffix = extensions.find((ext) => base.toLowerCase().endsWith(ext));
+    return suffix ? base.slice(0, -suffix.length) : base;
+  }
+
+  #nameRow(ui, kind, shown, signal) {
+    const field = ui.text(null, this.#baseName(kind));
+    const sync = () => {
+      const name = this.#baseName(kind);
+      if (field.value !== name) field.value = name;
+    };
+    if (shown) shown.syncName = sync;
+    this.helios?.network?.addEventListener?.('attribute:changed', ({ detail }) => {
+      if (detail.scope === 'network' && NETWORK_NAME_ATTRIBUTES.includes(detail.name)) sync();
+    }, { signal });
+    if (kind === 'figure') {
+      this.watch([BASE_NAME], (get) => {
+        if (get(BASE_NAME) !== 'figure') this.#literalFigure = false;
+        sync();
+        if (shown) {
+          shown.done = '';
+          shown.error = '';
+          this.#syncStatus(shown);
+        }
+      }, signal);
+    }
+    field.addEventListener('change', (event) => {
+      const value = String(event.detail?.value ?? '').trim();
+      if (kind === 'figure') {
+        this.#literalFigure = value === 'figure';
+        this.settings.set(BASE_NAME, value || 'figure', { source: 'ui' });
+      } else {
+        this.#networkNames.set(this.helios.network, value);
+        this.#say(shown.status, '');
+      }
+      field.value = this.#baseName(kind);
+    }, { signal });
+    return ui.row(this.t('view.export.figure.baseName'), field, { mark: kind === 'figure' ? BASE_NAME : '' });
   }
 
   #syncDocumentName() {
