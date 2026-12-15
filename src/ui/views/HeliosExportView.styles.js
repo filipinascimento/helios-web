@@ -21,12 +21,6 @@ export const exportViewStyles = css`
     align-items: center;
     gap: 8px;
   }
-  .helios-export-view__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-block: 4px 2px;
-  }
   /* The status keeps its line, so that the rows below do not jump when a message comes and goes. */
   .helios-export-view__status {
     display: block;

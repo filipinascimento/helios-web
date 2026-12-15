@@ -335,8 +335,8 @@ export class HeliosInspectView extends HeliosView {
    * shows an element), "Pick on graph" (in the phone layout), the inspector
    * grid, which follows the selection and the editing state itself (or the
    * view's `editable`) and shows a picked element, and "Select" and
-   * "Deselect" below it. With nothing to inspect the group is one line, the
-   * grid's "No nodes selected.".
+   * "Deselect" beside its heading. With nothing to inspect the group is
+   * one line, the grid's "No nodes selected.".
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -347,25 +347,26 @@ export class HeliosInspectView extends HeliosView {
     this.#grids.add(grid);
     signal.addEventListener('abort', () => this.#grids.delete(grid), { once: true });
     // The row shows and hides itself by its own rules: it stands in a part the view hides.
-    const editing = this.el('div', { class: 'helios-inspect-view__part' }, ui.setting(EDITING_KEY, { label: this.t('view.inspect.editNetwork') }));
+    const editing = this.el('div', { class: 'helios-inspect-view__part' }, ui.setting(EDITING_KEY, { label: this.t('view.inspect.editNetwork'), layout: 'spread' }));
     editing.hidden = this.editable !== null;
     this.#editSwitches.add(editing);
     signal.addEventListener('abort', () => this.#editSwitches.delete(editing), { once: true });
     // The switch stands beside what it makes editable: its place is hidden while the grid shows nothing.
     const editingPlace = this.el('div', { class: 'helios-inspect-view__part' }, editing);
     const pickOnGraph = ui.action(this.t('view.inspect.pickOnGraph'), () => { if (!pickOnGraph.blocked) picking.start(); });
-    const top = this.el('div', { class: 'helios-inspect-view__actions' }, pickOnGraph);
+    const top = this.el('div', { class: 'helios-view__actions' }, pickOnGraph);
     const select = ui.action(this.t('view.inspect.select'), () => { if (!select.blocked) picking.select(); });
     const deselect = ui.action(this.t('view.inspect.deselect'), () => {
       if (!deselect.blocked) this.#selection()?.clearSelection();
     });
-    const actions = this.el('div', { class: 'helios-inspect-view__actions' }, select, deselect);
+    const actions = this.el('div', { class: 'helios-view__actions', attrs: { slot: 'actions' } }, select, deselect);
+    grid.append(actions);
     // An attribute's name opens it in the Attributes tab of Network data.
     this.listen(grid, 'helios-attribute-activate', (event) => {
       const { scope, name } = event.detail ?? {};
       if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', keep: true, params: { attribute: { scope, name } } });
     }, { signal });
-    const group = ui.group({ id: 'grid', title: '' }, editingPlace, top, grid, actions);
+    const group = ui.group({ id: 'grid', title: '' }, editingPlace, top, grid);
     const picking = this.#followPicks({ grid, group, top, select, deselect, actions, editingPlace }, context);
     this.watch([INSPECT_SCOPE], () => picking.apply(), signal);
     this.#patch(['selection'], () => picking.selectionChanged(), signal);
@@ -426,7 +427,7 @@ export class HeliosInspectView extends HeliosView {
     sync();
     return ui.group({ id: 'current', title: this.t('view.inspect.current') },
       count,
-      this.el('div', { class: 'helios-inspect-view__actions' }, center, expand, clear));
+      this.el('div', { class: 'helios-view__actions' }, center, expand, clear));
   }
 
   /**
@@ -471,7 +472,7 @@ export class HeliosInspectView extends HeliosView {
     sync(list.rules);
     return ui.group({ id: 'match', title: this.t('view.inspect.match') },
       list,
-      this.el('div', { class: 'helios-inspect-view__actions' }, replace, add),
+      this.el('div', { class: 'helios-view__actions' }, replace, add),
       ui.more({ name: 'inspect.selection.updates', title: this.t('view.inspect.updates') },
         ui.row(this.t('view.inspect.auto'), ui.toggle(SELECTION_AUTO, false))));
   }
@@ -511,7 +512,7 @@ export class HeliosInspectView extends HeliosView {
       ui.more({ name: 'inspect.selection.saved', title: this.t('view.inspect.saved') },
         ui.row(this.t('view.inspect.recall'), recall),
         ui.row(this.t('view.inspect.saveName'), name),
-        this.el('div', { class: 'helios-inspect-view__actions' }, save)));
+        this.el('div', { class: 'helios-view__submit' }, save)));
   }
 
   /**

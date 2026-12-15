@@ -100,7 +100,24 @@ test.describe('inspect view', () => {
     await expect(panel.getByRole('radio', { name: 'Edges' })).toBeHidden();
     await select(page, [3, 4], [5]);
     await expect(panel.getByRole('radio', { name: 'Edges' })).toBeVisible();
-    await expect(panel.getByRole('heading', { name: '2 selected nodes' })).toBeVisible();
+    const heading = panel.getByRole('heading', { name: '2 selected nodes' });
+    await expect(heading).toBeVisible();
+    const table = panel.getByRole('table', { name: '2 selected nodes', exact: true });
+    const bounds = async (locator) => {
+      const { x, y, width, height } = await locator.boundingBox();
+      return { left: x, right: x + width, center: y + height / 2 };
+    };
+    const grid = await bounds(table);
+    const title = await bounds(heading);
+    const deselect = await bounds(panel.getByRole('button', { name: 'Deselect' }));
+    const label = await bounds(panel.getByText('Edit network', { exact: true }));
+    const toggle = await bounds(panel.getByRole('switch', { name: 'Edit network' }));
+    expect(Math.abs(label.center - toggle.center)).toBeLessThan(2);
+    expect(Math.abs(title.center - deselect.center)).toBeLessThan(2);
+    expect(label.left).toBeCloseTo(grid.left, 0);
+    expect(title.left).toBeCloseTo(grid.left, 0);
+    expect(toggle.right).toBeCloseTo(grid.right, 0);
+    expect(deselect.right).toBeCloseTo(grid.right, 0);
     await panel.getByRole('radio', { name: 'Edges' }).click();
     await expect(panel.getByRole('heading', { name: 'Edge 5' })).toBeVisible();
     expect(await state(page, 'inspect.scope')).toBe('edge');
@@ -300,7 +317,12 @@ test.describe('inspect view', () => {
     await expect(name).toHaveValue('selection');
     await name.fill('picked');
     await name.press('Enter');
-    await panel.getByRole('button', { name: 'Save selection' }).click();
+    const save = panel.getByRole('button', { name: 'Save selection' });
+    const fieldBox = await name.boundingBox();
+    const saveBox = await save.boundingBox();
+    expect(saveBox.x).toBeCloseTo(fieldBox.x, 0);
+    expect(saveBox.width).toBeCloseTo(fieldBox.width, 0);
+    await save.click();
     await expect.poll(() => page.evaluate(() => {
       const { helios, AttributeType } = window.__ui;
       const network = helios.network;

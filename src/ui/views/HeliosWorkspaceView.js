@@ -365,7 +365,7 @@ export class HeliosWorkspaceView extends HeliosView {
   renderMeasuresGroup(ui, context) {
     const { signal } = context;
     const stats = this.el(HeliosStatList, { class: 'helios-workspace-view__measures' });
-    const actions = this.el('div', { class: 'helios-workspace-view__actions' },
+    const actions = this.el('div', { class: 'helios-view__actions' },
       ...[...IMPORT_COMMANDS.network, ...IMPORT_COMMANDS.workspace, ...IMPORT_COMMANDS.create]
         .map(([id, label]) => this.#commandButton(id, label, signal)));
     const empty = this.el('div', { class: 'helios-workspace-view__empty' },
@@ -445,7 +445,7 @@ export class HeliosWorkspaceView extends HeliosView {
     }, { signal });
     sync();
     return ui.group({ id: 'session', title: this.t('view.workspace.session') },
-      autosync, status, reason, this.el('div', { class: 'helios-workspace-view__actions' }, syncNow));
+      autosync, status, reason, this.el('div', { class: 'helios-view__actions' }, syncNow));
   }
 
   /**
@@ -502,7 +502,7 @@ export class HeliosWorkspaceView extends HeliosView {
     const buttons = IMPORT_COMMANDS.network.map(([id, label]) => this.#commandButton(id, label, context.signal));
     const formats = this.#formatsText();
     return ui.group({ id: 'network-file', title: this.t('view.workspace.import.networkFile') },
-      this.el('div', { class: 'helios-workspace-view__actions' }, ...buttons),
+      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons),
       formats ? this.el('p', { class: 'helios-workspace-view__note', text: formats }) : null);
   }
 
@@ -515,7 +515,7 @@ export class HeliosWorkspaceView extends HeliosView {
   renderWorkspaceFileGroup(ui, context) {
     const buttons = IMPORT_COMMANDS.workspace.map(([id, label]) => this.#commandButton(id, label, context.signal));
     return ui.group({ id: 'workspace-file', title: this.t('view.workspace.import.workspaceFile') },
-      this.el('div', { class: 'helios-workspace-view__actions' }, ...buttons));
+      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons));
   }
 
   /**
@@ -528,7 +528,7 @@ export class HeliosWorkspaceView extends HeliosView {
   renderCreateGroup(ui, context) {
     const buttons = IMPORT_COMMANDS.create.map(([id, label]) => this.#commandButton(id, label, context.signal));
     return ui.group({ id: 'create', title: this.t('view.workspace.import.create') },
-      this.el('div', { class: 'helios-workspace-view__actions helios-workspace-view__actions--stacked' }, ...buttons));
+      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons));
   }
 
   /**
@@ -632,7 +632,7 @@ export class HeliosWorkspaceView extends HeliosView {
     const fold = ui.more({ title: this.t('view.workspace.diagnostics') },
       this.el('p', { class: 'helios-workspace-view__heading', text: this.t('view.workspace.diagnostics.window') }),
       ...DIAGNOSTIC_ROWS.map(([label], index) => ui.row(this.t(label), outputs[index])),
-      this.el('div', { class: 'helios-workspace-view__actions' }, ui.action(this.t('view.workspace.diagnostics.refresh'), read)));
+      this.el('div', { class: 'helios-view__actions' }, ui.action(this.t('view.workspace.diagnostics.refresh'), read)));
     if (this.#openDiagnostics) {
       fold.open = true;
       // A view on its own draws its tab again in the update that follows `activate`: the wish lasts until then.

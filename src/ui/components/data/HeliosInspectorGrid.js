@@ -57,8 +57,8 @@ const exists = (network, scope, id) => (scope === 'edge' ? network?.hasEdgeIndex
  * changes text and controls, not rows. It draws at most once per frame.
  *
  * With nothing to inspect the grid is one line, "No nodes selected."
- * Children with `slot="empty"` stand under that line; the Inspect view puts
- * nothing there.
+ * Children with `slot="empty"` stand under that line. Children with
+ * `slot="actions"` sit beside the heading when there is an element to inspect.
  *
  * @public
  * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.
@@ -98,6 +98,7 @@ export class HeliosInspectorGrid extends HeliosElement {
   #emptyText = null;
   #emptySlot = null;
   #content = null;
+  #header = null;
   #heading = null;
   #endpoints = null;
   #endpointsLabel = null;
@@ -134,6 +135,7 @@ export class HeliosInspectorGrid extends HeliosElement {
     this.#empty = this.el('div', { class: 'helios-inspector-grid__empty' }, this.#emptyText, this.#emptySlot);
 
     this.#heading = this.el('div', { class: 'helios-inspector-grid__heading', role: 'heading', 'aria-level': '3', attrs: { id: this.uid('heading') } });
+    this.#header = this.el('div', { class: 'helios-inspector-grid__header' }, this.#heading);
     this.#endpointsLabel = this.el('span', { class: 'helios-inspector-grid__endpoints-label' });
     this.#endpointsValue = this.el('span', { class: 'helios-inspector-grid__endpoints-value' });
     this.#endpoints = this.el('div', { class: 'helios-inspector-grid__endpoints' }, this.#endpointsLabel, this.#endpointsValue);
@@ -144,14 +146,11 @@ export class HeliosInspectorGrid extends HeliosElement {
     this.#table = this.el('table', { class: 'helios-inspector-grid__table', attrs: { 'aria-labelledby': this.uid('heading') } },
       this.el('thead', { class: 'helios-inspector-grid__head' }, this.el('tr', { class: 'helios-inspector-grid__head-row' }, ...this.#headCells)),
       this.#body);
-    this.#content = this.el('div', { class: 'helios-inspector-grid__content' }, this.#heading, this.#endpoints, this.#search, this.#table);
+    this.#content = this.el('div', { class: 'helios-inspector-grid__content' }, this.#header, this.#endpoints, this.#search, this.#table);
     this.#content.hidden = true;
 
-    const given = [...this.children];
     this.append(this.#status, this.#error, this.#empty, this.#content);
-    for (const node of given) {
-      if (node.getAttribute('slot') === 'empty') this.#emptySlot.append(node);
-    }
+    this.#adopt();
   }
 
   connected() {
@@ -619,11 +618,12 @@ export class HeliosInspectorGrid extends HeliosElement {
     }
   }
 
-  // Children given to the grid after it was built: those with slot="empty" go to the empty area.
+  // Keep the actions outside the heading so they do not become part of the table's name.
   #adopt() {
     for (const node of [...this.children]) {
       if (node === this.#empty || node === this.#content) continue;
       if (node.getAttribute('slot') === 'empty') this.#emptySlot.append(node);
+      else if (node.getAttribute('slot') === 'actions') this.#header.append(node);
     }
   }
 

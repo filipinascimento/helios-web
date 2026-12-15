@@ -479,6 +479,7 @@ export class HeliosSceneView extends HeliosView {
         toThree.disabled = false;
       }
     });
+    const actions = this.el('div', { class: 'helios-view__actions' }, toThree);
     const fold = ui.more({ name: 'scene.orbit', title: this.t('scene.orbitFold') },
       row('orbit', 'scene.orbit'),
       row('orbitSpeed', 'scene.orbitSpeed'),
@@ -486,10 +487,10 @@ export class HeliosSceneView extends HeliosView {
         props: { options: [{ value: 1, label: this.t('scene.orbit.clockwise') }, { value: -1, label: this.t('scene.orbit.counterclockwise') }] },
       }),
       axis,
-      toThree);
+      actions);
     const sync = () => {
       if (signal.aborted) return;
-      toThree.hidden = this.settings?.get?.(DIMENSION_KEY) === '3d';
+      actions.hidden = this.settings?.get?.(DIMENSION_KEY) === '3d';
     };
     this.watch([DIMENSION_KEY], sync, signal);
     // The globe shows the axis as the viewer sees it: it is told when the camera turned, while the fold is open.

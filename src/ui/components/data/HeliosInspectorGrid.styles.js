@@ -31,7 +31,16 @@ export const inspectorGridStyles = css`
   .helios-inspector-grid__empty-slot:where(:empty) {
     display: none;
   }
+  .helios-inspector-grid__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 8px;
+  }
   .helios-inspector-grid__heading {
+    flex: 1 1 5.5em;
+    min-inline-size: 0;
     font-weight: 600;
     overflow-wrap: anywhere;
   }

@@ -1,17 +1,6 @@
 import { css } from '../core/styles.js';
 
 export const inspectViewStyles = css`
-  /* A line of buttons: they wrap on a narrow panel instead of scrolling it sideways. */
-  .helios-inspect-view__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-block: 4px 2px;
-    min-inline-size: 0;
-  }
-  .helios-inspect-view__actions:where([hidden]) {
-    display: none;
-  }
   .helios-inspect-view__part:where([hidden]) {
     display: none;
   }
@@ -79,7 +68,10 @@ export const inspectViewStyles = css`
     padding-block-start: 6px;
     border-block-start: var(--helios-ui-border-width) solid var(--helios-ui-border);
   }
-  /* What the filter leaves, and "Clear filters" at the end of the row. */
+  /* Keep Clear filters at the end even when the result takes a whole line. */
+  .helios-button:where(.helios-inspect-view__filter-foot > *) {
+    margin-inline-start: auto;
+  }
   .helios-inspect-view__filter-foot {
     display: flex;
     flex-wrap: wrap;

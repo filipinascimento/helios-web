@@ -711,7 +711,7 @@ export class HeliosAnalyzeView extends HeliosView {
     shown.note = note;
     const parts = [this.el('h3', { class: 'helios-analyze-view__result-title', text: this.#methodLabel(method) }), ...nodes, note];
     if (params.output) {
-      const actions = this.el('div', { class: 'helios-analyze-view__actions' });
+      const actions = this.el('div', { class: 'helios-view__actions' });
       for (const channel of method.channels ?? ['color', 'size']) {
         const key = channel === 'color' ? 'view.analyze.mapColor' : channel === 'size' ? 'view.analyze.mapSize' : '';
         if (!key) continue;

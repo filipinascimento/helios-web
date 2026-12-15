@@ -40,8 +40,6 @@ export const channelEditorStyles = css`
     align-items: center;
     gap: 6px;
     padding-block: 4px;
-  }
-  .helios-channel-editor__apply {
     justify-content: flex-end;
   }
   .helios-channel-editor__note {

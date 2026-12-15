@@ -32,12 +32,6 @@ export const analyzeViewStyles = css`
     padding-block: 2px;
     border: 0;
   }
-  .helios-analyze-view__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-block: 4px 2px;
-  }
   .helios-analyze-view__feedback {
     display: block;
     min-block-size: 1.3em;

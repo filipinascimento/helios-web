@@ -1,15 +1,9 @@
 import { css } from '../core/styles.js';
 
 export const workspaceViewStyles = css`
-  .helios-workspace-view__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-block: 4px 2px;
-  }
-  .helios-workspace-view__actions--stacked {
+  .helios-workspace-view__import-actions {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
   }
   .helios-workspace-view__note {
     margin: 4px 0;

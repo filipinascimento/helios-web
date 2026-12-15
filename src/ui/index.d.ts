@@ -8045,8 +8045,8 @@ declare namespace __views_HeliosInspectView {
          * shows an element), "Pick on graph" (in the phone layout), the inspector
          * grid, which follows the selection and the editing state itself (or the
          * view's `editable`) and shows a picked element, and "Select" and
-         * "Deselect" below it. With nothing to inspect the group is one line, the
-         * grid's "No nodes selected.".
+         * "Deselect" beside its heading. With nothing to inspect the group is
+         * one line, the grid's "No nodes selected.".
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -13980,8 +13980,8 @@ declare namespace __components_data_HeliosInspectorGrid {
      * changes text and controls, not rows. It draws at most once per frame.
      *
      * With nothing to inspect the grid is one line, "No nodes selected."
-     * Children with `slot="empty"` stand under that line; the Inspect view puts
-     * nothing there.
+     * Children with `slot="empty"` stand under that line. Children with
+     * `slot="actions"` sit beside the heading when there is an element to inspect.
      *
      * @public
      * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.

@@ -52,7 +52,12 @@ test.describe('layout view', () => {
     const watch = watchPage(page);
     const panel = await openLayout(page);
     expect((await engine(page))[0]).toBe('static');
-    await panel.getByRole('button', { name: 'Run force layout' }).click();
+    const run = panel.getByRole('button', { name: 'Run force layout' });
+    const startBox = await panel.getByRole('combobox', { name: 'Start positions' }).boundingBox();
+    const runBox = await run.boundingBox();
+    expect(runBox.x).toBeCloseTo(startBox.x, 0);
+    expect(runBox.width).toBeCloseTo(startBox.width, 0);
+    await run.click();
     await expect(panel.locator('.helios-layout-monitor')).toHaveAttribute('data-state', 'running');
     await expect(panel.getByRole('button', { name: 'Run force layout' })).toHaveCount(0);
     expect(await engine(page)).toEqual(['gpu-force', 'running']);

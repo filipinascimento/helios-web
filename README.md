@@ -110,6 +110,10 @@ The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappin
 share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.
 
+The [Inspector grid](docs/ui/spec/09_data_and_charts.md#8-heliosinspectorgrid)
+accepts controls with `slot="actions"` beside the selection heading. The
+built-in Inspector uses this space for Select and Deselect.
+
 Numeric filters, selection rules and mapping domains share an
 [interactive histogram](docs/ui/spec/03_controls.md#11-heliosinterval).
 Drag across the bars to set a range, drag either boundary to adjust it, or

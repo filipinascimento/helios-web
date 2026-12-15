@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- The Inspector aligns Edit network with the table and places Deselect beside the selection count. Panel actions now align with their fields or the right edge, and Workspace import buttons fill the row.
+
 - Network data keeps the Attributes table full width in every dock. The eye beside Scope shows or hides internal attributes.
 
 - Filters, selection rules and mapping domains now share a histogram with draggable boundaries, aligned slider markers and compact fields. The options button changes the bin count and axis scale. Index distributions include active IDs.

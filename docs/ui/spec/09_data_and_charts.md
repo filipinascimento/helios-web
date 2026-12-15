@@ -430,7 +430,7 @@ The attributes of the selected element, or of several, with editing.
 
 ### Anatomy
 
-A heading ("Node 12", "Edge 40", or "3 selected nodes"); for one edge a row "Endpoints" with the source and the target; a search field "Find attribute" when there are more than five attributes; then a table with the columns Attribute, Type and Value.
+The heading ("Node 12", "Edge 40", or "3 selected nodes") shares a row with controls supplied through `slot="actions"`. The controls align to the end and can wrap below the heading. The heading alone names the table. A single edge shows its source and target in the Endpoints row. Find attribute appears above the table when there are more than five attributes. The table has columns for Attribute, Type and Value.
 
 ### Properties
 

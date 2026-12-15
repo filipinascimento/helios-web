@@ -76,6 +76,8 @@ The class behind every built-in panel's content. A panel creates one view elemen
 
 `ui` is the settings builder of [04, section 9](04_settings.md): `ui.group`, `ui.setting`, `ui.row`, `ui.more`, `ui.action`, `ui.columns`, `ui.part`.
 
+Standalone panel actions align to the end of the row, including when they wrap. Actions that submit fields use the control column so their edges match the fields above. Workspace import buttons fill their rows.
+
 ### Groups have ids
 
 Every group a built-in view draws has an id, unique within its tab. The builder takes it with the title, `ui.group({ id: 'shading', title: 'Shading' }, ...children)`; a group made with a plain title gets the title in kebab case ("Network summary" gives `network-summary`), and `ui.part(id, title, ...)` uses the section id. The id is the group element's `groupId` property and `group-id` attribute ([04, section 5](04_settings.md#5-heliossettinggroup)). It is public API: `ui.panels.extend(panelId, { tab, before, after })` places a host's group beside it, `ui.panels.configure(panelId, { hiddenGroups })` hides it, and a section that opens as a panel is the group whose id is the section's id. Each view below lists its group ids.
@@ -327,7 +329,8 @@ Working with elements: looking at one, selecting many, hiding some, and how the 
 | --- | --- | --- | --- | --- | --- | --- |
 | (`scope`) | Nodes / Edges | segmented, shown when both nodes and edges are selected | UI state `inspect.scope` | Nodes | `inspect.scope` | Bound |
 | (`grid`) | | [`HeliosInspectorGrid`](09_data_and_charts.md#8-heliosinspectorgrid) | the selection | | | Bound |
-| (`grid`) | Deselect | button, below the grid | `selection.clearSelection()` | | | Bound |
+| (`grid`) | Edit network | label at the start, switch at the end of the row above the grid | `editing.enabled` | | | Bound |
+| (`grid`) | Deselect | text button at the end of the selection heading | `selection.clearSelection()` | | | Bound |
 
 Rules: with nothing picked and nothing selected the tab is one line, the grid's "No nodes selected.": no button, and no "Edit network" (the switch is shown with the element it makes editable; the same setting is "Editable network" of Network data). The grid follows the selection and the editing state itself. An attribute's name in the grid opens it in the Attributes tab of Network data.
 

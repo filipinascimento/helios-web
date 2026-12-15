@@ -74,6 +74,7 @@ export const assignmentTableStyles = css`
   .helios-assignment-table__actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 6px;
     padding-block: 4px;
   }

@@ -606,7 +606,7 @@ export class HeliosExportView extends HeliosView {
     }, { once: true });
     this.#syncDocumentName();
     return ui.group({ id: 'workspace', title: this.t('view.export.workspace.group') },
-      title, text, this.el('div', { class: 'helios-export-view__actions' }, button), status);
+      title, text, this.el('div', { class: 'helios-view__actions' }, button), status);
   }
 
   /**

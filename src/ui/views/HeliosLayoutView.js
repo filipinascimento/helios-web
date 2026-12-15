@@ -147,9 +147,7 @@ export class HeliosLayoutView extends HeliosView {
     } else {
       const run = this.el(HeliosButton, { label: this.t('layout.runForce'), icon: 'play' });
       run.addEventListener('click', () => this.runForceLayout());
-      // From the start of the line and as wide as its text: the button is not the control of a label, and
-      // the element around it is what the line stretches.
-      children.push(ui.row('', this.el('span', {}, run), { layout: 'bare' }));
+      children.push(this.el('div', { class: 'helios-view__submit' }, run));
     }
     return ui.group({ id: 'position', title: this.t('layout.position') }, ...children);
   }
