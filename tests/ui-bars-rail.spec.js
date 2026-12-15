@@ -1060,4 +1060,59 @@ test.describe('navigation rail under forced colours', () => {
     expect(plain.map(([, color]) => color)).not.toContain(forced.system.Canvas);
     watch.assertClean();
   });
+
+  test('theme-14: in forced colours the panel in focus is filled with Highlight, and an open one has a bar of Highlight along the edge the rail stands at', async ({ page }) => {
+    const watch = watchPage(page);
+    const read = () => page.evaluate(() => {
+      const items = [...document.querySelectorAll('.helios-navigation-rail__item')].filter((item) => item.checkVisibility());
+      const current = items.find((item) => item.getAttribute('aria-current') === 'true');
+      // A system colour depends on the colour scheme of the element that uses it: the probe stands beside the item.
+      const probe = document.createElement('span');
+      probe.style.position = 'absolute';
+      current.parentElement.append(probe);
+      const system = {};
+      for (const name of ['Highlight', 'HighlightText', 'Canvas']) {
+        probe.style.color = name;
+        system[name] = getComputedStyle(probe).color;
+      }
+      probe.remove();
+      const open = items.find((item) => item.hasAttribute('data-open'));
+      const other = items.find((item) => !item.hasAttribute('data-open') && item.getAttribute('aria-current') !== 'true');
+      // The bar of an item: what its ::before draws, or null when it draws nothing.
+      const bar = (item) => {
+        const style = getComputedStyle(item, '::before');
+        return style.content === 'none' ? null : { fill: style.backgroundColor, inline: parseFloat(style.inlineSize), block: parseFloat(style.blockSize), position: style.position };
+      };
+      const box = open.getBoundingClientRect();
+      return {
+        system,
+        current: [getComputedStyle(current).backgroundColor, getComputedStyle(current).color, getComputedStyle(current.querySelector('.helios-navigation-rail__item-icon')).color],
+        open: bar(open),
+        other: bar(other),
+        box: [box.width, box.height],
+      };
+    });
+    for (const [state, along] of [['default', 'block'], ['strip', 'inline']]) {
+      await page.emulateMedia({ forcedColors: 'none' });
+      await openGallery(page, { component: 'navigation-rail', state });
+      const plain = await read();
+      // Without forced colours the line of an open item is a shadow: nothing else is drawn.
+      expect(plain.open, state).toBeNull();
+      expect(plain.current[0], state).not.toBe(plain.system.Highlight);
+      await page.emulateMedia({ forcedColors: 'active' });
+      const forced = await read();
+      expect(forced.system.Highlight, state).not.toBe(forced.system.Canvas);
+      expect(forced.current, state).toEqual([forced.system.Highlight, forced.system.HighlightText, forced.system.HighlightText]);
+      // The bar is 3 pixels thick, runs along the item inside its boundary, and takes no room.
+      expect(forced.open?.fill, state).toBe(forced.system.Highlight);
+      expect(forced.open.position, state).toBe('absolute');
+      const [thick, long] = along === 'block' ? [forced.open.inline, forced.open.block] : [forced.open.block, forced.open.inline];
+      expect(thick, state).toBe(3);
+      expect(long, state).toBeCloseTo((along === 'block' ? forced.box[1] - 8 : forced.box[0] - 10), 1);
+      expect(forced.box, state).toEqual(plain.box);
+      // An item that is neither in focus nor open has no bar.
+      expect(forced.other, state).toBeNull();
+    }
+    watch.assertClean();
+  });
 });

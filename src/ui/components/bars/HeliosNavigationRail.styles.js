@@ -394,6 +394,35 @@ export const navigationRailStyles = css`
       outline: 1px solid ButtonBorder;
       outline-offset: -1px;
     }
+    /* Which panel is in focus and which are open too. The fill of the one in focus would be the colour of the page,
+       and the line of an open one is a shadow, which is not drawn: the one in focus is filled with Highlight, and an
+       open one has a bar of Highlight, 3 pixels, along the edge the rail stands at, inside its boundary. */
+    .helios-navigation-rail__item:where([aria-current="true"]) {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+    .helios-navigation-rail__item-icon:where([aria-current="true"] *) {
+      color: HighlightText;
+      filter: none;
+    }
+    .helios-navigation-rail__item:where([data-open]) {
+      position: relative;
+    }
+    .helios-navigation-rail__item:where([data-open])::before {
+      content: '';
+      position: absolute;
+      inset-block: 4px;
+      inset-inline-start: 4px;
+      inline-size: 3px;
+      background: Highlight;
+    }
+    .helios-navigation-rail__item:where([data-open]):where([data-orientation="horizontal"] *)::before {
+      inset-block: 5px auto;
+      inset-inline: 5px;
+      inline-size: auto;
+      block-size: 3px;
+    }
     .helios-navigation-rail__arrange:where([data-orientation="horizontal"] *),
     .helios-navigation-rail__status:where([data-orientation="horizontal"] *) {
       border-inline-start-color: Canvas;

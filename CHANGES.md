@@ -2,6 +2,7 @@
 
 ## 0.13.0
 
+- Forced colours: the navigation rail shows which panel is in focus (filled with `Highlight`) and which are open too (a bar of `Highlight` along the rail's edge); both marks were a fill and a shadow that forced colours do not draw. The dot before an attribute's name keeps the attribute's colour there.
 - Legends: a legend with a title is a group of that name for assistive technology (`role="group"` and `aria-label` on `g.helios-legend`), and the outline copy of each legend text is `aria-hidden`. A screen reader heard every text of a legend twice, as loose text of the page. The same two attributes are in an exported SVG; nothing is drawn differently.
 - `helios-segmented`: options that do not fit in one row take more rows, each row as wide as the control, with a line between rows, instead of breaking a word ("O/ff", "Au/to" in Mapping & style at 200 % zoom). A word is broken only where one option alone is wider than the control. The lines between options are now their outlines, drawn in a gap of one border width, and the control clips them at its rounded border: an option's box no longer holds a border at its start, so every option but the first is one pixel narrower and starts one pixel later; the control's own size in one row is unchanged.
 - Controls bound to a key: when a store rejects a change and then rejects the write that goes back as well, the second failure is no longer left as an unhandled rejection. `helios-error` still reports the first failure, once, and the control shows what the store holds.

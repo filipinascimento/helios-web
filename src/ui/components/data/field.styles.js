@@ -17,4 +17,12 @@ export const fieldStyles = css`
     background: var(--helios-ui-field-color, currentColor);
     vertical-align: middle;
   }
+  /* The colour of an attribute is data, as the colour of its cable is: forced colours keep it. A name without a
+     colour of its own has a dot in the colour of the text there. */
+  @media (forced-colors: active) {
+    .helios-field::before {
+      forced-color-adjust: none;
+      background: var(--helios-ui-field-color, CanvasText);
+    }
+  }
 `;

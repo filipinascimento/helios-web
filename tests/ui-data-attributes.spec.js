@@ -1,6 +1,7 @@
 // The attribute picker and the attribute list over a real network:
 // docs/ui/spec/09_data_and_charts.md, sections 5 to 7 (data-picker-01..03, data-list-01..04, data-attr-04).
 import { test, expect } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { expectForcedBoundaries, openGallery, watchPage } from './ui-helpers.js';
 
 // A Helios instance whose network has attributes of several types in the three scopes.
@@ -460,5 +461,26 @@ test.describe('attribute list under forced colours', () => {
     });
     expect(widest.cut).toBe(true);
     expect(widest.end).toBeCloseTo(widest.padding - 3, 1);
+  });
+
+  test('theme-14: the dot before the name of an attribute keeps the colour of the attribute', async ({ page }) => {
+    await openGallery(page, { component: 'attribute-list', state: 'default' });
+    const names = '.helios-attribute-list__name.helios-field';
+    const dots = () => page.evaluate((names) => [...document.querySelectorAll(names)].map((name) => getComputedStyle(name, '::before').backgroundColor), names);
+    // How many pixels of the start of the first name have exactly the colour of its dot.
+    const drawn = async (color) => {
+      const [r, g, b] = color.match(/\d+/g).map(Number);
+      const box = await page.locator(names).first().boundingBox();
+      const png = PNG.sync.read(await page.screenshot({ clip: { x: box.x, y: box.y, width: 16, height: box.height }, scale: 'css' }));
+      let count = 0;
+      for (let i = 0; i < png.data.length; i += 4) if (png.data[i] === r && png.data[i + 1] === g && png.data[i + 2] === b) count += 1;
+      return count;
+    };
+    const before = await dots();
+    expect(new Set(before).size).toBeGreaterThan(1);
+    expect(await drawn(before[0])).toBeGreaterThanOrEqual(9);
+    await page.emulateMedia({ forcedColors: 'active' });
+    expect(await dots()).toEqual(before);
+    expect(await drawn(before[0])).toBeGreaterThanOrEqual(9);
   });
 });
