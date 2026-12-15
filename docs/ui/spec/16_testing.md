@@ -28,7 +28,7 @@ The specifications hold 792 numbered checks. This file does not repeat them. It 
 
 ---
 
-> **As built, 2026-12-15: the suite is smaller than this file plans.** The owner asked for a suite of a manageable size after a complete run had grown to about 6,900 test runs. The interface browser specs now hold about 280 tests and run on Chromium by default; the specs that walked the accessibility tree, the spec generated from the view tables (6.1) and the coverage of check ids (3 and 6.5) are deleted, with the unit tests and scripts that enforced them. **A check id in files 02 to 15 describes a behaviour; it no longer means a test with that id exists.** A change adds a few focused tests, on Chromium, and runs the spec files it touches and `npm test`; the complete matrix is run only when the owner asks. The row "The size of the test suite" of [18](18_as_built.md) has the details.
+> **As built, 2026-12-15: the suite is smaller than this file plans.** The owner asked for a suite of a manageable size after a complete run had grown to about 6,900 test runs. The interface browser specs now hold 293 tests (1,247 before) and run on Chromium by default; the specs that walked the accessibility tree, the spec generated from the view tables (6.1) and the coverage of check ids (3 and 6.5) are deleted, with the unit tests and scripts that enforced them. **A check id in files 02 to 15 describes a behaviour; it no longer means a test with that id exists.** A change adds a few focused tests, on Chromium, and runs the spec files it touches and `npm test`; the complete matrix is run only when the owner asks. The rows "The size of the test suite" and "What the cut left without a browser test" of [18](18_as_built.md) have the details.
 
 ## 1. Kinds of test
 
