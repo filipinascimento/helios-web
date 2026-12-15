@@ -179,6 +179,24 @@ export const dataViewStyles = css`
   .helios-data-view__open-analyze:where([hidden]) {
     display: none;
   }
+  /* A compact toolbar above the full-width attribute list, including in row docks. */
+  .helios-data-view__field-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 16em) auto;
+    justify-content: start;
+    align-items: center;
+    gap: 5px;
+    margin-block-end: 6px;
+    --helios-ui-label-col: auto;
+    --helios-ui-label-gap: 8px;
+  }
+  .helios-setting-group:where(.helios-data-view__field-tools > *) {
+    padding: 0;
+  }
+  .helios-setting-group__body:where(.helios-data-view__field-tools > * > *) {
+    display: flex;
+    container-type: normal;
+  }
   /* A table tab is the table alone: the body of the panel gives it all its height, and the table scrolls by itself. */
   .helios-panel__body:where(:has(> .helios-data-view__table)) {
     block-size: 100%;

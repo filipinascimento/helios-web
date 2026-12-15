@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Network data keeps the Attributes table full width in every dock. The eye beside Scope shows or hides internal attributes.
+
 - Filters, selection rules and mapping domains now share a histogram with draggable boundaries, aligned slider markers and compact fields. The options button changes the bin count and axis scale. Index distributions include active IDs.
 - Numeric fields use scientific notation for very small and very large values. Full-range filters keep both endpoints at their original precision.
 

@@ -147,8 +147,7 @@ test.describe('docs main app network io', () => {
     await expect(table).toContainText('Boolean');
     await expect(table).not.toContainText('_hidden_flag');
 
-    await dataPanel.getByText('Internal & system').click();
-    await dataPanel.getByRole('switch', { name: 'Internal attributes' }).click();
+    await dataPanel.getByRole('button', { name: 'Show internal attributes' }).click();
     await expect(table).toContainText('_hidden_flag');
   });
 

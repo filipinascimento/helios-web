@@ -2601,14 +2601,12 @@ declare namespace __core_strings_en {
         'view.data.metrics.showAttribute': "Show {attribute} in Attributes";
         'view.data.editable': "Editable network";
         'view.data.inspectSelection': "Inspect selection";
-        'view.data.attributes': "Attributes";
         'view.data.scope': "Scope";
         'view.data.scope.all': "All";
         'view.data.scope.node': "Node";
         'view.data.scope.edge': "Edge";
         'view.data.scope.network': "Network";
-        'view.data.internalFold': "Internal & system";
-        'view.data.internal': "Internal attributes";
+        'view.data.internal': "Show internal attributes";
         'view.data.mapNode': "Map to node color";
         'view.data.mapEdge': "Map to edge color";
         'view.data.map.network': "Network attributes cannot drive a color.";
@@ -7869,7 +7867,7 @@ declare namespace __views_HeliosDataView {
          */
         renderFieldsTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
-         * The group `attributes`: the Scope select and the attribute list, whose
+         * The group `attributes`: Scope, the visibility button and the list, whose
          * details (the group `field`) end with "Map to node color" or "Map to edge
          * color".
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
@@ -7878,8 +7876,8 @@ declare namespace __views_HeliosDataView {
          */
         renderAttributesGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `internal`: a fold with the switch that lists the attributes
-         * the engine keeps for itself.
+         * The group `internal` sits beside Scope. Its eye button includes or
+         * hides internal attributes for all scopes in this tab.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}

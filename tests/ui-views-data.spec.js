@@ -97,6 +97,40 @@ test.describe('data view', () => {
     watch.assertClean();
   });
 
+  test('Attributes uses one full-width list and an eye beside Scope in a bottom dock', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page, { width: 1400, open: { place: 'bottom', pin: true, tab: 'fields' } });
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      helios.network.defineNodeAttribute('_private', AttributeType.Float, 1);
+    });
+    const table = panel.getByRole('table', { name: 'Attributes', exact: true });
+    const scope = panel.getByRole('combobox', { name: 'Scope' });
+    const eye = panel.getByRole('button', { name: 'Show internal attributes' });
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    await expect(table).not.toContainText('_private');
+    const box = await scope.boundingBox();
+    const icon = await eye.boundingBox();
+    expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThan(2);
+    expect(icon.x - box.x - box.width).toBeLessThan(10);
+    expect((await table.boundingBox()).width).toBeGreaterThan((await panel.boundingBox()).width * 0.9);
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    await expect(table).toContainText('_private');
+    await scope.selectOption({ label: 'Edge' });
+    await expect(table).not.toContainText('_private');
+    await panel.getByRole('tab', { name: 'Nodes' }).click();
+    await panel.getByRole('tab', { name: 'Attributes' }).click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    await expect(scope).toHaveValue('Edge');
+    await scope.selectOption({ label: 'Node' });
+    await expect(table).toContainText('_private');
+    await eye.press('Space');
+    await expect(table).not.toContainText('_private');
+    expect(await state(page, 'data.fields.hidden')).toBe(false);
+    watch.assertClean();
+  });
+
   test('views-data-06: "Map to node color" on a Category attribute sets the node colour channel and opens Mapping & style', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openData(page, { open: { tab: 'fields' } });

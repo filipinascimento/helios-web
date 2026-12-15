@@ -54,7 +54,7 @@ const selectedOnlyKey = (scope) => `data.${scope}.selectedOnly`;
 
 /**
  * The state of the interface the view keeps for the session: the search of
- * each table, and the scope, the chosen attribute and the internal switch of
+ * each table, and the scope, the chosen attribute and the internal visibility toggle of
  * the Attributes tab. Registered by the view, owned by its panel.
  */
 const UI_STATE = Object.freeze({
@@ -117,7 +117,7 @@ export class HeliosDataView extends HeliosView {
   static tabs = { network: 'Network', nodes: 'Nodes', edges: 'Edges', fields: 'Attributes' };
   static tabIcons = { network: 'network', nodes: 'nodes', edges: 'edges', fields: 'attributes' };
   static openTab = 'network';
-  static columns = { fields: true };
+  static columns = { fields: false };
   static width = 390;
   static requires = ['network'];
   static order = 20;
@@ -358,11 +358,11 @@ export class HeliosDataView extends HeliosView {
       this.#write(FIELDS_SCOPE, 'all');
       this.#write(FIELDS_ACTIVE, `${wanted.scope}.${wanted.name}`);
     }
-    return [this.renderAttributesGroup(ui, context), this.renderInternalGroup(ui, context)];
+    return [this.renderAttributesGroup(ui, context)];
   }
 
   /**
-   * The group `attributes`: the Scope select and the attribute list, whose
+   * The group `attributes`: Scope, the visibility button and the list, whose
    * details (the group `field`) end with "Map to node color" or "Map to edge
    * color".
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
@@ -406,21 +406,26 @@ export class HeliosDataView extends HeliosView {
       const attribute = list.activeAttribute;
       if (!map.blocked && attribute) this.mapToColor(attribute);
     }, { signal });
-    return ui.group({ id: 'attributes', title: this.t('view.data.attributes') }, scope, list);
+    const tools = this.el('div', { class: 'helios-data-view__field-tools' }, scope, this.renderInternalGroup(ui, context));
+    return ui.group({ id: 'attributes', title: '' }, tools, list);
   }
 
   /**
-   * The group `internal`: a fold with the switch that lists the attributes
-   * the engine keeps for itself.
+   * The group `internal` sits beside Scope. Its eye button includes or
+   * hides internal attributes for all scopes in this tab.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
    */
-  // eslint-disable-next-line no-unused-vars
   renderInternalGroup(ui, context) {
-    return ui.group({ id: 'internal', title: '' },
-      ui.more({ name: 'data.internal', title: this.t('view.data.internalFold') },
-        ui.setting(FIELDS_HIDDEN, { label: this.t('view.data.internal') })));
+    const { signal } = context;
+    const visibility = this.el(HeliosIconButton, {
+      icon: 'eye', size: 'control', label: this.t('view.data.internal'),
+      pressed: this.settings?.get?.(FIELDS_HIDDEN) === true,
+    });
+    this.listen(visibility, 'helios-press', ({ detail }) => this.#write(FIELDS_HIDDEN, detail.pressed), { signal });
+    this.watch([FIELDS_HIDDEN], (get) => { visibility.pressed = get(FIELDS_HIDDEN) === true; }, signal);
+    return ui.group({ id: 'internal', title: '' }, visibility);
   }
 
   /**

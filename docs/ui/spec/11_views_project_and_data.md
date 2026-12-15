@@ -272,7 +272,7 @@ In a row dock the table is the whole panel and scrolls by itself; the tab has no
 
 ### Tab: Attributes (`fields`)
 
-Columns in a row dock.
+The table spans the panel in every dock. The eye button beside Scope toggles internal attributes for this tab and stays pressed across tab changes. Its tooltip and accessible name are "Show internal attributes".
 
 | Group (id) | Label | Control | State key | Default | Options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -280,7 +280,7 @@ Columns in a row dock.
 | Attributes | (list) | [`HeliosAttributeList`](09_data_and_charts.md#7-heliosattributelist) | UI state `data.fields.active` | the first | | `data.fields.active` | Bound |
 | {name} (`field`) | Scope, Type, Dimensions, the sample | part of the list | | | | | Bound |
 | {name} | Map to node color (or edge) | button | | | | | Bound |
-| Internal (`internal`), a fold "Internal & system" | Internal attributes | switch | UI state `data.fields.hidden` | `false` | | `data.fields.hidden` | Bound |
+| Attributes (`internal`) | Show internal attributes | eye toggle | UI state `data.fields.hidden` | `false` | | `data.fields.hidden` | Bound |
 
 Rules:
 
