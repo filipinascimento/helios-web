@@ -12,7 +12,8 @@
 import { readColor, writeColor } from '../components/controls/color.js';
 import { listAttributes } from '../components/data/attributes.js';
 import { HeliosInspectorGrid } from '../components/data/HeliosInspectorGrid.js';
-import { HeliosRuleBuilder } from '../components/data/HeliosRuleBuilder.js';
+import { HeliosRuleList } from '../components/data/HeliosRuleList.js';
+import { ruleState } from '../components/data/rules.js';
 import { frameThrottle } from '../core/timing.js';
 import { inspectViewStyles } from './HeliosInspectView.styles.js';
 import { HeliosView } from './HeliosView.js';
@@ -99,6 +100,15 @@ const NEUTRAL_MUL = Object.freeze([1, 1, 1, 1]);
 const NEUTRAL_ADD = Object.freeze([0, 0, 0, 0]);
 
 const DIRECTIONS = Object.freeze(['both', 'incoming', 'outgoing']);
+// Where the slider of "Minimum component size" ends. The field beside it takes any size.
+const COMPONENT_SLIDER_MAX = 10;
+// Whether two lists hold the same rules: each rule compared by what a card shows of it, in any order.
+const ruleMark = (rule) => `${rule?.scope === 'edge' ? 'edge' : 'node'}:${JSON.stringify(ruleState(rule))}`;
+const sameRuleSet = (a, b) => {
+  if (a.length !== b.length) return false;
+  const marks = new Set(a.map(ruleMark));
+  return b.every((rule) => marks.has(ruleMark(rule)));
+};
 const TARGETS = Object.freeze([['render', 'view.inspect.target.render'], ['render+layout', 'view.inspect.target.renderLayout']]);
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -353,7 +363,7 @@ export class HeliosInspectView extends HeliosView {
     // An attribute's name opens it in the Attributes tab of Network data.
     this.listen(grid, 'helios-attribute-activate', (event) => {
       const { scope, name } = event.detail ?? {};
-      if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', params: { attribute: { scope, name } } });
+      if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', keep: true, params: { attribute: { scope, name } } });
     }, { signal });
     const group = ui.group({ id: 'grid', title: '' }, editingPlace, top, grid, actions);
     const picking = this.#followPicks({ grid, group, top, select, deselect, actions, editingPlace }, context);
@@ -420,9 +430,11 @@ export class HeliosInspectView extends HeliosView {
   }
 
   /**
-   * The group `match`: a rule builder over the node attributes, "Replace" and
-   * "Add matches", and the fold "Selection updates" with "Replace on change".
-   * The builder's state is kept under `selection.node.rule`.
+   * The group `match`: the rules over the node attributes, one card per rule
+   * (it starts with "No rules." and a list "Add rule…"), "Replace" and "Add
+   * matches", which select the nodes that match every rule, and the fold
+   * "Selection updates" with "Replace on change". The cards and their state
+   * are kept under `selection.node.rule`.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -430,30 +442,35 @@ export class HeliosInspectView extends HeliosView {
   renderMatchGroup(ui, context) {
     const { signal } = context;
     this.#ensureState(ui);
-    const builder = this.el(HeliosRuleBuilder, { class: 'helios-inspect-view__builder', scope: 'node', keyPrefix: SELECTION_RULE });
+    const list = this.el(HeliosRuleList, {
+      class: 'helios-inspect-view__rule-list',
+      scope: 'node',
+      keyPrefix: SELECTION_RULE,
+      addLabel: this.t('view.inspect.addRule'),
+      emptyText: this.t('view.inspect.noRules'),
+    });
     const apply = (mode) => {
-      const rule = builder.read();
+      const rules = list.read();
       const selection = this.#selection();
-      if (!rule || !selection) return;
-      selection.applyNodeSelectionQuery([rule], mode);
+      if (!rules.length || !selection) return;
+      selection.applyNodeSelectionQuery(rules, mode);
     };
     const replace = ui.action(this.t('view.inspect.replace'), () => { if (!replace.blocked) apply('replace'); });
     const add = ui.action(this.t('view.inspect.addMatches'), () => { if (!add.blocked) apply('add'); });
-    const sync = (rule) => {
-      const incomplete = !rule || !this.#selection();
+    const sync = (rules) => {
+      const incomplete = !rules.length || !this.#selection();
       if (replace.disabled !== incomplete) replace.disabled = incomplete;
       if (add.disabled !== incomplete) add.disabled = incomplete;
     };
-    this.listen(builder, 'helios-rule-change', (event) => {
-      const rule = event.detail?.rule ?? null;
-      sync(rule);
-      // Replace on change: a change inside the builder applies the rule as a replacement.
-      if (rule && this.settings?.get?.(SELECTION_AUTO) === true) apply('replace');
+    this.listen(list, 'helios-rules-change', (event) => {
+      const rules = event.detail?.rules ?? [];
+      sync(rules);
+      // Replace on change: a change inside a card applies the rules as a replacement.
+      if (rules.length && this.settings?.get?.(SELECTION_AUTO) === true) apply('replace');
     }, { signal });
-    sync(builder.rule);
-    builder.updateComplete.then(() => { if (!signal.aborted) sync(builder.rule); });
+    sync(list.rules);
     return ui.group({ id: 'match', title: this.t('view.inspect.match') },
-      builder,
+      list,
       this.el('div', { class: 'helios-inspect-view__actions' }, replace, add),
       ui.more({ name: 'inspect.selection.updates', title: this.t('view.inspect.updates') },
         ui.row(this.t('view.inspect.auto'), ui.toggle(SELECTION_AUTO, false))));
@@ -542,13 +559,19 @@ export class HeliosInspectView extends HeliosView {
   }
 
   /**
-   * The group `filters`, which is also the section that opens as a panel:
-   * Nodes or Edges and the Enabled switch, what the filter leaves ("Filter
-   * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status), the active
-   * rules of that scope, a rule builder and "Add filter", and the fold
-   * "Filter scope & components". Each scope keeps its own builder state,
-   * under `filter.<scope>.rule`; the list and the status follow the filter
-   * behavior.
+   * The group `filters`, which is also the section that opens as a panel.
+   * At the top Nodes or Edges and, at the end of the row, the list "Add
+   * filter…". Under it the filters of that scope, one card each, as wide as
+   * the panel (`HeliosRuleList`); "No filters." while there is none. A
+   * filter is applied as its card changes and removed with its card. At the
+   * bottom: "Apply to" (drawing only, or drawing and layout), "Minimum
+   * component size" (a slider and a field), what the filter leaves ("Filter
+   * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status) and "Clear
+   * filters".
+   *
+   * Each scope keeps its cards and their state under `filter.<scope>.rule`.
+   * The cards follow the filter behavior: a filter set from code or loaded
+   * with a session gets its cards.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -559,117 +582,104 @@ export class HeliosInspectView extends HeliosView {
     const settings = this.settings;
     const scopeOf = () => this.#scope(settings?.get?.(FILTER_SCOPE));
     const choice = ui.segment(FILTER_SCOPE, SCOPES.map((scope) => [scope, this.t(`view.inspect.scope.${scope}`)]), 'node');
-    const enabled = ui.setting(FILTER_ENABLED, { label: this.t('view.inspect.enabled'), layout: 'spread' });
-    const top = this.el('div', { class: 'helios-inspect-view__filter-top' }, ui.row(this.t('view.inspect.filterScope'), choice, { layout: 'bare' }), enabled);
-    // What the filter leaves. A status: a screen reader hears the result of a switch or of a rule, not only
-    // the new state of the control that was pressed.
+    // One list of cards per scope; the one of the other scope is hidden and keeps its filters.
+    const lists = Object.fromEntries(SCOPES.map((scope) => [scope, this.el(HeliosRuleList, {
+      class: 'helios-inspect-view__rule-list',
+      scope,
+      keyPrefix: filterRuleKey(scope),
+      addLabel: this.t('view.inspect.addFilter'),
+      emptyText: this.t('view.inspect.noFilters'),
+    })]));
+    const adders = SCOPES.map((scope) => lists[scope].addElement);
+    const top = this.el('div', { class: 'helios-inspect-view__filter-top' }, ui.row(this.t('view.inspect.filterScope'), choice, { layout: 'bare' }), ...adders);
+    const showScope = () => {
+      const shown = scopeOf();
+      for (const scope of SCOPES) {
+        const hidden = scope !== shown;
+        if (lists[scope].hidden !== hidden) lists[scope].hidden = hidden;
+        if (lists[scope].addElement.hidden !== hidden) lists[scope].addElement.hidden = hidden;
+      }
+    };
+    showScope();
+    this.watch([FILTER_SCOPE], showScope, signal);
+
+    // The cards and the filter behavior. A change a person makes in a card is applied; until then the cards
+    // show the filter the engine has (set from code, or loaded with a session), and a card left over from
+    // before is not applied by being drawn.
+    let touched = false;
+    const touch = () => { touched = true; };
+    for (const scope of SCOPES) {
+      for (const type of ['pointerdown', 'keydown', 'change']) {
+        this.listen(lists[scope], type, touch, { signal, capture: true });
+        this.listen(lists[scope].addElement, type, touch, { signal, capture: true });
+      }
+    }
+    const held = () => Object.fromEntries(SCOPES.map((scope) => [scope, this.#filterRules().filter((rule) => this.#scope(rule?.scope) === scope)]));
+    const adopt = () => {
+      const rules = held();
+      for (const scope of SCOPES) lists[scope].setRules(rules[scope]);
+    };
+    const settle = frameThrottle(() => {
+      if (signal.aborted || !this.#filters()) return;
+      const rules = held();
+      const wanted = SCOPES.flatMap((scope) => lists[scope].rules);
+      if (sameRuleSet(wanted, [...rules.node, ...rules.edge])) return;
+      if (touched) this.#replaceFilterRules(wanted);
+      else adopt();
+    });
+    signal.addEventListener('abort', () => settle.cancel(), { once: true });
+    for (const scope of SCOPES) this.listen(lists[scope], 'helios-rules-change', settle, { signal });
+    // A change of the filter that did not come from the cards: the cards follow.
+    this.watch([FILTER_RULES], () => {
+      const rules = held();
+      if (!sameRuleSet(SCOPES.flatMap((scope) => lists[scope].rules), [...rules.node, ...rules.edge])) adopt();
+    }, signal);
+    Promise.all(SCOPES.map((scope) => lists[scope].updateComplete)).then(() => { if (!signal.aborted) adopt(); });
+
+    const target = ui.setting(`${FILTERS}scope`, {
+      label: this.t('view.inspect.applyTo'),
+      control: 'segmented',
+      layout: 'stacked',
+      props: { options: TARGETS.map(([value, label]) => ({ value, label: this.t(label) })) },
+    });
+    // A slider over the sizes most used, and a field that takes any size.
+    const minimum = ui.setting(`${FILTERS}minComponentSize`, {
+      label: this.t('view.inspect.minComponent'),
+      control: 'value',
+      layout: 'stacked',
+      props: { min: 1, softMin: 1, softMax: COMPONENT_SLIDER_MAX, step: 1, integer: true },
+    });
+
+    // What the filter leaves. A status: a screen reader hears the result of a rule, not only the new state of
+    // the control that was moved.
     const result = this.el('p', { class: 'helios-inspect-view__filter-result', attrs: { role: 'status' } });
+    const clear = ui.action(this.t('view.inspect.clearFilters'), () => {
+      if (clear.blocked) return;
+      for (const scope of SCOPES) lists[scope].clearRules();
+      this.#filters()?.clear?.();
+    });
     const syncResult = () => {
       const text = this.#filterResult();
       if (result.textContent !== text) result.textContent = text;
       if (result.hidden !== (text === '')) result.hidden = text === '';
+      const nothing = !this.#filters() || (settings?.get?.(FILTER_ENABLED) !== true && SCOPES.every((scope) => lists[scope].cardNames.length === 0));
+      if (clear.disabled !== nothing) clear.disabled = nothing;
     };
-    // The changes of one frame end in one text: a result is said once, when it has settled. It follows the
-    // switch, every change of the filter behavior (its rules, its scope, a filter set from code) and the network.
+    // The changes of one frame end in one text: a result is said once, when it has settled. It follows every
+    // change of the filter behavior (its rules, its scope, a filter set from code), the cards and the network.
     const resultSoon = frameThrottle(syncResult);
     signal.addEventListener('abort', () => resultSoon.cancel(), { once: true });
     const stopResult = this.#filters()?.on?.('change', resultSoon);
     if (typeof stopResult === 'function') signal.addEventListener('abort', stopResult, { once: true });
-    this.watch([FILTER_ENABLED], resultSoon, signal);
+    this.watch([FILTER_ENABLED, ...SCOPES.map((scope) => `${filterRuleKey(scope)}.cards`)], resultSoon, signal);
     this.#patch(['network', 'topology'], resultSoon, signal);
     syncResult();
-    const list = this.el('div', { class: 'helios-inspect-view__rules', attrs: { role: 'list' } });
-    const builder = this.el(HeliosRuleBuilder, { class: 'helios-inspect-view__builder', scope: scopeOf(), keyPrefix: filterRuleKey(scopeOf()) });
-    const add = ui.action(this.t('view.inspect.addFilter'), () => {
-      if (add.blocked) return;
-      const rule = builder.read();
-      if (!rule) return;
-      const rules = this.#filterRules().filter((other) => other.id !== rule.id);
-      this.#replaceFilterRules([...rules, rule]);
-    });
-    this.listen(builder, 'helios-rule-change', (event) => {
-      const blocked = !event.detail?.rule || !this.#filters();
-      if (add.disabled !== blocked) add.disabled = blocked;
-    }, { signal });
-    const syncAdd = () => {
-      const blocked = !builder.rule || !this.#filters();
-      if (add.disabled !== blocked) add.disabled = blocked;
-    };
-    syncAdd();
-    builder.updateComplete.then(() => { if (!signal.aborted) syncAdd(); });
 
-    // One row per rule, kept by the rule's id and patched.
-    const rows = new Map();
-    const syncRules = () => {
-      const scope = scopeOf();
-      const rules = this.#filterRules().filter((rule) => (rule?.scope === 'edge' ? 'edge' : 'node') === scope);
-      const ids = new Set(rules.map((rule) => rule.id));
-      for (const [id, row] of rows) {
-        if (!ids.has(id)) {
-          row.element.remove();
-          rows.delete(id);
-        }
-      }
-      rules.forEach((rule, index) => {
-        let row = rows.get(rule.id);
-        if (!row) {
-          const text = this.el('span', { class: 'helios-inspect-view__rule-text' });
-          const remove = ui.action(this.t('view.inspect.remove'), () => {
-            this.#replaceFilterRules(this.#filterRules().filter((other) => other.id !== row.id));
-          });
-          row = { id: rule.id, text, remove, element: this.el('div', { class: 'helios-inspect-view__rule', attrs: { role: 'listitem' } }, text, remove) };
-          rows.set(rule.id, row);
-        }
-        const description = this.describeRule(rule);
-        if (row.text.textContent !== description) row.text.textContent = description;
-        const label = this.t('view.inspect.removeRule', { rule: description });
-        if (row.remove.getAttribute('aria-description') !== label) row.remove.setAttribute('aria-description', label);
-        if (list.children[index] !== row.element) list.insertBefore(row.element, list.children[index] ?? null);
-      });
-      list.hidden = rules.length === 0;
-    };
-    this.watch([FILTER_SCOPE], () => {
-      const scope = scopeOf();
-      if (builder.scope !== scope) builder.scope = scope;
-      const prefix = filterRuleKey(scope);
-      if (builder.keyPrefix !== prefix) builder.keyPrefix = prefix;
-      syncRules();
-    }, signal);
-    this.watch([FILTER_RULES], syncRules, signal);
-    this.#patch(['network'], () => { syncRules(); syncAdd(); }, signal);
-
-    const target = ui.setting(`${FILTERS}scope`, {
-      label: this.t('view.inspect.applyTo'),
-      control: 'select',
-      props: { options: TARGETS.map(([value, label]) => ({ value, label: this.t(label) })) },
-    });
-    const minimum = ui.setting(`${FILTERS}minComponentSize`, { label: this.t('view.inspect.minComponent'), control: 'number', props: { min: 1, step: 1 } });
     return ui.part('filters', this.t('view.inspect.filters'),
       top,
-      result,
-      list,
-      builder,
-      this.el('div', { class: 'helios-inspect-view__actions' }, add),
-      ui.more({ name: 'inspect.filters.scope', title: this.t('view.inspect.filterFold') }, target, minimum));
-  }
-
-  /**
-   * The text of a filter rule: "Degree from 4 to 12", "Group in Networks,
-   * Design", "Name contains ada", or a query's expression.
-   * @param {object} rule - A rule as `HeliosRuleBuilder` builds it.
-   * @returns {string}
-   */
-  describeRule(rule) {
-    const attribute = String(rule?.attribute ?? '');
-    const number = (value) => (isNumber(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 3 }) : String(value ?? ''));
-    if (rule?.type === 'numeric') return this.t('view.inspect.rule.numeric', { attribute, min: number(rule.min), max: number(rule.max) });
-    if (rule?.type === 'categorical') return this.t('view.inspect.rule.categorical', { attribute, values: (rule.values ?? []).join(', ') });
-    if (rule?.type === 'string') {
-      const operator = ['contains', 'starts_with', 'ends_with', 'regex'].includes(rule.operator) ? rule.operator : 'contains';
-      return this.t(`view.inspect.rule.${operator}`, { attribute, value: String(rule.value ?? '') });
-    }
-    if (rule?.type === 'query') return String(rule.query ?? '');
-    return attribute;
+      ...SCOPES.map((scope) => lists[scope]),
+      this.el('div', { class: 'helios-inspect-view__filter-options' }, target, minimum),
+      this.el('div', { class: 'helios-inspect-view__filter-foot' }, result, clear));
   }
 
   // --- Interaction styles ------------------------------------------------------

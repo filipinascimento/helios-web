@@ -111,7 +111,7 @@ Differences from the mockup's snapshot, each read on import:
 | `placements: PanelState[]` (closed panels) | entries of `panels` that are in no `docks` list |
 | `width` on each side panel, kept equal by code | `sideWidths`, one number per side; `panels[key].width` is used for windows |
 | `settings: controls.snapshot()` | not part of the arrangement: settings are in the settings store |
-| `navExpanded` | the key `ui.rail.expanded` ([architecture 7.4](01_architecture.md#74-interface-state)) |
+| `navExpanded` | not carried: the rail has one width ([08, section 6](08_bars_and_tools.md)) |
 | `bottomHeight` (an older field) | read as `rowHeights.bottom`, as the mockup does (line 233) |
 
 ### Operations

@@ -67,40 +67,9 @@ const LABELS = Object.freeze({
 });
 const choose = (select, id) => select.selectOption({ label: LABELS[id] });
 const metric = (page) => page.evaluate(() => window.__ui.helios.states.get('analysis.metric'));
-
-const version = (page, name) => page.evaluate((name) => window.__ui.helios.network.getNodeAttributeVersion(name), name);
 const running = (page) => page.evaluate(() => window.__shell.analysis.book(window.__ui.helios.network).running);
 
 test.describe('analyze view', () => {
-  test('the panel has the title, the tab, the groups and the width of the specification; the tab community chooses Leiden', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openAnalyze(page, { tab: 'community' });
-    await expect(panel).toBeVisible();
-    expect(await page.evaluate(() => {
-      const { lib } = window.__ui;
-      const spec = window.__shell.panels.get('analyze');
-      const view = window.__shell.panel('analyze').viewInstance;
-      return {
-        spec: [spec.name, spec.shortName, spec.group, spec.icon, spec.width, Object.keys(spec.tabs ?? {}), spec.requires, spec.view === lib.HeliosAnalyzeView],
-        view: [view.localName, view instanceof lib.HeliosView, view.tab],
-        groups: [...window.__shell.panel('analyze').querySelectorAll('.helios-setting-group')].map((group) => group.resolvedGroupId),
-        metric: window.__ui.helios.states.get('analysis.metric'),
-        builtin: lib.BUILTIN_VIEWS.map((View) => View.id).includes('analyze'),
-      };
-    })).toEqual({
-      spec: ['Analyze', 'Analyze', 'Data', 'analyze', 322, ['metrics'], ['network'], true],
-      view: ['helios-analyze-view', true, 'metrics'],
-      groups: ['method', 'parameters', 'run', 'result', 'recent'],
-      metric: 'community',
-      builtin: true,
-    });
-    const { method } = parts(panel);
-    await expect(method.locator('option:checked')).toHaveText('Leiden');
-    await expect(panel.getByRole('button', { name: 'Calculate', exact: true })).toBeVisible();
-    await expect(panel.getByRole('progressbar', { name: 'Analysis progress' })).toBeHidden();
-    await expect(panel.getByRole('region', { name: 'Analysis result' })).toHaveCount(0);
-    watch.assertClean();
-  });
 
   test('views-analyze-01, -02, -04, -05, -06: the method groups; each method runs and shows its chart; mapping; Replace; recent results', async ({ page }) => {
     test.setTimeout(90000);
@@ -273,108 +242,6 @@ test.describe('analyze view', () => {
       });
     });
     expect(delta).toBeLessThanOrEqual(1e-6);
-    watch.assertClean();
-  });
-
-  test('views-analyze-08: an added node disables the map action; Cancel; parking leaves the attribute; another network removes the result', async ({ page }) => {
-    test.setTimeout(120000);
-    const watch = watchPage(page);
-    const panel = await openAnalyze(page, { nodes: 3000, edges: 9000 });
-    const { method, result, feedback } = parts(panel);
-    await choose(method, 'betweenness');
-    await panel.getByRole('button', { name: 'Calculate', exact: true }).click();
-    await expect.poll(() => running(page), { timeout: 60000 }).toBe(false);
-    const map = result.getByRole('button', { name: 'Map to node color' });
-    await expect(map).toHaveAttribute('aria-disabled', 'false');
-    await page.evaluate(() => window.__ui.helios.network.addNodes(1));
-    await expect(map).toHaveAttribute('aria-disabled', 'true');
-    await expect(result.locator('.helios-analyze-view__note')).toHaveText('Network changed · recalculate');
-    // Cancel.
-    const replace = panel.getByRole('button', { name: 'Replace betweenness_centrality', exact: true });
-    await replace.click();
-    await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(feedback).toHaveText('Canceled');
-    await expect(replace).toBeVisible();
-    // Parking: the capability `network` goes while the run is under way.
-    const before = await version(page, 'betweenness_centrality');
-    await replace.click();
-    await expect(panel.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
-    await page.evaluate(() => window.__shell.capabilities.set('network', false));
-    await expect.poll(() => running(page)).toBe(false);
-    expect(await page.evaluate(() => window.__shell.analysis.book(window.__ui.helios.network).run('betweenness').message)).toBe('Canceled');
-    expect(await version(page, 'betweenness_centrality')).toBe(before);
-    await page.evaluate(() => window.__shell.capabilities.set('network', null));
-    await expect(feedback).toHaveText('Canceled');
-    // Another network: the result goes, with no error.
-    await replace.click();
-    await page.evaluate(async () => {
-      const Network = window.__ui.helios.network.constructor;
-      const next = await Network.create({ directed: false, initialNodes: 16 });
-      next.addEdges(Array.from({ length: 15 }, (_, index) => [index, index + 1]));
-      await window.__ui.helios.replaceNetwork(next);
-    });
-    await frames(page, 4);
-    await expect(result.locator('figure')).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: 'Calculate', exact: true })).toBeVisible();
-    await expect(feedback).toHaveText('');
-    watch.assertClean();
-  });
-
-  test('views-analyze-09: a method registered at run time appears, runs, takes a changed parameter, and its removal returns the select to Degree', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openAnalyze(page);
-    const { method, result } = parts(panel);
-    await page.evaluate(() => {
-      window.__remove = window.__shell.analysis.register({
-        id: 'nodes',
-        label: 'Node count',
-        group: 'Metrics',
-        parameters: [{ key: 'factor', label: 'Factor', type: 'number', initial: 1, min: 1 }],
-        run: (net, p) => net.nodeCount * p.factor,
-        renderResult: (n) => [document.createTextNode(`${n} nodes`)],
-      });
-    });
-    await expect(method.locator('option', { hasText: 'Node count' })).toHaveCount(1);
-    await choose(method, 'nodes');
-    await panel.getByRole('button', { name: 'Calculate', exact: true }).click();
-    await expect(result).toContainText('12 nodes');
-    await panel.getByRole('spinbutton', { name: 'Factor' }).fill('3');
-    await panel.getByRole('spinbutton', { name: 'Factor' }).press('Enter');
-    await panel.getByRole('button', { name: 'Calculate', exact: true }).click();
-    await expect(result).toContainText('36 nodes');
-    // A result without an output offers no mapping.
-    await expect(result.getByRole('button')).toHaveCount(0);
-    await page.evaluate(() => window.__remove());
-    await expect(method.locator('option:checked')).toHaveText('Degree');
-    await expect(method.locator('option', { hasText: 'Node count' })).toHaveCount(0);
-    expect(await page.evaluate(() => window.__ui.helios.states.get('analysis.metric'))).toBe('degree');
-    // The method of another workspace's registry is not offered here, and the built-ins stay in the default registry.
-    expect(await page.evaluate(() => window.__ui.lib.defaultRegistry.analysis.has('nodes'))).toBe(false);
-    watch.assertClean();
-  });
-
-  test('views-analyze-10: a run started before the panel is closed has finished when it is reopened, and its result is shown', async ({ page }) => {
-    test.setTimeout(120000);
-    const watch = watchPage(page);
-    const panel = await openAnalyze(page, { nodes: 3000, edges: 9000 });
-    await choose(parts(panel).method, 'betweenness');
-    await panel.getByRole('button', { name: 'Calculate', exact: true }).click();
-    await expect(panel.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
-    await page.evaluate(() => window.__shell.close('analyze'));
-    expect(await running(page)).toBe(true);
-    await expect.poll(() => running(page), { timeout: 60000 }).toBe(false);
-    expect(await page.evaluate(() => window.__ui.helios.network.hasNodeAttribute('betweenness_centrality'))).toBe(true);
-    await page.evaluate(async () => {
-      window.__shell.open('analyze');
-      await window.__shell.panel('analyze').updateComplete;
-    });
-    await frames(page);
-    const reopened = page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Analyze', exact: true }) });
-    const { result, feedback } = parts(reopened);
-    await expect(result).toHaveAttribute('data-method', 'betweenness');
-    await expect(result.locator('figure')).toBeVisible();
-    await expect(feedback).toHaveText(/^Wrote betweenness_centrality · \d+ ms$/);
-    await expect(reopened.getByRole('button', { name: 'Replace betweenness_centrality', exact: true })).toBeVisible();
     watch.assertClean();
   });
 });

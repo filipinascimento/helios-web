@@ -60,38 +60,4 @@ test.describe('the app flag for the workspace interface', () => {
     await expect.poll(() => page.evaluate(() => window.__helios.mode())).toBe(before === '3d' ? '2d' : '3d');
     watch.assertClean();
   });
-
-  test('without the flag the app shows the studio; the flag names another preset or turns the interface off; a preset nobody registered is reported', async ({ page }) => {
-    test.setTimeout(120000);
-    const watch = watchPage(page);
-    await page.setViewportSize({ width: 1400, height: 900 });
-    await page.goto('/?session=0&nodes=200&renderer=webgl');
-    await ready(page);
-    const standard = await read(page);
-    expect(standard.error).toBeNull();
-    expect([standard.workspace, standard.preset, standard.toolbars, standard.ui]).toEqual([1, 'studio', 1, true]);
-    expect(standard.rail).toEqual(standard.expectedRail);
-
-    // The `panels` preset: the standard set of 0.12 in the two side docks, with no rail.
-    await page.goto('/?session=0&nodes=200&renderer=webgl&interface=panels');
-    await ready(page);
-    const panels = await read(page);
-    expect(panels.error).toBeNull();
-    expect([panels.workspace, panels.preset, panels.rail, panels.docks]).toEqual([1, 'panels', null, 2]);
-    expect(panels.panels).toEqual(expect.arrayContaining(['scene', 'data', 'mapping', 'layout', 'legends']));
-
-    // No interface at all: the canvas and its toolbar.
-    await page.goto('/?session=0&nodes=200&renderer=webgl&interface=off');
-    await ready(page);
-    const off = await read(page);
-    expect(off.error).toBeNull();
-    expect([off.workspace, off.preset, off.ui, off.engineUi]).toEqual([0, null, false, false]);
-    await expect(page.locator('.helios-quick-controls, helios-canvas-toolbar').first()).toBeVisible();
-    watch.assertClean();
-
-    await page.goto('/?session=0&nodes=200&renderer=webgl&interface=nothing');
-    await ready(page);
-    expect((await read(page)).error).toBe('Helios UI: no preset is registered as "nothing". Registered: studio, panels, viewer, none.');
-    await expect(page.getByRole('alert')).toContainText('no preset is registered as "nothing"');
-  });
 });

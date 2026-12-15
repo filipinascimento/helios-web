@@ -585,10 +585,11 @@ export class HeliosUI extends EventTarget {
 
   /**
    * Opens a registered panel, or shows another tab of an open one. A panel
-   * that was not open closes the open panels that are not pinned. It opens
-   * where it was last, else in `place`, else in the right dock.
+   * that was not open closes the open panels that are not pinned, unless
+   * `keep` is true. It opens where it was last, else in `place`, else in the
+   * right dock. A panel that is open stays where it is and is brought into view.
    * @param {string} id - The id of a registered panel, or of a section that opens as a panel.
-   * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object }} [options] - `params` says what to show inside the tab and is handed to the view: `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`.
+   * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object, keep?: boolean, highlight?: boolean }} [options] - `keep`: the open panels stay open. `highlight`: the panel is marked for a moment where it stands. `params` says what to show inside the tab and is handed to the view: `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`.
    * @returns {HTMLElement | undefined} The panel element.
    * @throws {Error} For an id no panel is registered with.
    * @example

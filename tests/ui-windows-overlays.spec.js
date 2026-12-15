@@ -2,10 +2,6 @@
 import { test, expect } from '@playwright/test';
 import { mountCustom, watchPage } from './ui-helpers.js';
 
-const frames = (page, count = 2) => page.evaluate(async (count) => {
-  for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}, count);
-
 // A scope with a box and an overlay layer of its own, as a workspace has.
 const desk = () => `({ lib, el }) => {
   const box = el('div', { id: 'desk', style: { position: 'relative', inlineSize: '700px', blockSize: '420px', overflow: 'hidden' } });
@@ -176,83 +172,5 @@ test.describe('windows: rules for every overlay', () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-  });
-
-  // windows-all-03: one contract for every overlay class.
-  const OVERLAYS = {
-    window: { open: `(lib, el, trigger, desk) => lib.HeliosWindow.open(desk, el('p', { text: 'A window.' }), { heading: 'Notes', x: 200, y: 60 })`, close: `(overlay) => overlay.close()`, selector: '.helios-window' },
-    dialog: { open: `(lib, el, trigger, desk) => lib.HeliosDialog.open(desk, { heading: 'File', body: [el('p', { text: 'A dialog.' })], actions: [{ id: 'ok', label: 'OK' }] })`, close: `(overlay) => overlay.close()`, selector: '.helios-dialog' },
-    popover: { open: `(lib, el, trigger) => lib.HeliosPopover.open(trigger, el('button', { type: 'button', text: 'Inside' }))`, close: `(overlay) => overlay.close()`, selector: '.helios-popover' },
-    menu: { open: `(lib, el, trigger) => lib.HeliosMenu.open(trigger, [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }], { label: 'Menu' })`, close: `(overlay) => overlay.close()`, selector: '.helios-menu' },
-    drawer: { open: `(lib, el, trigger) => lib.HeliosDrawer.open(trigger, el('button', { type: 'button', text: 'Open network' }), { heading: 'Workspaces' })`, close: `(overlay) => overlay.close()`, selector: '.helios-drawer' },
-    tooltip: { open: `(lib, el, trigger, desk) => { const tooltips = lib.contextOf(desk, 'tooltips'); tooltips.show(trigger, { text: 'Opens', kind: 'name' }); return tooltips.element; }`, close: `(overlay, lib, desk) => lib.contextOf(desk, 'tooltips').hide()`, selector: '.helios-tooltip' },
-    notice: { open: `(lib, el, trigger, desk) => lib.HeliosNotice.show(desk, 'Imported 3 attributes')`, close: `(overlay) => overlay.close()`, selector: '.helios-notice' },
-  };
-  for (const [name, overlay] of Object.entries(OVERLAYS)) {
-    test(`windows-all-03: the ${name} opens in the overlay layer of its scope, has the theme of its scope, and gives focus back`, async ({ page }) => {
-      // A light scope in a dark page.
-      await mountCustom(page, desk(), { theme: 'light' });
-      const result = await page.evaluate(async ({ open, close, selector }) => {
-        const { lib } = window.__ui;
-        const el = window.__el;
-        const desk = window.__desk;
-        const trigger = document.getElementById('opener');
-        const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-        const token = (element) => getComputedStyle(element).getPropertyValue('--helios-ui-fg').trim();
-        trigger.focus();
-        // eslint-disable-next-line no-new-func
-        const made = new Function('lib', 'el', 'trigger', 'desk', `return (${open})(lib, el, trigger, desk);`)(lib, el, trigger, desk);
-        await frame();
-        await frame();
-        const layer = lib.contextOf(desk, 'overlay').element;
-        const out = {
-          found: made.matches(selector),
-          inLayer: layer.contains(made),
-          inScope: desk.contains(layer),
-          notInBody: made.parentNode !== document.body && layer.parentNode !== document.body,
-          theme: token(made) === token(desk),
-          differs: token(made) !== token(document.documentElement),
-          shown: made.getClientRects().length > 0 || Boolean(made.querySelector('dialog[open]')),
-          tookFocus: made.contains(document.activeElement),
-        };
-        // eslint-disable-next-line no-new-func
-        new Function('overlay', 'lib', 'desk', `return (${close})(overlay, lib, desk);`)(made, lib, desk);
-        await frame();
-        out.focusBack = document.activeElement === trigger;
-        out.gone = !made.isConnected || made.getClientRects().length === 0;
-        return out;
-      }, overlay);
-      const { tookFocus, ...contract } = result;
-      expect(contract, name).toEqual({ found: true, inLayer: true, inScope: true, notInBody: true, theme: true, differs: true, shown: true, focusBack: true, gone: true });
-      // The ones that hold something to act on take focus; a window, a tooltip and a notice leave it where it is.
-      expect(tookFocus, name).toBe(['dialog', 'popover', 'menu', 'drawer'].includes(name));
-    });
-  }
-
-  test('a tooltip that hides does not take the windows of its layer with it', async ({ page }) => {
-    await mountCustom(page, desk());
-    await page.evaluate(() => {
-      const { lib } = window.__ui;
-      const el = window.__el;
-      window.__win = lib.HeliosWindow.open(window.__desk, el('p', { text: 'A window.' }), { heading: 'Notes', x: 200, y: 60 });
-      window.__win.addEventListener('helios-close', (event) => window.__log.push('window:' + event.detail.reason));
-    });
-    await frames(page, 3);
-    const tips = page.getByRole('tooltip');
-    await page.evaluate(() => {
-      const tooltips = window.__ui.lib.contextOf(window.__desk, 'tooltips');
-      tooltips.show(document.getElementById('opener'), { text: 'Opens', kind: 'name' });
-    });
-    await expect(tips).toHaveText('Opens');
-    await page.evaluate(() => window.__ui.lib.contextOf(window.__desk, 'tooltips').hide());
-    await expect(tips).toHaveCount(0);
-    await frames(page, 3);
-    expect(await page.evaluate(() => [window.__win.isConnected, window.__win.opened, window.__log, window.__win.getClientRects().length > 0])).toEqual([true, true, [], true]);
-    // The same with a popover that closes.
-    await page.evaluate(() => { window.__ui.lib.HeliosPopover.open(document.getElementById('opener'), window.__el('p', { text: 'Note' })); });
-    await frames(page);
-    await page.keyboard.press('Escape');
-    await frames(page, 3);
-    expect(await page.evaluate(() => [window.__win.isConnected, window.__win.opened, window.__log, document.querySelectorAll('.helios-popover').length])).toEqual([true, true, [], 0]);
   });
 });

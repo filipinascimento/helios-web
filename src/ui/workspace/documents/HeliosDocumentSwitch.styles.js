@@ -76,19 +76,19 @@ export const documentSwitchStyles = css`
   }
 
   /* The collapsed rail and the phone strip: the glyph over "Library"; the name and the arrow are hidden. */
-  .helios-document-switch__button:where(.helios-navigation-rail:not([data-expanded]) *) {
+  .helios-document-switch__button:where(.helios-navigation-rail *) {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
     padding: 3px 1px;
   }
-  .helios-document-switch__name:where(.helios-navigation-rail:not([data-expanded]) *) {
+  .helios-document-switch__name:where(.helios-navigation-rail *) {
     display: none;
   }
-  .helios-document-switch__arrow:where(.helios-navigation-rail:not([data-expanded]) *) {
+  .helios-document-switch__arrow:where(.helios-navigation-rail *) {
     display: none;
   }
-  .helios-document-switch__caption:where(.helios-navigation-rail:not([data-expanded]) *) {
+  .helios-document-switch__caption:where(.helios-navigation-rail *) {
     display: block;
   }
   .helios-document-switch:where([data-orientation="horizontal"] *) {

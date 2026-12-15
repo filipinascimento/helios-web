@@ -14,16 +14,18 @@ async function panelByTitle(page, title) {
   }).first();
 }
 
-// A filter rule of the shown scope, built and added: the new view applies a rule when "Add filter" is pressed.
-async function addFilter(panel) {
-  const add = panel.getByRole('button', { name: 'Add filter', exact: true });
-  await expect(add).toHaveAttribute('aria-disabled', 'false');
-  await add.click();
+// As in 0.12, a filter is a card: "Add filter…" adds the card of an attribute of the shown scope, the filter is
+// applied as the card changes, and the card's own button removes it.
+function addSelect(panel) {
+  return panel.getByRole('combobox', { name: 'Add filter…', exact: true });
 }
 
-// The "Remove" button of the listed rule whose text matches.
-function removeButton(panel, text) {
-  return panel.getByRole('listitem').filter({ hasText: text }).getByRole('button', { name: 'Remove', exact: true });
+function card(panel, attribute) {
+  return panel.locator(`.helios-rule-list__card[data-attribute="${attribute}"]`);
+}
+
+async function removeCard(panel, attribute, name = attribute) {
+  await card(panel, attribute).getByRole('button', { name: `Remove the rule on ${name}`, exact: true }).click();
 }
 
 async function fillText(field, value) {
@@ -73,7 +75,8 @@ test.describe('filter panel', () => {
     const filterPanel = await panelByTitle(page, 'Filters');
     await expect(filterPanel).toBeVisible();
 
-    const nodeAttr = filterPanel.getByRole('combobox', { name: 'Attribute', exact: true });
+    await expect(filterPanel.getByText('No filters.', { exact: true }).filter({ visible: true })).toBeVisible();
+    const nodeAttr = addSelect(filterPanel);
     await expect(nodeAttr).toBeVisible();
     await nodeAttr.selectOption('weight');
 
@@ -81,7 +84,6 @@ test.describe('filter panel', () => {
     await expect(nodeMinSlider).toBeVisible();
     await expect(filterPanel.locator('helios-histogram:visible').first()).toBeVisible();
     await fillNumber(nodeMinSlider, 0.6);
-    await addFilter(filterPanel);
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -94,9 +96,8 @@ test.describe('filter panel', () => {
     expect(filterAfterNode.nodeCount).toBeLessThan(filterAfterNode.baseNodeCount);
     await expect.poll(async () => page.evaluate(() => window.__filterBehaviorCalls.at(-1)?.nodeRules?.length ?? 0)).toBeGreaterThan(0);
 
-    // 0.12: a "Layout" switch; now "Apply to", in the fold "Filter scope & components".
-    await filterPanel.getByText('Filter scope & components').click();
-    await filterPanel.getByRole('combobox', { name: 'Apply to', exact: true }).selectOption({ label: 'Drawing and layout' });
+    // 0.12: "Render Only | Layout+Render"; now "Apply to", a choice of two under the cards.
+    await filterPanel.getByRole('radio', { name: 'Drawing and layout', exact: true }).click();
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -111,7 +112,8 @@ test.describe('filter panel', () => {
     expect(filterAfterLayoutScope.filter.scope).toBe('render+layout');
     expect(filterAfterLayoutScope.layoutUsesFilteredNetwork).toBe(true);
 
-    // The new "Minimum component size" is a number field without a slider (11, section 4, Filters).
+    // "Minimum component size" is a slider with a field beside it, as "Comp. size" was in 0.12.
+    await expect(filterPanel.getByRole('slider', { name: 'Minimum component size slider', exact: true })).toBeVisible();
     const minComponentInput = filterPanel.getByRole('spinbutton', { name: 'Minimum component size', exact: true });
     await expect(minComponentInput).toBeVisible();
     await expect(minComponentInput).toHaveValue('1');
@@ -125,7 +127,7 @@ test.describe('filter panel', () => {
     ))).toBe(3);
 
     await filterPanel.getByRole('radio', { name: 'Edges', exact: true }).click();
-    const edgeAttr = filterPanel.getByRole('combobox', { name: 'Attribute', exact: true });
+    const edgeAttr = addSelect(filterPanel);
     await expect(edgeAttr).toBeVisible();
     await edgeAttr.selectOption('intensity');
 
@@ -133,7 +135,6 @@ test.describe('filter panel', () => {
     await expect(edgeMinSlider).toBeVisible();
     await expect(filterPanel.locator('helios-histogram:visible').first()).toBeVisible();
     await fillNumber(edgeMinSlider, 0.7);
-    await addFilter(filterPanel);
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -144,9 +145,9 @@ test.describe('filter panel', () => {
     expect(filterAfterEdge.enabled).toBe(true);
     expect(filterAfterEdge.edgeCount).toBeLessThan(filterAfterEdge.baseEdgeCount);
 
-    await removeButton(filterPanel, /^intensity from /).click();
+    await removeCard(filterPanel, 'intensity');
     await filterPanel.getByRole('radio', { name: 'Nodes', exact: true }).click();
-    await removeButton(filterPanel, /^weight from /).click();
+    await removeCard(filterPanel, 'weight');
     await fillNumber(minComponentInput, 1);
 
     await page.waitForFunction(() => {
@@ -169,12 +170,11 @@ test.describe('filter panel', () => {
     const filterPanel = await panelByTitle(page, 'Filters');
     await expect(filterPanel).toBeVisible();
 
-    const nodeAttr = filterPanel.getByRole('combobox', { name: 'Attribute', exact: true });
+    const nodeAttr = addSelect(filterPanel);
     await expect(nodeAttr).toBeVisible();
     await nodeAttr.selectOption('label');
     await filterPanel.getByRole('combobox', { name: 'Match', exact: true }).selectOption({ label: 'Starts with' });
     await fillText(filterPanel.getByRole('textbox', { name: 'Text', exact: true }), 'node-1');
-    await addFilter(filterPanel);
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -194,7 +194,6 @@ test.describe('filter panel', () => {
     await expect.poll(async () => categoryList.evaluate((list) => (
       Array.from(list.value ?? [], (value) => String(value))
     ))).toContain('category1');
-    await addFilter(filterPanel);
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -206,7 +205,6 @@ test.describe('filter panel', () => {
 
     await nodeAttr.selectOption({ label: 'Query' });
     await fillText(filterPanel.getByRole('textbox', { name: 'Expression', exact: true }), 'weight >= 0.2');
-    await addFilter(filterPanel);
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -214,10 +212,11 @@ test.describe('filter panel', () => {
       return Boolean(filter && filter.enabled === true && query.includes('weight >= 0.2'));
     });
 
-    await removeButton(filterPanel, 'label starts with node-1').click();
-    await removeButton(filterPanel, /^category in /).click();
-    // 0.12 emptied the query field; the query is a rule of its own now, removed by its row.
-    await removeButton(filterPanel, 'weight >= 0.2').click();
+    await removeCard(filterPanel, 'label');
+    await removeCard(filterPanel, 'category');
+    // 0.12 emptied the query field; the query is a rule of its own now, removed with its card.
+    await removeCard(filterPanel, '$query', 'Query');
+    await expect(filterPanel.getByText('No filters.', { exact: true }).filter({ visible: true })).toBeVisible();
 
     await page.waitForFunction(() => {
       const filter = window.__helios?.getGraphFilter?.();
@@ -232,7 +231,7 @@ test.describe('filter panel', () => {
     const filterPanel = await panelByTitle(page, 'Filters');
     await expect(filterPanel).toBeVisible();
 
-    const nodeAttr = filterPanel.getByRole('combobox', { name: 'Attribute', exact: true });
+    const nodeAttr = addSelect(filterPanel);
     await expect(nodeAttr).toBeVisible();
     await expect(nodeAttr.getByRole('option', { name: 'metric_after_boot', exact: true })).toHaveCount(0);
 

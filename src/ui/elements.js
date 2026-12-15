@@ -75,6 +75,7 @@ import { HeliosInspectorGrid } from './components/data/HeliosInspectorGrid.js';
 import { HeliosAttributePicker } from './components/data/HeliosAttributePicker.js';
 import { HeliosAttributeList } from './components/data/HeliosAttributeList.js';
 import { HeliosRuleBuilder } from './components/data/HeliosRuleBuilder.js';
+import { HeliosRuleList } from './components/data/HeliosRuleList.js';
 
 /** Every concrete element class of the library. */
 export const HELIOS_UI_ELEMENTS = Object.freeze([
@@ -146,6 +147,7 @@ export const HELIOS_UI_ELEMENTS = Object.freeze([
   HeliosAttributePicker,
   HeliosAttributeList,
   HeliosRuleBuilder,
+  HeliosRuleList,
   // The built-in views
   HeliosLayoutView,
   HeliosMappingView,

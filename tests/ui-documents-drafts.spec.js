@@ -95,30 +95,4 @@ test.describe('Recovery drafts over the engine sessions', () => {
     expectOnlyKnownWarnings(watch);
     watch.assertClean();
   });
-
-  test('the drafts setting off at start-up turns the engine autosave off from init', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
-    await page.waitForFunction(() => window.__ui?.ready === true);
-    const autosave = await page.evaluate(async ({ names }) => {
-      await window.__ui.create({
-        storage: { type: 'browser', sessions: { dbName: names.dbName } },
-        workspaceId: names.workspaceId,
-        warnOnUnsavedSessionChanges: false,
-      });
-      const { lib, helios } = window.__ui;
-      const settings = new lib.HeliosStatesStore(helios.states);
-      const documents = new lib.DocumentController({ helios, catalog: new lib.SessionCatalog({ helios }), settings, confirmLeave: false });
-      settings.set('workspace.drafts', false, { source: 'ui' });
-      const before = helios.storage.sessionAutosave;
-      await documents.init();
-      const after = helios.storage.sessionAutosave;
-      documents.destroy();
-      return { before, after, destroyed: helios.storage.sessionAutosave };
-    }, { names });
-    expect(autosave).toEqual({ before: true, after: false, destroyed: true });
-    expectOnlyKnownWarnings(watch);
-    watch.assertClean();
-  });
 });

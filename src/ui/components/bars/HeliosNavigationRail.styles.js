@@ -21,10 +21,6 @@ export const navigationRailStyles = css`
     pointer-events: auto;
     z-index: var(--helios-ui-z-rail);
   }
-  .helios-navigation-rail:where([data-expanded]) {
-    --helios-bar-gap: 5px;
-    inline-size: var(--helios-ui-rail-width-expanded);
-  }
   .helios-navigation-rail:where([data-orientation="horizontal"]) {
     --helios-bar-gap: 0px;
     inline-size: 100%;
@@ -36,9 +32,6 @@ export const navigationRailStyles = css`
   .helios-navigation-rail__track {
     padding: 5px 3px;
   }
-  .helios-navigation-rail__track:where([data-expanded] *) {
-    padding: 8px;
-  }
   .helios-navigation-rail__track:where([data-orientation="horizontal"]) {
     padding: 0 2px;
     overflow: hidden;
@@ -49,13 +42,11 @@ export const navigationRailStyles = css`
     display: flex;
     flex: none;
     align-items: center;
+    justify-content: center;
     gap: 0;
     box-sizing: border-box;
     block-size: 34px;
     padding: 0 2px;
-  }
-  .helios-navigation-rail__brand:where([data-expanded] *) {
-    gap: 7px;
   }
   .helios-navigation-rail__brand:where([data-orientation="horizontal"] *) {
     display: none;
@@ -68,54 +59,6 @@ export const navigationRailStyles = css`
   }
   .helios-navigation-rail__mark:where([hidden]) {
     display: none;
-  }
-  .helios-navigation-rail__brand-name {
-    display: none;
-    min-inline-size: 0;
-    overflow: hidden;
-    color: var(--helios-ui-fg-strong);
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.8px;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .helios-navigation-rail__brand-name:where([data-expanded] *) {
-    display: block;
-  }
-  .helios-navigation-rail__brand-name:where([hidden]) {
-    display: none;
-  }
-  .helios-navigation-rail__fold {
-    --helios-ui-icon-size: 16px;
-    appearance: none;
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    min-inline-size: 22px;
-    block-size: 30px;
-    margin: 0;
-    margin-inline-start: auto;
-    padding: 0 3px;
-    border: 0;
-    border-radius: var(--helios-ui-radius-control);
-    background: transparent;
-    color: var(--helios-ui-muted);
-    cursor: pointer;
-  }
-  .helios-navigation-rail__fold:where(:hover) {
-    background: var(--helios-ui-hover);
-    color: var(--helios-ui-fg-strong);
-  }
-  .helios-navigation-rail__fold:where(:focus-visible) {
-    outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
-    outline-offset: -2px;
-  }
-  .helios-navigation-rail__fold:where(:dir(rtl)) {
-    transform: scaleX(-1);
   }
 
   /* What a host puts at the top: the workspace switch. */
@@ -161,7 +104,7 @@ export const navigationRailStyles = css`
     display: none;
   }
 
-  /* A panel button or an action: the icon over a short name; beside the name in the expanded rail. */
+  /* A panel button or an action: the icon over a short name. */
   .helios-navigation-rail__item {
     appearance: none;
     display: flex;
@@ -212,15 +155,6 @@ export const navigationRailStyles = css`
     background: var(--helios-ui-rail-current-bg);
     color: var(--helios-ui-fg-strong);
   }
-  .helios-navigation-rail__item:where([data-expanded] *) {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 8px;
-    min-block-size: 32px;
-    padding: 5px 7px;
-    font-size: var(--helios-ui-font-size);
-    text-align: start;
-  }
   .helios-navigation-rail__item:where([data-orientation="horizontal"] *) {
     flex: 1 0 auto;
     inline-size: auto;
@@ -250,7 +184,7 @@ export const navigationRailStyles = css`
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .helios-navigation-rail__item-label:where([data-expanded] *, [data-orientation="horizontal"] *) {
+  .helios-navigation-rail__item-label:where([data-orientation="horizontal"] *) {
     overflow-wrap: normal;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -276,15 +210,6 @@ export const navigationRailStyles = css`
     gap: var(--helios-bar-gap);
     min-inline-size: 0;
     margin-block-start: auto;
-  }
-  .helios-navigation-rail__foot:where([data-expanded] *) {
-    --helios-status-facts-margin: 0 4px;
-    --helios-status-facts-padding: 12px 0 2px;
-    --helios-status-facts-rule: var(--helios-ui-border-width) solid var(--helios-ui-border);
-    --helios-status-save-justify: flex-start;
-    --helios-status-save-gap: 8px;
-    --helios-status-save-padding: 5px 7px;
-    --helios-status-save-min-block-size: 32px;
   }
   .helios-navigation-rail__foot:where([data-orientation="horizontal"] *) {
     --helios-status-save-border-width: 0;
@@ -333,14 +258,6 @@ export const navigationRailStyles = css`
     opacity: var(--helios-ui-disabled-opacity);
     cursor: default;
   }
-  .helios-navigation-rail__arrange:where([data-expanded] *) {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 8px;
-    min-block-size: 32px;
-    padding: 5px 7px;
-    font-size: var(--helios-ui-font-size);
-  }
   .helios-navigation-rail__arrange:where([data-orientation="horizontal"] *) {
     min-inline-size: 48px;
     min-block-size: 46px;
@@ -356,9 +273,6 @@ export const navigationRailStyles = css`
     display: inline-flex;
     flex: none;
     justify-content: center;
-  }
-  .helios-navigation-rail__arrange-icon:where([data-expanded] *) {
-    inline-size: var(--helios-ui-icon-size-rail);
   }
   .helios-navigation-rail__status:where([data-orientation="horizontal"] *) {
     flex: none;

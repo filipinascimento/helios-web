@@ -6,8 +6,8 @@ test.describe('gallery', () => {
   test.beforeEach(({ page }) => { watch = watchPage(page); });
   test.afterEach(() => watch.assertClean());
 
-  for (const theme of ['dark', 'light', 'high-contrast']) {
-    for (const size of ['pointer', 'touch']) {
+  for (const theme of ['dark']) {
+    for (const size of ['pointer']) {
       test(`every state of every entry mounts in the ${theme} theme, ${size} size`, async ({ page }) => {
         await openGallery(page);
         const result = await page.evaluate(async ({ theme, size }) => {

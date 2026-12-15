@@ -83,7 +83,6 @@ export const darkTheme = Object.freeze({
     'panel-width-wide': '390px',
     'panel-min-height': '86px',
     'rail-width': '68px',
-    'rail-width-expanded': '173px',
     'strip-height': '47px',
     'column-min': '285px',
     'row-max-fraction': '0.5',

@@ -46,6 +46,7 @@ import inspectorGridEntry from './inspector-grid.js';
 import attributePickerEntry from './attribute-picker.js';
 import attributeListEntry from './attribute-list.js';
 import ruleBuilderEntry from './rule-builder.js';
+import ruleListEntry from './rule-list.js';
 import dialogEntry from './dialog.js';
 import scrollAreaEntry from './scroll-area.js';
 import tabBarEntry from './tab-bar.js';
@@ -110,6 +111,7 @@ export const entries = [
   attributePickerEntry,
   attributeListEntry,
   ruleBuilderEntry,
+  ruleListEntry,
   dialogEntry,
   scrollAreaEntry,
   tabBarEntry,

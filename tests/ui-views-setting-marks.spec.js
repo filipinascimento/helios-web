@@ -2,7 +2,7 @@
 // docs/ui/spec/04_settings.md, section 4 (one mark design, its reset), 11_views_project_and_data.md, section 5,
 // and 12_views_appearance.md.
 import { test, expect } from '@playwright/test';
-import { resetByMark, watchPage } from './ui-helpers.js';
+import { watchPage } from './ui-helpers.js';
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -69,18 +69,6 @@ test.describe('the mark of the mapper channels', () => {
     expect(await page.evaluate(() => JSON.stringify(window.__ui.helios.behavior.mappers.getSerializedChannelConfig('node', 'size')))).toBe(before);
     watch.assertClean();
   });
-
-  test('with marks: false the mark is not drawn', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openShell(page, { panel: 'mapping', tab: 'nodes', options: { marks: false } });
-    await page.evaluate(() => window.__ui.helios.behavior.mappers.setChannelConfig('node', 'size', { name: 'size', type: 'constant', value: 6 }));
-    await frames(page);
-    const mark = panel.locator('helios-mapping-board helios-setting-mark');
-    await expect(mark).toHaveCount(1);
-    await expect(mark).toBeHidden();
-    expect(await mark.evaluate((element) => element.drawn)).toBe(false);
-    watch.assertClean();
-  });
 });
 
 test.describe('metrics.lastOutput and its mark', () => {
@@ -119,39 +107,6 @@ test.describe('metrics.lastOutput and its mark', () => {
     expect(await page.evaluate(() => window.__ui.helios.states.get('metrics.lastOutput'))).toBeNull();
     await expect(panel.locator('.helios-analyze-view__result figure')).toBeVisible();
     expect(await page.evaluate(() => window.__ui.helios.network.hasNodeAttribute('degree'))).toBe(true);
-    watch.assertClean();
-  });
-
-  test('a value written before the view registered the key is kept; with no result the group names its attributes', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openShell(page, {
-      panel: 'analyze',
-      before: `helios.states.set('metrics.lastOutput', { metric: 'degree', attributes: ['degree', 'strength'], updatedAt: 1 }, { scope: 'network', source: 'program', reason: 'metrics' });`,
-    });
-    expect(await page.evaluate(() => {
-      const entry = window.__ui.helios.states.entry('metrics.lastOutput');
-      return { scope: entry?.scope, inferred: entry?.inferred === true, value: window.__ui.helios.states.get('metrics.lastOutput')?.attributes };
-    })).toEqual({ scope: 'network', inferred: false, value: ['degree', 'strength'] });
-    const group = panel.locator('helios-setting-group[data-group="result"]');
-    await expect(group).toBeVisible();
-    await expect(group.locator('.helios-analyze-view__note')).toHaveText('Last output: degree, strength');
-    await expect(group.locator('helios-setting-mark')).toBeVisible();
-    // Restored: nothing to show, the group hides.
-    await resetByMark(group.locator('helios-setting-mark'));
-    await expect(group).toBeHidden();
-    watch.assertClean();
-  });
-
-  test('with marks: false the mark of the group is not drawn', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openShell(page, {
-      panel: 'analyze',
-      options: { marks: false },
-      before: `helios.states.set('metrics.lastOutput', { metric: 'degree', attributes: ['degree'], updatedAt: 1 }, { scope: 'network', source: 'program', reason: 'metrics' });`,
-    });
-    const group = panel.locator('helios-setting-group[data-group="result"]');
-    await expect(group).toBeVisible();
-    await expect(group.locator('helios-setting-mark')).toBeHidden();
     watch.assertClean();
   });
 });

@@ -97,7 +97,6 @@ const scale = {
   'panel-width-wide': 'length',
   'panel-min-height': 'length',
   'rail-width': 'length',
-  'rail-width-expanded': 'length',
   'strip-height': 'length',
   'column-min': 'length',
   'row-max-fraction': 'number',

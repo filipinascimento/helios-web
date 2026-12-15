@@ -181,7 +181,7 @@ export class HeliosDataView extends HeliosView {
     const params = { attribute: { scope, name } };
     const commands = this.context('commands') ?? null;
     if (commands?.has?.('panel.open') === true) {
-      this.#run('panel.open', { id: this.constructor.id, tab: 'fields', params });
+      this.#run('panel.open', { id: this.constructor.id, tab: 'fields', keep: true, params });
       return;
     }
     this.#addressed = params;
@@ -253,7 +253,7 @@ export class HeliosDataView extends HeliosView {
     const list = this.el('div', { class: 'helios-data-view__metrics', role: 'list' }, meanRow);
     const open = this.el(HeliosButton, { class: 'helios-data-view__open-analyze', label: this.t('view.data.metrics.open'), variant: 'quiet', hidden: true });
     this.listen(open, 'click', () => {
-      if (!open.blocked) this.#run('panel.open', { id: ANALYZE_PANEL });
+      if (!open.blocked) this.#run('panel.open', { id: ANALYZE_PANEL, keep: true });
     }, { signal });
     const metrics = { list, open, signal, rows: new Map(), book: null, network: null, binding: null };
     this.#shown.mean = mean;
@@ -450,7 +450,7 @@ export class HeliosDataView extends HeliosView {
       if (reason) this.context('notices')?.show(reason, { kind: 'warning', id: 'data.map' });
       return false;
     }
-    this.#run('panel.open', { id: 'mapping', tab: scope === 'node' ? 'nodes' : 'edges', params: { channel: 'color' } });
+    this.#run('panel.open', { id: 'mapping', tab: scope === 'node' ? 'nodes' : 'edges', keep: true, params: { channel: 'color' } });
     return true;
   }
 
@@ -716,7 +716,7 @@ export class HeliosDataView extends HeliosView {
   }
 
   #openInspector() {
-    this.#run('panel.open', { id: INSPECT_PANEL, tab: INSPECT_TAB });
+    this.#run('panel.open', { id: INSPECT_PANEL, tab: INSPECT_TAB, keep: true });
   }
 
   // Runs a command of the workspace. A command that fails tells the listeners of the commands, which log it.

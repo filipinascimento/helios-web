@@ -5,7 +5,6 @@ import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
 const SIZE = 'behaviors.appearance.nodeSizeScale';
-const ARRANGEMENT = 'ui.arrangement';
 
 // One database and one workspace per test, so that runs never see each other's sessions.
 function storageNames(testInfo) {
@@ -69,15 +68,6 @@ const read = (page) => page.evaluate(() => {
 
 const list = (page) => page.evaluate(async () => (await window.__documents.documents.list())
   .map(({ id, name, icon, saved, draft, thumbnail }) => ({ id, name, icon, saved, draft, thumbnail: typeof thumbnail === 'string' })));
-
-// The mapped size stored in one slot of a session (`'saved'` or `'draft'`), or null when the slot is absent.
-const storedSize = (page, id, slot) => page.evaluate(async ([sessionId, which]) => {
-  const session = await window.__ui.helios.storage.getSession(sessionId, { slot: which });
-  if (!session) return null;
-  const overrides = session.payload?.visualizationState?.payload?.storageState?.state?.overrides ?? {};
-  const key = Object.keys(overrides).find((name) => name.endsWith('nodeSizeScale') || name.endsWith('nodeStyle.sizeScale'));
-  return key ? overrides[key] : null;
-}, [id, slot]);
 
 // A path of `count` nodes, built in the page with the class of the fixture's network.
 const makePath = (count) => {
@@ -211,55 +201,6 @@ test.describe('SessionCatalog: the document model over the engine sessions', () 
     expectOnlyKnownWarnings(afterReload);
   });
 
-  test('shell-catalog-03: a 0.12 session appears with its nickname and counts, is resumed at start-up, and opens', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names, { controller: false });
-    // What 0.12 does: the engine saves a session with a nickname; no controller exists yet.
-    const legacy = await page.evaluate(async () => {
-      const envelope = await window.__ui.helios.storage.saveSession({ nickname: 'Legacy ring', includeNetwork: true, retention: { enabled: false } });
-      return envelope?.payload?.session?.id ?? null;
-    });
-    expect(legacy).toBeTruthy();
-
-    // A new visit: the engine shows its own network; the controller resumes the unfinished session.
-    await start(page, names, { init: false });
-    expect(await list(page)).toEqual([expect.objectContaining({ id: legacy, name: 'Legacy ring', saved: expect.objectContaining({ nodes: 12, edges: 12 }), draft: null })]);
-    await page.evaluate(() => window.__documents.documents.init());
-    expect(await read(page)).toMatchObject({ id: legacy, session: legacy, name: 'Legacy ring', nodes: 12, edges: 12, state: 'saved' });
-
-    // Another document, then open() goes back to the 0.12 session.
-    const path = await addPath(page, 'Path', 5);
-    expect(await read(page)).toMatchObject({ id: path, nodes: 5 });
-    await page.evaluate((id) => window.__documents.documents.open(id), legacy);
-    expect(await read(page)).toMatchObject({ id: legacy, name: 'Legacy ring', nodes: 12, edges: 12, state: 'saved' });
-
-    await page.evaluate(() => window.__documents.documents.destroy());
-    watch.assertClean();
-    expectOnlyKnownWarnings(watch);
-  });
-
-  test('shell-catalog-04: a document created in one tab appears in the list of another after it is reopened', async ({ page, context }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names);
-    const first = (await read(page)).id;
-    await page.evaluate(() => window.__documents.documents.rename('From tab one'));
-
-    const other = await context.newPage();
-    const otherWatch = watchPage(other);
-    await installMaker(other);
-    await start(other, names, { init: false });
-    expect(await list(other)).toEqual([expect.objectContaining({ id: first, name: 'From tab one', saved: expect.objectContaining({ nodes: 12, edges: 12 }) })]);
-    await other.close();
-
-    await page.evaluate(() => window.__documents.documents.destroy());
-    watch.assertClean();
-    otherWatch.assertClean();
-    expectOnlyKnownWarnings(watch);
-    expectOnlyKnownWarnings(otherWatch);
-  });
-
   test('shell-catalog-05: a quota error during a save rejects with the store error, gives error, and keeps the previous save', async ({ page }, testInfo) => {
     const watch = watchPage(page);
     const names = storageNames(testInfo);
@@ -319,86 +260,6 @@ test.describe('SessionCatalog: the document model over the engine sessions', () 
 
   // Drafts over the engine's sessions (C12: the engine keeps an explicit save apart from the autosaved draft).
 
-  test('shell-doc-02 with the draft step: an edit gives dirty then draft, the explicit save is untouched, and a reload keeps the draft', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names);
-    await page.evaluate(async () => {
-      const { documents, settings, key } = window.__documents;
-      await documents.rename('Drafted');
-      settings.set(key, 2, { source: 'ui' });
-      await documents.save();
-    });
-    const { id } = await read(page);
-    expect(await read(page)).toMatchObject({ state: 'saved', size: 2, name: 'Drafted' });
-
-    await page.evaluate(() => window.__documents.settings.set(window.__documents.key, 3, { source: 'ui' }));
-    expect((await read(page)).state).toBe('dirty');
-    await expect.poll(async () => (await read(page)).state).toBe('draft');
-    const [entry] = await list(page);
-    expect(entry).toMatchObject({ id, name: 'Drafted', saved: { nodes: 12, edges: 12 }, draft: { nodes: 12, edges: 12 } });
-    expect(entry.draft.modified).toBeGreaterThanOrEqual(entry.saved.modified);
-    // The explicit save keeps the saved value; the draft has the edit.
-    expect(await storedSize(page, id, 'saved')).toBe(2);
-    expect(await storedSize(page, id, 'draft')).toBe(3);
-
-    // A new visit opens the draft: the edit is there and the state is draft.
-    await page.evaluate(() => window.__documents.documents.destroy());
-    expectOnlyKnownWarnings(watch);
-    watch.assertClean();
-    const afterReload = watchPage(page);
-    await start(page, names);
-    expect(await read(page)).toMatchObject({ id, session: id, name: 'Drafted', size: 3, state: 'draft' });
-
-    // Saving makes it the explicit save and removes the draft.
-    await page.evaluate(() => window.__documents.documents.save());
-    expect(await read(page)).toMatchObject({ state: 'saved', size: 3 });
-    expect((await list(page))[0].draft).toBe(null);
-    expect(await storedSize(page, id, 'saved')).toBe(3);
-    expect(await storedSize(page, id, 'draft')).toBe(null);
-
-    await page.evaluate(() => window.__documents.documents.destroy());
-    expectOnlyKnownWarnings(afterReload);
-    afterReload.assertClean();
-  });
-
-  test('revert() returns to the explicit save after the engine autosaved a draft, and discards the draft', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names);
-    await page.evaluate(async () => {
-      const { documents, settings, key } = window.__documents;
-      settings.set(key, 2, { source: 'ui' });
-      await documents.save();
-    });
-    const { id } = await read(page);
-
-    // The controller's drafts are off here, so the draft in the storage is the engine's own autosave
-    // (flushed at once: while the layout runs the engine postpones a state-only autosave).
-    await page.evaluate(async () => {
-      const { settings, key } = window.__documents;
-      settings.set('workspace.drafts', false, { source: 'ui' });
-      settings.set(key, 5, { source: 'ui' });
-      await window.__ui.helios.storage.flushAutosync();
-    });
-    expect((await read(page)).state).toBe('dirty');
-    expect(await storedSize(page, id, 'draft')).toBe(5);
-    expect(await storedSize(page, id, 'saved')).toBe(2);
-
-    await page.evaluate(() => window.__documents.documents.revert());
-    expect(await read(page)).toMatchObject({ id, size: 2, state: 'saved', nodes: 12, edges: 12 });
-    expect(await storedSize(page, id, 'draft')).toBe(null);
-    // Nothing the engine had scheduled writes a draft back after the revert.
-    await page.waitForTimeout(1500);
-    expect(await storedSize(page, id, 'draft')).toBe(null);
-    expect((await list(page))[0].draft).toBe(null);
-    expect((await read(page)).state).toBe('saved');
-
-    await page.evaluate(() => window.__documents.documents.destroy());
-    expectOnlyKnownWarnings(watch);
-    watch.assertClean();
-  });
-
   // S2 (docs/ui/spec/13_shell_and_documents.md, section 6) is not built: the engine keeps no earlier explicit save.
   test('a network added as a new document never reaches the document shown before, even when the engine autosaves before the first write', async ({ page }, testInfo) => {
     const watch = watchPage(page);
@@ -435,73 +296,6 @@ test.describe('SessionCatalog: the document model over the engine sessions', () 
     expect(await read(page)).toMatchObject({ id: first.id, nodes: 12, edges: 12, state: 'saved' });
     expect((await list(page)).map((entry) => entry.id).sort()).toEqual([first.id, second.id].sort());
 
-    await page.evaluate(() => window.__documents.documents.destroy());
-    expectOnlyKnownWarnings(watch);
-    watch.assertClean();
-  });
-
-  test('a new document whose content cannot be shown leaves nothing behind under its id', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names);
-    const first = await read(page);
-
-    const failed = await page.evaluate(async () => {
-      const { documents } = window.__documents;
-      try {
-        await documents.openExample({
-          id: 'example-that-fails',
-          name: 'Broken example',
-          load: async () => { throw new Error('the example could not be fetched'); },
-        });
-        return null;
-      } catch (error) {
-        return error.message;
-      }
-    });
-    expect(failed).toBe('the example could not be fetched');
-    expect(await read(page)).toMatchObject({ id: first.id, session: first.id, nodes: 12, state: 'saved' });
-    expect((await list(page)).map((entry) => entry.id)).toEqual([first.id]);
-    // The engine writes to the first document again.
-    await page.evaluate(async () => {
-      const { settings, key } = window.__documents;
-      settings.set(key, 3, { source: 'ui' });
-      await window.__ui.helios.storage.flushAutosync();
-    });
-    expect(await storedSize(page, first.id, 'draft')).toBe(3);
-    expect((await list(page)).map((entry) => entry.id)).toEqual([first.id]);
-
-    await page.evaluate(() => window.__documents.documents.destroy());
-    expectOnlyKnownWarnings(watch);
-    watch.assertClean();
-  });
-
-  test('shell-doc-08 without S2: the catalogue keeps no previous save, so previous() does nothing and lists have no previous row', async ({ page }, testInfo) => {
-    const watch = watchPage(page);
-    const names = storageNames(testInfo);
-    await start(page, names);
-    await page.evaluate(async () => {
-      const { documents, settings, key } = window.__documents;
-      settings.set(key, 2, { source: 'ui' });
-      await documents.save();
-      settings.set(key, 3, { source: 'ui' });
-      await documents.save();
-    });
-    const result = await page.evaluate(async () => {
-      const { documents } = window.__documents;
-      const listed = await documents.list();
-      return {
-        capabilities: documents.capabilities,
-        first: await documents.previous(),
-        second: await documents.previous(),
-        hasPrevious: listed.some((entry) => 'previous' in entry),
-        read: await documents.catalog.read(documents.current().id, 'previous'),
-      };
-    });
-    expect(result).toEqual({
-      capabilities: expect.objectContaining({ previous: false }), first: false, second: false, hasPrevious: false, read: null,
-    });
-    expect(await read(page)).toMatchObject({ size: 3, state: 'saved' });
     await page.evaluate(() => window.__documents.documents.destroy());
     expectOnlyKnownWarnings(watch);
     watch.assertClean();

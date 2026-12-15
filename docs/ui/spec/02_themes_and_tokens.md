@@ -227,7 +227,6 @@ The current library's `--helios-ui-radius` is 12 pixels. The mockup uses 6 for f
 | `--helios-ui-panel-width-wide` | `390px` | full width | Mapping panel | mockup panel table |
 | `--helios-ui-panel-min-height` | `86px` | | docked panel | `dock-surfaces.css` 84 |
 | `--helios-ui-rail-width` | `68px` | | collapsed rail | measured |
-| `--helios-ui-rail-width-expanded` | `173px` | | expanded rail | measured |
 | `--helios-ui-strip-height` | | `47px` | phone navigation strip | measured |
 | `--helios-ui-column-min` | `285px` | | narrowest column in a row dock | `--column-min`, `horizontal-panels.css` |
 | `--helios-ui-row-max-fraction` | `0.5` | | largest share of the height a row dock may take; `0.36` when both row docks are in use | `studio.css`, `--row-max-fraction` |
@@ -312,7 +311,7 @@ Each component's specification lists its own tokens under "Tokens". This table i
 | `--helios-ui-left-dock-width`, `--helios-ui-right-dock-width` | set by the dock as it is resized (current tokens, kept) | dock | 07 |
 | `--helios-ui-guide-border`, `--helios-ui-guide-fill` | `--helios-ui-active`, `--helios-ui-active-soft` | dock guide | 07 |
 | `--helios-ui-rail-current-bg` | `#202c38` in dark; `--helios-ui-selected-bg` elsewhere | navigation rail | [08](08_bars_and_tools.md) |
-| `--helios-ui-rail-font-size` | `10px` collapsed; `--helios-ui-font-size` expanded | navigation rail | 08 |
+| `--helios-ui-rail-font-size` | `10px` | navigation rail | 08 |
 | `--helios-ui-table-row-height`, `--helios-ui-table-head-height` | `28px`, `31px` (`data-table.js` 5 to 6; the virtual scroll reads these two as numbers) | data table | 09 |
 | `--helios-ui-table-head-bg`, `--helios-ui-table-selected-bg`, `--helios-ui-table-hover` | `--helios-ui-header-bg`, `--helios-ui-selected-bg`, `--helios-ui-hover` | data table | 09 |
 | `--helios-ui-chart-ink`, `--helios-ui-chart-ink-2`, `--helios-ui-chart-grid` | `--helios-ui-status-info`, `--helios-ui-status-running`, `--helios-ui-border` | charts: first series, second series (dashed), axes | 09 |

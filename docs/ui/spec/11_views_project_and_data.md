@@ -339,9 +339,9 @@ Rules: with nothing picked and nothing selected the tab is one line, the grid's 
 | Current selection | Center | button | `centerSelectedNodesOrNetwork()` | | | Bound |
 | Current selection | Expand neighbors | button | `expandSelectionToNeighbors()` | | | Bound |
 | Current selection | Clear | button | `clearSelection()` | | | Bound |
-| Select matching nodes (`match`) | Attribute and its rows | [`HeliosRuleBuilder`](09_data_and_charts.md#9-heliosrulebuilder), scope node | UI state under `selection.node.rule` | | `selection.node.rule.*` | Bound |
-| Select matching nodes | Replace | button | `applyNodeSelectionQuery([rule], 'replace')` | | | Bound |
-| Select matching nodes | Add matches | button | `applyNodeSelectionQuery([rule], 'add')` | | | Bound |
+| Select matching nodes (`match`) | Add rule… and the cards | [`HeliosRuleList`](09_data_and_charts.md#91-heliosrulelist), scope node: "No rules." at first, then one card per rule, as wide as the panel | UI state under `selection.node.rule` (`.cards`, and each card's state) | no card | `selection.node.rule.*` | Bound |
+| Select matching nodes | Replace | button | `applyNodeSelectionQuery(rules, 'replace')`, with the complete rules of the cards | | | Bound |
+| Select matching nodes | Add matches | button | `applyNodeSelectionQuery(rules, 'add')` | | | Bound |
 | Select matching nodes, fold "Selection updates" | Replace on change | switch | UI state `selection.auto` | `false` | `selection.auto` | Bound |
 | Saved selections (`saved`), a fold | Recall | select: "Current selection", then the saved names | `behaviors.selection.savedSelectionAttribute`; choosing a name calls `restoreSelectionFromAttribute(name)` | `__current_selection__` | `selection.saved` | Bound |
 | Saved selections | Attribute name | text | UI state `selection.name` | `selection` | `selection.name` | Bound |
@@ -350,8 +350,8 @@ Rules: with nothing picked and nothing selected the tab is one line, the grid's 
 Rules:
 
 1. The count follows the selection without a redraw of the tab. The three buttons of "Current selection" are disabled with nothing selected, except Center, which centres the network.
-2. **Replace on change:** with it on, any committed change inside the rule builder applies the rule as a replacement. **Mockup:** lines 407 to 409.
-3. "Replace" and "Add matches" are disabled while the rule is incomplete ([09, rule builder, behaviour 4](09_data_and_charts.md#9-heliosrulebuilder)).
+2. **Replace on change:** with it on, any committed change inside a card applies the rules as a replacement. **Mockup:** lines 407 to 409.
+3. The group starts with no rule and the text "No rules." (the owner's word, 2026-12-15: a tab does not open with an attribute already chosen). "Replace" and "Add matches" are disabled while no card has a complete rule ([09, rule builder, behaviour 4](09_data_and_charts.md#9-heliosrulebuilder)); with several cards a node must match every rule.
 4. A saved selection is a Boolean node or edge attribute; the names come from `collectSavedSelectionAttributes()`. The engine sets the Recall value back to "Current selection" when the selection is changed by hand ([`SelectionBehavior.js` 459](https://github.com/filipinascimento/helios-web/blob/489f14a/src/behaviors/SelectionBehavior.js#L459)), and the select follows. Saving under an existing name asks before replacing it. **New:** the mockup overwrites.
 5. The rules a selection was made from are kept by the engine in `behaviors.selection.selectors.node.rules`; the view does not show them as a list in the first release (open question 2).
 
@@ -361,23 +361,22 @@ One group, `filters`, which is also the section that opens as a panel. Columns i
 
 | Group (id) | Label | Control | State key or call | Default | Options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Filters (`filters`) | Nodes / Edges | segmented, in the group's heading | UI state `filter.scope` | Nodes | | `filter.scope` | Bound |
-| Filters | (result) | a `status` text under the heading: what the filter leaves, "Filter on: 6 of 12 nodes and 3 of 12 edges shown" or "Filter off: everything shown" | the sizes the engine keeps with its filter (`getGraphFilter()`: `nodeCount`, `edgeCount`, `baseNodeCount`, `baseEdgeCount`) | "Filter off: everything shown" | | | New |
-| Filters | (active rules) | one row per rule of the scope: its attribute or query, and "Remove" | `behaviors.filters.rules` | `[]` | | | Bound |
-| Filters | Attribute and its rows | [`HeliosRuleBuilder`](09_data_and_charts.md#9-heliosrulebuilder) | UI state under `filter.<scope>.rule` | | | `filter.<scope>.rule.*` | Bound |
-| Filters | Add filter | button | `replaceRules({ nodeRules, edgeRules, scope, minComponentSize })` | | | | Bound |
-| Filters, fold "Filter scope & components" | Apply to | select | `behaviors.filters.scope` | `render` | `render` Drawing only, `render+layout` Drawing and layout | `filter.target` | Bound |
-| Filters, the same fold | Minimum component size | number, at least 1, step 1 | `behaviors.filters.minComponentSize` | 1 | | `filter.component` | Bound |
-| Filters | Enabled | switch, in the group's heading | `behaviors.filters.enabled` | `false` | | | Current only |
+| Filters (`filters`) | Nodes / Edges | segmented, at the top | UI state `filter.scope` | Nodes | | `filter.scope` | Bound |
+| Filters | Add filter… | a select at the end of the same row: the attributes of the scope that have no filter yet, and "Query" | adds a card ([`HeliosRuleList`](09_data_and_charts.md#91-heliosrulelist)) | | | | Bound |
+| Filters | (the filters) | "No filters." at first; then one card per filter, as wide as the panel, with a border: the attribute's name and kind, a button that removes it, and the controls of its rule (the categories as a list with their counts; a number's range as a histogram over a wide track, with its two ends under it) | `behaviors.filters.rules`, written with `replaceRules({ nodeRules, edgeRules, scope, minComponentSize })` as a card changes; UI state under `filter.<scope>.rule` | no card | | `filter.<scope>.rule.*` | Bound |
+| Filters | Apply to | segmented, under the cards | `behaviors.filters.scope` | `render` | `render` Drawing only, `render+layout` Drawing and layout | `filter.target` | Bound |
+| Filters | Minimum component size | a slider from 1 to 10 with a field beside it that takes any size from 1, step 1 | `behaviors.filters.minComponentSize` | 1 | | `filter.component` | Bound |
+| Filters | (result) | a `status` text at the foot: what the filter leaves, "Filter on: 6 of 12 nodes and 3 of 12 edges shown" or "Filter off: everything shown" | the sizes the engine keeps with its filter (`getGraphFilter()`: `nodeCount`, `edgeCount`, `baseNodeCount`, `baseEdgeCount`) | | | | Bound |
+| Filters | Clear filters | button, beside the result; disabled while there is no filter and no card | `behavior.filters.clear()`, and every card is removed | | | | Bound |
 
 Rules:
 
-1. A rule has the id `scope-attribute`, so adding a rule on an attribute that already has one replaces it. **Mockup:** lines 353 to 355.
-2. An active rule's row shows more than its name: "Degree from 4 to 12", "Group in Networks, Design", "Name contains ada". **New:** the mockup shows the attribute alone.
-3. Adding the first rule turns `behaviors.filters.enabled` on. The switch lets the user compare with and without the filters, keeping the rules. **Current.** It is also what the canvas toolbar and the status bar read.
-4. Changing "Nodes / Edges" changes which rules are listed and which attributes the builder offers; each scope remembers its own builder state. **Mockup:** `selection-filters.mjs` lines 41 to 48.
-5. The view follows the filter behavior's change event, so rules set from code or from a legend click appear.
-6. **The result is said.** Under the heading a text with role `status` (a polite live region) says what the filter leaves: "Filter on: {shown} of {number} nodes and {shown} of {number} edges shown" while `behaviors.filters.enabled` is on, with the sizes of the graph that is drawn and of the whole network, and "Filter off: everything shown" while it is off. The nouns follow the size of the network ("1 of 1 node"), and the numbers use the locale's grouping. A filter that is on without a rule leaves everything, and the numbers say so ("12 of 12 nodes"). The numbers are the ones the engine keeps with its filter; the view counts nothing. The text is written when the switch is turned and when the result changes (a rule added, removed or set from code, the fold's two settings, another network), once for a result: the changes of one frame end in one write, a result that did not change is not written again, and writing a rule in the builder writes nothing, because the builder changes no result until "Add filter". So a screen reader hears the result of a switch, where the switch alone says only "on" or "off". **New.**
+1. **Filters are cards, as in 0.12** (the owner's word, 2026-12-15). The tab starts with "No filters.": no attribute is chosen for the user. "Add filter…" adds the card of an attribute; there is one filter per attribute (a rule has the id `scope-attribute`), so an attribute with a card is no longer offered. A card is as wide as the panel and has a border of its own, so that one filter ends where the next begins.
+2. **A filter is applied as its card changes** and removed with its card: there is no "Add filter" button to press after building a rule, and no list of rules beside the builder. A card whose rule is incomplete (no category chosen, no text) filters nothing. The changes of one frame are applied once.
+3. **There is no "Enabled" switch.** In the engine a filter is on while it has a rule or a component size above 1, and turning it off (`behaviors.filters.enabled = false`) clears both; a switch could not turn the same filter on again. "Clear filters" says what that does. The canvas toolbar and the status bar still read `behaviors.filters.enabled`.
+4. Changing "Nodes / Edges" changes which cards are shown and which attributes "Add filter…" offers; the cards of the other scope stay and keep filtering. **Mockup:** `selection-filters.mjs` lines 41 to 48.
+5. **The cards follow the filter behavior:** a filter set from code, from a legend click or loaded with a session gets its cards, and a card whose filter was taken away from code is removed. Until a person changes something in the tab, the engine's filter is what the cards show: a card left over from an earlier visit is not applied by being drawn.
+6. **The result is said.** At the foot of the group a text with role `status` (a polite live region) says what the filter leaves: "Filter on: {shown} of {number} nodes and {shown} of {number} edges shown" while `behaviors.filters.enabled` is on, with the sizes of the graph that is drawn and of the whole network, and "Filter off: everything shown" while it is off. The nouns follow the size of the network ("1 of 1 node"), and the numbers use the locale's grouping. A filter that is on without a rule leaves everything, and the numbers say so ("12 of 12 nodes"). The numbers are the ones the engine keeps with its filter; the view counts nothing. The text is written when the switch is turned and when the result changes (a rule added, removed or set from code, the fold's two settings, another network), once for a result: the changes of one frame end in one write, a result that did not change is not written again, and writing a rule in the builder writes nothing, because the builder changes no result until "Add filter". So a screen reader hears the result of a switch, where the switch alone says only "on" or "off". **New.**
 
 ### Tab: Interaction styles (`states`)
 
@@ -434,17 +433,17 @@ Rules:
 
 | # | Check | How to verify |
 | --- | --- | --- |
-| views-inspect-01 | With nothing selected the Selection tab reads "0 nodes · 0 edges"; choosing Degree shows the attribute's least and greatest value in the range. | Port of `selection-filters.mjs` lines 33 to 36 |
+| views-inspect-01 | With nothing selected the Selection tab reads "0 nodes · 0 edges" and "No rules."; adding the card of Degree shows the attribute's least and greatest value in its range. | `tests/ui-views-inspect.spec.js` |
 | views-inspect-02 | Setting the minimum to the greatest degree and pressing "Replace" selects exactly the nodes of that degree. | Port of lines 37 to 39 |
-| views-inspect-03 | In Filters, "Add filter" adds a row and "Remove" removes it; switching to Edges offers Weight with a range. | Port of lines 41 to 48 |
-| views-inspect-04 | Back on Selection the builder still shows Degree and the typed minimum; back on Filters, Weight. | Port of lines 50 to 55 |
+| views-inspect-03 | In Filters, "Add filter…" adds a card and the card's button removes it; switching to Edges offers the attributes of the edges. | `tests/controls-filter.spec.js` |
+| views-inspect-04 | Back on Selection the card of Degree still shows the typed minimum; back on Filters, the cards that were there. | By hand; the cards and their state are settings keys |
 | views-inspect-05 | "Open Filters as a separate panel" opens the panel `filters`, where adding and removing a filter works. | Port of lines 56 to 61; panels-section-01 |
-| views-inspect-06 | A filter rule added in the view is in `helios.behavior.filters.serialize()`, hides the elements on the canvas, and turns the Enabled switch on. | Browser test with the engine |
+| views-inspect-06 | Filters starts with "No filters."; a card is as wide as the panel and its filter is in `helios.behavior.filters.serialize()` as it changes; a filter set from code gets its card; "Apply to" and the component-size slider write the behavior; "Clear filters" ends with "No filters." and the filter off. | `tests/ui-views-inspect.spec.js` |
 | views-inspect-07 | Each of the ten styles changes what the canvas draws: for "Selected, Nodes", Size 2 doubles the drawn radius of a selected node. | Pixel measurement in WebGL |
 | views-inspect-08 | With "Use highlight style" on, the Hover rows are read-only and the note is shown. | Browser test |
 | views-inspect-09 | "Save selection" creates a Boolean attribute; "Recall" restores the same elements after the selection was cleared. | Browser test |
 | views-inspect-10 | `tests/inspector.spec.js`, `tests/basic-selection-panel.spec.js` and `tests/controls-filter.spec.js` of the library pass through the deprecated layer, after the locator-only port of [14, section 13](14_compatibility.md#13-the-librarys-own-tests). | Run them |
-| views-inspect-11 | In Filters a `status` under the heading reads "Filter off: everything shown"; "Add filter" makes it "Filter on: 6 of 12 nodes and 3 of 12 edges shown", written once; several rule changes in one frame write the last result once and an unchanged result writes nothing; turning Enabled off writes "Filter off: everything shown", and on without a rule "Filter on: 12 of 12 nodes and 12 of 12 edges shown". The detached panel has the same status. | Mutation record of the status; the listener of `tests/ui-a11y-speech.js` |
+| views-inspect-11 | In Filters a `status` at the foot reads "Filter off: everything shown"; a card makes it "Filter on: 6 of 12 nodes and 3 of 12 edges shown", written once; several rule changes in one frame write the last result once and an unchanged result writes nothing; turning Enabled off writes "Filter off: everything shown", and on without a rule "Filter on: 12 of 12 nodes and 12 of 12 edges shown". The detached panel has the same status. | Mutation record of the status; the listener of `tests/ui-a11y-speech.js` |
 
 ---
 

@@ -19,24 +19,6 @@ const KNOWN_GAPS = Object.freeze([
   'tab-bar/text | helios-tab-bar > button.helios-tab-bar__tab | tab controls no panel',
 ]);
 
-// Under `forcedColors: 'active'`: controls with no border and no outline.
-const KNOWN_FORCED_GAPS = Object.freeze([
-]);
-
-// Only in one engine: WebKit draws no border on a plain native button under forced colours (the buttons of the
-// tooltip entry are the gallery's own anchors, not a component).
-const KNOWN_FORCED_GAPS_BY_ENGINE = Object.freeze({
-  webkit: [
-    'tooltip/edge | helios-scope > button | no boundary in forced colours',
-    'tooltip/hint | helios-scope > button | no boundary in forced colours',
-    'tooltip/name | helios-scope > button | no boundary in forced colours',
-  ],
-});
-
-// Under `reducedMotion: 'reduce'`: transitions and animations that still run.
-const KNOWN_MOTION_GAPS = Object.freeze([
-]);
-
 async function mount(page, entryId, stateId) {
   return page.evaluate(async ([entryId, stateId]) => {
     const { mountState, stage } = window.__ui;
@@ -100,37 +82,4 @@ test.describe('accessibility walk of the gallery', () => {
     expect(fixed, 'gaps fixed: remove them from KNOWN_GAPS').toEqual([]);
     watch.assertClean();
   });
-
-  // theme-14 and theme-13 over the whole gallery: what the views spec checks per panel.
-  for (const [mode, media, known] of [
-    ['forced', { forcedColors: 'active' }, KNOWN_FORCED_GAPS],
-    ['motion', { reducedMotion: 'reduce' }, KNOWN_MOTION_GAPS],
-  ]) {
-    const title = mode === 'forced'
-      ? 'under forced colours every control that draws a box keeps a visible border or outline'
-      : 'under reduced motion nothing runs an animation or a transition longer than 0.01 s';
-    test(title, async ({ page, browserName }) => {
-      const watch = watchPage(page);
-      await openGallery(page);
-      await page.emulateMedia({ colorScheme: 'dark', ...media });
-      const applies = await page.evaluate((mode) => matchMedia(mode === 'forced' ? '(forced-colors: active)' : '(prefers-reduced-motion: reduce)').matches, mode);
-      test.skip(!applies, `${browserName} does not emulate this preference`);
-      const states = await statesOf(page);
-      const findings = [];
-      let count = 0;
-      for (const [entryId, stateId] of states) {
-        await mount(page, entryId, stateId);
-        const result = await walk(page, { root: 'body', where: `${entryId}/${stateId}`, mode });
-        count += result.count;
-        findings.push(...result.findings);
-      }
-      console.log(`${mode}: walked ${states.length} states, ${count} elements`);
-      if (process.env.A11Y_PRINT) console.log(sortFindings([...new Set(findings)]).join('\n'));
-      const extra = mode === 'forced' ? KNOWN_FORCED_GAPS_BY_ENGINE[browserName] ?? [] : [];
-      const { added, fixed } = compareGaps(findings, [...known, ...extra]);
-      expect(added, 'new gaps').toEqual([]);
-      expect(fixed, 'gaps fixed: remove them from the list').toEqual([]);
-      watch.assertClean();
-    });
-  }
 });

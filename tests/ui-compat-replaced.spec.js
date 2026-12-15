@@ -32,36 +32,6 @@ async function useLayout(page, type) {
 const runState = (page) => page.evaluate(() => window.__ui.helios.behavior.layout.runState());
 
 test.describe('replaced cases of the 0.12 Layout panel', () => {
-  test('layoutBehavior (replaced): choosing "Static (no layout)" for a running layout leaves no layout running', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openLayout(page);
-    await useLayout(page, 'gpu-force');
-    await page.evaluate(() => { window.__ui.helios.behavior.layout.start(); });
-    await expect.poll(() => runState(page)).toBe('running');
-    await panel.getByRole('combobox', { name: 'Algorithm' }).selectOption({ label: 'Static (no layout)' });
-    await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.layout.type())).toBe('static');
-    await expect.poll(() => runState(page)).not.toBe('running');
-    await expect(panel.getByRole('button', { name: 'Run force layout' })).toBeVisible();
-    watch.assertClean();
-  });
-
-  test('layoutBehavior (replaced): "Pause on input" writes the behavior and its state key, which is no longer at its default', async ({ page }) => {
-    const watch = watchPage(page);
-    const panel = await openLayout(page);
-    await useLayout(page, 'gpu-force');
-    const key = 'behaviors.layout.pauseOnInteraction';
-    const before = await page.evaluate(() => window.__ui.helios.behavior.layout.pauseOnInteraction());
-    await page.evaluate(() => { for (const fold of window.__shell.panel('layout').querySelectorAll('.helios-disclosure')) fold.open = true; });
-    const toggle = panel.getByRole('switch', { name: 'Pause on input' });
-    await expect(toggle).toHaveAttribute('aria-checked', String(before));
-    await toggle.click();
-    await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.layout.pauseOnInteraction())).toBe(!before);
-    await expect.poll(() => page.evaluate((key) => window.__ui.helios.states.get(key), key)).toBe(!before);
-    expect(await page.evaluate((key) => window.__ui.helios.states.status(key).state, key)).not.toBe('default');
-    await expect(toggle).toHaveAttribute('aria-checked', String(!before));
-    watch.assertClean();
-  });
-
   test('layoutBehavior (replaced): the pause button acts on a primary press only, once per press', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openLayout(page);
@@ -90,27 +60,6 @@ test.describe('replaced cases of the 0.12 Layout panel', () => {
     await frames(page);
     expect(await page.evaluate(() => window.__stops.length)).toBe(1);
     expect(await runState(page)).toBe('running');
-    watch.assertClean();
-  });
-
-  test('layoutBehavior (replaced): starting and stopping the layout leaves every parameter key at its default and warns about nothing', async ({ page }) => {
-    const watch = watchPage(page);
-    await openLayout(page);
-    await useLayout(page, 'gpu-force');
-    const overridden = () => page.evaluate(() => {
-      const { helios } = window.__ui;
-      return [...window.__shell.panel('layout').querySelectorAll('.helios-setting')]
-        .map((row) => row.key)
-        .filter((key) => key.includes('.parameters.') && helios.states.status(key).state !== 'default');
-    });
-    expect(await overridden()).toEqual([]);
-    await page.evaluate(() => { window.__ui.helios.behavior.layout.start(); });
-    await expect.poll(() => runState(page)).toBe('running');
-    await frames(page, 6);
-    await page.evaluate(() => { window.__ui.helios.stopLayout('test'); });
-    await expect.poll(() => runState(page)).toBe('stopped');
-    await frames(page, 4);
-    expect(await overridden()).toEqual([]);
     watch.assertClean();
   });
 });

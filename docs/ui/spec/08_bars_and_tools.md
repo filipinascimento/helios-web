@@ -428,11 +428,11 @@ The launcher of panels at the left edge of the workspace. On a phone it is a str
 
 | Part | Class | Content |
 | --- | --- | --- |
-| brand | `__brand` | the Helios mark (23 pixels), the word "Helios" (expanded only), the fold button |
+| brand | `__brand` | the Helios mark (23 pixels), named "Helios" for a screen reader |
 | switch | `__switch` | slot `switch`: the workspace switch of [13](13_shell_and_documents.md). Absent when the host has no documents. |
 | panels | `__panels` | one button per registered panel, grouped by `group` |
 | actions | `__actions` | one button per rail action (6.4) |
-| foot | `__foot` | the Arrange button and the status bar (section 7): its counts, drawn in the expanded rail only, and its save state |
+| foot | `__foot` | the Arrange button and the status bar (section 7): its save state. Its counts are not drawn in the rail. |
 
 Measured values (**Mockup**, `reference/metrics.json`):
 
@@ -476,9 +476,9 @@ A host adds one with `ui.rail.actions.add({ id, command, icon, label, shortLabel
 
 ### 6.5 The fold button and the foot
 
-1. **Fold.** The button in the brand row toggles the settings key `ui.rail.expanded` ([architecture 7.4](01_architecture.md#74-interface-state)). Its name is "Expand navigation" or "Collapse navigation", with `aria-expanded`; its face is a chevron that points the way the rail will move. **Mockup:** `setNavExpanded`.
-2. **Arrange.** A button named "Arrange workspace" (face "Arrange" when expanded) that runs the command `arrange.open` ([07, section 9](07_docks_and_arrangement.md#9-named-arrangements)).
-3. **Status bar.** Its counts and the selection are drawn only when the rail is expanded. In the collapsed rail and in the strip there is no room for them, so the rail sets the bar's `compact` (section 7): the facts are not drawn, take no room, and stay in the page as the same polite live region, so a change of the selection or of the counts is announced once in every layout. They are hidden with the class of a text for a screen reader alone (`helios-visually-hidden`, of the base sheet `theme/base.styles.js`), not with `hidden` or `display: none`, which would take them from a screen reader too.
+1. **One width.** The rail is the narrow column of 68 pixels, with a short name under each icon, and has no wider form: the owner's word on 2026-12-15 ("I don't think we need the expanded version of the panels bar on the left. Just keep the version compact"). The fold button, the property `expanded`, the settings key `ui.rail.expanded`, the event `helios-rail-toggle`, the command `rail.toggle` and the token `--helios-ui-rail-width-expanded` that this section, [architecture 7.4](01_architecture.md#74-interface-state) and [02](02_themes_and_tokens.md) described are not in the library.
+2. **Arrange.** A button named "Arrange workspace", with the face "Arrange", that runs the command `arrange.open` ([07, section 9](07_docks_and_arrangement.md#9-named-arrangements)).
+3. **Status bar.** Its counts and the selection are not drawn in the rail or in the strip (the owner's word on 2026-12-15: "we don't need any of this", of the block "Network · 10,000 nodes · 20,000 edges · 0 selected"). The rail sets the bar's `compact` (section 7): the facts are not drawn, take no room, and stay in the page as the same polite live region, so a change of the selection or of the counts is announced once in every layout. They are hidden with the class of a text for a screen reader alone (`helios-visually-hidden`, of the base sheet `theme/base.styles.js`), not with `hidden` or `display: none`, which would take them from a screen reader too.
 4. **Save state.** The save item of the status bar is shown in both states, as the last item of the rail.
 
 ### 6.6 Layout modes
@@ -495,11 +495,10 @@ A host adds one with `ui.rail.actions.add({ id, command, icon, label, shortLabel
 
 | Property | Attribute | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `expanded` | `expanded` | boolean | bound to `ui.rail.expanded` | |
 | `brand` | | `{ icon, label }` or `false` | the Helios mark and "Helios" | a host's own mark, or none |
 | `panelFilter` | | `(spec) => boolean` | all | which panels get a button |
 | `actions` | | action[] | section 6.4 | |
-| `showStatus` | `show-status` | boolean | `true` | Whether the foot has the status bar: the save state always, and the counts and the selection, drawn in the expanded rail and announced in every layout. |
+| `showStatus` | `show-status` | boolean | `true` | Whether the foot has the status bar: the save state, drawn, and the counts and the selection, which are announced and not drawn. |
 | `orientation` | | | `'vertical'`; `'horizontal'` in the phone layout, set by the workspace | A host can set it to place a strip in its own layout. |
 
 ### 6.8 Accessibility and keyboard
@@ -510,8 +509,8 @@ The element has role `navigation` and the name "Workspace navigation". The panel
 
 | # | Check | How to verify |
 | --- | --- | --- |
-| bars-rail-01 | The collapsed rail is 68 wide with 61 by 44 buttons; expanded it is 173 wide with 156 by 32 buttons. | `reference/metrics.json`; bounding boxes |
-| bars-rail-02 | The fold button toggles the rail, its name and `aria-expanded`; the state survives a reload. | Browser test |
+| bars-rail-01 | The rail is 68 wide with 61 by 44 buttons. | `reference/metrics.json`; bounding boxes |
+| bars-rail-02 | The rail has no wide form: no fold button, no `expanded`, and the facts of the status bar are not drawn in it. | `tests/ui-bars-rail.spec.js`, the keyboard test |
 | bars-rail-03 | The button of the focused panel has `aria-current="true"`; a second open panel has `data-open`. | Attribute checks after opening two pinned panels |
 | bars-rail-04 | With no network open every panel button except Workspace is disabled. | Browser test with an empty workspace |
 | bars-rail-05 | A panel registered after start appears in its group without a reload, and the focused button keeps focus. | Port of `studio-panel.mjs` lines 87 to 96 |
@@ -629,9 +628,8 @@ ui.commands.enabled('selection.delete');  // false when nothing is selected
 | `network.save` | Save network | | opens Export at the Network tab |
 | `arrange.open` | Arrange workspace | | the dialog of [07, section 9](07_docks_and_arrangement.md#9-named-arrangements) |
 | `arrange.reset`, `arrange.undo` | Reset arrangement, Undo arrangement | | |
-| `panel.open` | (takes `{ id, tab, focus }`; `focus: true` moves keyboard focus into the panel, as the rail asks) | | `ui.open` |
+| `panel.open` | (takes `{ id, tab, focus, keep }`; `focus: true` moves keyboard focus into the panel, as the rail asks; `keep: true`, which a link inside a panel passes, leaves the open panels open and outlines the target for a moment where it stands) | | `ui.open` |
 | `panel.next`, `panel.previous` | Next panel, Previous panel | `F6`, `Shift+F6` | [05](05_panels.md#keyboard) |
-| `rail.toggle` | Expand or collapse navigation | | |
 | `view.fit`, `view.zoom-in`, `view.zoom-out`, `view.layout-toggle` | as the tools | | the tools of section 4 run these |
 | `view.dimension` | (takes `'2d'` or `'3d'`) | | section 5.3 |
 | `selection.clear` | Clear selection | `Escape`, only when focus is on the canvas **New** | |

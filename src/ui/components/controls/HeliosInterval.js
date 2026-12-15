@@ -52,6 +52,8 @@ export class HeliosInterval extends HeliosControl {
     allowReverse: { type: Boolean, attribute: 'allow-reverse', default: false },
     /** Dragging the fill between the thumbs moves both ends. */
     rangeDrag: { type: Boolean, attribute: 'range-drag', default: true },
+    /** The track takes a row of its own, as wide as the control, and the two fields share the row under it: the range of a rule card. Default: the track stands between the fields while there is room. */
+    stacked: { type: Boolean, default: false },
     /** A state key for the first value, used with `maxKey` instead of `key`. */
     minKey: { type: String, attribute: 'min-key', default: '' },
     /** A state key for the second value. */

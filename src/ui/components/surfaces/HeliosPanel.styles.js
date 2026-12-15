@@ -90,6 +90,25 @@ export const panelStyles = css`
     padding: 8px 2px;
     color: var(--helios-ui-muted);
   }
+  /* A panel a link led to is marked for a moment where it stands (flash()): an outline inside its box, which
+     fades. With reduced motion it is shown and taken away. */
+  .helios-panel:where([data-flash]) {
+    outline: 2px solid var(--helios-ui-active);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .helios-panel:where([data-flash]) {
+      animation: helios-panel-flash 1.1s ease-out;
+    }
+  }
+  @keyframes helios-panel-flash {
+    0%, 55% {
+      outline-color: var(--helios-ui-active);
+    }
+    100% {
+      outline-color: transparent;
+    }
+  }
   /* What an owner shows where a section was, while the section is a panel of its own. */
   .helios-panel__detached {
     display: flex;

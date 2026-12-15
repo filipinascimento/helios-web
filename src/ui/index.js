@@ -105,7 +105,7 @@ export { HeliosTabBar } from './components/bars/HeliosTabBar.js';
 export { HeliosToolbar } from './components/bars/HeliosToolbar.js';
 export { CANVAS_TOOLBAR_LINKS, HeliosCanvasToolbar } from './components/bars/HeliosCanvasToolbar.js';
 export { HeliosStatusBar, SAVE_STATES, STATUS_ITEMS } from './components/bars/HeliosStatusBar.js';
-export { HeliosNavigationRail, RAIL_ACTIONS, RAIL_EXPANDED_KEY } from './components/bars/HeliosNavigationRail.js';
+export { HeliosNavigationRail, RAIL_ACTIONS } from './components/bars/HeliosNavigationRail.js';
 export { BUILTIN_TOOLS, DEFAULT_ZOOM_FACTOR, registerBuiltinTools } from './components/bars/builtinTools.js';
 export {
   choosePointerTool, clearSelection, deleteSelection, fitActive, layoutRunning, pointerTool, selectionCount,
@@ -175,8 +175,9 @@ export { HeliosDataTable } from './components/data/HeliosDataTable.js';
 export { HeliosAttributePicker } from './components/data/HeliosAttributePicker.js';
 export { HeliosAttributeList } from './components/data/HeliosAttributeList.js';
 export { HeliosRuleBuilder } from './components/data/HeliosRuleBuilder.js';
+export { HeliosRuleList } from './components/data/HeliosRuleList.js';
 export {
-  RULE_CATEGORY_ENTRIES, RULE_QUERY, RULE_STRING_OPERATORS, buildRule, isRuleAttribute, parseCategoryText, regexError, ruleId, ruleKind, sameRule,
+  RULE_CATEGORY_ENTRIES, RULE_QUERY, RULE_STRING_OPERATORS, buildRule, isRuleAttribute, parseCategoryText, regexError, ruleId, ruleKind, ruleState, sameRule,
 } from './components/data/rules.js';
 export {
   EXTENT_SCAN_BUDGET_MS, EXTENT_SCAN_CHUNK, EXTENT_SLICED_ABOVE, extentLimits, readExtent, scanExtent,

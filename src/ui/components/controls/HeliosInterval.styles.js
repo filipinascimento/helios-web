@@ -86,4 +86,20 @@ export const intervalStyles = css`
       grid-column: 3;
     }
   }
+  /* stacked: the track always has a row of its own, and each field half of the row under it. */
+  .helios-interval:where([stacked]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  :where(.helios-interval[stacked]) > .helios-interval__track {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  :where(.helios-interval[stacked]) > .helios-interval__field {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  :where(.helios-interval[stacked]) > .helios-interval__field:where(.helios-interval__track ~ *) {
+    grid-column: 2;
+  }
 `;

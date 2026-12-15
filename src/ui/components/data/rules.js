@@ -165,6 +165,28 @@ export function buildRule(state) {
 }
 
 /**
+ * What a builder's controls hold for a rule: the reverse of `buildRule`, for
+ * a rule that came from somewhere else (a filter set from code, a saved
+ * session) and is to be shown in a builder.
+ *
+ * @param {object | null} rule - A rule as `buildRule` gives it.
+ * @returns {{ name: string, entries: Record<string, unknown> } | null} The attribute's name (`RULE_QUERY` for a query) and the values of the keys under it (`operator` and `value`; `entry` and `chosen`; `min` and `max`). `null` for what is not a rule.
+ */
+export function ruleState(rule) {
+  if (!rule || typeof rule !== 'object') return null;
+  if (rule.type === 'query') return typeof rule.query === 'string' ? { name: RULE_QUERY, entries: { value: rule.query } } : null;
+  const name = typeof rule.attribute === 'string' ? rule.attribute : '';
+  if (!name || name === RULE_QUERY) return null;
+  if (rule.type === 'numeric') return { name, entries: { min: finite(rule.min), max: finite(rule.max) } };
+  if (rule.type === 'categorical') return { name, entries: { entry: 'list', chosen: (Array.isArray(rule.values) ? rule.values : []).map(String) } };
+  if (rule.type === 'string') {
+    const operator = RULE_STRING_OPERATORS.includes(rule.operator) ? rule.operator : RULE_STRING_OPERATORS[0];
+    return { name, entries: { operator, value: String(rule.value ?? '') } };
+  }
+  return null;
+}
+
+/**
  * Whether two rules are the same rule.
  *
  * @param {object | null} a

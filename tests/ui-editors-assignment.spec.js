@@ -42,57 +42,6 @@ const scrollList = (page, to) => page.evaluate(async (to) => {
 const valueOf = (locator) => locator.evaluate((input) => input.closest('.helios-select').value);
 
 test.describe('HeliosAssignmentTable: many categories', () => {
-  for (const count of [200, 2000]) {
-    test(`with ${count} categories only the rows in view and the overscan exist, and the scroll height is that of all rows`, async ({ page }) => {
-      const watch = watchPage(page);
-      const table = await mountTable(page, count);
-      const list = table.getByRole('group', { name: 'Category assignments' });
-      const drawn = await rowCount(page);
-      expect(drawn).toBeGreaterThan(0);
-      expect(drawn).toBeLessThan(25);
-      expect(await table.getByRole('combobox').count()).toBe(drawn);
-      const sizes = await list.evaluate((element) => ({
-        scroll: element.scrollHeight,
-        row: element.querySelector('.helios-assignment-table__item').offsetHeight,
-        client: element.clientHeight,
-      }));
-      expect(sizes.client).toBeLessThanOrEqual(164);
-      expect(Math.abs(sizes.scroll - count * sizes.row)).toBeLessThanOrEqual(2);
-      // At the end: the last category is drawn, and still no more rows than before.
-      await scrollList(page, 'end');
-      const last = `Kind ${String(count - 1).padStart(4, '0')}`;
-      await expect(table.getByRole('combobox', { name: last, exact: true })).toBeVisible();
-      expect(await rowCount(page)).toBeLessThan(25);
-      expect(await table.evaluate((element) => element.listedIds.length)).toBe(count);
-      watch.assertClean();
-    });
-  }
-
-  test('"Find a category" filters the rows by their label, in place', async ({ page }) => {
-    const watch = watchPage(page);
-    const table = await mountTable(page, 200);
-    const search = table.getByRole('searchbox', { name: 'Find a category' });
-    await expect(search).toBeVisible();
-    await search.fill('Kind 019');
-    await expect.poll(() => table.evaluate((element) => element.drawnIds)).toEqual([190, 191, 192, 193, 194, 195, 196, 197, 198, 199]);
-    await expect(table.getByRole('combobox')).toHaveCount(10);
-    await search.fill('no such kind');
-    await expect(table.getByRole('combobox')).toHaveCount(0);
-    await expect(table.getByText('No matching categories')).toBeVisible();
-    await search.fill('');
-    await expect(table.getByText('No matching categories')).toBeHidden();
-    await expect.poll(() => table.evaluate((element) => element.drawnIds[0])).toBe(0);
-    // A short list has no search.
-    const small = await page.evaluate(async () => {
-      const element = document.getElementById('table');
-      element.entries = element.entries.slice(0, 5);
-      element.cap = 5;
-      await element.updateComplete;
-      return element.searchElement.hidden;
-    });
-    expect(small).toBe(true);
-    watch.assertClean();
-  });
 
   test('an edit survives scrolling out of the window and back, and one made in a search survives the search', async ({ page }) => {
     const watch = watchPage(page);

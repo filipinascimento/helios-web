@@ -436,7 +436,7 @@ export class HeliosCanvasToolbar extends HeliosBar {
     if (!this.emit('helios-inspect', { nodes, edges }, { cancelable: true })) return;
     const commands = this.context('commands');
     // A command that fails is reported where the commands are.
-    if (commands?.has?.('panel.open')) commands.run('panel.open', { ...INSPECT, source: this }).catch(() => {});
+    if (commands?.has?.('panel.open')) commands.run('panel.open', { ...INSPECT, keep: true, source: this }).catch(() => {});
   }
 
   // The name of the theme in effect, as the 0.12 quick controls reflected it.

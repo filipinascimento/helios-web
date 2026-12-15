@@ -46,6 +46,8 @@ import { HeliosSurface } from './HeliosSurface.js';
 const STATE_PROPERTIES = Object.freeze(['tab', 'dock', 'pinned', 'width', 'height', 'position', 'collapsed']);
 
 const NO_TABS = Object.freeze([]);
+// How long `flash()` marks a panel, in milliseconds: the length of the animation in the styles.
+const FLASH_MS = 1100;
 
 const read = (value, panel) => (typeof value === 'function' ? value(panel) : value);
 
@@ -187,6 +189,8 @@ export class HeliosPanel extends HeliosSurface {
   #header = null;
   #content = null;
   #body = null;
+  #releaseHeight = null;      // ends the hold of the body's height while a tab is drawn
+  #flashTimer = 0;
 
   #source = undefined;        // what the spec was resolved from
   #spec = null;
@@ -296,6 +300,8 @@ export class HeliosPanel extends HeliosSurface {
   }
 
   disconnected() {
+    this.ownerDocument.defaultView?.clearTimeout(this.#flashTimer);
+    this.removeAttribute('data-flash');
     this.#stopRegistry?.();
     this.#stopRegistry = null;
     this.#stopCapabilities?.();
@@ -458,6 +464,23 @@ export class HeliosPanel extends HeliosSurface {
     }
     this.#pendingRefresh = true;
     if (!this.collapsed && this.opened) this.#redrawSoon();
+  }
+
+  /**
+   * Marks the panel for about a second where it stands (`data-flash`, an
+   * outline that fades), so that the eye finds it: what a link that leads to
+   * the panel does. Nothing else changes: no focus moves, nothing scrolls.
+   * @returns {this}
+   */
+  flash() {
+    const view = this.ownerDocument.defaultView;
+    view.clearTimeout(this.#flashTimer);
+    // Taken away and set again, so that a second call starts the animation over.
+    this.removeAttribute('data-flash');
+    void this.offsetWidth;
+    this.setAttribute('data-flash', '');
+    this.#flashTimer = view.setTimeout(() => this.removeAttribute('data-flash'), FLASH_MS);
+    return this;
   }
 
   /**
@@ -1003,6 +1026,7 @@ export class HeliosPanel extends HeliosSurface {
     this.#body.maxColumns = !this.#section && panelTabHasColumns(spec, tab) ? 0 : 1;
     // A control of the tab that goes away may have focus ("Browse 12 nodes" shows the Nodes tab).
     const focusInside = this.#body.contains(activeElementOf(this));
+    const release = this.#holdHeight();
     this.#body.replaceChildren();
     this.#builder = new SettingsBuilder({
       settings: this.context('settings') ?? null,
@@ -1019,14 +1043,42 @@ export class HeliosPanel extends HeliosSurface {
       this.#fail(error, lifetime);
     }
     if (typeof result?.then === 'function') {
-      result.then((cleanup) => this.#drawn(lifetime, cleanup), (error) => this.#fail(error, lifetime));
+      result.then((cleanup) => this.#drawn(lifetime, cleanup), (error) => this.#fail(error, lifetime)).then(release);
     } else {
       this.#drawn(lifetime, result);
+      release();
     }
     // Focus that fell with the old tab goes to the tab shown, which names the new content. (A tab drawn again keeps
     // it to its view, which puts it back on the control that had it.)
     if (focusInside && previous !== tab && !this.contains(activeElementOf(this))) (this.tabBar?.tabElement(tab) ?? firstFocusable(this.#content))?.focus();
     if (previous !== tab) this.emit('helios-tab-change', { tab, previous });
+  }
+
+  // A tab that is drawn is empty for a moment, and its rows get their height when they update. What scrolls
+  // around the panel (the column of a dock that holds several panels) would lose its place meanwhile and end at
+  // its start. So the body keeps the height it had until the new tab has its own. Returns what ends the hold.
+  #holdHeight() {
+    this.#releaseHeight?.();
+    const body = this.#body;
+    const height = body.getBoundingClientRect().height;
+    if (!(height > 0)) return () => {};
+    body.style.minBlockSize = `${height}px`;
+    let held = true;
+    const end = () => {
+      if (!held) return;
+      held = false;
+      if (this.#releaseHeight === end) this.#releaseHeight = null;
+      body.style.minBlockSize = '';
+    };
+    this.#releaseHeight = end;
+    // Called when the tab is drawn: the hold ends once the rows have updated and a frame has placed them.
+    return () => {
+      if (!held) return;
+      const pending = [...body.querySelectorAll('.helios-setting, .helios-setting-group, .helios-disclosure')]
+        .map((element) => element.updateComplete).filter((promise) => typeof promise?.then === 'function');
+      const view = this.ownerDocument.defaultView;
+      Promise.all(pending).then(() => view.requestAnimationFrame(end), end);
+    };
   }
 
   #draw(spec, tab, signal) {

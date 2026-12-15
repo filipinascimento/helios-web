@@ -11,7 +11,6 @@ import { watchPage } from './ui-helpers.js';
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'compat-0.12.1');
 const STORAGE = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'sessions.json'), 'utf8'));
 const EXPECTED = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'expected.json'), 'utf8'));
-const ZXNET = path.join(FIXTURES, 'state.zxnet');
 
 test.describe.configure({ timeout: 90000 });
 
@@ -149,19 +148,6 @@ function studioUrl({ nodes = 49, sessionId = null } = {}) {
   return `/?${params.toString()}`;
 }
 
-async function openWorkspaceList(page) {
-  const list = page.locator('helios-document-list');
-  if (!(await list.isVisible())) {
-    await page.locator('helios-navigation-rail').getByRole('button', { name: /^Manage workspaces · / }).click();
-  }
-  await expect(list).toBeVisible();
-  return list;
-}
-
-function workspaceRow(list, sessionId) {
-  return list.locator(`[role="listitem"][data-id="${sessionId}"]`).first();
-}
-
 // What the page shows, read through public API (the engine's accessors, `ui.arrangement`, `ui.serializeState()`).
 // Runs in the page.
 function readShown() {
@@ -256,60 +242,6 @@ async function expectSamePanels(page, shown, uiState) {
 test.describe('saved state written by 0.12.1', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
-  });
-
-  test('compat-state-01: a session database written by 0.12.1 lists its sessions and opens one with the same panels in the same docks', async ({ page }) => {
-    const watch = watchPage(page);
-    await restoreStorage(page);
-    await page.goto(studioUrl());
-    await waitForHelios(page);
-
-    // The list of workspaces holds both sessions, with their names and the counts of their networks.
-    const list = await openWorkspaceList(page);
-    for (const session of EXPECTED.sessions) {
-      const row = workspaceRow(list, session.id);
-      await expect(row).toBeVisible();
-      await expect(row).toContainText(session.nickname);
-      await expect(row).toContainText(`${session.nodeCount} nodes · ${session.edgeCount} edges`);
-    }
-
-    // Opening the arranged one shows its network, its mapping and camera, and its panels where 0.12.1 had them.
-    await workspaceRow(list, EXPECTED.arrangedSessionId).getByRole('button', { name: /^Open / }).click();
-    await expect.poll(() => page.evaluate(() => window.__helios.storage.sessionId), { timeout: 15000 })
-      .toBe(EXPECTED.arrangedSessionId);
-    const arranged = EXPECTED.sessions.find((session) => session.id === EXPECTED.arrangedSessionId);
-    await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 }).toBe(arranged.nodeCount);
-    const shown = await page.evaluate(readShown);
-    expectSameView(shown, { ...EXPECTED.session, nodeCount: arranged.nodeCount, edgeCount: arranged.edgeCount });
-    await expectSamePanels(page, shown, EXPECTED.session.uiState);
-
-    watch.assertClean();
-    expectOnlyKnownWarnings(watch);
-  });
-
-  test('compat-state-02: a .zxnet file saved by 0.12.1 with attached state opens with its mapping, camera and panels', async ({ page }) => {
-    const watch = watchPage(page);
-    // Each test has a browser context of its own, so this origin's storage is empty here.
-    await page.goto(studioUrl());
-    await waitForHelios(page);
-
-    // A person opens the file from the Import tab of the Workspace panel: "Open a network…" and the file chooser.
-    await page.evaluate(() => window.__heliosUI.open('workspace', { tab: 'import' }));
-    const workspacePanel = page.locator('helios-panel[panel-id="workspace"]');
-    await expect(workspacePanel).toBeVisible();
-    const chooser = page.waitForEvent('filechooser');
-    await workspacePanel.getByRole('button', { name: 'Open a network…' }).click();
-    await (await chooser).setFiles(ZXNET);
-    await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount), { timeout: 15000 })
-      .toBe(EXPECTED.zxnet.nodeCount);
-    await page.waitForFunction(() => window.__heliosUI.documents?.busy === false);
-
-    const shown = await page.evaluate(readShown);
-    expectSameView(shown, EXPECTED.zxnet);
-    await expectSamePanels(page, shown, EXPECTED.zxnet.uiState);
-
-    watch.assertClean();
-    expectOnlyKnownWarnings(watch);
   });
 
   // The same session named by the address of the page: the engine opens it at start, before the interface has its

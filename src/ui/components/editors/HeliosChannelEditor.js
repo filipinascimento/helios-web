@@ -1524,7 +1524,7 @@ export class HeliosChannelEditor extends HeliosElement {
     const commands = this.#commands();
     if (!name || !commands) return;
     const scope = this.scope === 'edge' ? 'edge' : 'node';
-    Promise.resolve(commands.run('panel.open', { id: 'data', tab: 'fields', params: { attribute: { scope, name } } })).catch(() => {});
+    Promise.resolve(commands.run('panel.open', { id: 'data', tab: 'fields', keep: true, params: { attribute: { scope, name } } })).catch(() => {});
   }
 
   // "Connect to": the attribute drives the channel by its first method, written at once, and the channel is chosen.

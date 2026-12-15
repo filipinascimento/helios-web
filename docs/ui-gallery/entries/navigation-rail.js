@@ -1,5 +1,5 @@
 import {
-  CommandCollection, HeliosNavigationRail, HeliosScope, MemorySettings, RAIL_ACTIONS, RAIL_EXPANDED_KEY, UIRegistry, defaultRegistry, provide,
+  CommandCollection, HeliosNavigationRail, HeliosScope, MemorySettings, RAIL_ACTIONS, UIRegistry, defaultRegistry, provide,
 } from '../../../src/ui/index.js';
 
 /** Panels as an application registers them: four groups, the home panel first. */
@@ -59,7 +59,6 @@ function arrangementOf(focus, open) {
  * A rail in a box, with what a workspace gives it: panels, commands, an arrangement, a document.
  * @param {{ el: Function, scope: HTMLElement }} context - What the gallery gives a state.
  * @param {object} [options]
- * @param {boolean} [options.expanded] - The settings key `ui.rail.expanded`.
  * @param {string | null} [options.focus] - The panel in focus.
  * @param {string[]} [options.open] - The open panels.
  * @param {boolean} [options.network] - Whether a network is open.
@@ -71,12 +70,11 @@ function arrangementOf(focus, open) {
  * @returns {HTMLElement}
  */
 export function railBox({ el }, {
-  expanded = false, focus = 'data', open = ['data', 'scene'], network = true, saved = 'saved', props = {}, strip = false, height = 640, panels = RAIL_PANELS,
+  focus = 'data', open = ['data', 'scene'], network = true, saved = 'saved', props = {}, strip = false, height = 640, panels = RAIL_PANELS,
 } = {}) {
   const registry = new UIRegistry({ parent: defaultRegistry });
   for (const panel of panels) registry.panels.register(panel);
   const settings = new MemorySettings();
-  settings.register(RAIL_EXPANDED_KEY, { type: 'boolean', default: expanded });
   const arrangement = arrangementOf(focus, open);
   const commands = new CommandCollection();
   commands.set({ id: 'panel.open', run: (argument) => { arrangement.show(argument.id); } });
@@ -115,16 +113,12 @@ export default {
   component: HeliosNavigationRail,
   states: {
     default: {
-      title: 'Collapsed: an icon over a short name. Network data is in focus, Scene is open too',
+      title: 'An icon over a short name. Network data is in focus, Scene is open too',
       build: (context) => railBox(context),
-    },
-    expanded: {
-      title: 'Expanded: the names, and the counts above the save state',
-      build: (context) => railBox(context, { expanded: true }),
     },
     empty: {
       title: 'No network is open: only the home panel can be opened, and there is nothing to save as a file',
-      build: (context) => railBox(context, { expanded: true, network: false, focus: 'workspace', open: ['workspace'], saved: 'dirty' }),
+      build: (context) => railBox(context, { network: false, focus: 'workspace', open: ['workspace'], saved: 'dirty' }),
     },
     strip: {
       title: 'A strip along the bottom of a phone: the panel buttons scroll sideways, the first one stays',
@@ -137,7 +131,6 @@ export default {
     host: {
       title: 'A host: its own mark, some of the panels, an action of its own, and no status',
       build: (context) => railBox(context, {
-        expanded: true,
         saved: null,
         props: {
           brand: { icon: 'network', label: 'Lab' },

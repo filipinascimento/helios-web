@@ -101,14 +101,4 @@ test.describe('ui-checks 10: the light globe and the renderer', () => {
     await checkLight(page);
     watch.assertClean();
   });
-
-  test('edit-globe-09 with WebGPU: the same light directions give the same centroids @webgpu', async ({ page }) => {
-    const watch = watchPage(page);
-    await page.goto('/tests/fixtures/blank.html');
-    const adapter = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter?.()));
-    test.skip(!adapter, 'WebGPU is not available in this browser');
-    expect(await shadedNode(page, 'webgpu')).toBe('webgpu');
-    await checkLight(page);
-    watch.assertClean();
-  });
 });

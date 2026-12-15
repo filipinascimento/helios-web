@@ -42,7 +42,7 @@ export const inspectViewStyles = css`
   .helios-inspect-view__builder {
     min-inline-size: 0;
   }
-  /* Nodes or Edges, and the Enabled switch, at the top of the Filters group. */
+  /* Nodes or Edges, and at the end of the row the list that adds a filter, at the top of the Filters group. */
   .helios-inspect-view__filter-top {
     display: flex;
     flex-wrap: wrap;
@@ -63,26 +63,30 @@ export const inspectViewStyles = css`
   .helios-inspect-view__filter-result:where([hidden]) {
     display: none;
   }
-  .helios-inspect-view__rules {
-    display: grid;
-    gap: 4px;
-    margin-block: 4px;
-    min-inline-size: 0;
+  /* The cards of the filters and of the selection rules: as wide as the panel. */
+  .helios-inspect-view__rule-list {
+    margin-block: 6px;
   }
-  .helios-inspect-view__rules:where([hidden]) {
+  .helios-inspect-view__rule-list:where([hidden]) {
     display: none;
   }
-  .helios-inspect-view__rule {
+  /* "Apply to" and the component size, under the cards, with a line above. */
+  .helios-inspect-view__filter-options {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
     min-inline-size: 0;
-    padding: 2px 0 2px 8px;
-    border-inline-start: 2px solid var(--helios-ui-accent);
+    margin-block-start: 4px;
+    padding-block-start: 6px;
+    border-block-start: var(--helios-ui-border-width) solid var(--helios-ui-border);
   }
-  .helios-inspect-view__rule-text {
-    flex: 1 1 auto;
+  /* What the filter leaves, and "Clear filters" at the end of the row. */
+  .helios-inspect-view__filter-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    margin-block-start: 4px;
   }
 `;

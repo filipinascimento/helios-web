@@ -28,6 +28,8 @@ The specifications hold 792 numbered checks. This file does not repeat them. It 
 
 ---
 
+> **As built, 2026-12-15: the suite is smaller than this file plans.** The owner asked for a suite of a manageable size after a complete run had grown to about 6,900 test runs. The interface browser specs now hold about 280 tests and run on Chromium by default; the specs that walked the accessibility tree, the spec generated from the view tables (6.1) and the coverage of check ids (3 and 6.5) are deleted, with the unit tests and scripts that enforced them. **A check id in files 02 to 15 describes a behaviour; it no longer means a test with that id exists.** A change adds a few focused tests, on Chromium, and runs the spec files it touches and `npm test`; the complete matrix is run only when the owner asks. The row "The size of the test suite" of [18](18_as_built.md) has the details.
+
 ## 1. Kinds of test
 
 | Kind | Runs in | Tests | Examples |
@@ -70,7 +72,7 @@ Commands. The existing ones keep their meaning; three are added.
 | `npm test` | every `tests/*.test.js`, the interface's unit, source rule and generated tests included |
 | `npm run test:e2e` | every `tests/**/*.spec.js` in the default project |
 | `npm run test:ui` **New** | `node --test tests/ui-*.test.js`: the interface's Node tests alone, for a fast loop |
-| `npm run test:ui:e2e` **New** | `playwright test tests/ui-*.spec.js` in the projects `chromium`, `webkit`, `firefox` and `chromium-classic-scrollbars` |
+| `npm run test:ui:e2e` **New** | `playwright test tests/ui-` in the project `chromium` only. **As built (2026-12-15):** the other engines are no longer part of a default run; `npm run test:ui:e2e:browsers` sets `HELIOS_UI_BROWSERS=1` and runs `webkit`, `firefox` and `chromium-classic-scrollbars`, when someone asks for them. |
 | `npm run test:ui:checks` **New** | the coverage report of section 3 |
 | `npm run types:check` | both declaration outputs |
 

@@ -79,4 +79,34 @@ export const ruleBuilderStyles = css`
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+
+  /* stacked: every row is as wide as the builder (a rule card). The range is the histogram, then the track as
+     wide as the builder, then the two fields (the interval's own stacked layout). */
+  :where(.helios-rule-builder[stacked]) .helios-rule-builder__rows {
+    gap: 4px;
+  }
+  :where(.helios-rule-builder[stacked]) .helios-rule-builder__range {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  :where(.helios-rule-builder[stacked] .helios-rule-builder__range) > .helios-rule-builder__backdrop {
+    align-self: stretch;
+    block-size: 56px;
+    max-block-size: none;
+    opacity: 0.85;
+  }
+  :where(.helios-rule-builder[stacked] .helios-rule-builder__range) > .helios-rule-builder__reading {
+    align-self: center;
+    margin: 0;
+    transform: none;
+  }
+  /* More of the categories at once: up to nine lines. */
+  :where(.helios-rule-builder[stacked]) .helios-rule-builder__categories {
+    max-block-size: calc(9 * (max(24px, var(--helios-ui-target-min)) + 1px));
+    border: var(--helios-ui-border-width) solid var(--helios-ui-border);
+    border-radius: var(--helios-ui-radius-control);
+    padding: 2px 6px;
+  }
 `;

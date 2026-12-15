@@ -10,7 +10,6 @@ import {
   DIMENSIONS, clearSelection, deleteSelection, selectionCount, switchDimension, toggleFit, toggleLayout, zoomView,
 } from '../components/bars/canvasActions.js';
 import { DEFAULT_ZOOM_FACTOR } from '../components/bars/builtinTools.js';
-import { RAIL_EXPANDED_KEY } from '../components/bars/HeliosNavigationRail.js';
 import { contextOf } from '../core/context.js';
 import { acceptOf } from '../core/files.js';
 import { resolveString } from '../core/strings.js';
@@ -38,7 +37,6 @@ export const BUILTIN_COMMANDS = Object.freeze(/* @__PURE__ */ [
   { id: 'arrange.open', label: 'arrange.workspace', group: 'arrange' },
   { id: 'arrange.reset', label: 'arrange.reset', group: 'arrange' },
   { id: 'arrange.undo', label: 'arrange.undo', group: 'arrange' },
-  { id: 'rail.toggle', label: 'command.rail.toggle', group: 'workspace' },
   { id: 'panel.open', label: 'command.panel.open', group: 'panel' },
   { id: 'panel.next', label: 'command.panel.next', shortcut: 'F6', group: 'panel' },
   { id: 'panel.previous', label: 'command.panel.previous', shortcut: 'Shift+F6', group: 'panel' },
@@ -167,23 +165,13 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
     },
     'arrange.reset': { run: () => { workspace.resetArrangement(); } },
     'arrange.undo': { enabled: () => model().canUndo, run: () => { model().undo(); } },
-    // The state of the rail is a setting of the user: the rail follows the key, and so does a host's own rail.
-    'rail.toggle': {
-      enabled: () => Boolean(workspace.store),
-      run: (argument) => {
-        const store = workspace.store;
-        const next = typeof argument?.expanded === 'boolean' ? argument.expanded : store.get(RAIL_EXPANDED_KEY) !== true;
-        if (!store.entry?.(RAIL_EXPANDED_KEY)) {
-          store.register?.(RAIL_EXPANDED_KEY, { type: 'boolean', default: false, scope: 'user', description: 'Whether the navigation rail shows names.' });
-        }
-        store.set(RAIL_EXPANDED_KEY, next, { source: 'ui' });
-      },
-    },
     'panel.open': {
       run: (argument) => {
         const { id, focus = false, ...options } = typeof argument === 'string' ? { id: argument } : (argument ?? {});
-        if (typeof id !== 'string' || !id) throw new TypeError('Helios UI: the command "panel.open" takes { id, tab, focus } or the id of a panel.');
-        const panel = workspace.open(id, options);
+        if (typeof id !== 'string' || !id) throw new TypeError('Helios UI: the command "panel.open" takes { id, tab, focus, keep } or the id of a panel.');
+        // `keep: true` is what a link in a panel passes: the other panels stay open, and the panel the link
+        // leads to is marked for a moment where it stands (docked where it was saved, or where it is open).
+        const panel = workspace.open(id, options.keep === true ? { highlight: true, ...options } : options);
         // `focus`: keyboard focus moves into the panel, as when the user pressed its button in the rail.
         if (focus !== true || !panel) return undefined;
         // Once the panel and its tab bar are drawn, so that the selected tab takes it.

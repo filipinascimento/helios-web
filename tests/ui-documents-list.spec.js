@@ -1,6 +1,6 @@
 // The workspace switch, the document list and the manage dialog: docs/ui/spec/13_shell_and_documents.md, section 7.
 import { test, expect } from '@playwright/test';
-import { expectForcedBoundaries, mountCustom, openGallery, watchPage } from './ui-helpers.js';
+import { mountCustom, watchPage } from './ui-helpers.js';
 
 // A workspace of the studio preset with documents in a `MemoryCatalog`, and the two examples of the mockup, which
 // make paths of nodes. Nothing is returned: the interface is `window.__host.ui`.
@@ -122,76 +122,6 @@ test.describe('the document list', () => {
     watch.assertClean();
   });
 
-  test('shell-list-02: the switch stands in the rail with documents; an example opened leaves "Examples" for "On this device"', async ({ page }) => {
-    const watch = watchPage(page);
-    await createStudio(page);
-    const rail = page.locator('helios-navigation-rail');
-    const button = switchButton(page);
-    await expect(button).toBeVisible();
-    await expect(button).toHaveAccessibleName('Manage workspaces · Untitled workspace');
-    await expect(button).toHaveAttribute('aria-expanded', 'false');
-    // At the top of the rail: under the brand, above the panel buttons.
-    expect(await page.evaluate(() => {
-      const rail = document.querySelector('helios-navigation-rail');
-      const control = rail.querySelector('helios-document-switch');
-      return { inSlot: control?.parentElement === rail.switchElement, shown: !rail.switchElement.hidden, above: control.getBoundingClientRect().bottom <= rail.querySelector('.helios-navigation-rail__tools').getBoundingClientRect().top + 1 };
-    })).toEqual({ inSlot: true, shown: true, above: true });
-
-    await button.click();
-    const list = drawer(page);
-    await expect(list).toBeVisible();
-    await expect(list.getByRole('heading', { name: 'Workspaces' })).toBeVisible();
-    await expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(await button.getAttribute('aria-controls')).toBe(await list.getAttribute('id'));
-    const examples = list.getByRole('region', { name: 'Examples' });
-    await expect(examples.getByRole('button', { name: 'Open Karate club' })).toBeVisible();
-    await expect(examples.getByRole('button', { name: 'Open Les Misérables' })).toBeVisible();
-
-    await examples.getByRole('button', { name: 'Open Karate club' }).click();
-    await expect(list).toBeHidden();
-    await expect(button).toHaveAccessibleName('Manage workspaces · Karate club');
-    expect(await page.evaluate(() => window.__ui.helios.network.nodeCount)).toBe(6);
-
-    await button.click();
-    await expect(list).toBeVisible();
-    const local = list.getByRole('region', { name: 'On this device' });
-    await expect(local.getByRole('button', { name: 'Open Karate club' })).toHaveAttribute('aria-current', 'true');
-    await expect(local.getByRole('button', { name: /^Open / }).first()).toHaveAccessibleName('Open Karate club');
-    await expect(examples.getByRole('button', { name: 'Open Karate club' })).toHaveCount(0);
-    await expect(examples.getByRole('button', { name: 'Open Les Misérables' })).toBeVisible();
-
-    // Choosing a document closes the drawer and switches.
-    await local.getByRole('button', { name: 'Open Untitled workspace' }).click();
-    await expect(list).toBeHidden();
-    await expect(button).toHaveAccessibleName('Manage workspaces · Untitled workspace');
-
-    // Escape closes the drawer and focus goes back to the switch.
-    await button.click();
-    await expect(list).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
-    await expect(button).toBeFocused();
-
-    // Without documents the switch leaves the rail, and comes back with them.
-    const without = await page.evaluate(async () => {
-      const { ui } = window.__host;
-      const workspace = ui.element;
-      const controller = workspace.documents;
-      const rail = document.querySelector('helios-navigation-rail');
-      workspace.documents = null;
-      await workspace.updateComplete;
-      await rail.updateComplete;
-      const gone = { present: Boolean(rail.querySelector('helios-document-switch')), hidden: rail.switchElement.hidden };
-      workspace.documents = controller;
-      await workspace.updateComplete;
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      return { gone, back: Boolean(rail.switchElement.querySelector('helios-document-switch')) && !rail.switchElement.hidden };
-    });
-    expect(without).toEqual({ gone: { present: false, hidden: true }, back: true });
-    await expect(rail.getByRole('button', { name: /^Manage workspaces · / })).toBeVisible();
-    watch.assertClean();
-  });
-
   test('shell-list-05: Manage renames; Delete is not offered for the current document, asks first and removes the row', async ({ page }) => {
     const watch = watchPage(page);
     await createStudio(page);
@@ -248,70 +178,6 @@ test.describe('the document list', () => {
       try { await documents.remove(documents.current().id); return false; } catch { return true; }
     });
     expect(refused).toBe(true);
-    watch.assertClean();
-  });
-
-  test('shell-list-03: on a phone the drawer lies inside the viewport and "Close workspaces" closes it', async ({ page }) => {
-    const watch = watchPage(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await createStudio(page, { width: 390, height: 844 });
-    const button = switchButton(page);
-    await expect(button).toBeVisible();
-    await expect(button).toContainText('Library');
-    await button.click();
-    const list = drawer(page);
-    await expect(list.getByRole('button', { name: 'Open Untitled workspace' })).toBeVisible();
-    const box = await list.boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
-    // Above its trigger.
-    const trigger = await button.boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(trigger.y + 1);
-    await list.getByRole('button', { name: 'Close workspaces' }).click();
-    await expect(list).toBeHidden();
-    watch.assertClean();
-  });
-});
-
-test.describe('document list under forced colours', () => {
-  test('theme-14: the two buttons of a row have a boundary in ButtonBorder, the boxes of two rows stand apart, and the line between the rows is not drawn', async ({ page }) => {
-    const watch = watchPage(page);
-    await openGallery(page, { component: 'document-list', state: 'default' });
-    const rule = () => page.evaluate(() => {
-      const style = getComputedStyle(document.querySelector('.helios-document-list__row'));
-      return [style.borderBlockStartWidth, style.borderBlockStartColor];
-    });
-    const plain = await rule();
-    const { before, forced } = await expectForcedBoundaries(page, '.helios-document-list__open, .helios-document-list__manage',
-      { offset: -3, least: 8, focus: '.helios-document-list__open' });
-    // No box changed (the helper compared them): only the inside of the button that opens did. Its picture is clear of the line.
-    const picture = await page.evaluate(() => {
-      const open = document.querySelector('.helios-document-list__open');
-      return open.firstElementChild.getBoundingClientRect().left - open.getBoundingClientRect().left;
-    });
-    expect(picture).toBeGreaterThanOrEqual(6);
-    // The lines of two boxes are 4 pixels apart or more, across a row and from row to row.
-    const inset = 2;
-    const boxes = forced.items.map((item) => item.box);
-    let nearest = Infinity;
-    for (const a of boxes) {
-      for (const b of boxes) {
-        if (a === b) continue;
-        const sameRow = Math.abs(a[1] - b[1]) < 1;
-        const sameColumn = Math.abs(a[0] - b[0]) < 1;
-        if (sameRow && b[0] > a[0]) nearest = Math.min(nearest, (b[0] + inset) - (a[0] + a[2] - inset));
-        if (sameColumn && b[1] > a[1]) nearest = Math.min(nearest, (b[1] + inset) - (a[1] + a[3] - inset));
-      }
-    }
-    expect(nearest).toBeGreaterThanOrEqual(4);
-    expect(before.items.length).toBe(forced.items.length);
-    // The line between two rows would run 2 pixels beside both boxes: it keeps its width and takes the colour of the page.
-    const now = await rule();
-    expect(now[0]).toBe(plain[0]);
-    expect(now[1]).toBe(forced.system.Canvas);
-    expect(plain[1]).not.toBe(forced.system.Canvas);
     watch.assertClean();
   });
 });

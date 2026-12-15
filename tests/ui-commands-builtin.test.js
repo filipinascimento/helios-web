@@ -6,7 +6,6 @@ import { provide } from '../src/ui/core/context.js';
 import { Shortcuts } from '../src/ui/core/shortcuts.js';
 import { resolveString } from '../src/ui/core/strings.js';
 import { BUILTIN_TOOLS } from '../src/ui/components/bars/builtinTools.js';
-import { RAIL_EXPANDED_KEY } from '../src/ui/components/bars/HeliosNavigationRail.js';
 import { MemorySettings } from '../src/ui/core/settings/MemorySettings.js';
 import { BUILTIN_COMMANDS, workspaceCommands } from '../src/ui/workspace/commands.js';
 import { fakeHelios } from './ui-fake-helios.js';
@@ -52,7 +51,6 @@ test('bars-commands-07: each built-in command is registered with its id, its nam
     ['arrange.open', 'Arrange workspace', null, null, 'arrange'],
     ['arrange.reset', 'Reset arrangement', null, null, 'arrange'],
     ['arrange.undo', 'Undo arrangement', null, null, 'arrange'],
-    ['rail.toggle', 'Expand or collapse navigation', null, null, 'workspace'],
     ['panel.open', 'Open panel', null, null, 'panel'],
     ['panel.next', 'Next panel', 'F6', null, 'panel'],
     ['panel.previous', 'Previous panel', 'Shift+F6', null, 'panel'],
@@ -164,7 +162,9 @@ test('the arrangement and panel commands call the workspace', async () => {
   assert.deepEqual(workspace.calls.splice(0), [['undo']]);
   await commands.run('panel.open', { id: 'inspect', tab: 'inspect', pin: true });
   await commands.run('panel.open', 'data');
-  assert.deepEqual(workspace.calls.splice(0), [['open', 'inspect', { tab: 'inspect', pin: true }], ['open', 'data', {}]]);
+  // A link inside a panel passes keep: the workspace is asked to keep the others and to mark the target.
+  await commands.run('panel.open', { id: 'mapping', keep: true });
+  assert.deepEqual(workspace.calls.splice(0), [['open', 'inspect', { tab: 'inspect', pin: true }], ['open', 'data', {}], ['open', 'mapping', { highlight: true, keep: true }]]);
   // `focus: true` (the rail asks for it) moves keyboard focus into the panel once it is drawn; `focus` is not an option of `open`.
   const focused = [];
   const panel = { isConnected: true, updateComplete: Promise.resolve(), focusPanel: () => focused.push('scene') };
@@ -177,7 +177,7 @@ test('the arrangement and panel commands call the workspace', async () => {
   // A command that fails tells who listens for errors, and rejects.
   const failed = [];
   commands.onError((error, spec) => failed.push(spec.id));
-  await assert.rejects(commands.run('panel.open'), /takes \{ id, tab, focus \}/);
+  await assert.rejects(commands.run('panel.open'), /takes \{ id, tab, focus, keep \}/);
   assert.deepEqual(failed, ['panel.open']);
   // The panel cycle needs an open panel.
   assert.deepEqual([commands.enabled('panel.next'), commands.enabled('panel.previous')], [false, false]);
@@ -185,32 +185,6 @@ test('the arrangement and panel commands call the workspace', async () => {
   await commands.run('panel.next');
   await commands.run('panel.previous');
   assert.deepEqual(workspace.calls.splice(0), [['focusNextPanel', 1], ['focusNextPanel', -1]]);
-});
-
-test('rail.toggle writes the setting the rail follows, as an edit of the user', async () => {
-  const workspace = fakeWorkspace();
-  const store = new MemorySettings();
-  const writes = [];
-  workspace.store = store;
-  const commands = commandsOf(workspace);
-  assert.equal(RAIL_EXPANDED_KEY, 'ui.rail.expanded');
-  // The key is the rail's: a workspace that never showed a rail registers it with the first run.
-  assert.equal(store.entry(RAIL_EXPANDED_KEY), null);
-  await commands.run('rail.toggle');
-  store.subscribe(RAIL_EXPANDED_KEY, (change) => writes.push(change.source));
-  assert.deepEqual([store.get(RAIL_EXPANDED_KEY), store.entry(RAIL_EXPANDED_KEY).scope], [true, 'user']);
-  await commands.run('rail.toggle');
-  assert.equal(store.get(RAIL_EXPANDED_KEY), false);
-  // The state can be named; an event, as a shortcut or a tool gives it, names none.
-  await commands.run('rail.toggle', { expanded: false });
-  assert.equal(store.get(RAIL_EXPANDED_KEY), false);
-  await commands.run('rail.toggle', { expanded: true });
-  await commands.run('rail.toggle', new Event('click'));
-  assert.equal(store.get(RAIL_EXPANDED_KEY), false);
-  assert.ok(writes.length >= 3 && writes.every((source) => source === 'ui'));
-  // A workspace without a settings store has nothing to write to.
-  workspace.store = null;
-  assert.equal(commands.enabled('rail.toggle'), false);
 });
 
 test('in a workspace the dimension tool switches through the command: it shows the choice and is busy until the last switch ended', async () => {

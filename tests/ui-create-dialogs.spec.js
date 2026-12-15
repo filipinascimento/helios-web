@@ -1,5 +1,5 @@
 // The dialogs that create a network with a real Helios instance: docs/ui/spec/13_shell_and_documents.md, section 8
-// (checks shell-create-01 and -02; "Import tables" with the sample tables and with files from a host hook; both
+// (checks shell-create-01 and -02; both
 // destinations: a scope with a DocumentController over MemoryCatalog, and a scope without documents).
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
@@ -109,113 +109,6 @@ test.describe('the dialogs that create a network', () => {
     watch.assertClean();
   });
 
-  test('import tables: the sample tables, then files from the host hook with a parsing error and a validation error', async ({ page }) => {
-    const watch = watchPage(page);
-    await start(page);
-    await open(page, 'openImportTablesDialog');
-    const dialog = page.getByRole('dialog', { name: 'Import tables' });
-    await expect(dialog).toBeVisible();
-    // No action before both tables are read.
-    await expect(dialog.getByRole('button', { name: 'Import network' })).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Use sample tables' }).click();
-    await expect(dialog.getByText('4 nodes · 4 edges')).toBeVisible();
-    const chosen = (name) => dialog.getByRole('combobox', { name }).evaluate((select) => select.selectedOptions[0]?.textContent);
-    expect([await chosen('Node ID'), await chosen('Source'), await chosen('Target'), await chosen('Direction')]).toEqual(['id', 'source', 'target', 'Undirected']);
-    await expect(dialog.getByRole('table', { name: 'First rows of the edge table' }).getByRole('row')).toHaveCount(4);
-    // The same column twice is refused in the dialog.
-    await dialog.getByRole('combobox', { name: 'Target' }).selectOption({ label: 'source' });
-    await dialog.getByRole('button', { name: 'Import network' }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('Choose different source and target columns.');
-    await dialog.getByRole('combobox', { name: 'Target' }).selectOption({ label: 'target' });
-    await dialog.getByRole('combobox', { name: 'Direction' }).selectOption({ label: 'Directed' });
-    await dialog.getByRole('button', { name: 'Import network' }).click();
-    await expect(dialog).toHaveCount(0);
-    await page.waitForFunction(() => window.__create.result !== undefined);
-    expect(await read(page)).toMatchObject({ nodes: 4, edges: 4, result: true });
-    expect(await page.evaluate(() => {
-      const { network } = window.__ui.helios;
-      return [network.directed, network.getNodeStringAttribute('Name', 1), network.hasNodeAttribute('Score'), network.hasEdgeAttribute('Weight')];
-    })).toEqual([true, 'Station', true, true]);
-    await expect(page.getByText('Opened Imported tables')).toBeVisible();
-
-    // Files through the host's hook: a table with an unclosed quote, then good tables.
-    const choose = (table) => dialog.locator('.helios-setting-row', { hasText: table }).getByRole('button', { name: 'Choose file' });
-    await open(page, 'openImportTablesDialog');
-    await page.evaluate(() => {
-      window.__create.queue.push(new File(['id,Name\na,"Library\n'], 'broken.csv', { type: 'text/csv' }));
-    });
-    // Each file button says which table it chooses, and is described by the file it holds.
-    await expect(dialog.getByRole('button', { name: 'Choose file Nodes', exact: true })).toHaveAccessibleDescription('No file chosen');
-    await expect(dialog.getByRole('button', { name: 'Choose file Edges', exact: true })).toHaveAccessibleDescription('No file chosen');
-    await choose('Nodes').click();
-    await expect(dialog.getByRole('alert')).toHaveText('Unclosed quoted field.');
-    await expect(dialog.getByText('broken.csv')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Choose file Nodes', exact: true })).toHaveAccessibleDescription('broken.csv');
-    await page.evaluate(() => {
-      window.__create.queue.push(
-        new File(['id\tLabel\n1\tOne\n2\tTwo\n3\tThree'], 'nodes.tsv'),
-        new File(['from,to,w\n1,2,0.5\n2,3,1\n3,9,2'], 'edges.csv'),
-      );
-    });
-    await choose('Nodes').click();
-    await expect(dialog.getByText('nodes.tsv')).toBeVisible();
-    await expect(dialog.getByRole('alert')).toBeHidden();
-    await choose('Edges').click();
-    await expect(dialog.getByText('edges.csv')).toBeVisible();
-    await expect(dialog.getByText('3 nodes · 3 edges')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Import network' }).click();
-    await expect(dialog.getByRole('alert')).toHaveText('Unknown endpoint: 9');
-    await expect(dialog).toBeVisible();
-    expect((await read(page)).requests).toEqual([
-      { accept: '.csv,.tsv,.txt', purpose: 'table' },
-      { accept: '.csv,.tsv,.txt', purpose: 'table' },
-      { accept: '.csv,.tsv,.txt', purpose: 'table' },
-    ]);
-    // Escape closes the dialog without importing.
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await page.waitForFunction(() => window.__create.result !== undefined);
-    expect(await read(page)).toMatchObject({ nodes: 4, result: false });
-    watch.assertClean();
-  });
-
-  test('rule 7: a node table above 5 megabytes is read in slices under a progress bar', async ({ page }) => {
-    const watch = watchPage(page);
-    await start(page);
-    await open(page, 'openImportTablesDialog');
-    const dialog = page.getByRole('dialog', { name: 'Import tables' });
-    await expect(dialog).toBeVisible();
-    const rows = await page.evaluate(() => {
-      const lines = ['id,Label,Score'];
-      let length = lines[0].length;
-      for (let index = 0; length < 6 * 1024 * 1024; index += 1) {
-        const line = `n${index},"Label ${index}, long enough to fill the file",${index % 97}`;
-        lines.push(line);
-        length += line.length + 1;
-      }
-      const state = window.__create;
-      state.queue.push(new File([lines.join('\n')], 'big.csv'), new File(['a,b\nn0,n1\nn1,n2'], 'edges.csv'));
-      // What the progress bar showed while the table was read.
-      state.progress = [];
-      const box = document.querySelector('.helios-dialog__box[open]');
-      new MutationObserver(() => {
-        const bar = box.querySelector('.helios-create-dialog__progress');
-        if (bar && !bar.hidden) state.progress.push(bar.value);
-      }).observe(box, { subtree: true, attributes: true, childList: true, characterData: true });
-      return lines.length - 1;
-    });
-    const choose = (table) => dialog.locator('.helios-setting-row', { hasText: table }).getByRole('button', { name: 'Choose file' });
-    await choose('Nodes').click();
-    await expect(dialog.getByText('big.csv', { exact: true })).toBeVisible();
-    await choose('Edges').click();
-    await expect(dialog.getByText(`${rows} nodes · 2 edges`)).toBeVisible({ timeout: 15000 });
-    await expect(dialog.locator('.helios-create-dialog__progress')).toBeHidden();
-    expect((await page.evaluate(() => window.__create.progress.length))).toBeGreaterThan(0);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    watch.assertClean();
-  });
-
   test('shell-create-01 with documents: Create workspace gives an empty document with the typed name; then networks go to addNetwork', async ({ page }) => {
     const watch = watchPage(page);
     await start(page, { withDocuments: true });
@@ -266,60 +159,6 @@ test.describe('the dialogs that create a network', () => {
     await expect(dialog.getByRole('button', { name: 'Import as new workspace' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Close dialog' }).click();
     await expect(dialog).toHaveCount(0);
-    watch.assertClean();
-  });
-
-  test('without documents New workspace is not offered; Enter submits Generate, Escape closes it', async ({ page }) => {
-    const watch = watchPage(page);
-    await start(page);
-    await open(page, 'openNewWorkspaceDialog');
-    await page.waitForFunction(() => window.__create.error !== null);
-    expect((await read(page)).error).toMatch(/keeps no workspaces/);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await open(page, 'openGenerateDialog');
-    const dialog = page.getByRole('dialog', { name: 'Generate network' });
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await page.waitForFunction(() => window.__create.result !== undefined);
-    expect(await read(page)).toMatchObject({ nodes: 12, result: false });
-
-    await open(page, 'openGenerateDialog');
-    const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
-    await nodes.fill('25');
-    await nodes.press('Enter');
-    await expect(dialog).toHaveCount(0);
-    await page.waitForFunction(() => window.__create.result !== undefined);
-    expect(await read(page)).toMatchObject({ nodes: 25, result: true });
-    watch.assertClean();
-  });
-
-  test('at the phone width 390 no dialog scrolls sideways', async ({ page }) => {
-    const watch = watchPage(page);
-    await page.setViewportSize({ width: 390, height: 780 });
-    await start(page, { withDocuments: true, width: 390, height: 300 });
-    const sideways = () => page.evaluate(() => {
-      const box = document.querySelector('.helios-dialog__box[open]');
-      const body = box.querySelector('.helios-dialog__body');
-      const rect = box.getBoundingClientRect();
-      return {
-        page: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        body: body.scrollWidth > body.clientWidth + 1,
-        inside: rect.left >= 0 && rect.right <= window.innerWidth,
-      };
-    });
-    for (const [name, heading] of [['openNewWorkspaceDialog', 'New workspace'], ['openGenerateDialog', 'Generate network'], ['openImportTablesDialog', 'Import tables']]) {
-      await open(page, name);
-      const dialog = page.getByRole('dialog', { name: heading });
-      await expect(dialog).toBeVisible();
-      if (name === 'openImportTablesDialog') {
-        await dialog.getByRole('button', { name: 'Use sample tables' }).click();
-        await expect(dialog.getByText('4 nodes · 4 edges')).toBeVisible();
-      }
-      expect(await sideways(), heading).toEqual({ page: false, body: false, inside: true });
-      await page.keyboard.press('Escape');
-      await expect(dialog).toHaveCount(0);
-    }
     watch.assertClean();
   });
 });

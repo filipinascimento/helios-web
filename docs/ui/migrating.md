@@ -200,7 +200,7 @@ The deprecated controls are adapters over the new components; each logs one noti
 | `ColormapPickerControl` | `<helios-palette-picker>` |
 | `createLightDirectionControl` | `<helios-direction-globe>` |
 | `createCategoryAssignments`, `createRangeAssignments` | `<helios-assignment-table>` |
-| `createAttributeRuleEditor` | `<helios-rule-builder>` |
+| `createAttributeRuleEditor` | `<helios-rule-list>` (the cards, with "Add filter…"); `<helios-rule-builder>` is one rule |
 | `defineHeliosWebComponents(document)` | `defineHeliosUI()` |
 | `ensureDefaultStyles(document)` | `adoptStyles(document)`; components adopt their styles by themselves |
 | `normalizePanelSchema`, `panelSchemaKeys`, `panelSchemaSectionKeys`, `panelSchemaStatus`, `panelSchemaSectionStatus`, `resolvePanelItemLabel`, `humanizeControlLabel`, the `*_PANEL_SCHEMA` constants | Kept, not deprecated |
@@ -292,7 +292,7 @@ The panels:
 
 - The Layout view stops a layout with the reason `'ui:layout'` (0.12: `'ui:layout-panel'`), writes `behaviors.layout.*` with the scope `workspace` (0.12 wrote `layout.pauseOnInteraction` and `layout.parameters.*` with the scope `network`), and has no 150 ms and 220 ms debounce.
 - A control writes a value only when it differs from the one it shows: typing the default into a field at its default records no override (0.12 recorded it). A number typed outside the range of its key is written clamped to that range (0.12 passed it on and the behavior clamped it).
-- Filters apply on "Add filter"; 0.12 applied a rule as it was edited. The category list of the rule builder has the counts per category, All and None, and "N of M selected", as in 0.12.
+- Filters are cards, as in 0.12: "Add filter…" adds the card of an attribute, a filter is applied as its card is edited, and the card's button removes it. The category list has the counts per category, All and None, and "N of M selected"; a number has its histogram over a range as wide as the card. "Comp. size" is "Minimum component size", a slider with a field, and "Render Only / Layout+Render" is "Apply to". New: "Clear filters", and a line that says what the filter leaves.
 - "Selected edge direction" is "Direction" under Interaction styles › Connected edges, and is hidden (0.12: disabled) while "On selection" is off.
 - A panel has no indicator of its own: marks stand on groups and rows. The mark of the mapper channels stands after "Visuals" on the mapping board, and the mark of the last metrics output in the heading "Result" of Analyze.
 - The Inspector tab keeps inspector picking on while it can be seen, as the 0.12 inspector did, through the public `helios.retainInspectorPicking()` and `EVENTS.INSPECTOR_PICK`. It has "Select", "Pick on graph" in the phone layout, the "removed" status, a field per vector component, and "Edit network" while `editable` is `null` and an element is shown (0.12: `editable: true`). With nothing selected the tab is the line "No nodes selected."; editing is then turned on with "Editable network" of Network data or `helios.editing(true)`. A value is written when its field commits (Enter or leaving the field); there are no "Apply" buttons. The "pick" cursor of 0.12 is not set.

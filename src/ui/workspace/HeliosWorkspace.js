@@ -709,13 +709,19 @@ export class HeliosWorkspace extends HeliosElement {
 
   /**
    * Opens a panel, or shows another tab of an open one. A panel that was not
-   * open closes the open panels that are not pinned; it opens where it was
-   * last, else in `place`, else in the right dock, and becomes the focused panel.
+   * open closes the open panels that are not pinned, unless `keep` is true;
+   * it opens where it was last, else in `place`, else in the right dock, and
+   * becomes the focused panel. A panel that is open stays where it is and is
+   * brought into view.
+   *
+   * `keep` and `highlight` are for a link: a control inside one panel that
+   * leads to another. The panel the link is in stays open, and the target is
+   * marked for a moment where it stands, so that the eye finds it.
    * @param {string} id - The id of a registered panel, or of a section that opens as a panel.
-   * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object }} [options] - `params` says what to show inside the tab and is handed to the view: `{ focus: 'orbit-axis' }` for the camera. A view ignores what it does not know.
+   * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object, keep?: boolean, highlight?: boolean }} [options] - `keep`: the open panels stay open. `highlight`: the panel is marked for a moment (`HeliosPanel.flash()`). `params` says what to show inside the tab and is handed to the view: `{ focus: 'orbit-axis' }` for the camera. A view ignores what it does not know.
    * @returns {import('../components/surfaces/HeliosPanel.js').HeliosPanel | undefined} The panel element, while the workspace is in the page.
    */
-  open(id, { tab, pin, place, x, y, params } = {}) {
+  open(id, { tab, pin, place, x, y, params, keep = false, highlight = false } = {}) {
     // A document without a network has nothing for a panel that needs one: the overview opens in its place.
     if (this.#empty && this.#needsNetwork(id) && id !== HOME_PANEL && this.#registry()?.panels?.has(HOME_PANEL) && this.allows(HOME_PANEL)) {
       return this.open(HOME_PANEL, { tab: HOME_TAB });
@@ -726,9 +732,10 @@ export class HeliosWorkspace extends HeliosElement {
       return undefined;
     }
     // A panel that was open already and has nothing new to show is still brought into view.
-    if (!this.arrangement.open(id, { tab, pin, dock: place, x, y })) this.#presenter?.reveal(id);
+    if (!this.arrangement.open(id, { tab, pin, dock: place, x, y, keepOthers: keep === true })) this.#presenter?.reveal(id);
     const panel = this.panel(id);
     if (panel && params !== undefined) panel.params = params ?? null;
+    if (panel && highlight === true) panel.flash();
     return panel;
   }
 

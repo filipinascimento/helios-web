@@ -69,6 +69,12 @@ function setOptions(control, options) {
  * The builder applies nothing: the view passes `rule` to the selection or
  * the filter behavior.
  *
+ * With `attribute` the builder is over that one attribute and shows no row
+ * "Attribute"; with `stacked` every row takes the whole width, without a
+ * label column, and the range is a histogram over a track as wide as the
+ * builder with its two fields under it. `HeliosRuleList` shows its rules
+ * that way, one builder per rule.
+ *
  * @public
  * @fires helios-rule-change - `{ rule }` when the rule it builds changes: an object, or `null` when it is incomplete.
  * @example
@@ -95,6 +101,10 @@ export class HeliosRuleBuilder extends HeliosElement {
     keyPrefix: { type: String, attribute: 'key-prefix', default: '' },
     /** Draws the distribution of a numeric attribute behind its range. */
     histogram: { type: Boolean, default: true },
+    /** The one attribute the rule is over (or `'$query'`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. */
+    attribute: { type: String, default: '' },
+    /** Every row takes the whole width, with no label column (the labels name the controls), and the range is a histogram over a wide track with its two fields under it. */
+    stacked: { type: Boolean, default: false },
   };
 
   #picker = null;
@@ -178,9 +188,14 @@ export class HeliosRuleBuilder extends HeliosElement {
 
   update(changed) {
     if (changed.has('keyPrefix') && this.keyPrefix !== this.#boundPrefix) this.#bindStore();
+    const fixed = Boolean(this.attribute);
+    if (this.#attributeRow.hidden !== fixed) this.#attributeRow.hidden = fixed;
+    if (changed.has('stacked')) {
+      for (const parts of this.#kinds.values()) this.#layoutOf(parts);
+    }
     this.#texts();
     this.#refresh({
-      rebind: changed.has('keyPrefix') || changed.has('scope'),
+      rebind: changed.has('keyPrefix') || changed.has('scope') || changed.has('attribute'),
       reread: changed.has('histogram') || changed.has('scope'),
     });
   }
@@ -319,8 +334,9 @@ export class HeliosRuleBuilder extends HeliosElement {
     this.#refresh();
   }
 
-  // The attribute the rule is over: the stored or picked one, else the first offered, else the query.
+  // The attribute the rule is over: the one given, else the stored or picked one, else the first offered, else the query.
   #chosenName(network) {
+    if (this.attribute) return this.attribute;
     const raw = this.#value('attribute', this.#picker);
     if (typeof raw === 'string' && raw) return raw;
     return listAttributes(network, this.scope).find(isRuleAttribute)?.name ?? RULE_QUERY;
@@ -332,7 +348,7 @@ export class HeliosRuleBuilder extends HeliosElement {
     const network = this.#network();
     const picker = this.#picker;
     if (picker.scope !== this.scope) picker.scope = this.scope;
-    this.#key('attribute', '');
+    if (!this.attribute) this.#key('attribute', '');
     const name = this.#chosenName(network);
     // The picker shows the attribute the rule is over, also when the store holds no choice yet.
     if (picker.value !== name) picker.value = name;
@@ -390,9 +406,19 @@ export class HeliosRuleBuilder extends HeliosElement {
       parts = { text, rows: [this.#row('expression', text)] };
     }
     this.#kinds.set(kind, parts);
+    this.#layoutOf(parts);
     this.#textsOf(kind, parts);
     if (kind === 'categorical') this.#observeList();
     return parts;
+  }
+
+  // The rows of a kind in the layout of the builder: with a label column, or as wide as the builder.
+  #layoutOf(parts) {
+    const layout = this.stacked ? 'bare' : 'columns';
+    for (const row of parts.rows) {
+      if (row.layout !== layout) row.layout = layout;
+    }
+    if (parts.interval && parts.interval.stacked !== this.stacked) parts.interval.stacked = this.stacked;
   }
 
   // Binds the controls of the rows shown to the keys of the chosen attribute.

@@ -364,7 +364,7 @@ export class HeliosAnalyzeView extends HeliosView {
     if (!draft || shown.signal.aborted) return false;
     const { applied } = applyDraft(helios, draft);
     if (!applied) return false;
-    this.#run('panel.open', { id: 'mapping', tab: 'nodes', params: { channel } });
+    this.#run('panel.open', { id: 'mapping', tab: 'nodes', keep: true, params: { channel } });
     return true;
   }
 

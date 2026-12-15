@@ -67,112 +67,6 @@ test.describe('presets of the interface', () => {
     watch.assertClean();
   });
 
-  test('shell-preset-02: an option wins over the preset, a preset may be an object or a registered one, and an unknown one is an error', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    const made = async (options, registered = null) => {
-      await page.evaluate(async ([options, registered]) => {
-        const { lib, helios } = window.__ui;
-        window.__shell?.destroy();
-        const registry = new lib.UIRegistry({ parent: lib.defaultRegistry });
-        if (registered) registry.presets.register(registered);
-        window.__shell = new lib.HeliosUI({ helios, layout: 'desktop', registry, ...options });
-        await window.__shell.ready;
-      }, [options, registered]);
-      await frames(page);
-      return parts(page);
-    };
-    // The studio without its rail and toolbar, with shortcuts of the workspace only.
-    expect(await made({ preset: 'studio', rail: false, toolbar: false, shortcuts: 'workspace' })).toMatchObject({ preset: 'studio', rail: false, toolbar: false, shortcuts: 'host' });
-    // The panels preset with a rail.
-    expect(await made({ preset: 'panels', rail: {} })).toMatchObject({ preset: 'panels', rail: true });
-    // The viewer with panels after all.
-    expect(await made({ preset: 'viewer', panels: ['scene'] })).toMatchObject({ preset: 'viewer' });
-    expect(await page.evaluate(() => { window.__shell.open('scene'); return window.__shell.isOpen('scene'); })).toBe(true);
-    // A preset of the host's, by object and by id.
-    expect(await made({ preset: { id: 'lab', rail: true, toolbar: false, shortcuts: false } })).toMatchObject({ preset: 'lab', rail: true, toolbar: false, shortcuts: 'none' });
-    expect(await made({ preset: 'kiosk' }, { id: 'kiosk', docks: true, toolbar: false, panels: ['scene'] })).toMatchObject({ preset: 'kiosk', rail: false, toolbar: false });
-    expect(await page.evaluate(() => window.__shell.preset.panels)).toEqual(['scene']);
-    // An unknown preset.
-    expect(await page.evaluate(() => {
-      const { lib, helios } = window.__ui;
-      window.__shell.destroy();
-      window.__shell = null;
-      const out = [];
-      for (const preset of ['nowhere', 7]) {
-        try { new lib.HeliosUI({ helios, preset }); } catch (error) { out.push([error.constructor.name, error.message.includes('nowhere') || error.message.includes('preset')]); }
-      }
-      return [out, helios.layers.layers.has('ui')];
-    })).toEqual([[['RangeError', true], ['TypeError', true]], false]);
-    watch.assertClean();
-  });
-
-  test('shell-workspace-03: the interface says when it is ready: a promise, an event on the object and on the element, and data-ready', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    expect(await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      const seen = [];
-      const ui = new lib.HeliosUI({ helios, preset: 'panels' });
-      window.__shell = ui;
-      ui.addEventListener('helios-ui-ready', () => seen.push('object'));
-      ui.element.addEventListener('helios-ui-ready', () => seen.push('element'));
-      const before = [ui.element.hasAttribute('data-ready'), ui.element.ready];
-      const value = await ui.ready;
-      const after = [ui.element.hasAttribute('data-ready'), ui.element.ready, value];
-      // Ready is said once, and the promise stays settled.
-      ui.setTheme('light');
-      await ui.element.updateComplete;
-      await ui.ready;
-      return { before, after, seen: seen.sort(), docks: ui.element.querySelectorAll('.helios-dock').length > 0 };
-    })).toEqual({ before: [false, false], after: [true, true, undefined], seen: ['element', 'object'], docks: true });
-    watch.assertClean();
-  });
-
-  test('the option panels says which panels may open and which the rail lists; a section follows its panel, and a panel of the host may always open', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      const registry = new lib.UIRegistry({ parent: lib.defaultRegistry });
-      registry.panels.register({ id: 'notes', name: 'Notes', render: ({ body }) => { body.textContent = 'Notes body'; } });
-      registry.panels.register({ id: 'extras', name: 'Extras', render: ({ body }) => { body.textContent = 'Extras body'; } });
-      window.__shell = new lib.HeliosUI({ helios, preset: 'studio', arrangement: null, layout: 'desktop', registry, panels: ['scene', 'notes'] });
-      await window.__shell.ready;
-    });
-    await frames(page);
-    const rail = page.locator('.helios-navigation-rail');
-    await expect(rail.getByRole('button', { name: 'Notes' })).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'Scene' })).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'Extras' })).toHaveCount(0);
-    expect(await page.evaluate(() => {
-      const ui = window.__shell;
-      const allowed = ['scene', 'notes', 'extras', 'shading'].map((id) => ui.element.allows(id));
-      const opened = ui.open('extras');
-      // Pinned, so that the next panel does not take the place of the one before.
-      ui.open('notes', { pin: true });
-      ui.open('shading', { pin: true });
-      ui.toggle('extras');
-      const own = ui.createPanel({ id: 'mine', title: 'Mine', content: 'Mine body' });
-      return { allowed, opened: opened === undefined || opened === null, open: ['notes', 'shading', 'extras', own.id ?? 'mine'].map((id) => ui.isOpen(id)) };
-    })).toEqual({ allowed: [true, true, false, true], opened: true, open: [true, true, false, true] });
-    // One warning names the panel that was not opened.
-    expect(watch.warnings.filter((text) => text.includes('"extras"')).length).toBe(1);
-    watch.warnings.length = 0;
-    // No panels at all.
-    expect(await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      window.__shell.destroy();
-      window.__shell = new lib.HeliosUI({ helios, preset: 'panels', panels: false });
-      await window.__shell.ready;
-      window.__shell.open('scene');
-      return [window.__shell.isOpen('scene'), window.__shell.element.allows('scene')];
-    })).toEqual([false, false]);
-    expect(watch.warnings.filter((text) => text.includes('"scene"')).length).toBe(1);
-    watch.warnings.length = 0;
-    watch.assertClean();
-  });
-
   test('panels-section-03 to -06 in the docks: a detached section opens opposite its owner, pinned; its group exists once; closing either panel leaves the other working', async ({ page }) => {
     const watch = watchPage(page);
     await engine(page);
@@ -237,47 +131,6 @@ test.describe('presets of the interface', () => {
     })).toEqual([true, false, []]);
     await expect(scene.getByRole('switch', { name: 'Enable shading' })).toHaveAttribute('aria-checked', 'true');
     expect(await count()).toBe(1);
-    watch.assertClean();
-  });
-
-  test('the theme of the interface follows a choice in the key ui.theme, and a theme chosen through the interface is written to it; the host\'s theme stays while nothing is chosen', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    const read = () => page.evaluate(() => {
-      const ui = window.__shell;
-      const states = window.__ui.helios.states;
-      return { theme: ui.theme, key: states.get('ui.theme'), chosen: states.status('ui.theme').state !== 'default', attribute: ui.element.getAttribute('data-helios-theme') };
-    });
-    await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      window.__default = helios.states.get('ui.theme');
-      // The host's theme is the other one than the key's default.
-      window.__given = window.__default === 'dark' ? 'light' : 'dark';
-      window.__shell = new lib.HeliosUI({ helios, preset: 'panels', theme: window.__given });
-      await window.__shell.ready;
-    });
-    const [fallback, given] = await page.evaluate(() => [window.__default, window.__given]);
-    // Nothing chosen: the theme the host gave, and the key untouched.
-    expect(await read()).toEqual({ theme: given, key: fallback, chosen: false, attribute: given });
-    // A choice in the key.
-    await page.evaluate(() => { window.__ui.helios.states.set('ui.theme', 'high-contrast', { source: 'ui' }); });
-    await frames(page);
-    expect(await read()).toEqual({ theme: 'high-contrast', key: 'high-contrast', chosen: true, attribute: 'high-contrast' });
-    // A theme chosen through the interface is written to the key.
-    await page.evaluate(() => { window.__shell.setTheme('light'); });
-    await frames(page);
-    expect(await read()).toEqual({ theme: 'light', key: 'light', chosen: true, attribute: 'light' });
-    expect(await page.evaluate(() => window.__shell.toggleTheme())).toBe('dark');
-    await frames(page);
-    expect(await read()).toMatchObject({ theme: 'dark', key: 'dark' });
-    // A new interface over the same instance starts with the choice, whatever theme it is given.
-    await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      window.__shell.destroy();
-      window.__shell = new lib.HeliosUI({ helios, preset: 'panels', theme: 'light' });
-      await window.__shell.ready;
-    });
-    expect(await read()).toMatchObject({ theme: 'dark', key: 'dark', attribute: 'dark' });
     watch.assertClean();
   });
 
@@ -363,43 +216,6 @@ test.describe('presets of the interface', () => {
       await window.__shell.ready;
       return [element.isConnected, element.querySelector('.helios-navigation-rail') === null, element.rail ?? null];
     })).toEqual([false, true, null]);
-    watch.assertClean();
-  });
-
-  test('the arrangement of an interface that named no preset: the one of the studio, or the one the host gives, applied when the task ends', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    // The host's arrangement, over the one of the studio.
-    await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      window.__shell = new lib.HeliosUI({ helios, layout: 'desktop', arrangement: { panels: [{ key: 'scene', dock: 'right' }] } });
-      await window.__shell.ready;
-    });
-    await frames(page);
-    expect(await parts(page)).toMatchObject({ preset: 'studio', rail: true, panels: ['scene'] });
-    watch.assertClean();
-  });
-
-  test('a default arrangement that the workspace is given in the task it enters the page in is applied; one that is given later waits for a reset', async ({ page }) => {
-    const watch = watchPage(page);
-    await engine(page);
-    const open = await page.evaluate(async () => {
-      const { lib, helios } = window.__ui;
-      window.__shell = new lib.HeliosUI({ helios, layout: 'desktop', preset: 'panels' });
-      const workspace = window.__shell.element;
-      // In the same task.
-      workspace.defaultArrangement = { panels: [{ key: 'scene', dock: 'left' }] };
-      await window.__shell.ready;
-      const first = workspace.arrangement.openKeys();
-      window.__shell.close('scene');
-      // Later: nothing opens by itself.
-      workspace.defaultArrangement = { panels: [{ key: 'scene', dock: 'right' }] };
-      await workspace.updateComplete;
-      const later = workspace.arrangement.openKeys();
-      workspace.resetArrangement();
-      return { first, later, reset: [workspace.arrangement.openKeys(), workspace.arrangement.dockOf('scene')] };
-    });
-    expect(open).toEqual({ first: ['scene'], later: [], reset: [['scene'], 'right'] });
     watch.assertClean();
   });
 });

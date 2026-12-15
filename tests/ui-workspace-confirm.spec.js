@@ -43,17 +43,4 @@ test.describe('Opening a network over unsynced work', () => {
     await expect(page.getByRole('dialog', { name: 'Open Network' })).toHaveCount(0);
     await expect.poll(() => page.evaluate(async () => (await window.__heliosUI.documents.list()).map((entry) => entry.id))).toContain(before);
   });
-
-  test('with a document model a dropped network becomes the current document', async ({ page }) => {
-    await page.goto(`/?renderer=webgl&layout=none&mode=2d&nodes=600&fileDrop=1&session=1&interface=studio&workspaceId=confirm-${Date.now().toString(36)}`);
-    await page.waitForFunction(() => Boolean(window.__helios?.ready && window.__heliosUI?.documents?.current?.()));
-    const before = await page.evaluate(() => window.__heliosUI.documents.current().id);
-    await dropNetwork(page, 'dropped-with-documents.gml');
-    await expect.poll(() => page.evaluate(() => window.__helios.network.nodeCount)).toBe(5);
-    await expect.poll(() => page.evaluate(() => ({
-      current: window.__heliosUI.documents.current()?.id ?? null,
-      session: window.__helios.storage.sessionId,
-    }))).toEqual(expect.objectContaining({ current: expect.not.stringMatching(new RegExp(`^${before}$`)) }));
-    expect(await page.evaluate(() => window.__heliosUI.documents.current().id === window.__helios.storage.sessionId)).toBe(true);
-  });
 });

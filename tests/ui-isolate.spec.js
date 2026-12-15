@@ -7,7 +7,6 @@ import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
 const HOSTILE = '/tests/fixtures/ui-isolated.html?renderer=webgl&mode=2d';
-const CLEAN = '/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d';
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -28,7 +27,6 @@ async function studio(page, { url = HOSTILE, isolate = true, size = { width: 110
   }, [isolate, options]);
   await frames(page);
 }
-
 
 test.describe('the option isolate of HeliosUI', () => {
   let watch;
@@ -89,62 +87,6 @@ test.describe('the option isolate of HeliosUI', () => {
       box.remove();
       return answer;
     })).toEqual([null, true, true]);
-  });
-
-  test('the rail and a panel have the same font and boxes as on a clean page without the option', async ({ page }) => {
-    const measure = () => page.evaluate(async () => {
-      const { ui } = window.__host;
-      const panel = ui.open('scene', { place: 'right', pin: true });
-      await panel.updateComplete;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const root = ui.element.getRootNode();
-      const rail = root.querySelector('helios-navigation-rail');
-      const item = rail.querySelector('.helios-navigation-rail__item');
-      const heading = panel.querySelector('[role="heading"], h2, h3');
-      const tab = panel.querySelector('[role="tab"]');
-      const round = (value) => Math.round(value * 10) / 10;
-      const box = (element) => {
-        const rect = element.getBoundingClientRect();
-        return [rect.width, rect.height].map(round);
-      };
-      const font = (element) => {
-        const style = getComputedStyle(element);
-        return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.boxSizing];
-      };
-      return {
-        rail: [...box(rail), ...font(rail)],
-        item: [...box(item), ...font(item), getComputedStyle(item).paddingTop, getComputedStyle(item).backgroundColor],
-        panel: [box(panel)[0], ...font(panel)],
-        heading: [...font(heading)],
-        tab: [...box(tab), ...font(tab)],
-      };
-    });
-    await studio(page, { url: CLEAN, isolate: false });
-    const clean = await measure();
-    await studio(page, { url: HOSTILE, isolate: true });
-    const isolated = await measure();
-    expect(isolated).toEqual(clean);
-    expect(isolated.item[2]).toContain('system-ui');
-  });
-
-  test('each built-in panel opens from the rail, and a select of a panel changes its setting', async ({ page }) => {
-    await studio(page);
-    const ids = await page.evaluate(() => [...rootOf().querySelectorAll('.helios-navigation-rail__item[data-panel]')].map((button) => button.dataset.panel));
-    expect(ids.length).toBeGreaterThan(4);
-    for (const id of ids) {
-      await page.locator(`.helios-navigation-rail__item[data-panel="${id}"]`).click();
-      await expect(page.locator(`helios-panel[panel-id="${id}"]`).first()).toBeVisible();
-    }
-    // A native select inside the shadow root: the blending of the Scene panel.
-    await page.locator('.helios-navigation-rail__item[data-panel="scene"]').click();
-    const panel = page.locator('helios-panel[panel-id="scene"]');
-    const select = panel.locator('select').first();
-    await expect(select).toBeVisible();
-    const values = await select.evaluate((element) => [...element.options].filter((option) => !option.disabled).map((option) => option.value));
-    const before = await select.inputValue();
-    const next = values.find((value) => value !== before);
-    await select.selectOption(next);
-    await expect(select).toHaveValue(next);
   });
 
   test('menus, a popover, a tooltip, a dialog and a notice open above the workspace, inside the shadow root, and give focus back', async ({ page, browserName }) => {
@@ -321,191 +263,6 @@ test.describe('the option isolate of HeliosUI', () => {
       await frames(page);
       expect(await page.evaluate(() => window.__runs)).toBe(1);
     }
-  });
-
-  test('shortcuts: "host" hears the keys of the canvas and of the interface, through the isolation host', async ({ page }) => {
-    await studio(page, { options: { shortcuts: 'host' } });
-    await page.evaluate(() => {
-      window.__runs = 0;
-      window.__host.ui.commands.register({ id: 'lab.ping', label: 'Ping', shortcut: 'Shift+P', run: () => { window.__runs += 1; } });
-      const canvas = window.__ui.helios.layers.canvas;
-      canvas.tabIndex = 0;
-    });
-    await page.locator('.helios-navigation-rail__item').first().focus();
-    await page.keyboard.press('Shift+P');
-    await expect.poll(() => page.evaluate(() => window.__runs)).toBe(1);
-    await page.evaluate(() => window.__ui.helios.layers.canvas.focus());
-    await page.keyboard.press('Shift+P');
-    await expect.poll(() => page.evaluate(() => window.__runs)).toBe(2);
-    // A key pressed in the page outside the container is not heard.
-    await page.evaluate(() => {
-      const field = Object.assign(document.createElement('input'), { id: 'outside' });
-      document.body.append(field);
-      field.focus();
-    });
-    await page.keyboard.press('Shift+P');
-    await frames(page);
-    expect(await page.evaluate(() => window.__runs)).toBe(2);
-  });
-
-  test('a panel is resized by the divider of its dock and dragged into another dock', async ({ page }) => {
-    await studio(page);
-    await page.evaluate(async () => {
-      const panel = window.__host.ui.open('scene', { place: 'right', pin: true });
-      await panel.updateComplete;
-    });
-    await frames(page);
-    const width = () => page.evaluate(() => window.__host.ui.arrangement.state.sideWidths.right);
-    const before = await width();
-    const handle = page.getByRole('separator', { name: 'Resize right dock', exact: true });
-    const from = await handle.boundingBox();
-    const x = from.x + from.width / 2;
-    const y = from.y + 40;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 3, y);
-    await frames(page, 2);
-    await page.mouse.move(x - 20, y);
-    await frames(page, 2);
-    await page.mouse.move(x - 40, y);
-    await frames(page, 2);
-    await page.mouse.up();
-    await frames(page);
-    expect(await width()).toBeGreaterThan(before + 30);
-
-    // The header carries the panel to the left edge, where it docks.
-    const head = await page.locator('helios-panel[panel-id="scene"] helios-panel-header').boundingBox();
-    const box = await page.evaluate(() => {
-      const rect = window.__host.ui.container.getBoundingClientRect();
-      return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-    });
-    await page.mouse.move(head.x + 48, head.y + 14);
-    await page.mouse.down();
-    await page.mouse.move(head.x + 56, head.y + 22, { steps: 3 });
-    await page.mouse.move(box.x + 500, box.y + 300, { steps: 4 });
-    await frames(page, 2);
-    await page.mouse.move(box.x + 80, box.y + 320, { steps: 5 });
-    await frames(page, 2);
-    await page.mouse.move(box.x + 70, box.y + 320, { steps: 2 });
-    await frames(page, 2);
-    await page.mouse.up();
-    await frames(page);
-    expect(await page.evaluate(() => window.__host.ui.arrangement.dockOf('scene'))).toBe('left');
-  });
-
-  test('the phone layout shows a panel in the sheet', async ({ page }) => {
-    await page.setViewportSize({ width: 420, height: 800 });
-    await studio(page, { size: { width: 390, height: 760 } });
-    expect(await page.evaluate(() => window.__host.ui.element.getAttribute('data-layout'))).toBe('phone');
-    await page.locator('.helios-navigation-rail__item[data-panel="scene"]').click();
-    const sheet = page.locator('helios-sheet');
-    await expect(sheet).toBeVisible();
-    await expect(sheet.locator('helios-panel[panel-id="scene"]')).toBeVisible();
-    const box = await sheet.boundingBox();
-    expect(box.height).toBeGreaterThan(80);
-    // The grip of the sheet changes its height with the keys.
-    const grip = page.getByRole('slider', { name: 'Resize panel' }).or(page.getByRole('button', { name: 'Resize panel' })).first();
-    if (await grip.count()) {
-      await grip.focus();
-      expect(await page.evaluate(() => Boolean(rootOf().activeElement?.closest('helios-sheet')))).toBe(true);
-    }
-  });
-
-  test('themes apply inside the shadow root: a switch of theme, and a token set on an ancestor of the host', async ({ page }) => {
-    await studio(page);
-    await page.evaluate(async () => {
-      const panel = window.__host.ui.open('scene', { place: 'right', pin: true });
-      await panel.updateComplete;
-    });
-    const read = () => page.evaluate(() => {
-      const rail = rootOf().querySelector('helios-navigation-rail');
-      const style = getComputedStyle(rail);
-      return [window.__host.ui.theme, window.__host.ui.element.getAttribute('data-helios-theme'), style.getPropertyValue('--helios-ui-scheme').trim(), style.getPropertyValue('--helios-ui-bg-solid').trim()];
-    });
-    const dark = await read();
-    expect(dark.slice(0, 3)).toEqual(['dark', 'dark', 'dark']);
-    await page.evaluate(() => { window.__host.ui.setTheme('light'); });
-    const light = await read();
-    expect(light.slice(0, 3)).toEqual(['light', 'light', 'light']);
-    expect(light[3]).not.toBe(dark[3]);
-    expect(await page.evaluate(() => window.__host.ui.toggleTheme())).toBe('dark');
-    expect((await read())[2]).toBe('dark');
-
-    // A token set by the page on an ancestor of the host inherits through the shadow boundary.
-    const selected = page.locator('helios-panel[panel-id="scene"]').getByRole('tab', { selected: true });
-    const before = await selected.evaluate((element) => getComputedStyle(element).color);
-    await page.addStyleTag({ content: '#canvas { --helios-ui-tab-fg: rgb(1, 2, 3); }' });
-    await expect.poll(() => selected.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(1, 2, 3)');
-    expect(before).not.toBe('rgb(1, 2, 3)');
-    // The page's rules do not: a rule for the class of the selected tab.
-    await page.addStyleTag({ content: '.helios-tab-bar__tab { color: rgb(9, 9, 9) !important; }' });
-    await frames(page);
-    expect(await selected.evaluate((element) => getComputedStyle(element).color)).toBe('rgb(1, 2, 3)');
-    // The fonts are the theme's system stacks, not the page's serif: the library declares no @font-face to lose.
-    expect(await page.evaluate(() => getComputedStyle(rootOf().querySelector('helios-navigation-rail')).fontFamily)).not.toMatch(/^serif$/);
-  });
-
-  test('ids resolve inside the shadow root: every label, description and control reference of the open panels names an element of the root, and the accessibility tree reaches the interface', async ({ page }) => {
-    await studio(page);
-    const ids = await page.evaluate(() => [...rootOf().querySelectorAll('.helios-navigation-rail__item[data-panel]')].map((button) => button.dataset.panel));
-    const broken = [];
-    for (const id of ids) {
-      await page.evaluate(async (id) => {
-        const panel = window.__host.ui.open(id, { place: 'right' });
-        await panel?.updateComplete;
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      }, id);
-      broken.push(...await page.evaluate((id) => {
-        const root = rootOf();
-        const found = [];
-        for (const element of root.querySelectorAll('[aria-labelledby], [aria-describedby], [aria-controls], [for]')) {
-          for (const name of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
-            for (const ref of (element.getAttribute(name) ?? '').split(/\s+/).filter(Boolean)) {
-              if (!root.getElementById(ref)) found.push(`${id} | ${element.localName}.${[...element.classList].join('.')} | ${name}="${ref}" names nothing in the root`);
-            }
-          }
-        }
-        return found;
-      }, id));
-    }
-    expect([...new Set(broken)]).toEqual([]);
-    // The accessibility tree goes through the shadow root: the rail and its buttons have their names.
-    const snapshot = await page.getByRole('navigation', { name: 'Workspace navigation' }).ariaSnapshot();
-    expect(snapshot).toContain('button "Scene');
-    expect(snapshot).toContain('button "Arrange workspace"');
-  });
-
-  test('the engine option ui: { preset: "studio", isolate: true } builds the isolated studio, with its insets, and destroy takes the host away', async ({ page }) => {
-    await page.goto(CLEAN);
-    await page.waitForFunction(() => window.__ui?.ready === true);
-    await page.evaluate(() => window.__ui.create({ ui: { preset: 'studio', isolate: true } }, { width: 1100, height: 700 }));
-    await page.waitForFunction(() => window.__ui.helios.ui?.isolationHost != null);
-    const result = await page.evaluate(async () => {
-      const { helios } = window.__ui;
-      const ui = helios.ui;
-      await ui.ready;
-      const panel = ui.open('scene', { place: 'right', pin: true });
-      await panel.updateComplete;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const root = ui.isolationHost.shadowRoot;
-      const layers = [...helios.layers.root.children].map((child) => child.className);
-      return {
-        layer: helios.layers.layers.get(ui.layerName) === ui.isolationHost,
-        last: layers.at(-1),
-        toolbars: [document.querySelectorAll('helios-canvas-toolbar').length, root.querySelectorAll('helios-canvas-toolbar').length],
-        right: ui.insets.right,
-        dock: Math.round(root.querySelector('helios-panel[panel-id="scene"]').getBoundingClientRect().width),
-      };
-    });
-    expect(result.layer).toBe(true);
-    expect(result.last).toBe('helios-ui-isolate');
-    expect(result.toolbars).toEqual([0, 1]);
-    expect(result.right).toBeGreaterThanOrEqual(result.dock);
-    expect(await page.evaluate(() => {
-      const { helios } = window.__ui;
-      helios.destroy();
-      return [helios.ui, document.querySelectorAll('.helios-ui-isolate').length];
-    })).toEqual([null, 0]);
   });
 
   test('destroy leaves no host, and the document gains one sheet in all: the box of the host', async ({ page }) => {

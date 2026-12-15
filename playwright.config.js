@@ -8,9 +8,12 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
 const baseURL = `http://127.0.0.1:${port}`;
 const runFullWebGpuMatrix = process.env.HELIOS_WEBGPU_ALL === '1';
 
-// The component library's own specs. They need no GPU, so they also run in
-// WebKit and Firefox. The two older interface specs keep their projects.
+// The component library's own specs. They run on Chromium. WebKit, Firefox
+// and Chromium with classic scroll bars are for a check before a release:
+// HELIOS_UI_BROWSERS=1 adds those three projects (npm run test:ui:e2e:browsers).
+// The two older interface specs keep their projects.
 const uiSpecs = /tests[\\/]ui-(?!boot-no-errors|responsiveness)[^\\/]*\.spec\.js$/;
+const uiBrowsers = process.env.HELIOS_UI_BROWSERS === '1';
 
 export default defineConfig({
   testDir: './tests',
@@ -25,8 +28,11 @@ export default defineConfig({
       use: { browserName: 'chromium' },
     },
     {
+      // The engine's specs, as before the component library. The library's
+      // own specs run in the project above only.
       name: 'chrome-ci',
       grepInvert: /@webgpu/,
+      testIgnore: uiSpecs,
       use: {
         browserName: 'chromium',
         channel: 'chrome',
@@ -55,28 +61,30 @@ export default defineConfig({
         },
       },
     },
-    {
-      name: 'webkit',
-      testMatch: uiSpecs,
-      use: { browserName: 'webkit' },
-    },
-    {
-      name: 'firefox',
-      testMatch: uiSpecs,
-      use: { browserName: 'firefox' },
-    },
-    {
-      // Scroll bars that take space, as on Windows and on macOS with a mouse.
-      name: 'chromium-classic-scrollbars',
-      testMatch: uiSpecs,
-      use: {
-        browserName: 'chromium',
-        launchOptions: {
-          ignoreDefaultArgs: ['--hide-scrollbars'],
-          args: ['--disable-features=OverlayScrollbar'],
+    ...(uiBrowsers ? [
+      {
+        name: 'webkit',
+        testMatch: uiSpecs,
+        use: { browserName: 'webkit' },
+      },
+      {
+        name: 'firefox',
+        testMatch: uiSpecs,
+        use: { browserName: 'firefox' },
+      },
+      {
+        // Scroll bars that take space, as on Windows and on macOS with a mouse.
+        name: 'chromium-classic-scrollbars',
+        testMatch: uiSpecs,
+        use: {
+          browserName: 'chromium',
+          launchOptions: {
+            ignoreDefaultArgs: ['--hide-scrollbars'],
+            args: ['--disable-features=OverlayScrollbar'],
+          },
         },
       },
-    },
+    ] : []),
   ],
   use: {
     baseURL,

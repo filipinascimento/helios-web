@@ -167,7 +167,7 @@ A tooltip that is shown follows its anchor: when its text changes (the `text` of
 | `<helios-toolbar>` | `HeliosToolbar` | Buttons of registered tools, by group or id. | `tools` (groups, in order), `toolIds`, `content` (tool specs given directly), `size`, `material`, `options`; `helios-tool-run` |
 | `<helios-canvas-toolbar>` | `HeliosCanvasToolbar` | The toolbar over the graph. | `rowTools`, `columnTools`, `corner`, `chip`, `zoomFactor`, `reserveLegendSpace`; `helios-inspect` |
 | `<helios-status-bar>` | `HeliosStatusBar` | Counts, selection, layout state and the save button. The counts and the selection are one polite live region. | `content` (`counts`, `selection`, `save`, `layout`, or item specs), `saveFace`, `compact` (the facts are not drawn and are still announced: for a place with room for the save button alone) |
-| `<helios-navigation-rail>` | `HeliosNavigationRail` | The launcher of panels. | `expanded`, `brand`, `panelFilter`, `actions`, `showStatus`, `orientation`; `helios-rail-select`, `helios-rail-toggle` |
+| `<helios-navigation-rail>` | `HeliosNavigationRail` | The launcher of panels. | `brand`, `panelFilter`, `actions`, `showStatus`, `orientation`; `helios-rail-select` |
 
 ## Docks
 
@@ -181,7 +181,8 @@ The workspace builds these for its frame; a host rarely writes them. `<helios-do
 | `<helios-inspector-grid>` | `HeliosInspectorGrid` | The attribute values of some elements, editable together. A value shared by every element is shown, otherwise "Multiple values"; an editable vector has a text field per component (`<attribute> 1`, `<attribute> 2`…), each with its own "Multiple values", and writing one component keeps each element's other components. When the one element shown leaves the network, its status line says "The inspected element was removed." | `scope`, `ids`, `editable`; `helios-edit` (with `component` for a vector's component), `helios-edit-error`, `helios-attribute-activate` |
 | `<helios-attribute-picker>` | `HeliosAttributePicker` | A select of the attributes of the network. | `scope`, `accept`, `extra`, `internal`, `key` |
 | `<helios-attribute-list>` | `HeliosAttributeList` | The attributes with their types and samples. | `scope`, `active`, `key`; `helios-attribute-change` |
-| `<helios-rule-builder>` | `HeliosRuleBuilder` | Builds a rule over one attribute (range, categories, text, query). | `scope`, `keyPrefix`, `histogram`; `helios-rule-change` |
+| `<helios-rule-builder>` | `HeliosRuleBuilder` | Builds a rule over one attribute (range, categories, text, query). | `scope`, `keyPrefix`, `histogram`, `attribute`, `stacked`; `helios-rule-change` |
+| `<helios-rule-list>` | `HeliosRuleList` | The rules of a scope, one bordered card per rule, with a list that adds one and a text while there is none. The Filters and Selection tabs use it. | `scope`, `keyPrefix`, `addLabel`, `emptyText`, `histogram`; `rules`, `addRule`, `removeRule`, `clearRules`, `setRules`; `helios-rules-change` |
 
 Inside a scope with a Helios instance a table shows the nodes or the edges by itself (`scope="node"`). Give it another source with `source`: a `NetworkTableSource`, or any object with `columns`, `count`, `read(ordinals, write)` and `subscribe`.
 

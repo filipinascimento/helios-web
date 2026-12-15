@@ -508,6 +508,8 @@ A row "Attribute" with an attribute picker, then the rows for the chosen attribu
 | `scope` | `'node'` or `'edge'` | `'node'` | |
 | `keyPrefix` | string | | Settings prefix for the builder's own state, for example `select.node.rule`. The mockup's keys are `<mode>.<scope>.rule.attribute`, then `.<attribute>.operator`, `.value`, `.values`, `.entry` and the interval's two keys. |
 | `histogram` | boolean | `true` | draws the attribute's distribution behind the range. **Current**, kept. |
+| `attribute` | string | `''` | the one attribute the rule is over (or `$query`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. |
+| `stacked` | boolean | `false` | every row takes the whole width, with no label column (the labels still name the controls). The range is the histogram, then a track as wide as the builder, then its two fields; the categories are up to nine lines high. A card of `HeliosRuleList` is a builder with `attribute` and `stacked`. |
 | `rule` | getter | | the rule as built now, or `null` when incomplete |
 
 Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ rule }` when the built rule changes.
@@ -534,6 +536,38 @@ Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ ru
 | data-rule-06 | The histogram behind the range has the bins of `distribution` for that attribute. | Compare with section 10.2 |
 | data-rule-07 | `tests/mapper-rules.test.js` and `tests/attribute-ranges.test.js` pass unchanged (they test the behaviors, which do not change). | Run them |
 | data-rule-08 | In a builder of 290 pixels the range is one row, 30 pixels high, and the histogram has the box of the interval's track. In a builder of 250 pixels the track has a row of its own and the whole width, the histogram has the box of the track still, and the two fields are under it. The text shown while the range is read has its middle on the middle of the track in both, in one line and in two, and changes the box of the range in neither. | Browser test with measured boxes |
+
+### 9.1 `HeliosRuleList`
+
+`<helios-rule-list>` · extends `HeliosElement` · `data/HeliosRuleList.js`
+
+The rules over the attributes of one scope, one card per rule. The Selection and the Filters tabs of Inspect & select both use it ([11](11_views_project_and_data.md)). It is the list of 0.12 again (`createAttributeRuleEditor`: "Add filter…", one bordered card per filter): the owner asked for it on 2026-12-15, in place of one builder that always showed an attribute.
+
+| Part | What it is |
+| --- | --- |
+| The list that adds a rule | A select with the text `addLabel` ("Add rule…"). It offers the attributes a rule can be built over that have no card yet, and "Query". Choosing one adds its card and moves focus into it; the list shows its text again. A view may put the select in a row of its own (`addElement`). |
+| The empty text | `emptyText` ("No rules."), shown while there is no card. The list starts this way: no attribute is chosen for the user. |
+| A card | As wide as the list, with a border of its own. Its head has the attribute's name and the kind of its rule ("Degree (Numeric)", "Field (Categorical)", "Name (Text)", "Query") and a button that removes the rule ("Remove the rule on Degree"). Its body is a `HeliosRuleBuilder` with `attribute` and `stacked`. |
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scope` | `'node'` or `'edge'` | `'node'` | |
+| `keyPrefix` | string | `''` | `<keyPrefix>.cards` holds the names of the attributes that have a card, in order; each card keeps its state under `<keyPrefix>.<attribute>`, as the builder does. Empty: nothing is remembered. |
+| `addLabel`, `emptyText` | string | "Add rule…", "No rules." | |
+| `histogram` | boolean | `true` | |
+
+Members: `rules` and `read()` (the complete rules, in the order of the cards), `cardNames`, `addElement`, `addRule(name, { focus })`, `removeRule(name)`, `clearRules()`, `setRules(rules)`. Event: `helios-rules-change` `{ rules }` when the complete rules change.
+
+1. There is one rule per attribute, as the rule's id says (`scope + '-' + attribute`).
+2. A card whose rule is incomplete (no category chosen, no text) gives no rule and stays.
+3. `setRules(rules)` shows rules that came from somewhere else: each gets a card whose controls hold the rule; a card with a complete rule that is not among them is removed. Rules the list already shows change nothing, and no card is built again.
+4. The list applies nothing. A view reads `rules` and listens to the event.
+5. Removing a card keeps what its controls held in the store: the attribute added again shows it.
+
+| # | Check | How to verify |
+| --- | --- | --- |
+| data-rulelist-01 | A list starts with its empty text and no card; an attribute chosen adds a card as wide as the list, and is no longer offered. | `tests/ui-views-inspect.spec.js`, views-inspect-06 |
+| data-rulelist-02 | A rule set from code gets a card with its values, and the cards that were there are the same elements. | The same test |
 
 ---
 

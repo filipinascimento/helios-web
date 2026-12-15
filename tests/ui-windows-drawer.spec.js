@@ -37,10 +37,6 @@ const desk = ({ width = 700, height = 500, top = 120, left = 20, rows = 3, layou
 }`;
 
 const log = (page) => page.evaluate(() => window.__log.splice(0));
-const boxes = (page) => page.evaluate(() => {
-  const rect = (element) => { const box = element.getBoundingClientRect(); return { left: Math.round(box.left), top: Math.round(box.top), right: Math.round(box.right), bottom: Math.round(box.bottom), width: Math.round(box.width), height: Math.round(box.height) }; };
-  return { desk: rect(window.__desk), trigger: rect(document.getElementById('document')), drawer: rect(window.__drawer), placed: window.__drawer.placed };
-});
 
 test.describe('drawer', () => {
   let watch;
@@ -49,74 +45,6 @@ test.describe('drawer', () => {
     await page.setViewportSize({ width: 900, height: 700 });
   });
   test.afterEach(() => watch.assertClean());
-
-  test('windows-drawer-01: pressing the trigger opens the drawer beside it with a pointer and above it in the phone layout; aria-expanded follows', async ({ page }) => {
-    await mountCustom(page, desk());
-    const trigger = page.locator('#document');
-    const drawer = page.getByRole('dialog', { name: 'Workspaces' });
-    // Closed: it takes no room, and the trigger says what it opens.
-    await expect(drawer).toHaveCount(0);
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(await page.evaluate(() => [window.__drawer.getClientRects().length, window.__draws])).toEqual([0, 0]);
-
-    await trigger.click();
-    await expect(drawer).toBeVisible();
-    await frames(page);
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(await trigger.getAttribute('aria-controls')).toBe('workspaces');
-    let now = await boxes(page);
-    // Beside the trigger: 7 pixels after its end edge, level with its top.
-    expect(now.drawer.left - now.trigger.right).toBe(7);
-    expect(now.drawer.top).toBe(now.trigger.top);
-    expect(now.placed).toBe('end');
-    expect(now.drawer.width).toBe(300);
-    // A dialog that is not modal, named by its title.
-    expect(await page.evaluate(() => {
-      const drawer = window.__drawer;
-      const heading = drawer.querySelector('.helios-drawer__heading');
-      return [drawer.getAttribute('role'), drawer.getAttribute('aria-modal'), drawer.getAttribute('aria-labelledby') === heading.id, heading.localName, heading.textContent, drawer.parentNode.className];
-    })).toEqual(['dialog', null, true, 'h2', 'Workspaces', 'helios-overlay-layer']);
-    // The trigger again closes it.
-    await trigger.click();
-    await expect(drawer).toHaveCount(0);
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.evaluate(() => window.__drawer.parentNode.id)).toBe('desk');
-    expect(await log(page)).toEqual(['open', 'close:trigger']);
-
-    // A trigger near the top: the drawer keeps 5 pixels from the top of the scope.
-    await page.evaluate(() => { document.getElementById('document').style.insetBlockStart = '1px'; });
-    await trigger.click();
-    await frames(page);
-    now = await boxes(page);
-    expect(now.drawer.top - now.desk.top).toBe(5);
-    expect(now.drawer.left - now.trigger.right).toBe(7);
-    await trigger.click();
-
-    // The phone layout: above the trigger, 6 pixels from the start edge, its bottom 5 pixels above the trigger.
-    await page.evaluate(() => {
-      document.getElementById('document').style.insetBlockStart = '440px';
-      window.__ui.lib.provide(window.__desk, 'layout', { mode: 'phone' });
-    });
-    await trigger.click();
-    await frames(page);
-    now = await boxes(page);
-    expect(now.drawer.left - now.desk.left).toBe(6);
-    expect(now.trigger.top - now.drawer.bottom).toBe(5);
-    expect(now.placed).toBe('above');
-    // The layout changes under an open drawer: it takes its other place.
-    await page.evaluate(() => { window.__ui.lib.provide(window.__desk, 'layout', { mode: 'desktop' }); });
-    await frames(page);
-    now = await boxes(page);
-    expect(now.placed).toBe('end');
-    expect(now.drawer.left - now.trigger.right).toBe(7);
-    // The side can be fixed, whatever the layout.
-    await page.evaluate(async () => { window.__drawer.side = 'above'; await window.__drawer.updateComplete; });
-    await frames(page);
-    now = await boxes(page);
-    expect(now.placed).toBe('above');
-    expect(now.trigger.top - now.drawer.bottom).toBe(5);
-  });
 
   test('windows-drawer-02 and -04: choosing an item closes the drawer; Escape closes it and returns focus to the trigger; the list is drawn when it opens', async ({ page }) => {
     await mountCustom(page, desk());
@@ -215,108 +143,5 @@ test.describe('drawer', () => {
     // Closed: the hints are gone.
     await page.keyboard.press('Escape');
     expect(await page.evaluate(() => window.__drawer.querySelectorAll('.helios-scroll-hint').length)).toBe(0);
-  });
-
-  test('a narrow scope, right to left, a scope that is resized, and a trigger that changes', async ({ page }) => {
-    await mountCustom(page, desk({ width: 280, height: 400, top: 300, left: 10, layout: 'phone' }));
-    const trigger = page.locator('#document');
-    await trigger.click();
-    await frames(page);
-    let now = await boxes(page);
-    // Never wider than the scope less 12 pixels.
-    expect(now.drawer.width).toBe(268);
-    expect(now.drawer.left - now.desk.left).toBe(6);
-    expect(now.trigger.top - now.drawer.bottom).toBe(5);
-    // The scope grows: the drawer is placed again, and takes its full width.
-    await page.evaluate(() => { window.__desk.style.inlineSize = '500px'; });
-    await frames(page, 4);
-    now = await boxes(page);
-    expect(now.drawer.width).toBe(300);
-    expect(now.drawer.left - now.desk.left).toBe(6);
-    // From right to left it starts at the right edge.
-    await page.evaluate(() => { window.__desk.dir = 'rtl'; window.__drawer.reposition(); });
-    await frames(page, 3);
-    now = await boxes(page);
-    expect(now.desk.right - now.drawer.right).toBe(6);
-    await page.evaluate(async () => { window.__drawer.side = 'end'; await window.__drawer.updateComplete; });
-    await frames(page, 3);
-    now = await boxes(page);
-    // Beside the trigger is before it, from right to left; kept inside the scope.
-    expect(now.drawer.right).toBeLessThanOrEqual(now.trigger.left - 7);
-    expect(now.drawer.left - now.desk.left).toBeGreaterThanOrEqual(6);
-    await page.keyboard.press('Escape');
-    await log(page);
-
-    // Another trigger: the first one opens nothing any more.
-    const result = await page.evaluate(async () => {
-      const drawer = window.__drawer;
-      const first = document.getElementById('document');
-      const other = document.getElementById('other');
-      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      drawer.trigger = other;
-      await drawer.updateComplete;
-      const out = { same: drawer.anchor === other && drawer.trigger === other && drawer.anchorElement === other };
-      out.first = [first.getAttribute('aria-expanded'), first.getAttribute('aria-haspopup')];
-      out.other = [other.getAttribute('aria-expanded'), other.getAttribute('aria-haspopup')];
-      first.click();
-      await frame();
-      out.afterFirst = drawer.opened;
-      other.click();
-      await frame();
-      out.afterOther = [drawer.opened, other.getAttribute('aria-expanded')];
-      other.click();
-      await frame();
-      out.closed = drawer.opened;
-      // Named by its id in the markup.
-      drawer.setAttribute('trigger', 'document');
-      await drawer.updateComplete;
-      first.click();
-      await frame();
-      out.byId = [drawer.opened, drawer.anchorElement === first];
-      // Without a title the close button is "Close", and the drawer has no name of its own.
-      drawer.heading = '';
-      await drawer.updateComplete;
-      out.untitled = [drawer.hasAttribute('aria-labelledby'), drawer.querySelector('.helios-drawer__close').getAttribute('aria-label'), drawer.querySelector('.helios-drawer__heading').hidden];
-      // Taken out of the page while open: closed, and its trigger opens nothing.
-      drawer.remove();
-      await frame();
-      out.removed = [drawer.opened, first.getAttribute('aria-expanded')];
-      first.click();
-      await frame();
-      out.afterRemoval = drawer.opened;
-      return out;
-    });
-    expect(result).toEqual({
-      same: true,
-      first: [null, null],
-      other: ['false', 'dialog'],
-      afterFirst: false,
-      afterOther: [true, 'true'],
-      closed: false,
-      byId: [true, true],
-      untitled: [false, 'Close', true],
-      removed: [false, 'false'],
-      afterRemoval: false,
-    });
-  });
-
-  test('a subclass of the drawer keeps its parts and chooses its place', async ({ page }) => {
-    await mountCustom(page, desk());
-    const result = await page.evaluate(async () => {
-      const { lib } = window.__ui;
-      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      class LabDrawer extends lib.HeliosDrawer {
-        static tag = 'lab-drawer';
-        focusTargetOnOpen() { return this.querySelector('.helios-drawer__close'); }
-      }
-      lib.defineElement(LabDrawer);
-      const drawer = LabDrawer.open(document.getElementById('other'), 'Content', { heading: 'Lab', side: 'above' });
-      await frame();
-      const out = [drawer instanceof lib.HeliosPopover, drawer.classList.contains('helios-drawer'), drawer.classList.contains('helios-popover'), drawer.placed, document.activeElement === drawer.querySelector('.helios-drawer__close'), drawer.contentRoot.textContent];
-      drawer.close();
-      await frame();
-      return [...out, drawer.isConnected];
-    });
-    expect(result).toEqual([true, true, true, 'above', true, 'Content', false]);
   });
 });

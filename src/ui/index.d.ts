@@ -178,7 +178,6 @@ export import SAVE_STATES = __components_bars_HeliosStatusBar.SAVE_STATES;
 export import STATUS_ITEMS = __components_bars_HeliosStatusBar.STATUS_ITEMS;
 export import HeliosNavigationRail = __components_bars_HeliosNavigationRail.HeliosNavigationRail;
 export import RAIL_ACTIONS = __components_bars_HeliosNavigationRail.RAIL_ACTIONS;
-export import RAIL_EXPANDED_KEY = __components_bars_HeliosNavigationRail.RAIL_EXPANDED_KEY;
 export import BUILTIN_TOOLS = __components_bars_builtinTools.BUILTIN_TOOLS;
 export import DEFAULT_ZOOM_FACTOR = __components_bars_builtinTools.DEFAULT_ZOOM_FACTOR;
 export import registerBuiltinTools = __components_bars_builtinTools.registerBuiltinTools;
@@ -338,6 +337,7 @@ export import HeliosDataTable = __components_data_HeliosDataTable.HeliosDataTabl
 export import HeliosAttributePicker = __components_data_HeliosAttributePicker.HeliosAttributePicker;
 export import HeliosAttributeList = __components_data_HeliosAttributeList.HeliosAttributeList;
 export import HeliosRuleBuilder = __components_data_HeliosRuleBuilder.HeliosRuleBuilder;
+export import HeliosRuleList = __components_data_HeliosRuleList.HeliosRuleList;
 export import RULE_CATEGORY_ENTRIES = __components_data_rules.RULE_CATEGORY_ENTRIES;
 export import RULE_QUERY = __components_data_rules.RULE_QUERY;
 export import RULE_STRING_OPERATORS = __components_data_rules.RULE_STRING_OPERATORS;
@@ -347,6 +347,7 @@ export import parseCategoryText = __components_data_rules.parseCategoryText;
 export import regexError = __components_data_rules.regexError;
 export import ruleId = __components_data_rules.ruleId;
 export import ruleKind = __components_data_rules.ruleKind;
+export import ruleState = __components_data_rules.ruleState;
 export import sameRule = __components_data_rules.sameRule;
 export import EXTENT_SCAN_BUDGET_MS = __components_data_extent.EXTENT_SCAN_BUDGET_MS;
 export import EXTENT_SCAN_CHUNK = __components_data_extent.EXTENT_SCAN_CHUNK;
@@ -625,6 +626,7 @@ declare global {
         "helios-attribute-picker": __components_data_HeliosAttributePicker.HeliosAttributePicker;
         "helios-attribute-list": __components_data_HeliosAttributeList.HeliosAttributeList;
         "helios-rule-builder": __components_data_HeliosRuleBuilder.HeliosRuleBuilder;
+        "helios-rule-list": __components_data_HeliosRuleList.HeliosRuleList;
         "helios-inspector-grid": __components_data_HeliosInspectorGrid.HeliosInspectorGrid;
         "helios-dialog": __components_windows_HeliosDialog.HeliosDialog;
         "helios-window": __components_windows_HeliosWindow.HeliosWindow;
@@ -1013,7 +1015,7 @@ declare namespace __defineHeliosUI {
 
 declare namespace __elements {
     /** Every concrete element class of the library. */
-    export const HELIOS_UI_ELEMENTS: readonly (typeof HeliosScope | typeof HeliosWorkspace | typeof HeliosButton | typeof HeliosIconButton | typeof HeliosSwitch | typeof HeliosModeSwitch | typeof HeliosSegmented | typeof HeliosSelect | typeof HeliosSlider | typeof HeliosNumberField | typeof HeliosValueControl | typeof HeliosInterval | typeof HeliosTextField | typeof HeliosSearchField | typeof HeliosColorField | typeof HeliosCheckList | typeof HeliosVectorField | typeof HeliosSettingMark | typeof HeliosSettingRow | typeof HeliosSetting | typeof HeliosSettingGroup | typeof HeliosDisclosure | typeof HeliosSettingNote | typeof HeliosSettingsView | typeof HeliosPalettePicker | typeof HeliosDirectionGlobe | typeof HeliosDialog | typeof HeliosScrollArea | typeof HeliosColumns | typeof HeliosTabBar | typeof HeliosToolbar | typeof HeliosCanvasToolbar | typeof HeliosStatusBar | typeof HeliosNavigationRail | typeof HeliosPanelHeader | typeof HeliosPanel | typeof HeliosWindow | typeof HeliosSheet | typeof HeliosDock | typeof HeliosDockRow | typeof HeliosDockResizer | typeof HeliosRowEnds | typeof HeliosDockGuide | typeof HeliosDockChoices | typeof HeliosPopover | typeof HeliosMenuItem | typeof HeliosMenu | typeof HeliosDrawer | typeof HeliosTooltip | typeof HeliosNotice | typeof HeliosTrace | typeof HeliosHistogram | typeof HeliosProfileChart | typeof HeliosCommunityChart | typeof HeliosStatList | typeof HeliosLayoutMonitor | typeof HeliosAssignmentTable | typeof HeliosChannelEditor | typeof HeliosMappingBoard | typeof HeliosDataTable | typeof HeliosInspectorGrid | typeof HeliosAttributePicker | typeof HeliosAttributeList | typeof HeliosRuleBuilder | typeof HeliosLayoutView | typeof HeliosMappingView | typeof HeliosSceneView | typeof HeliosDataView | typeof HeliosInspectView | typeof HeliosAnalyzeView | typeof HeliosExportView | typeof HeliosWorkspaceView | typeof HeliosDocumentList | typeof HeliosDocumentSwitch)[];
+    export const HELIOS_UI_ELEMENTS: readonly (typeof HeliosScope | typeof HeliosWorkspace | typeof HeliosButton | typeof HeliosIconButton | typeof HeliosSwitch | typeof HeliosModeSwitch | typeof HeliosSegmented | typeof HeliosSelect | typeof HeliosSlider | typeof HeliosNumberField | typeof HeliosValueControl | typeof HeliosInterval | typeof HeliosTextField | typeof HeliosSearchField | typeof HeliosColorField | typeof HeliosCheckList | typeof HeliosVectorField | typeof HeliosSettingMark | typeof HeliosSettingRow | typeof HeliosSetting | typeof HeliosSettingGroup | typeof HeliosDisclosure | typeof HeliosSettingNote | typeof HeliosSettingsView | typeof HeliosPalettePicker | typeof HeliosDirectionGlobe | typeof HeliosDialog | typeof HeliosScrollArea | typeof HeliosColumns | typeof HeliosTabBar | typeof HeliosToolbar | typeof HeliosCanvasToolbar | typeof HeliosStatusBar | typeof HeliosNavigationRail | typeof HeliosPanelHeader | typeof HeliosPanel | typeof HeliosWindow | typeof HeliosSheet | typeof HeliosDock | typeof HeliosDockRow | typeof HeliosDockResizer | typeof HeliosRowEnds | typeof HeliosDockGuide | typeof HeliosDockChoices | typeof HeliosPopover | typeof HeliosMenuItem | typeof HeliosMenu | typeof HeliosDrawer | typeof HeliosTooltip | typeof HeliosNotice | typeof HeliosTrace | typeof HeliosHistogram | typeof HeliosProfileChart | typeof HeliosCommunityChart | typeof HeliosStatList | typeof HeliosLayoutMonitor | typeof HeliosAssignmentTable | typeof HeliosChannelEditor | typeof HeliosMappingBoard | typeof HeliosDataTable | typeof HeliosInspectorGrid | typeof HeliosAttributePicker | typeof HeliosAttributeList | typeof HeliosRuleBuilder | typeof HeliosRuleList | typeof HeliosLayoutView | typeof HeliosMappingView | typeof HeliosSceneView | typeof HeliosDataView | typeof HeliosInspectView | typeof HeliosAnalyzeView | typeof HeliosExportView | typeof HeliosWorkspaceView | typeof HeliosDocumentList | typeof HeliosDocumentSwitch)[];
     import HeliosScope = __core_HeliosScope.HeliosScope;
     import HeliosWorkspace = __workspace_HeliosWorkspace.HeliosWorkspace;
     import HeliosButton = __components_controls_HeliosButton.HeliosButton;
@@ -1078,6 +1080,7 @@ declare namespace __elements {
     import HeliosAttributePicker = __components_data_HeliosAttributePicker.HeliosAttributePicker;
     import HeliosAttributeList = __components_data_HeliosAttributeList.HeliosAttributeList;
     import HeliosRuleBuilder = __components_data_HeliosRuleBuilder.HeliosRuleBuilder;
+    import HeliosRuleList = __components_data_HeliosRuleList.HeliosRuleList;
     import HeliosLayoutView = __views_HeliosLayoutView.HeliosLayoutView;
     import HeliosMappingView = __views_HeliosMappingView.HeliosMappingView;
     import HeliosSceneView = __views_HeliosSceneView.HeliosSceneView;
@@ -2057,12 +2060,9 @@ declare namespace __core_strings_en {
         'rail.label': "Workspace navigation";
         'rail.tools': "Workspace tools";
         'rail.brand': "Helios";
-        'rail.expand': "Expand navigation";
-        'rail.collapse': "Collapse navigation";
         'rail.arrange': "Arrange";
         'rail.action.network.open.label': "Open network";
         'rail.action.network.save.label': "Save network";
-        'command.rail.toggle': "Expand or collapse navigation";
         'status.label': "Status";
         'status.network': "Network";
         'status.counts': "{nodes} · {edges}";
@@ -2606,6 +2606,14 @@ declare namespace __core_strings_en {
         'view.data.mapEdge': "Map to edge color";
         'view.data.map.network': "Network attributes cannot drive a color.";
         'view.data.map.incompatible': "Color mapping needs a numeric, text or category attribute of nodes or edges.";
+        'rule.add': "Add rule…";
+        'rule.none': "No rules.";
+        'rule.remove': "Remove the rule on {name}";
+        'rule.card': "{name} ({kind})";
+        'rule.kind.string': "Text";
+        'rule.kind.categorical': "Categorical";
+        'rule.kind.numeric': "Numeric";
+        'rule.kind.query': "Query";
         'rule.attribute': "Attribute";
         'rule.query': "Query";
         'rule.match': "Match";
@@ -2935,27 +2943,21 @@ declare namespace __core_strings_en {
         'view.inspect.saveFailed': "The selection could not be saved: {message}";
         'view.inspect.filters': "Filters";
         'view.inspect.filterScope': "Filter elements";
-        'view.inspect.enabled': "Enabled";
         'view.inspect.filterResult.off': "Filter off: everything shown";
         'view.inspect.filterResult.on': "Filter on: {nodes} and {edges} shown";
         'view.inspect.filterResult.nodes.one': "{shown} of {number} node";
         'view.inspect.filterResult.nodes.other': "{shown} of {number} nodes";
         'view.inspect.filterResult.edges.one': "{shown} of {number} edge";
         'view.inspect.filterResult.edges.other': "{shown} of {number} edges";
-        'view.inspect.addFilter': "Add filter";
-        'view.inspect.remove': "Remove";
-        'view.inspect.removeRule': "Removes the filter {rule}";
-        'view.inspect.filterFold': "Filter scope & components";
+        'view.inspect.addFilter': "Add filter…";
+        'view.inspect.noFilters': "No filters.";
+        'view.inspect.clearFilters': "Clear filters";
+        'view.inspect.addRule': "Add rule…";
+        'view.inspect.noRules': "No rules.";
         'view.inspect.applyTo': "Apply to";
         'view.inspect.target.render': "Drawing only";
         'view.inspect.target.renderLayout': "Drawing and layout";
         'view.inspect.minComponent': "Minimum component size";
-        'view.inspect.rule.numeric': "{attribute} from {min} to {max}";
-        'view.inspect.rule.categorical': "{attribute} in {values}";
-        'view.inspect.rule.contains': "{attribute} contains {value}";
-        'view.inspect.rule.starts_with': "{attribute} starts with {value}";
-        'view.inspect.rule.ends_with': "{attribute} ends with {value}";
-        'view.inspect.rule.regex': "{attribute} matches {value}";
         'view.inspect.picking': "Picking";
         'view.inspect.nodeClick': "Select nodes on click";
         'view.inspect.edgeClick': "Select edges on click";
@@ -4417,6 +4419,8 @@ declare namespace __components_controls_HeliosInterval {
         allowReverse: boolean;
         /** Dragging the fill between the thumbs moves both ends. */
         rangeDrag: boolean;
+        /** The track takes a row of its own, as wide as the control, and the two fields share the row under it: the range of a rule card. Default: the track stands between the fields while there is room. */
+        stacked: boolean;
         /** A state key for the first value, used with `maxKey` instead of `key`. */
         minKey: string;
         /** A state key for the second value. */
@@ -6623,6 +6627,13 @@ declare namespace __components_surfaces_HeliosPanel {
          */
         refresh(reason?: string, detail?: unknown): void;
         /**
+         * Marks the panel for about a second where it stands (`data-flash`, an
+         * outline that fades), so that the eye finds it: what a link that leads to
+         * the panel does. Nothing else changes: no focus moves, nothing scrolls.
+         * @returns {this}
+         */
+        flash(): this;
+        /**
          * Makes this the focused panel and moves keyboard focus into it: to the
          * selected tab, or to the first control of a panel without tabs.
          * @param {{ target?: 'pin' }} [options] - `'pin'` moves focus to the pin, when the panel has one.
@@ -8037,9 +8048,11 @@ declare namespace __views_HeliosInspectView {
          */
         renderCurrentGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `match`: a rule builder over the node attributes, "Replace" and
-         * "Add matches", and the fold "Selection updates" with "Replace on change".
-         * The builder's state is kept under `selection.node.rule`.
+         * The group `match`: the rules over the node attributes, one card per rule
+         * (it starts with "No rules." and a list "Add rule…"), "Replace" and "Add
+         * matches", which select the nodes that match every rule, and the fold
+         * "Selection updates" with "Replace on change". The cards and their state
+         * are kept under `selection.node.rule`.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8072,25 +8085,24 @@ declare namespace __views_HeliosInspectView {
          */
         renderFilterTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
-         * The group `filters`, which is also the section that opens as a panel:
-         * Nodes or Edges and the Enabled switch, what the filter leaves ("Filter
-         * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status), the active
-         * rules of that scope, a rule builder and "Add filter", and the fold
-         * "Filter scope & components". Each scope keeps its own builder state,
-         * under `filter.<scope>.rule`; the list and the status follow the filter
-         * behavior.
+         * The group `filters`, which is also the section that opens as a panel.
+         * At the top Nodes or Edges and, at the end of the row, the list "Add
+         * filter…". Under it the filters of that scope, one card each, as wide as
+         * the panel (`HeliosRuleList`); "No filters." while there is none. A
+         * filter is applied as its card changes and removed with its card. At the
+         * bottom: "Apply to" (drawing only, or drawing and layout), "Minimum
+         * component size" (a slider and a field), what the filter leaves ("Filter
+         * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status) and "Clear
+         * filters".
+         *
+         * Each scope keeps its cards and their state under `filter.<scope>.rule`.
+         * The cards follow the filter behavior: a filter set from code or loaded
+         * with a session gets its cards.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
          */
         renderFiltersGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
-        /**
-         * The text of a filter rule: "Degree from 4 to 12", "Group in Networks,
-         * Design", "Name contains ada", or a query's expression.
-         * @param {object} rule - A rule as `HeliosRuleBuilder` builds it.
-         * @returns {string}
-         */
-        describeRule(rule: object): string;
         /**
          * The tab `states`.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
@@ -9680,7 +9692,6 @@ declare namespace __components_bars_HeliosStatusBar {
 
 declare namespace __components_bars_HeliosNavigationRail {
     /** The settings key that holds whether the rail shows names (01, section 7.4). */
-    export const RAIL_EXPANDED_KEY: "ui.rail.expanded";
     /**
      * A button of the rail that runs a command and opens no panel.
      * @typedef {object} RailAction
@@ -9702,7 +9713,7 @@ declare namespace __components_bars_HeliosNavigationRail {
      * The launcher of panels: one button per registered panel, in groups, with
      * the actions of the workspace under them, and at the foot the Arrange
      * button and the status bar with the save state. It stands as a column at
-     * the start edge of a workspace, 68 pixels wide, or 173 with names; with
+     * the start edge of a workspace, 68 pixels wide, each button an icon over a short name; with
      * `orientation="horizontal"` it is a strip along an edge, as on a phone.
      *
      * It reads everything from its scope: the panels from the registry, what is
@@ -9715,10 +9726,6 @@ declare namespace __components_bars_HeliosNavigationRail {
      * command of an action; `arrange.open`). A host that keeps its panels
      * somewhere else listens to the event, and cancels it to do the work itself.
      *
-     * Whether the rail shows names is the settings key `ui.rail.expanded` of the
-     * scope, so it is kept with the settings of the user. Without a settings
-     * store it is the `expanded` property alone.
-     *
      * The buttons are kept while their panels stay registered: a panel that is
      * registered later gets a button without the others being built again.
      *
@@ -9726,7 +9733,6 @@ declare namespace __components_bars_HeliosNavigationRail {
      *
      * @public
      * @fires helios-rail-select - A button was pressed. `detail`: `{ kind: 'panel' | 'action' | 'arrange', id, tab, spec }`. Cancelable: a cancelled event runs no command.
-     * @fires helios-rail-toggle - The rail was expanded or collapsed. `detail`: `{ expanded }`.
      * @example
      * <helios-scope id="scope">
      *   <helios-navigation-rail></helios-navigation-rail>
@@ -9749,23 +9755,16 @@ declare namespace __components_bars_HeliosNavigationRail {
         orientation: "horizontal" | "vertical";
         /** The column scrolls as a whole when it is short, with scroll hints. */
         overflow: "none" | "wrap" | "scroll" | "menu";
-        /**
-         * Whether the column shows names beside the icons. Inside a scope with a
-         * settings store this is the key `ui.rail.expanded`: the key decides when
-         * the rail enters the page, and setting the property writes it.
-         */
-        expanded: boolean;
-        /** The mark and the word at the top: `{ icon, label }` for a host's own, `false` for none. Default: the Helios mark and "Helios". */
+        /** The mark at the top: `{ icon, label }` for a host's own (`label` is its name for a screen reader), `false` for none. Default: the Helios mark, named "Helios". */
         brand: unknown;
         /** `(spec) => boolean`: which of the registered panels get a button. Default: all. */
         panelFilter: unknown;
         /** The actions under the panels (`RailAction[]`). Default: `RAIL_ACTIONS`. An empty list: none. */
         actions: unknown[] | null;
         /**
-         * Whether the foot holds the status bar: the save state always, and the
-         * counts and the selection, which are drawn in the expanded rail and
-         * are in the page for a screen reader alone in the collapsed rail and in
-         * the strip.
+         * Whether the foot holds the status bar: the save state. The counts and
+         * the selection are not drawn; they are in the page for a screen reader
+         * alone, as the live region that says a change of the selection.
          */
         showStatus: boolean;
         /**
@@ -9774,14 +9773,6 @@ declare namespace __components_bars_HeliosNavigationRail {
          * @returns {Node[]}
          */
         protected renderItems(): Node[];
-        /**
-         * Expands the rail, or collapses it: what the fold button does. Inside a
-         * scope with a settings store the key `ui.rail.expanded` is written, as an
-         * edit of the user.
-         * @param {boolean} [expanded] - Default: the other state.
-         * @returns {this}
-         */
-        toggle(expanded?: boolean): this;
         /**
          * The button of a panel.
          * @param {string} id - A panel id.
@@ -9794,8 +9785,6 @@ declare namespace __components_bars_HeliosNavigationRail {
          * @returns {HTMLButtonElement | null}
          */
         actionButton(id: string): HTMLButtonElement | null;
-        /** The button that expands and collapses the rail. @returns {HTMLButtonElement | null} `null` before the rail was built. */
-        get foldElement(): HTMLButtonElement | null;
         /** The Arrange button. @returns {HTMLButtonElement | null} `null` before the rail was built. */
         get arrangeElement(): HTMLButtonElement | null;
         /** The status bar at the foot, while `showStatus` is on. @returns {HeliosStatusBar | null} */
@@ -13443,6 +13432,12 @@ declare namespace __components_data_HeliosRuleBuilder {
      * The builder applies nothing: the view passes `rule` to the selection or
      * the filter behavior.
      *
+     * With `attribute` the builder is over that one attribute and shows no row
+     * "Attribute"; with `stacked` every row takes the whole width, without a
+     * label column, and the range is a histogram over a track as wide as the
+     * builder with its two fields under it. `HeliosRuleList` shows its rules
+     * that way, one builder per rule.
+     *
      * @public
      * @fires helios-rule-change - `{ rule }` when the rule it builds changes: an object, or `null` when it is incomplete.
      * @example
@@ -13467,6 +13462,10 @@ declare namespace __components_data_HeliosRuleBuilder {
         keyPrefix: string;
         /** Draws the distribution of a numeric attribute behind its range. */
         histogram: boolean;
+        /** The one attribute the rule is over (or `'$query'`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. */
+        attribute: string;
+        /** Every row takes the whole width, with no label column (the labels name the controls), and the range is a histogram over a wide track with its two fields under it. */
+        stacked: boolean;
         contextChanged(key: any): void;
         update(changed: any): void;
         /**
@@ -13489,6 +13488,108 @@ declare namespace __components_data_HeliosRuleBuilder {
     }
     import HeliosElement = __core_HeliosElement.HeliosElement;
     import HeliosAttributePicker = __components_data_HeliosAttributePicker.HeliosAttributePicker;
+}
+
+declare namespace __components_data_HeliosRuleList {
+    /**
+     * The rules over the attributes of one scope. It starts with no rule and
+     * says so ("No rules."). A list at its head ("Add rule…") offers the
+     * attributes that have no rule yet, and "Query"; choosing one adds a card.
+     * A card is as wide as the list and has a border of its own: the name of
+     * the attribute and its kind, a button that removes the rule, and the
+     * controls of the rule (a `HeliosRuleBuilder` over that attribute, stacked:
+     * the categories as a list with their counts, a number's range as a
+     * histogram over a wide track with its two ends under it).
+     *
+     * There is one rule per attribute. The list applies nothing: a view reads
+     * `rules` and listens to `helios-rules-change`.
+     *
+     * State: the settings key `<keyPrefix>.cards` holds the names of the
+     * attributes that have a card, in order, and each card's controls keep
+     * their state under `<keyPrefix>.<attribute>` as `HeliosRuleBuilder` does.
+     * Without `keyPrefix` or a store nothing is remembered.
+     *
+     * @public
+     * @fires helios-rules-change - `{ rules }` when the complete rules change: a card was added, removed or edited. A card whose rule is incomplete (no category chosen, no text) gives no rule.
+     * @example
+     * <helios-scope id="app">
+     *   <helios-rule-list scope="node" key-prefix="filter.node.rule" add-label="Add filter…" empty-text="No filters."></helios-rule-list>
+     * </helios-scope>
+     * @example
+     * list.addEventListener('helios-rules-change', (event) => {
+     *   helios.behavior.filters.replaceRules({ nodeRules: event.detail.rules });
+     * });
+     */
+    export class HeliosRuleList extends HeliosElement {
+        static tag: string;
+        static styles: __core_styles.StyleHolder[];
+        static properties: __core_properties.PropertyDeclarations;
+        /** Whose attributes the rules read: `'node'` or `'edge'`. */
+        scope: "node" | "edge";
+        /** The prefix of the settings keys that hold the cards and their state, for example `filter.node.rule`. Empty: nothing is remembered. */
+        keyPrefix: string;
+        /** The text of the list that adds a rule. Default: "Add rule…". */
+        addLabel: string;
+        /** What the list says while it has no rule. Default: "No rules." */
+        emptyText: string;
+        /** Draws the distribution of a numeric attribute over its range. */
+        histogram: boolean;
+        contextChanged(key: any): void;
+        update(changed: any): void;
+        /**
+         * The complete rules, in the order of the cards.
+         * @returns {object[]} Copies of the rules, as `HeliosRuleBuilder` builds them.
+         */
+        get rules(): object[];
+        /**
+         * Reads the controls of every card and returns the complete rules.
+         * @returns {object[]}
+         */
+        read(): object[];
+        /** The attributes that have a card, in order (`'$query'` for the query). @returns {string[]} */
+        get cardNames(): string[];
+        /**
+         * The list that adds a rule. It is built in the head of the element; a
+         * host may put it in a row of its own (the Inspect view puts it beside
+         * "Nodes / Edges"), and it keeps working there.
+         * @returns {HeliosSelect}
+         */
+        get addElement(): HeliosSelect;
+        /**
+         * Adds a card for an attribute. An attribute that has a card keeps it.
+         * @param {string} name - The attribute's name, or `'$query'`.
+         * @param {{ focus?: boolean }} [options] - `focus`: keyboard focus moves into the new card.
+         * @returns {boolean} Whether a card was added.
+         */
+        addRule(name: string, { focus }?: {
+            focus?: boolean;
+        }): boolean;
+        /**
+         * Removes the card of an attribute. What its controls held is kept in the
+         * store, and comes back when the attribute is added again.
+         * @param {string} name
+         * @returns {boolean} Whether a card was removed.
+         */
+        removeRule(name: string): boolean;
+        /**
+         * Removes every card.
+         * @returns {this}
+         */
+        clearRules(): this;
+        /**
+         * Shows rules that came from somewhere else (a filter set from code, a
+         * saved session): each gets a card whose controls hold the rule. A card
+         * whose rule is incomplete stays; a card with a complete rule that is not
+         * among `rules` is removed. Rules the list already shows change nothing.
+         * A list that is not bound to a store only adds and removes the cards.
+         * @param {object[]} rules - Rules of this scope, as `HeliosRuleBuilder` builds them.
+         * @returns {this}
+         */
+        setRules(rules: object[]): this;
+        #private;
+    }
+    import HeliosElement = __core_HeliosElement.HeliosElement;
+    import HeliosSelect = __components_controls_HeliosSelect.HeliosSelect;
 }
 
 declare namespace __components_data_rules {
@@ -13569,6 +13670,18 @@ declare namespace __components_data_rules {
      * @returns {object | null} The rule, or `null` when it is incomplete: no text, no category, a range that is not two numbers or is inverted, an empty expression, or a regular expression that does not compile.
      */
     export function buildRule(state: RuleState): object | null;
+    /**
+     * What a builder's controls hold for a rule: the reverse of `buildRule`, for
+     * a rule that came from somewhere else (a filter set from code, a saved
+     * session) and is to be shown in a builder.
+     *
+     * @param {object | null} rule - A rule as `buildRule` gives it.
+     * @returns {{ name: string, entries: Record<string, unknown> } | null} The attribute's name (`RULE_QUERY` for a query) and the values of the keys under it (`operator` and `value`; `entry` and `chosen`; `min` and `max`). `null` for what is not a rule.
+     */
+    export function ruleState(rule: object | null): {
+        name: string;
+        entries: Record<string, unknown>;
+    } | null;
     /**
      * Whether two rules are the same rule.
      *
@@ -17895,19 +18008,27 @@ declare namespace __workspace_HeliosWorkspace {
         get frame(): object | null;
         /**
          * Opens a panel, or shows another tab of an open one. A panel that was not
-         * open closes the open panels that are not pinned; it opens where it was
-         * last, else in `place`, else in the right dock, and becomes the focused panel.
+         * open closes the open panels that are not pinned, unless `keep` is true;
+         * it opens where it was last, else in `place`, else in the right dock, and
+         * becomes the focused panel. A panel that is open stays where it is and is
+         * brought into view.
+         *
+         * `keep` and `highlight` are for a link: a control inside one panel that
+         * leads to another. The panel the link is in stays open, and the target is
+         * marked for a moment where it stands, so that the eye finds it.
          * @param {string} id - The id of a registered panel, or of a section that opens as a panel.
-         * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object }} [options] - `params` says what to show inside the tab and is handed to the view: `{ focus: 'orbit-axis' }` for the camera. A view ignores what it does not know.
+         * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object, keep?: boolean, highlight?: boolean }} [options] - `keep`: the open panels stay open. `highlight`: the panel is marked for a moment (`HeliosPanel.flash()`). `params` says what to show inside the tab and is handed to the view: `{ focus: 'orbit-axis' }` for the camera. A view ignores what it does not know.
          * @returns {import('../components/surfaces/HeliosPanel.js').HeliosPanel | undefined} The panel element, while the workspace is in the page.
          */
-        open(id: string, { tab, pin, place, x, y, params }?: {
+        open(id: string, { tab, pin, place, x, y, params, keep, highlight }?: {
             tab?: string;
             pin?: boolean;
             place?: "left" | "right" | "top" | "bottom" | "float";
             x?: number;
             y?: number;
             params?: object;
+            keep?: boolean;
+            highlight?: boolean;
         }): __components_surfaces_HeliosPanel.HeliosPanel | undefined;
         /**
          * Closes a panel. What it remembers (its place, its tab, its width) is kept for the next time.
@@ -18532,10 +18653,11 @@ declare namespace __workspace_HeliosUI {
         openArrangeDialog(panelId?: string): HTMLElement | null;
         /**
          * Opens a registered panel, or shows another tab of an open one. A panel
-         * that was not open closes the open panels that are not pinned. It opens
-         * where it was last, else in `place`, else in the right dock.
+         * that was not open closes the open panels that are not pinned, unless
+         * `keep` is true. It opens where it was last, else in `place`, else in the
+         * right dock. A panel that is open stays where it is and is brought into view.
          * @param {string} id - The id of a registered panel, or of a section that opens as a panel.
-         * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object }} [options] - `params` says what to show inside the tab and is handed to the view: `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`.
+         * @param {{ tab?: string, pin?: boolean, place?: 'left' | 'right' | 'top' | 'bottom' | 'float', x?: number, y?: number, params?: object, keep?: boolean, highlight?: boolean }} [options] - `keep`: the open panels stay open. `highlight`: the panel is marked for a moment where it stands. `params` says what to show inside the tab and is handed to the view: `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`.
          * @returns {HTMLElement | undefined} The panel element.
          * @throws {Error} For an id no panel is registered with.
          * @example
@@ -18549,6 +18671,8 @@ declare namespace __workspace_HeliosUI {
             x?: number;
             y?: number;
             params?: object;
+            keep?: boolean;
+            highlight?: boolean;
         }): HTMLElement | undefined;
         /**
          * Closes a panel. Its place, its tab and its width are kept for the next time.
@@ -22748,7 +22872,6 @@ declare namespace __theme_dark {
             'panel-width-wide': "390px";
             'panel-min-height': "86px";
             'rail-width': "68px";
-            'rail-width-expanded': "173px";
             'strip-height': "47px";
             'column-min': "285px";
             'row-max-fraction': "0.5";

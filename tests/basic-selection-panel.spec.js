@@ -528,7 +528,9 @@ test.describe('main app selection panel', () => {
     await expect(panel).toBeVisible();
     const replace = panel.getByRole('button', { name: 'Replace', exact: true });
 
-    const addSelector = panel.getByRole('combobox', { name: 'Attribute', exact: true });
+    // As in 0.12, a rule is added from a list; it starts with none.
+    await expect(panel.getByText('No rules.', { exact: true })).toBeVisible();
+    const addSelector = panel.getByRole('combobox', { name: 'Add rule…', exact: true });
     await addSelector.selectOption('label');
 
     const stringOperator = panel.getByRole('combobox', { name: 'Match', exact: true });

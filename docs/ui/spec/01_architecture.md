@@ -614,7 +614,6 @@ The interface's own state is registered in `helios.states` under `ui.*` when the
 | `ui.surface` | string | `'auto'` | user | `glass`, `solid` or `auto` |
 | `ui.density` | string | `'comfortable'` | user | density |
 | `ui.arrangement` | object | the preset's arrangement | workspace | the `ArrangementModel` snapshot ([07_docks_and_arrangement.md](07_docks_and_arrangement.md)) |
-| `ui.rail.expanded` | boolean | `false` | user | whether the navigation rail shows names |
 | `ui.sheet.size` | string | `'half'` | session | the phone sheet size |
 
 The library registers three more interface keys today, which the deprecated layer keeps reading: `ui.responsive.compactDockSide`, `ui.responsive.lastViewportClass` and `ui.responsive.preferredMode`.

@@ -132,8 +132,8 @@ const ui = new HeliosUI({
 - `actions` is a list of `{ id, command, icon, iconPath, label, shortLabel, requires }`. `RAIL_ACTIONS` is the default list (open and save network); pass `[...RAIL_ACTIONS, mine]` to add one.
 - Pressing a button dispatches `helios-rail-select` (`{ kind, id, tab, spec }`, cancelable) and then runs `panel.open` with `focus: true`, the action's command, or `arrange.open`. Cancel the event to show panels somewhere else.
 - Keyboard focus follows the panel: a panel opened from the rail takes it (its selected tab, which a screen reader says with the panel's name); a panel that is closed while it has focus gives it back to its button in the rail; a panel opened from inside another in its place (Enter on a row of the data table opens the Inspector) takes it.
-- The fold button writes the settings key `ui.rail.expanded`; the command `rail.toggle` does the same. `helios-rail-toggle` reports `{ expanded }`.
-- The status bar at the foot draws the counts and the selection in the expanded rail only. In the collapsed rail and in the phone strip they are not drawn and are still announced: the bar is `compact` there, which keeps them in the page as the same polite live region, so a screen reader hears "3 selected" once in every layout. The save item is drawn always; its accessible name is the word it shows and then the action ("Unsaved. Save workspace"), and its description has the time of the last save and the shortcut.
+- The rail has one width, the narrow column with a short name under each icon. It has no wider form.
+- The status bar at the foot draws its save item. The counts and the selection are not drawn in the rail or in the phone strip and are still announced: the bar is `compact` there, which keeps them in the page as a polite live region, so a screen reader hears "3 selected" once in every layout. The save item's accessible name is the word it shows and then the action ("Unsaved. Save workspace"), and its description has the time of the last save and the shortcut.
 - The workspace switch (see [Documents](documents.md#the-workspace-switch-list-and-manage-dialog)) stands in the rail while the workspace has documents.
 
 ## Docks and arrangements
@@ -147,6 +147,7 @@ ui.open('layout', { place: 'float', x: 40, y: 40 });
 ```
 
 - A panel opens where the user last left it, else in `place`, else in the right dock.
+- **Links keep what is open.** A control inside one panel that leads to another (an attribute's name in the Inspector, "Map to node color", the selection chip of the canvas toolbar) runs `panel.open` with `keep: true`: the panel the link is in stays open, the target opens where it was saved (docked, if it was docked) or stays where it is when it is open already, is scrolled into view, and is outlined for about a second (`HeliosPanel.flash()`, the attribute `data-flash`). The rail does not pass `keep`: a panel opened from the rail takes the place of the panels that are not pinned. From code: `ui.open(id, { keep: true, highlight: true })`.
 - Opening a panel closes the open panels that are not pinned. `pin: true` keeps it open when others open.
 - The user drags a panel by its header to another dock, resizes docks with the dividers, and uses the arrange button of a panel (or "Arrange workspace") for the same with the keyboard.
 - `arrangeable: false` takes the dividers, the drag handles and the arrange buttons away.
@@ -227,10 +228,9 @@ ui.commands.refresh();                     // ask buttons to read `enabled` agai
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
-| `panel.open` | | Opens a panel: the argument is an id, or `{ id, tab, focus }`. With `focus: true` keyboard focus moves into the panel. |
+| `panel.open` | | Opens a panel: the argument is an id, or `{ id, tab, focus, keep }`. With `focus: true` keyboard focus moves into the panel. With `keep: true`, which a link inside a panel passes, the open panels stay open and the target is outlined for a moment where it stands. |
 | `panel.next`, `panel.previous` | F6, Shift+F6 | Moves the focus to the next or previous open panel. |
 | `arrange.open`, `arrange.reset`, `arrange.undo` | | The "Arrange workspace" dialog; reset; undo the last arrangement. |
-| `rail.toggle` | | Expands or collapses the rail. |
 | `view.fit`, `view.zoom-in`, `view.zoom-out` | | Frames the graph; zooms. |
 | `view.layout-toggle` | | Starts or stops the layout. |
 | `view.dimension` | | Switches between 2D and 3D. |

@@ -7,7 +7,6 @@ import { HeliosStatusBar } from './HeliosStatusBar.js';
 import { navigationRailStyles } from './HeliosNavigationRail.styles.js';
 
 /** The settings key that holds whether the rail shows names (01, section 7.4). */
-export const RAIL_EXPANDED_KEY = 'ui.rail.expanded';
 
 /**
  * A button of the rail that runs a command and opens no panel.
@@ -73,7 +72,7 @@ function arrange(parent, wanted) {
  * The launcher of panels: one button per registered panel, in groups, with
  * the actions of the workspace under them, and at the foot the Arrange
  * button and the status bar with the save state. It stands as a column at
- * the start edge of a workspace, 68 pixels wide, or 173 with names; with
+ * the start edge of a workspace, 68 pixels wide, each button an icon over a short name; with
  * `orientation="horizontal"` it is a strip along an edge, as on a phone.
  *
  * It reads everything from its scope: the panels from the registry, what is
@@ -86,10 +85,6 @@ function arrange(parent, wanted) {
  * command of an action; `arrange.open`). A host that keeps its panels
  * somewhere else listens to the event, and cancels it to do the work itself.
  *
- * Whether the rail shows names is the settings key `ui.rail.expanded` of the
- * scope, so it is kept with the settings of the user. Without a settings
- * store it is the `expanded` property alone.
- *
  * The buttons are kept while their panels stay registered: a panel that is
  * registered later gets a button without the others being built again.
  *
@@ -97,7 +92,6 @@ function arrange(parent, wanted) {
  *
  * @public
  * @fires helios-rail-select - A button was pressed. `detail`: `{ kind: 'panel' | 'action' | 'arrange', id, tab, spec }`. Cancelable: a cancelled event runs no command.
- * @fires helios-rail-toggle - The rail was expanded or collapsed. `detail`: `{ expanded }`.
  * @example
  * <helios-scope id="scope">
  *   <helios-navigation-rail></helios-navigation-rail>
@@ -127,23 +121,16 @@ export class HeliosNavigationRail extends HeliosBar {
     orientation: { type: String, default: 'vertical', values: ['horizontal', 'vertical'] },
     /** The column scrolls as a whole when it is short, with scroll hints. */
     overflow: { type: String, default: 'scroll', values: ['none', 'wrap', 'scroll', 'menu'] },
-    /**
-     * Whether the column shows names beside the icons. Inside a scope with a
-     * settings store this is the key `ui.rail.expanded`: the key decides when
-     * the rail enters the page, and setting the property writes it.
-     */
-    expanded: { type: Boolean, default: false },
-    /** The mark and the word at the top: `{ icon, label }` for a host's own, `false` for none. Default: the Helios mark and "Helios". */
+    /** The mark at the top: `{ icon, label }` for a host's own (`label` is its name for a screen reader), `false` for none. Default: the Helios mark, named "Helios". */
     brand: { type: Object, attribute: false, default: null },
     /** `(spec) => boolean`: which of the registered panels get a button. Default: all. */
     panelFilter: { type: Object, attribute: false, default: null },
     /** The actions under the panels (`RailAction[]`). Default: `RAIL_ACTIONS`. An empty list: none. */
     actions: { type: Array, attribute: false, default: null },
     /**
-     * Whether the foot holds the status bar: the save state always, and the
-     * counts and the selection, which are drawn in the expanded rail and
-     * are in the page for a screen reader alone in the collapsed rail and in
-     * the strip.
+     * Whether the foot holds the status bar: the save state. The counts and
+     * the selection are not drawn; they are in the page for a screen reader
+     * alone, as the live region that says a change of the selection.
      */
     showStatus: { type: Boolean, attribute: 'show-status', default: true },
   };
@@ -152,9 +139,6 @@ export class HeliosNavigationRail extends HeliosBar {
   #mark = null;
   #markIcon = null;
   #markKey = '';
-  #word = null;
-  #fold = null;
-  #foldIcon = null;
   #switch = null;
   #tools = null;
   #scroll = null;
@@ -167,12 +151,9 @@ export class HeliosNavigationRail extends HeliosBar {
   #separators = [];
   #stops = [];
   #followed = null;
-  #stopSettings = null;
-  #settingsOf = null;
   #stripHints = null;
   #releaseTooltips = null;
   #stateKey = '';
-  #announced = null;         // the state the last `helios-rail-toggle` told, or the first one
 
   /**
    * Builds the items of the bar. Called once, by `render()`.
@@ -183,10 +164,7 @@ export class HeliosNavigationRail extends HeliosBar {
     this.classList.add('helios-navigation-rail');
     this.#markIcon = icon('helios', { document: this.ownerDocument });
     this.#mark = this.el('span', { class: 'helios-navigation-rail__mark' }, this.#markIcon);
-    this.#word = this.el('span', { class: 'helios-navigation-rail__brand-name' });
-    this.#foldIcon = icon('chevron-right', { document: this.ownerDocument });
-    this.#fold = this.el('button', { class: 'helios-navigation-rail__fold', type: 'button', 'aria-expanded': 'false' }, this.#foldIcon);
-    this.#brand = this.el('div', { class: 'helios-navigation-rail__brand' }, this.#mark, this.#word, this.#fold);
+    this.#brand = this.el('div', { class: 'helios-navigation-rail__brand' }, this.#mark);
     this.#switch = this.el('div', { class: 'helios-navigation-rail__switch', hidden: true });
     // Not a tab stop of its own: a browser makes a scrolling box whose buttons are all -1 (the toolbar's roving
     // focus) focusable, as a nameless group that reads every label. The arrow keys bring a button into view.
@@ -201,7 +179,6 @@ export class HeliosNavigationRail extends HeliosBar {
   }
 
   connected() {
-    this.listen(this.#fold, 'click', () => this.toggle());
     this.listen(this.#arrange, 'click', () => this.#select({ kind: 'arrange', id: 'arrange.open', command: 'arrange.open' }));
     // One listener for every panel button and action.
     this.listen(this.#tools, 'click', (event) => {
@@ -211,15 +188,11 @@ export class HeliosNavigationRail extends HeliosBar {
       else if (button.dataset.action) this.#runAction(button.dataset.action);
     });
     this.#releaseTooltips = this.context('tooltips')?.delegate(this) ?? null;
-    this.#followSettings();
     this.#follow();
   }
 
   disconnected() {
     this.#unfollow();
-    this.#stopSettings?.();
-    this.#stopSettings = null;
-    this.#settingsOf = null;
     this.#stripHints?.release();
     this.#stripHints = null;
     this.#releaseTooltips?.();
@@ -235,20 +208,12 @@ export class HeliosNavigationRail extends HeliosBar {
       this.#stripHints?.release();
       this.#stripHints = null;
     }
-    if (key === 'settings') this.#followSettings();
     if (['registry', 'capabilities', 'arrangement', 'commands'].includes(key)) this.#follow();
     this.requestUpdate();
   }
 
   update(changed) {
-    const store = this.context('settings') ?? null;
-    // A host that sets the property changes the setting of the user.
-    if (changed.has('expanded') && store && this.#settingsOf === store && store.get(RAIL_EXPANDED_KEY) !== this.expanded) {
-      store.set(RAIL_EXPANDED_KEY, this.expanded, { source: 'api' });
-    }
-    const wide = this.#wide();
     this.dataset.orientation = this.orientation;
-    this.toggleAttribute('data-expanded', wide);
     const layout = this.context('layout') ?? null;
     setAttribute(this, 'data-layout', layout?.mode === 'phone' && layout.landscape ? 'phone-landscape' : null);
     // The track is the bar's: the rail gives it its paddings.
@@ -257,30 +222,13 @@ export class HeliosNavigationRail extends HeliosBar {
     if (!this.label) this.setAttribute('aria-label', this.t('rail.label'));
     setAttribute(this.#tools, 'aria-label', this.t('rail.tools'));
     setAttribute(this.#tools, 'aria-orientation', this.orientation);
-    this.#syncBrand(wide);
-    this.#syncItems(wide);
+    this.#syncBrand();
+    this.#syncItems();
     this.#stateKey = '';
     this.#syncStates();
     this.#syncEnabled();
-    this.#syncFoot(wide);
+    this.#syncFoot();
     this.#syncStripHints();
-    if (this.#announced !== null && this.#announced !== this.expanded) this.emit('helios-rail-toggle', { expanded: this.expanded });
-    this.#announced = this.expanded;
-  }
-
-  /**
-   * Expands the rail, or collapses it: what the fold button does. Inside a
-   * scope with a settings store the key `ui.rail.expanded` is written, as an
-   * edit of the user.
-   * @param {boolean} [expanded] - Default: the other state.
-   * @returns {this}
-   */
-  toggle(expanded = !this.expanded) {
-    const next = expanded === true;
-    const store = this.context('settings') ?? null;
-    if (store && this.#settingsOf === store) store.set(RAIL_EXPANDED_KEY, next, { source: 'ui' });
-    else this.expanded = next;
-    return this;
   }
 
   /**
@@ -299,11 +247,6 @@ export class HeliosNavigationRail extends HeliosBar {
    */
   actionButton(id) {
     return this.#actionItems.get(id)?.button ?? null;
-  }
-
-  /** The button that expands and collapses the rail. @returns {HTMLButtonElement | null} `null` before the rail was built. */
-  get foldElement() {
-    return this.#fold;
   }
 
   /** The Arrange button. @returns {HTMLButtonElement | null} `null` before the rail was built. */
@@ -334,29 +277,6 @@ export class HeliosNavigationRail extends HeliosBar {
 
   // --- what the rail follows ----------------------------------------------------------
 
-  #wide() {
-    return this.expanded && this.orientation === 'vertical';
-  }
-
-  // The settings key is the state: registered when the store has not heard of it, then followed.
-  #followSettings() {
-    const store = this.context('settings') ?? null;
-    if (store === this.#settingsOf) return;
-    this.#stopSettings?.();
-    this.#stopSettings = null;
-    this.#settingsOf = store;
-    if (!store) return;
-    if (!store.entry?.(RAIL_EXPANDED_KEY)) {
-      store.register?.(RAIL_EXPANDED_KEY, { type: 'boolean', default: false, scope: 'user', description: 'Whether the navigation rail shows names.' });
-    }
-    const read = () => {
-      const value = store.get(RAIL_EXPANDED_KEY) === true;
-      if (this.expanded !== value) this.expanded = value;
-    };
-    this.#stopSettings = store.subscribe?.(RAIL_EXPANDED_KEY, read) ?? null;
-    read();
-  }
-
   #follow() {
     const registry = this.context('registry') ?? null;
     const capabilities = this.context('capabilities') ?? null;
@@ -381,14 +301,13 @@ export class HeliosNavigationRail extends HeliosBar {
     this.#followed = null;
   }
 
-  // --- the brand and the fold button ----------------------------------------------------
+  // --- the brand ------------------------------------------------------------------------
 
-  #syncBrand(wide) {
+  #syncBrand() {
     const brand = this.brand;
     const shown = brand !== false;
     const given = brand && typeof brand === 'object' ? brand : {};
     this.#mark.hidden = !shown;
-    this.#word.hidden = !shown;
     if (shown) {
       const name = given.icon || 'helios';
       const key = `${name}|${given.iconPath ?? ''}`;
@@ -396,14 +315,10 @@ export class HeliosNavigationRail extends HeliosBar {
         this.#markKey = key;
         setIcon(this.#markIcon, name, { icons: this.context('registry')?.icons ?? null, path: given.iconPath || null });
       }
-      setText(this.#word, given.label || this.t('rail.brand'));
+      // The name of the brand is not drawn: the mark carries it.
+      setAttribute(this.#mark, 'role', 'img');
+      setAttribute(this.#mark, 'aria-label', given.label || this.t('rail.brand'));
     }
-    // The chevron points the way the rail will move.
-    setIcon(this.#foldIcon, wide ? 'chevron-left' : 'chevron-right');
-    const name = this.t(wide ? 'rail.collapse' : 'rail.expand');
-    setAttribute(this.#fold, 'aria-label', name);
-    setAttribute(this.#fold, 'data-helios-tooltip', name);
-    setAttribute(this.#fold, 'aria-expanded', wide ? 'true' : 'false');
   }
 
   // --- the panel buttons and the actions -------------------------------------------------
@@ -469,7 +384,7 @@ export class HeliosNavigationRail extends HeliosBar {
 
   // One button per panel and per action, kept while it stays. Only what is new is built, and only what is
   // out of place is moved.
-  #syncItems(wide) {
+  #syncItems() {
     const strings = this.context('strings') ?? null;
     const panels = this.#panelList();
     const actions = this.#actionList();
@@ -496,7 +411,7 @@ export class HeliosNavigationRail extends HeliosBar {
         this.#panels.set(spec.id, item);
       }
       item.spec = spec;
-      this.#paint(item, { name: spec.name, face: wide ? spec.name : spec.shortName || spec.name, iconName: spec.icon || 'panel', iconPath: spec.iconPath });
+      this.#paint(item, { name: spec.name, face: spec.shortName || spec.name, iconName: spec.icon || 'panel', iconPath: spec.iconPath });
       if (previous !== null && group !== previous) wanted.push(separator());
       previous = group;
       if (!first) first = item.button;
@@ -519,7 +434,7 @@ export class HeliosNavigationRail extends HeliosBar {
       const text = (suffix, given) => (hasString(strings, `rail.action.${action.id}.${suffix}`) ? this.t(`rail.action.${action.id}.${suffix}`) : given);
       const name = text('label', action.label) || action.id;
       const short = text('short', action.shortLabel) || name;
-      this.#paint(item, { name, face: wide ? name : short, iconName: action.icon || 'panel', iconPath: action.iconPath });
+      this.#paint(item, { name, face: short, iconName: action.icon || 'panel', iconPath: action.iconPath });
       if (index === 0 && panels.length) wanted.push(separator());
       if (!first) first = item.button;
       else wanted.push(item.button);
@@ -579,7 +494,7 @@ export class HeliosNavigationRail extends HeliosBar {
 
   // --- the foot -----------------------------------------------------------------------
 
-  #syncFoot(wide) {
+  #syncFoot() {
     setAttribute(this.#arrange, 'aria-label', this.t('arrange.workspace'));
     setAttribute(this.#arrange, 'data-helios-tooltip', this.t('arrange.workspace'));
     setText(this.#arrangeLabel, this.t('rail.arrange'));
@@ -592,12 +507,11 @@ export class HeliosNavigationRail extends HeliosBar {
       this.#status = this.el(HeliosStatusBar, { class: 'helios-navigation-rail__status' });
       this.#foot.append(this.#status);
     }
-    // The facts need the width of the expanded column: elsewhere they are not drawn, and stay in the page as the
-    // live region, so that a change of the selection is said in every layout. The save state is the last item
-    // of every rail.
+    // The facts (the counts and the selection) are not drawn in a rail: they stay in the page as the live
+    // region, so that a change of the selection is said. The save state is the last item of every rail.
     this.#status.orientation = this.orientation;
-    this.#status.compact = !wide;
-    this.#status.saveFace = wide ? 'beside' : 'stacked';
+    this.#status.compact = true;
+    this.#status.saveFace = 'stacked';
   }
 
   // In the strip the panel buttons scroll sideways, with hints at the edges of the part that scrolls.
