@@ -835,7 +835,10 @@ test.describe('settings: disclosure', () => {
     await expect(page.locator('.helios-disclosure__content')).toBeVisible();
     expect(await left('.helios-disclosure__summary')).toBe(closed);
     expect(await left('.helios-disclosure__content')).toBe(closed + 8);
-    expect(await page.evaluate(() => window.__ui.element.open)).toBe(true);
+    // `isOpen` says at once what is shown; `open` follows when the browser reports the press (its `toggle` event),
+    // which Chrome 158 delivers later than Chromium 149 did.
+    expect(await page.evaluate(() => window.__ui.element.isOpen)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__ui.element.open)).toBe(true);
     await expect(page.locator('.helios-disclosure')).toHaveAttribute('open', '');
   });
 
