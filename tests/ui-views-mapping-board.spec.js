@@ -400,3 +400,117 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     watch.assertClean();
   });
 });
+
+// 1280 by 720 at 200%: the page lays out in 640 by 360 CSS pixels, drawn at a scale of 2 (the condition of
+// tests/ui-a11y-views.spec.js). The Mapping panel is then 229 pixels wide inside, with controls of the touch size.
+test.describe('mapping view at 200% zoom', () => {
+  test.use({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 2 });
+
+  test('views-mapping-11: at 200% the board of each tab stacks its lists and shows every name in full, and the interval of the data domain has its track on a row of its own', async ({ page }) => {
+    const watch = watchPage(page);
+    await page.goto('/tests/fixtures/ui-engine.html?renderer=webgl&mode=2d');
+    await page.waitForFunction(() => window.__ui?.ready === true);
+    await page.evaluate(() => window.__ui.create({}, { width: 640, height: 360 }));
+    await page.evaluate(async () => {
+      const { lib, helios, AttributeType } = window.__ui;
+      const network = helios.network;
+      network.defineNodeAttribute('Betweenness centrality', AttributeType.Float, 1);
+      network.defineEdgeAttribute('Co-authorship weight', AttributeType.Float, 1);
+      // Allocate first, view second: the buffers are read only inside the access block.
+      network.withBufferAccess(() => {
+        const view = network.getNodeAttributeBuffer('Betweenness centrality').view;
+        for (let index = 0; index < 12; index += 1) view[index] = index + 1;
+        const weight = network.getEdgeAttributeBuffer('Co-authorship weight').view;
+        for (let index = 0; index < network.edgeCount; index += 1) weight[index] = 1 + index / 4;
+      });
+      window.__shell = new lib.HeliosUI({ helios, preset: 'studio', documents: { catalog: new lib.MemoryCatalog(), confirmLeave: false, drafts: false } });
+      await window.__shell.ready;
+    });
+    const board = () => page.evaluate(() => {
+      const panel = window.__shell.panel('mapping');
+      const box = (element) => element.getBoundingClientRect();
+      const grid = panel.querySelector('.helios-mapping-board__grid');
+      const columns = [...grid.querySelectorAll('.helios-mapping-board__column')].map(box);
+      const rows = [...grid.querySelectorAll('.helios-mapping-board__socket:not([hidden])')];
+      return {
+        layout: panel.closest('[data-layout]')?.getAttribute('data-layout'),
+        width: box(grid).width,
+        stacked: columns[1].top >= columns[0].bottom && columns.every((column) => Math.abs(column.width - box(grid).width) < 0.5),
+        visuals: rows.filter((row) => row.dataset.channel).map((row) => row.querySelector('.helios-mapping-board__name').textContent),
+        attributes: rows.filter((row) => row.dataset.attribute).map((row) => row.querySelector('.helios-mapping-board__name').textContent),
+        cut: rows.filter((row) => row.dataset.channel).map((row) => row.querySelector('.helios-mapping-board__name')).filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent),
+        // The room each name of an attribute has, and how it is cut when it is longer.
+        room: rows.filter((row) => row.dataset.attribute).map((row) => row.querySelector('.helios-mapping-board__name')).map((name) => [name.clientWidth, getComputedStyle(name).textOverflow]),
+        sideways: [...grid.querySelectorAll('.helios-mapping-board__list')].map((list) => list.scrollWidth - list.clientWidth),
+        ports: rows.every((row) => box(row.querySelector('.helios-mapping-board__port')).left >= box(row.querySelector('.helios-mapping-board__body')).right - 0.5),
+      };
+    });
+    const expected = {
+      nodes: ['Color', 'Size', 'Outline color', 'Outline width'],
+      edges: ['Color', 'Width', 'Opacity'],
+      labels: ['Text color', 'Font size', 'Font weight', 'Font style', 'Outline width', 'Outline color'],
+    };
+    for (const tab of ['nodes', 'edges', 'labels']) {
+      await page.evaluate(async (tab) => {
+        window.__shell.open('mapping', { tab });
+        await window.__shell.panel('mapping').updateComplete;
+      }, tab);
+      await frames(page, 4);
+      if (tab === 'labels') {
+        // The board of the labels is shown with the labels.
+        await page.evaluate(() => window.__ui.helios.states.set('behaviors.appearance.labels.visibility', 'all', { source: 'ui' }));
+        await frames(page, 4);
+      }
+      const now = await board();
+      expect(now.layout, tab).toBe('phone');
+      expect(now.width, tab).toBeLessThan(360);
+      expect(now.stacked, tab).toBe(true);
+      expect(now.visuals, tab).toEqual(expect.arrayContaining(expected[tab]));
+      // Every name of a visual is read in full. The name of an attribute is the user's and may be any length: it
+      // has room for 15 characters or more (100 pixels), and a longer one ends in an ellipsis.
+      expect(now.cut, tab).toEqual([]);
+      expect(now.attributes, tab).toContain(tab === 'edges' ? 'Co-authorship weight' : 'Betweenness centrality');
+      expect(now.room.length, tab).toBeGreaterThan(0);
+      for (const [width, overflow] of now.room) {
+        expect(width, tab).toBeGreaterThanOrEqual(100);
+        expect(overflow, tab).toBe('ellipsis');
+      }
+      expect(now.sideways, tab).toEqual([0, 0]);
+      expect(now.ports, tab).toBe(true);
+    }
+
+    // The data domain of a scale: the size of the nodes by the attribute.
+    await page.evaluate(async () => {
+      window.__shell.open('mapping', { tab: 'nodes', params: { channel: 'size' } });
+      window.__ui.helios.behavior.mappers.setChannelConfig('node', 'size', { type: 'linear', attributes: 'Betweenness centrality', domain: [1, 12], range: [2, 9], transformType: 'linear', transformPower: 1 });
+      await window.__shell.panel('mapping').updateComplete;
+    });
+    await frames(page, 6);
+    const panel = page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: /^Mapping/ }) });
+    const domain = panel.locator('.helios-channel-editor__domain .helios-interval');
+    await expect(domain).toHaveCount(1);
+    const interval = await domain.evaluate((host) => {
+      const box = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
+      return {
+        host: box(host),
+        track: box(host.querySelector('.helios-interval__track')),
+        fields: [...host.querySelectorAll('.helios-interval__field')].map(box),
+        thumbs: [...host.querySelectorAll('.helios-interval__thumb')].map(box),
+        value: host.value,
+        names: [...host.querySelectorAll('input, [role="slider"]')].map((element) => element.getAttribute('aria-label')),
+      };
+    });
+    expect(interval.value).toEqual([1, 12]);
+    expect(interval.track.width).toBe(interval.host.width);
+    expect(interval.track.width).toBeGreaterThan(100);
+    for (const field of interval.fields) expect(field.top).toBeGreaterThanOrEqual(interval.track.bottom);
+    // The thumbs at the two ends of the domain do not lie on each other, and no part reaches out of the control.
+    expect(interval.thumbs[1].left - interval.thumbs[0].right).toBeGreaterThan(interval.thumbs[0].width);
+    for (const part of [...interval.fields, ...interval.thumbs]) {
+      expect(part.left).toBeGreaterThanOrEqual(interval.host.left - 0.5);
+      expect(part.right).toBeLessThanOrEqual(interval.host.right + 0.5);
+    }
+    expect(interval.names).toEqual(['Minimum', 'Minimum slider', 'Maximum slider', 'Maximum']);
+    watch.assertClean();
+  });
+});

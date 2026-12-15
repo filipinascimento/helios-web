@@ -96,6 +96,12 @@ function setStyle(element, name, value) {
  * right, joined by cables. Each row has two buttons, a body that selects and
  * a port that connects, so that selecting and connecting never conflict.
  *
+ * A board narrower than 360 pixels (a panel in a page zoomed to 200%, a
+ * narrow dock) stacks the two lists, the attributes above the visuals, each
+ * as wide as the board, with the ports of both at the right; the cables then
+ * run down a lane at the right of the connectors. The width of the board
+ * decides, not the width of the page, and nothing but the places changes.
+ *
  * A cable is made by pressing an attribute's port and then a channel's (or
  * the other way round), or by dragging from one port to the other; dragging
  * a connected port, or the cable itself, rewires the end that was taken;
@@ -780,6 +786,8 @@ export class HeliosMappingBoard extends HeliosElement {
     const bottom = Math.max(left.bottom, right.bottom) - grid.top;
     this.#svg.style.clipPath = `inset(${Math.max(0, top - 4)}px 0 ${Math.max(0, grid.height - bottom - 12)}px 0)`;
     setAttr(this.#grip, 'aria-valuenow', String(Math.round(Number.isFinite(this.listHeight) ? clampBoardHeight(this.listHeight) : this.#measuredHeight())));
+    // A narrow board stacks its lists (the style sheet decides): the cables then run down the lane at the right of the connectors.
+    const stacked = right.top >= left.bottom;
     const gutter = right.left - left.right;
     const count = this.#channelRows.size;
     const end = (key, fromAttributes, rank) => {
@@ -787,7 +795,8 @@ export class HeliosMappingBoard extends HeliosElement {
       if (!record || record.row.hidden || !record.connector) return null;
       const box = record.connector.getBoundingClientRect();
       const list = fromAttributes ? left : right;
-      const point = cableEnd({ x: box.left + box.width / 2, y: box.top + box.height / 2 }, list, { fromAttributes, gutter, rank, count });
+      const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const point = cableEnd(centre, list, { fromAttributes, gutter: stacked ? list.right - centre.x : gutter, rank, count, stacked });
       return { ...point, x: point.x - grid.left, y: point.y - grid.top };
     };
     const channels = this.#channelList();
@@ -804,7 +813,7 @@ export class HeliosMappingBoard extends HeliosElement {
       const rank = specs.length;
       const a = end(name, true, rank);
       const b = end(channel.id, false, rank);
-      if (a && b) specs.push({ id: channel.id, channel: channel.id, rank, a, b, color: channelColor(channel) });
+      if (a && b) specs.push({ id: channel.id, channel: channel.id, rank, a, b, color: channelColor(channel), sideways: stacked });
     }
     if (moving || this.#armed || this.#awaiting) {
       const fromSource = moving ? moving.fromSource : Boolean(this.#armed);
@@ -812,8 +821,10 @@ export class HeliosMappingBoard extends HeliosElement {
       if (anchor) {
         const snapped = target ? end(fromSource ? target.dataset.channel : target.dataset.attribute, !fromSource, 0) : null;
         const cursor = moving ?? this.#point;
+        // With nothing to follow the loose end waits in the middle of the gutter, or beside its connector in the lane of stacked lists.
+        const waiting = stacked ? anchor.x + 12 : (left.right + right.left) / 2 - grid.left;
         const tip = snapped
-          ?? (cursor ? { x: cursor.x - grid.left, y: cursor.y - grid.top } : { x: (left.right + right.left) / 2 - grid.left, y: anchor.y + 12 });
+          ?? (cursor ? { x: cursor.x - grid.left, y: cursor.y - grid.top } : { x: waiting, y: anchor.y + 12 });
         const colored = channels.find((channel) => channel.id === (targetId || pendingChannel));
         specs.push({
           id: moving?.original || 'loose',
@@ -824,6 +835,7 @@ export class HeliosMappingBoard extends HeliosElement {
           color: colored ? channelColor(colored) : 'var(--helios-ui-accent)',
           tip: snapped ? null : tip,
           loose: true,
+          sideways: stacked,
         });
       }
     }

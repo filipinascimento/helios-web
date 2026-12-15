@@ -5,6 +5,9 @@ import { css } from '../../core/styles.js';
  * lists are in the gutter between them: the visuals list is laid out right
  * to left, and both lists reach into the gutter by the lane, so that a scroll
  * thumb never covers a connector, even one that takes no space.
+ *
+ * A board narrower than 360 pixels stacks the two lists, the attributes
+ * above the visuals, each as wide as the board (the last rules of the sheet).
  */
 export const mappingBoardStyles = css`
   .helios-mapping-board {
@@ -27,7 +30,7 @@ export const mappingBoardStyles = css`
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: clamp(54px, 15%, 84px);
-    container-type: inline-size;
+    container: helios-mapping-board / inline-size;
     direction: ltr;
   }
   .helios-mapping-board__column {
@@ -273,5 +276,41 @@ export const mappingBoardStyles = css`
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* Stacked. Side by side, a row of the visuals with ports of the touch size keeps 80 pixels for its name in a
+     board of 360 pixels: (360 - 54) / 2 - 12 - 61. That is the width of the longest name of a built-in channel,
+     "Outline width" (80.2 pixels: at 360 exactly it ends in an ellipsis after "Outline wid", and from 361 it is
+     whole). A narrower board (a panel in a page zoomed to 200%, a narrow dock) would cut the names shorter and
+     shorter, so it stacks the lists: each takes the width of the board, the ports of both are at the right, and
+     the cables run down the lane the lists keep there, between the connectors and the scroll tracks: 40 pixels,
+     for the reach of a cable (30 pixels from its connector, 8.5 of them inside the row), a scroll track of 15,
+     and 3.5 to spare. The lane variable is at its least, 16 pixels, at every width that stacks. */
+  @container helios-mapping-board (max-width: 359.9px) {
+    .helios-mapping-board__column {
+      grid-column: 1 / -1;
+    }
+    .helios-mapping-board__column:where(:last-child) {
+      margin-block-start: 6px;
+    }
+    .helios-mapping-board__sources,
+    .helios-mapping-board__channels {
+      direction: ltr;
+      margin-inline: 0;
+      padding-left: 3px;
+      padding-right: calc(var(--helios-mapping-board-lane) + 24px);
+    }
+    .helios-mapping-board__socket:where([data-channel]) {
+      flex-direction: row-reverse;
+    }
+    /* A cable passes the ports of the rows between its two ends. The connector stands at the lane's side of its
+       port, so that a cable leaves the row at once, and the ports lie above the cables, so that a press on a port
+       is always the port's. */
+    .helios-mapping-board__port {
+      position: relative;
+      z-index: 2;
+      justify-items: end;
+      padding-inline-end: 4px;
+    }
   }
 `;

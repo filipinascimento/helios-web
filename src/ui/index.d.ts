@@ -10758,6 +10758,12 @@ declare namespace __components_editors_HeliosMappingBoard {
      * right, joined by cables. Each row has two buttons, a body that selects and
      * a port that connects, so that selecting and connecting never conflict.
      *
+     * A board narrower than 360 pixels (a panel in a page zoomed to 200%, a
+     * narrow dock) stacks the two lists, the attributes above the visuals, each
+     * as wide as the board, with the ports of both at the right; the cables then
+     * run down a lane at the right of the connectors. The width of the board
+     * decides, not the width of the page, and nothing but the places changes.
+     *
      * A cable is made by pressing an attribute's port and then a channel's (or
      * the other way round), or by dragging from one port to the other; dragging
      * a connected port, or the cable itself, rewires the end that was taken;
@@ -10936,6 +10942,7 @@ declare namespace __components_editors_MappingCords {
      * @property {string | null} [color] - A CSS colour for the cord (it sets `--helios-ui-cable-color` on the cord); `null` inherits it.
      * @property {{ x: number, y: number } | null} [tip] - Where a loose end is: a plug is drawn there.
      * @property {boolean} [loose] - A cable being pulled.
+     * @property {boolean} [sideways] - The lists of the board are stacked: the cord hangs to the right, into the lane beside the connectors, instead of down.
      */
     /**
      * @typedef {{ x: number, y: number, oldX: number, oldY: number }} CordPoint
@@ -10944,13 +10951,19 @@ declare namespace __components_editors_MappingCords {
      * The sag of a cord at rest: `min(17, 5 + 0.1 × horizontal distance + 2 × rank)`
      * pixels, upward (negative) for a cord whose two ends are both below the lists.
      *
+     * A cord between stacked lists hangs sideways, into the lane at the right of
+     * the connectors: its sag is `min(30, 10 + 4 × rank, 4 + 0.2 × vertical distance)`
+     * pixels to the right, so that the cords stand apart by their rank and a short
+     * one does not loop.
+     *
      * @public
      * @param {CordEnd} a - The attribute end.
      * @param {CordEnd} b - The channel end.
      * @param {number} [rank=0] - The order of the cord among the cables.
-     * @returns {number} Pixels; positive hangs down.
+     * @param {boolean} [sideways=false] - The lists are stacked: the cord hangs to the right.
+     * @returns {number} Pixels; positive hangs down, or to the right for a sideways cord.
      */
-    export function cordSag(a: CordEnd, b: CordEnd, rank?: number): number;
+    export function cordSag(a: CordEnd, b: CordEnd, rank?: number, sideways?: boolean): number;
     /**
      * The rest shape of a cord: a parabola through both ends with the given sag.
      *
@@ -10958,6 +10971,7 @@ declare namespace __components_editors_MappingCords {
      * @param {{ x: number, y: number }} a - The first end.
      * @param {{ x: number, y: number }} b - The last end.
      * @param {number} sag - The depth of the parabola at its middle, in pixels.
+     * @param {boolean} [sideways=false] - The sag is along x (to the right when positive), not along y: a cord between stacked lists.
      * @returns {CordPoint[]} `CORD_SEGMENTS + 1` points, each at rest (`oldX`, `oldY` equal to `x`, `y`).
      */
     export function restCurve(a: {
@@ -10966,7 +10980,7 @@ declare namespace __components_editors_MappingCords {
     }, b: {
         x: number;
         y: number;
-    }, sag: number): CordPoint[];
+    }, sag: number, sideways?: boolean): CordPoint[];
     /**
      * The length one segment keeps: the length of the rest curve divided by the
      * number of segments.
@@ -10982,12 +10996,13 @@ declare namespace __components_editors_MappingCords {
      * direction. The two ends do not move.
      *
      * @public
-     * @param {{ points: CordPoint[], length: number, gravity: number }} chain - The points (changed in place), the length of a segment, and `1` or `-1`.
+     * @param {{ points: CordPoint[], length: number, gravity: number, sideways?: boolean }} chain - The points (changed in place), the length of a segment, `1` or `-1`, and whether the pull is to the right (a cord between stacked lists) instead of down.
      */
-    export function relaxCord({ points, length, gravity }: {
+    export function relaxCord({ points, length, gravity, sideways }: {
         points: CordPoint[];
         length: number;
         gravity: number;
+        sideways?: boolean;
     }): void;
     /**
      * The path data of a cord: quadratic segments through the midpoints of its
@@ -11120,6 +11135,10 @@ declare namespace __components_editors_MappingCords {
          * - A cable being pulled.
          */
         loose?: boolean | undefined;
+        /**
+         * - The lists of the board are stacked: the cord hangs to the right, into the lane beside the connectors, instead of down.
+         */
+        sideways?: boolean | undefined;
     };
     export type CordPoint = {
         x: number;
@@ -11217,10 +11236,15 @@ declare namespace __components_editors_boardModel {
      * Where the end of a cable is: at its connector, or, for a row scrolled out of
      * view, at the edge of the list.
      *
+     * Side by side, the end of a row out of view lies in the gutter, beyond the
+     * inner edge of its list. With the lists stacked there is no gutter: the
+     * cables run down a lane at the right of the connectors of both lists, and
+     * the end lies in that lane, to the right of the connector.
+     *
      * @public
      * @param {{ x: number, y: number }} connector - The centre of the row's connector.
      * @param {{ top: number, bottom: number, left: number, right: number }} list - The box of the row's list.
-     * @param {{ fromAttributes: boolean, gutter: number, rank: number, count: number }} options - Which list, the width of the gutter, the cable's rank and the number of channels.
+     * @param {{ fromAttributes: boolean, gutter: number, rank: number, count: number, stacked?: boolean }} options - Which list, the width of the gutter (stacked: of the lane, from the connector to the right edge of the list), the cable's rank, the number of channels, and whether the lists are stacked.
      * @returns {{ x: number, y: number, side?: 'above' | 'below' }}
      */
     export function cableEnd(connector: {
@@ -11231,11 +11255,12 @@ declare namespace __components_editors_boardModel {
         bottom: number;
         left: number;
         right: number;
-    }, { fromAttributes, gutter, rank, count }: {
+    }, { fromAttributes, gutter, rank, count, stacked }: {
         fromAttributes: boolean;
         gutter: number;
         rank: number;
         count: number;
+        stacked?: boolean;
     }): {
         x: number;
         y: number;

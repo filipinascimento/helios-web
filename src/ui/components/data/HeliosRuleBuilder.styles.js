@@ -14,13 +14,16 @@ export const ruleBuilderStyles = css`
   .helios-rule-builder__row:where([hidden]) {
     display: none;
   }
-  /* The histogram stands behind the track of the interval: the same three columns as the interval. */
+  /* The histogram stands behind the track of the interval: the same three columns as the interval. The box asks
+     for its own width, as the interval in it does, and names the width it brings to a place sized by its content. */
   .helios-rule-builder__range {
     display: grid;
     grid-template-columns: minmax(34px, 4em) minmax(20px, 1fr) minmax(34px, 4em);
     gap: 5px;
     align-items: stretch;
     min-inline-size: 0;
+    container: helios-rule-builder-range / inline-size;
+    contain-intrinsic-inline-size: calc(8em + 30px);
   }
   .helios-rule-builder__backdrop {
     grid-column: 2;
@@ -51,6 +54,23 @@ export const ruleBuilderStyles = css`
   }
   .helios-rule-builder__reading:where([hidden]) {
     display: none;
+  }
+  /* Where the interval puts its track on a row of its own (the same width as in its sheet), the histogram and the
+     reading follow the track: the width of the control, and at the top no more than the height of the track (a
+     histogram that is a backdrop fills the box it is given, which here is the track and the fields under it). */
+  @container helios-rule-builder-range (max-width: calc(8em + 53.9px)) {
+    .helios-rule-builder__backdrop {
+      grid-column: 1 / -1;
+      align-self: start;
+      max-block-size: max(30px, var(--helios-ui-target-min));
+    }
+    /* Its middle on the middle of the track, whatever number of lines it takes. */
+    .helios-rule-builder__reading {
+      grid-column: 1 / -1;
+      align-self: start;
+      margin-block-start: calc(max(30px, var(--helios-ui-target-min)) / 2);
+      transform: translateY(-50%);
+    }
   }
   /* The categories: two to four lines (a check list's row and its gap) high, then the list scrolls. */
   .helios-rule-builder__categories {

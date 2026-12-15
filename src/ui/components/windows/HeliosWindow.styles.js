@@ -124,4 +124,14 @@ export const windowStyles = css`
   .helios-window__grip-icon:where(:dir(rtl)) {
     transform: scaleX(-1);
   }
+  /* Forced colours. The grip is drawn without a box: it gets a boundary in a system colour, an outline around its
+     edge, which changes no size. The grip lies in the corner of the frame, so the outline at its two outer sides
+     falls on the border of the window, which the frame cuts it to: the corner shows one line, the window's, and
+     the grip adds the two lines inside. The focus ring takes its place in focus. */
+  @media (forced-colors: active) {
+    .helios-window__grip:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: 0;
+    }
+  }
 `;

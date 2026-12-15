@@ -755,6 +755,21 @@ Two values that bound a range: a filter between a minimum and a maximum, or the 
  __min    __track (two thumbs, fill between)  __max
 ```
 
+**Narrow.** The fields take their 4em before the track grows. A control narrower than `8em + 54px` (158 pixels at the font size of 13: two fields, two gaps of 5 pixels, and two thumbs of the touch size, 22 pixels each) would leave a track on which the two thumbs at the ends of the range touch; in a panel of a page zoomed to 200% (a control of 125 pixels) they lie on each other. Below that width the track takes a row of its own, as wide as the control, and the two fields stand in the row under it, at its two ends. **New**
+
+```
+┌──────────────────────────────────────────────┐
+│  ◉━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◉   │   __track: grid-column 1 / -1, row 1
+├───────┬──────────────────────────────┬───────┤
+│  2.0  │                              │  12.0 │   __min and __max: columns 1 and 3, row 2
+└───────┴──────────────────────────────┴───────┘
+```
+
+1. The width that decides is the control's own, by a container query on the host (`@container helios-interval (max-width: calc(8em + 53.9px))`; `container: helios-interval / inline-size`), not the window's: a narrow column of a wide page gets the same layout. The threshold comes from the size of the fields (the `em` of the control), the gap and the thumb of the touch size; a query cannot read a custom property, so the 44 pixels of the two thumbs are written out.
+2. A container takes no width from its content. The host therefore names the width it brings to a place that is sized by its content, `contain-intrinsic-inline-size: calc(8em + 30px)`: the width it had there before, two fields, the gaps and the least track of 20 pixels. That width is under the threshold, so there the track has its own row, 8em and 30 pixels wide, where it was 20 pixels wide between the fields.
+3. Only the places change. The order of the parts in the document, which is the order of the Tab key (field "Minimum", the two thumbs, field "Maximum"), and every name are the same in both layouts, and so are the height of the track and the sizes of the thumbs.
+4. An element that puts a backdrop behind the track (the histogram of a data domain, [editors 6](10_editors.md#6-helioschanneleditor); the range of a rule, [09, section 9](09_data_and_charts.md)) follows with the same condition on a container of its own, so that the backdrop stays behind the track.
+
 ### Properties
 
 | Property | Attribute | Type | Default | Description |
@@ -803,6 +818,7 @@ Role `group` on the host, named by the label. Inside: field "Minimum", slider "M
 | controls-interval-05 | One drag commits one `change` with both values. With `min-key` and `max-key` both keys change in one store transaction (one notice to a prefix subscriber). | Browser test |
 | controls-interval-06 | Dragging the fill moves both thumbs by the same amount and stops at the range ends without changing the span. | Browser test |
 | controls-interval-07 | The four inner parts have the names in the table. | Role queries |
+| controls-interval-08 | With the touch sizes, a control of 157 pixels at a font size of 13 has its track on a row of its own, as wide as the control, and the two fields under its two ends; at 158 pixels the three stand in one row. At 125 pixels (a panel at 200% zoom) the two thumbs at the ends of the range are 22 pixels wide and 81 pixels apart, where in one row they would overlap. The Tab key visits "Minimum", "Minimum slider", "Maximum slider", "Maximum" in both layouts; a press on the wide track and the arrow keys set the value. A control in a place sized by its content is `8em + 30px` wide, with its track on a row of its own. | Browser test with measured boxes |
 
 ---
 

@@ -146,4 +146,13 @@ export const directionGlobeStyles = css`
   .helios-direction-globe__description:where([hidden]) {
     display: none;
   }
+  /* Forced colours. The globe is a button drawn by its picture, and a picture keeps its own colours: the outline
+     of the sphere is its boundary, drawn in a system colour and at least one pixel wide (1.5 units of 0.92). */
+  @media (forced-colors: active) {
+    .helios-direction-globe__rim,
+    .helios-direction-globe__edge {
+      stroke: ButtonBorder;
+      stroke-width: 1.5;
+    }
+  }
 `;

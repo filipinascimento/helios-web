@@ -268,6 +268,7 @@ The result is normalised after every key. The sliders and fields have their own 
 3. Sliders are named "Light X slider" and fields "Light X" ("Orbit axis X" in axis mode); angle fields "Light azimuth in degrees" and "Light elevation in degrees", sliders "Light azimuth" with `aria-valuetext` "{n}°". **Mockup:** lines 225 to 226, 255 to 256 and 306.
 4. The representation control is a radio group named "Light coordinates", with the options "XYZ" (tooltip "Cartesian components (X, Y, Z)") and "Az·El" ("Azimuth and elevation in degrees").
 5. Every function of the globe is available from the fields, so a user who cannot aim loses nothing.
+6. **Forced colours.** The globe is a button drawn by its picture, with no border, and a picture keeps its own colours under `forced-colors: active`. Its boundary there is the outline of the sphere: the rim of the light's sphere (`__rim`) and of the axis' glass (`__edge`) are stroked in `ButtonBorder`, 1.5 units wide (1.38 pixels at the globe's 92), by a `forced-colors` rule of the globe's sheet. Nothing else of the drawing changes, and the focus ring is drawn around the button as before ([themes 6.2](02_themes_and_tokens.md#63-forced-colours)). **New**
 
 ### Example
 
@@ -304,6 +305,7 @@ axis.addEventListener('helios-change', (e) => helios.cameraControls({ orbitAxis:
 | edit-globe-10 | With the camera turned to face world X, setting the globe's Z to 1 writes the world axis that points at the viewer; Space writes its negative. A click on the end opposite the marker stays on the back hemisphere. An orbiting camera and a camera turn redraw the globe and leave the stored axis unchanged. The axis and the chosen representation survive a save and a reload. | Port of `camera-orbit.mjs` lines 44 to 104 |
 | edit-globe-11 | Bound to `behaviors.appearance.shadedLightDirection`, the globe and a vector field on the same key show the same value after either changes. | controls-vector-04 |
 | edit-globe-12 | Changing the theme changes the computed fill of the sphere and of a facet. | Browser test |
+| edit-globe-14 | Under forced colours the outline of the sphere, in both modes and with the direction in front or behind, is stroked in `ButtonBorder` at 1 pixel or more, is drawn over the sphere, and is a circle around the middle of the button that spans more than half of it; without forced colours its stroke is the theme's. The focused globe has the focus ring in `Highlight`. | Browser test with `forcedColors: 'active'` (the gallery walk reads the same stroke: a control drawn by an SVG is bounded by the outer shape of its picture) |
 
 ---
 
@@ -459,14 +461,36 @@ Two lists side by side, attributes at the left and visual channels at the right,
 | Part | Class | Rule | Mockup |
 | --- | --- | --- | --- |
 | search | `__search` | a search field "Find attribute", named "Find mapping attribute" | lines 35 to 38 |
-| grid | `__grid` | two columns with a gap of `clamp(54px, 15%, 84px)`, the cable gutter | css 7 to 11 |
+| grid | `__grid` | two columns with a gap of `clamp(54px, 15%, 84px)`, the cable gutter. A grid narrower than 360 pixels stacks the two lists ("Stacked" below). | css 7 to 11 |
 | column head | | "Attributes" and "Visuals", group label style | lines 42 to 50 |
 | list | `__sources`, `__channels` | at most 185 high (or the chosen height), scrolls on its own. **The scroll track of each list is in the gutter**: the visuals list is laid out right to left so its track is on its inner side, and both lists reach into the gutter by `clamp(16px, 7.5cqi - 11px, 31px)` so a scroll thumb never covers a connector. | css 4 to 41 |
-| row | `__socket` | a body button (a type mark and the name) and a port button with the connector. Attribute rows have the port at the right, channel rows at the left. Rows shrink with their list and cut their names. | lines 81 to 121; css 261 to 295 |
+| row | `__socket` | a body button (a type mark and the name) and a port button with the connector. Attribute rows have the port at the right, channel rows at the left (at the right too when the lists are stacked). Rows shrink with their list; a name longer than its row ends in an ellipsis. The name of every built-in channel is read in full in a board of 220 pixels or more, stacked or side by side, with one exception of a fifth of a pixel: in a board of exactly 360 pixels with ports of the touch size "Outline width" ends in an ellipsis after "Outline wid". | lines 81 to 121; css 261 to 295 |
 | connector | `__connector` | a 9 pixel ring, 2 pixels of `--helios-ui-socket`. Filled when connected. The port button is 18 wide (the touch target when the pointer is coarse). | css 51 to 71 and 288 to 315 |
 | cables | `__wires` | an SVG over the grid, above the lists, hidden from assistive technology | lines 47 to 50; css 79 to 118 |
 | height grip | `__grip` | a `separator`, 11 high (18 for touch), with a 23 by 3 bar | lines 51 to 59; css 119 to 134 |
 | status | `__status` | a visually hidden `status` that announces connections | line 60 |
+
+**Stacked.** Side by side, a row of the visuals with ports of the touch size keeps 80 pixels for its name in a board of 360 pixels: `(360 - 54) / 2 - 12 - 61`. That is the width of the longest name of a built-in channel, "Outline width" (80.2 pixels in the system font of the reference machine; from 361 pixels it is whole). A narrower board cannot give both columns that room (in the Mapping panel of a page of 1280 pixels zoomed to 200% the board is 229 pixels wide, and its two rows keep 39 pixels for both names), so a least width for one column, with the other yielding, has nothing to take from. The lists are stacked instead, by a container query on the grid (`@container helios-mapping-board (max-width: 359.9px)`): the width of the board decides, in a dock, a window or a phone, and not the width of the page. **New**
+
+```
+ Attributes
+ ┌───────────────────────────────┐
+ │ Aa  Name                   ○  │
+ │ #   Degree                 ●━━┿━╮      the lane: 40 pixels at the right of both lists,
+ │ ▦   Group                  ●━━┿╮┃      between the connectors and the scroll tracks
+ └───────────────────────────────┘┃┃
+ Visuals                          ┃┃
+ ┌───────────────────────────────┐┃┃
+ │ ◉   Color                  ●━━┿╯┃
+ │ ◐   Size                   ●━━┿━╯
+ │ ◇   Shape                  ○  │
+ └───────────────────────────────┘
+```
+
+1. The attributes stand above the visuals, 6 pixels apart, each list as wide as the board and as high as side by side. Both lists are laid out left to right, and the ports of both are at the right, each connector at the right end of its port.
+2. The gutter is gone. Each list keeps a **lane** of 40 pixels at its right, between its connectors and its scroll track: room for the reach of a cable (30 pixels from its connector, 8.5 of them inside the row), a scroll track of 15, and 3.5 to spare. The cables run down it, bent to the right ([cords, rule 1](#5-mappingcords)).
+3. A cable passes the ports of the rows between its two ends. The ports lie above the cables, so a press on a port is the port's; a cable is taken where it bends out, beside the rows. The end of a row scrolled out of view lies in the lane at the edge of its list, to the right of the connector, spread by rank as in the gutter.
+4. Order of the keyboard, names, and every behaviour below are the same in both layouts: only the places change.
 
 **Type marks.** An attribute row shows the kind of the attribute: text ("Aa"), number ("#"), category, vector. A channel row shows a mark for the channel. The mockup uses glyph characters (lines 91 to 103 and 253 to 258). The library uses icons from the registry, `type-text`, `type-number`, `type-category`, `type-vector` and `channel-<id>`, so that they render the same in every font. **New**
 
@@ -587,11 +611,13 @@ board.addEventListener('helios-connect', (e) => applyToMyChart(e.detail.channel,
 | edit-board-09 | Tap on a body, tap on two ports, and a touch drag from a connector all work. | Port of lines 150 to 169 (the touch drag in Chromium) |
 | edit-board-10 | Each line has its own colour; both connectors of a line have its colour as ring and fill; unconnected connectors are plain rings. | Port of `mapping-connectors.mjs` lines 49 to 63 |
 | edit-board-11 | An attribute that feeds two visuals has a conic gradient that contains both colours. | Port of lines 65 to 75 |
-| edit-board-12 | Both scroll tracks are in the gutter: the visuals list is right to left, both lists reach at least 16 pixels into the gutter, each track is at least 24 pixels from its connectors, and the lists are at least 12 pixels apart. | Port of lines 77 to 97 |
+| edit-board-12 | Side by side (a board of 360 pixels or more), both scroll tracks are in the gutter: the visuals list is right to left, both lists reach at least 16 pixels into the gutter, each track is at least 24 pixels from its connectors, and the lists are at least 12 pixels apart. | Port of lines 77 to 97 |
 | edit-board-13 | In a narrow panel no row is wider than its list and no connector leaves it. | Port of lines 99 to 114 |
 | edit-board-14 | With `scope="node"`, a connection made on the board is in `getChannelConfig('node', channel)`, and a config set from code draws its cable. | Browser test with the engine |
 | edit-board-15 | A board with a host's lists works with no Helios instance. | The second example above |
 | edit-board-16 | Removing the board leaves no listener on `window` or `document` and no animation frame. | Listener and frame counts |
+| edit-board-17 | A board narrower than 360 pixels stacks its lists: at 229 pixels with ports of the touch size (the Mapping panel at 200% zoom), and at 220 and 359 pixels with a pointer, each list is as wide as the board and neither scrolls sideways; every name of a row is shown in full (`scrollWidth` equals `clientWidth`), "Outline width" and "Outline color" included; every port is at the right of its body; each scroll track is 24 pixels or more from its connectors; no two buttons of the board overlap. At 360 pixels the lists stand side by side; a board resized across that width changes layout, and its cables end on their connectors in both. | Browser test with measured boxes |
+| edit-board-18 | With the lists stacked a cable starts and ends at the centres of its two connectors, which stand one above the other, bends to the right between them and to the left of neither, and stays clear of the scroll tracks; cables of a higher rank bend further out. The end of a row scrolled out of view is at the edge of its list, in the lane to the right of the connectors. Every port that is shown takes a press across its whole width, where a cable passes too; a cable dragged from its bend to another visual moves there. | Browser test; unit test of `cableEnd` |
 
 ---
 
@@ -611,6 +637,7 @@ interface CordSpec {
   color: string;
   tip?: { x: number; y: number };  // where a loose end is; draws a plug there
   loose?: boolean;
+  sideways?: boolean;              // the lists of the board are stacked: the cord hangs to the right
 }
 function createMappingCords(svg: SVGSVGElement): {
   update(specs: CordSpec[]): void;
@@ -621,7 +648,7 @@ function createMappingCords(svg: SVGSVGElement): {
 
 Rules, all **Mockup**:
 
-1. **A cord is a chain of 14 segments** pinned at both ends. Its rest shape is a parabola with a sag of `min(17, 5 + 0.1 × horizontal distance + 2 × rank)` pixels; a cord whose two ends are both below the lists hangs upward. Lines 13 to 20 and 141 to 143.
+1. **A cord is a chain of 14 segments** pinned at both ends. Its rest shape is a parabola with a sag of `min(17, 5 + 0.1 × horizontal distance + 2 × rank)` pixels; a cord whose two ends are both below the lists hangs upward. Lines 13 to 20 and 141 to 143. **New:** a **sideways** cord (`sideways`, between the stacked lists of a narrow board, whose connectors stand one above the other) hangs to the right instead of down: its rest shape bends along x by `min(30, 10 + 4 × rank, 4 + 0.2 × vertical distance)` pixels, so that cords stand 4 pixels apart by their rank and a short one does not loop, and the pull of rule 2 acts along x. It never hangs to the left.
 2. **Integration** is Verlet at 120 steps per second with a damping of 0.97, gravity, and 8 passes of a length constraint that alternate direction. Lines 22 to 51.
 3. **It runs only when something changed.** A change of any end starts 180 steps (a second and a half); then the animation stops and no frame is requested. Geometry is measured by the board, only when the board moves; the animation writes path data and nothing else. Lines 76 to 90 and 166 to 173.
 4. **Drawing.** One path string per cord, smoothed with quadratic segments through the midpoints, with the first and last points exactly on the connectors. Three paths share it: an underlay 5.5 wide in the panel's fill (so a cord reads over text and other cords), the strand 2.5 wide in the cord's colour, and a transparent hit path 10 wide that takes the pointer. Lines 54 to 69 and 92 to 107; `mapping-board.css` 83 to 107.
@@ -639,6 +666,7 @@ Tokens: `--helios-ui-cable-color` (set per cord), `--helios-ui-chrome` for the u
 | edit-cords-03 | With reduced motion the path data does not change after the first draw. | edit-board-07 |
 | edit-cords-04 | Scrolling a list by 200 pixels with eight cords stays within the frame budget. | Performance trace: no frame over 16 ms on the reference machine |
 | edit-cords-05 | `dispose` removes every group and the media query listener. | Unit test |
+| edit-cords-06 | A sideways cord rests as a curve whose middle is its sag to the right of its ends (10 pixels for the first rank, 4 more for each rank, 30 at most, and no more than 4 and a fifth of the vertical distance); after 400 steps its ends have not moved, its segments keep their length, every inner point is to the right of the ends and the middle has not dropped. A spec that changes only `sideways` is drawn again. | Unit test |
 
 ---
 
@@ -696,7 +724,7 @@ Methods: `commit()` applies the draft now; `revert()` rebuilds it from the engin
 2. **Writing.** In `live` mode every committed edit builds a config and calls `setChannelConfig`, at most once per animation frame; while a slider is dragged the write happens on its `helios-input` at most 10 times per second and once on release. A draft that is not valid (3.4) is not written, and the row at fault shows the reason. In `manual` mode nothing is written until "Apply"; "Revert" discards the edits; both buttons are disabled while there is nothing to apply. **New:** the mockup has no apply step and writes nothing to the engine; the current panel is always manual. Open question 1.
 3. **Changing the source** by the select is the same act as moving the cable: the board follows through the engine's event, and the previous draft of that source is restored if there is one ([model rule 3](#34-the-draft)).
 4. **Folds keep their state** when the editor is rebuilt after a change of method or source. **Mockup:** lines 214 to 216 and 490 to 491.
-5. **Data domain.** The interval's limits are the attribute's extent, read once per attribute and again on `attribute:changed`; its backdrop is the attribute's histogram ([09, section 10.2](09_data_and_charts.md#102-helioshistogram)). The domain may be reversed for an output range and may not for a data domain (`allowReverse`, line 109). "Diverging" makes the engine use a domain symmetric about zero; the interval then shows that domain, disabled.
+5. **Data domain.** The interval's limits are the attribute's extent, read once per attribute and again on `attribute:changed`; its backdrop is the attribute's histogram ([09, section 10.2](09_data_and_charts.md#102-helioshistogram)). The domain may be reversed for an output range and may not for a data domain (`allowReverse`, line 109). Where the interval puts its track on a row of its own ([controls 11](03_controls.md#11-heliosinterval), a row narrower than 8em and 54 pixels), the histogram stands behind that row, with the box of the track. "Diverging" makes the engine use a domain symmetric about zero; the interval then shows that domain, disabled.
 6. **Layout stops for a position mapping.** Applying a position channel that is not "Layout" stops a running layout, as the current panel does ([`MappersPanel.js` 4672](https://github.com/filipinascimento/helios-web/blob/489f14a/src/ui/panels/MappersPanel.js#L4672)).
 7. **Network replaced.** When the network is replaced, the editor rebuilds its sources and its draft; an attribute that no longer exists reads as the unassigned source. **Current:** `tests/mappers-panel-network-replaced.spec.js`.
 8. Every row has the help text of the current panel as its tooltip (`tests/mappers-panel-tooltips.spec.js`).
@@ -720,6 +748,7 @@ A method is an entry of a small table: `registerChannelMethod({ id, label, engin
 | edit-channel-09 | A fold opened before a change of method is open after it. | Browser test |
 | edit-channel-10 | "Connect to" in the attribute details connects and selects the channel; "Used by" selects. | Browser test |
 | edit-channel-11 | A registered method appears in "Map with" for the attributes it applies to and round trips its config. | Unit test with a sample method |
+| edit-channel-12 | The histogram of the data domain has the box of the interval's track, in one row (an editor of 340 pixels) and where the track has a row of its own (an editor of 210 pixels): the same left, top, width and height, with its bars over the line of the track, and the two fields under it. | Browser test with measured boxes |
 
 ---
 

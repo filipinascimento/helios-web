@@ -165,6 +165,22 @@ test('edit-board-08: a cable to a row scrolled out of view ends at the edge of i
   assert.ok(edgeOffset(60, 5, 6) < 60 * 0.4);
 });
 
+test('edit-board-18: with the lists stacked the end of a row out of view lies in the lane, to the right of its connector, for both lists', () => {
+  // A list as wide as the board; the lane is what lies between the connector and the right edge of the list.
+  const list = { top: 100, bottom: 200, left: 0, right: 229 };
+  const options = { gutter: 34.5, rank: 0, count: 6, stacked: true };
+  assert.deepEqual(cableEnd({ x: 194.5, y: 150 }, list, { ...options, fromAttributes: true }), { x: 194.5, y: 150 }, 'a row in view ends at its connector');
+  for (const fromAttributes of [true, false]) {
+    const above = cableEnd({ x: 194.5, y: 40 }, list, { ...options, fromAttributes });
+    assert.equal(above.side, 'above');
+    assert.equal(above.y, 101.5);
+    assert.ok(above.x > 194.5 && above.x < list.right, 'it ends in the lane');
+    const below = cableEnd({ x: 194.5, y: 260 }, list, { ...options, fromAttributes, rank: 3 });
+    assert.equal(below.y, 198.5);
+    assert.ok(below.x > above.x && below.x < list.right, 'a cable of a higher rank ends further into the lane');
+  }
+});
+
 test('nearerEnd, clampBoardHeight, rowStates', () => {
   assert.equal(nearerEnd({ x: 10, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }), 'attribute');
   assert.equal(nearerEnd({ x: 90, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }), 'channel');
@@ -197,6 +213,38 @@ test('a cord at rest: a parabola with the sag of the mockup, pinned at both ends
   for (let step = 0; step < 400; step += 1) relaxCord(chain);
   assert.deepEqual([chain.points[0].x, chain.points[0].y, chain.points.at(-1).x, chain.points.at(-1).y], [10, 20, 110, 40], 'the ends do not move');
   assert.ok(Math.abs(segmentLength(chain.points) - length) < 0.5, 'the segments keep their length');
+});
+
+test('edit-cords-06: a sideways cord, between stacked lists, rests and settles to the right of its two ends', () => {
+  const a = { x: 200, y: 20 };
+  const b = { x: 200, y: 220 };
+  assert.equal(cordSag(a, b, 0, true), 10, '10 pixels for the first cord');
+  assert.equal(cordSag(a, b, 2, true), 18, 'and 4 more for each rank');
+  assert.equal(cordSag(a, b, 9, true), 30, 'at most 30 pixels');
+  assert.equal(cordSag(a, { x: 200, y: 50 }, 3, true), 10, 'a short cord does not loop: 4 and a fifth of the vertical distance at most');
+  assert.equal(cordSag({ ...a, side: 'below' }, { ...b, side: 'below' }, 0, true), 10, 'two ends below their lists hang to the right as well');
+  const points = restCurve(a, b, 17, true);
+  assert.equal(points.length, CORD_SEGMENTS + 1);
+  assert.deepEqual([points[0].x, points[0].y, points.at(-1).x, points.at(-1).y], [200, 20, 200, 220]);
+  assert.ok(Math.abs(points[7].x - 217) < 1e-9, 'the middle stands 17 to the right');
+  assert.ok(Math.abs(points[7].y - 120) < 1e-9, 'and at the height of the middle');
+  assert.ok(points.every((point) => point.x >= 200), 'no point is left of the ends');
+  const length = segmentLength(points);
+  const chain = { points: points.map((point) => ({ ...point })), length, gravity: 1, sideways: true };
+  for (let step = 0; step < 400; step += 1) relaxCord(chain);
+  assert.deepEqual([chain.points[0].x, chain.points[0].y, chain.points.at(-1).x, chain.points.at(-1).y], [200, 20, 200, 220], 'the ends do not move');
+  assert.ok(Math.abs(segmentLength(chain.points) - length) < 0.5, 'the segments keep their length');
+  assert.ok(chain.points.slice(1, -1).every((point) => point.x > 200), 'it hangs to the right');
+  assert.ok(Math.abs(chain.points[7].y - 120) < 1, 'and does not drop');
+  // The drawer: a spec with `sideways` is drawn with that rest curve, and a change of the flag alone draws it again.
+  const { svg } = fakeWindow({ reduced: true });
+  const cords = new MappingCords(svg);
+  cords.update([{ ...spec('size', a, b), sideways: true }]);
+  const strand = svg.children[0].children[1];
+  assert.equal(strand.getAttribute('d'), cordPath(restCurve(a, b, 10, true)));
+  cords.update([spec('size', a, b)]);
+  assert.equal(strand.getAttribute('d'), cordPath(restCurve(a, b, cordSag(a, b, 0))));
+  cords.dispose();
 });
 
 test('edit-cords-01: the path starts and ends exactly on the two ends', () => {

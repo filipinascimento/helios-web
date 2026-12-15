@@ -195,4 +195,19 @@ export const dataTableStyles = css`
   .helios-data-table__actions:where(:empty) {
     display: none;
   }
+  /* Forced colours. The id is a button without a box: it gets a boundary in a system colour, an outline at its
+     edge, which changes no size. The button is 3 pixels wider at each side, into the padding of its cell (6
+     pixels), so that the line is 2 pixels from the number and 3 from the border of the table, and the number
+     stays where it was. In focus the row has the ring. */
+  @media (forced-colors: active) {
+    .helios-data-table__id {
+      margin-inline: -3px;
+      padding-inline: 3px;
+      border-radius: var(--helios-ui-radius-control);
+    }
+    .helios-data-table__id:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -1px;
+    }
+  }
 `;

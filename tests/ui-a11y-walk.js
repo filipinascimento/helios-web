@@ -143,8 +143,32 @@ export function tagInPage({ root, where, interactive, boxed, mode }) {
       };
       // The boundary may be the element's own; that of a part inside it (the track of a switch); that of the box
       // it sits in on one line (a field around its input and its clear button, a segmented control around its
-      // options); or the system's, for a native check box, radio or range that keeps its native appearance.
+      // options); the outer shape of its picture (below); or the system's, for a native check box, radio or range
+      // that keeps its native appearance.
       const box = element.getBoundingClientRect();
+      // A control drawn by an SVG picture (the direction globe) has the outer shape of the picture as its
+      // boundary: a circle, an ellipse or a rectangle at least half as wide and as high as the control, stroked
+      // at least one pixel wide. An SVG keeps its own colours under forced colours, so the colour is compared
+      // with the system colours that stand out from the page; it is not assumed.
+      const drawnBy = (node) => {
+        if (!(node instanceof SVGGeometryElement) || !node.matches('circle, ellipse, rect')) return false;
+        const r = node.getBoundingClientRect();
+        if (r.width < box.width / 2 || r.height < box.height / 2) return false;
+        const s = getComputedStyle(node);
+        const matrix = node.getScreenCTM();
+        const scale = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+        if (!(parseFloat(s.strokeWidth) * scale >= 1)) return false;
+        // A system colour depends on the colour scheme of the element that uses it: the probe stands beside the control.
+        const probe = document.createElement('span');
+        probe.style.position = 'absolute';
+        element.parentElement.append(probe);
+        const system = ['CanvasText', 'ButtonText', 'ButtonBorder', 'Highlight', 'LinkText'].map((name) => {
+          probe.style.color = name;
+          return getComputedStyle(probe).color;
+        });
+        probe.remove();
+        return system.includes(s.stroke);
+      };
       if (element.matches('input[type="checkbox"], input[type="radio"], input[type="range"]') && style.appearance !== 'none') continue;
       const inside = [...element.querySelectorAll('*')].filter((node) => {
         const r = node.getBoundingClientRect();
@@ -157,7 +181,7 @@ export function tagInPage({ root, where, interactive, boxed, mode }) {
         if (contains && r.height <= Math.max(box.height * 1.6, box.height + 12)) around.push(node);
       }
       const parts = [element, ...inside, ...around];
-      if (!parts.some(boxedBy)) findings.push(`${where} | ${text} | no boundary in forced colours`);
+      if (!parts.some(boxedBy) && !inside.some(drawnBy)) findings.push(`${where} | ${text} | no boundary in forced colours`);
     }
   }
   if (mode === 'names') {

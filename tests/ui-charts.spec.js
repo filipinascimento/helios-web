@@ -1,7 +1,7 @@
 // The small charts of the analysis results: docs/ui/spec/09_data_and_charts.md, section 10
 // (checks data-chart-03, -04, -05 for the chart elements, -06 for the names, -09 and -10).
 import { test, expect } from '@playwright/test';
-import { mountCustom, watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, mountCustom, openGallery, watchPage } from './ui-helpers.js';
 
 const frames = (page, count = 2) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -397,4 +397,19 @@ test.describe('charts', () => {
       watch.assertClean();
     });
   }
+});
+
+test.describe('stat list under forced colours', () => {
+  test('theme-14: a value that opens has a boundary in ButtonBorder with the number where it was, and the focus ring takes its place', async ({ page }) => {
+    await openGallery(page, { component: 'stat-list', state: 'actions' });
+    const { before, forced } = await expectForcedBoundaries(page, '.helios-stat-list__action', { offset: -1, sameBox: false, least: 2 });
+    forced.items.forEach((item, index) => {
+      const [left, top, width, height] = before.items[index].box;
+      expect(item.box).toEqual([left - 5, top, width + 10, height].map((value) => Math.round(value * 100) / 100));
+      expect(item.text).toEqual(before.items[index].text);
+    });
+    // Two values that follow each other keep room between their boxes.
+    const sorted = [...forced.items].sort((a, b) => a.box[0] - b.box[0]);
+    expect(sorted[1].box[0] - (sorted[0].box[0] + sorted[0].box[2])).toBeGreaterThanOrEqual(4);
+  });
 });

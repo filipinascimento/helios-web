@@ -89,4 +89,19 @@ export const attributeListStyles = css`
   .helios-attribute-list__actions:where(:empty) {
     display: none;
   }
+  /* Forced colours. The name is a button without a box: it gets a boundary in a system colour, an outline one
+     pixel inside its edge (3 pixels from the lines of its row), which changes no size. The button is 3 pixels
+     longer at its end, into the padding of its cell, so that the line is 3 pixels from the name, and the name is
+     cut where it was. The focus ring takes its place in focus. */
+  @media (forced-colors: active) {
+    .helios-attribute-list__name {
+      max-inline-size: calc(100% + 3px);
+      margin-inline-end: -3px;
+      padding-inline-end: 5px;
+    }
+    .helios-attribute-list__name:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -2px;
+    }
+  }
 `;

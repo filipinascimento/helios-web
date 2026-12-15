@@ -151,4 +151,18 @@ export const inspectorGridStyles = css`
     margin: 0;
     color: var(--helios-ui-muted);
   }
+  /* Forced colours. The name is a button without a box: it gets a boundary in a system colour, an outline at its
+     edge, which changes no size. The button is 2 pixels longer at its end, into the padding of its cell, so that
+     the name does not touch the line, and the name is cut where it was. The focus ring takes its place in focus. */
+  @media (forced-colors: active) {
+    .helios-inspector-grid__name {
+      max-inline-size: calc(100% + 2px);
+      margin-inline-end: -2px;
+      padding-inline-end: 4px;
+    }
+    .helios-inspector-grid__name:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -1px;
+    }
+  }
 `;

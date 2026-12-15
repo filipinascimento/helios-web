@@ -841,3 +841,76 @@ test.describe('editors: direction globe', () => {
     expect((await seen(page, 'change')).length).toBe(1);
   });
 });
+
+// The globe is a button drawn by a picture, and a picture keeps its own colours under forced colours: no border
+// and no outline bounds it, so its boundary is the outline of the sphere (02, section 6.3).
+test.describe('direction globe under forced colours', () => {
+  // The outline of the sphere of the globe that is shown.
+  const rim = (page) => page.evaluate(() => {
+    const button = document.querySelector('.helios-direction-globe__globe');
+    const circle = button.querySelector('.helios-direction-globe__rim, .helios-direction-globe__edge');
+    const style = getComputedStyle(circle);
+    // A system colour depends on the colour scheme of the element that uses it: the probe stands beside the globe.
+    const probe = document.createElement('span');
+    probe.style.position = 'absolute';
+    button.parentElement.append(probe);
+    const system = {};
+    for (const name of ['ButtonBorder', 'Highlight', 'Canvas']) {
+      probe.style.color = name;
+      system[name] = getComputedStyle(probe).color;
+    }
+    probe.remove();
+    const matrix = circle.getScreenCTM();
+    const [box, around] = [circle.getBoundingClientRect(), button.getBoundingClientRect()];
+    const outline = getComputedStyle(button);
+    return {
+      forced: matchMedia('(forced-colors: active)').matches,
+      system,
+      stroke: style.stroke,
+      fill: style.fill,
+      // The width of the line in CSS pixels.
+      width: Math.round(parseFloat(style.strokeWidth) * Math.hypot(matrix.a, matrix.b) * 100) / 100,
+      // Drawn after the body of the sphere, so over it.
+      over: Boolean(circle.ownerSVGElement.querySelector('.helios-direction-globe__shell, .helios-direction-globe__glass').compareDocumentPosition(circle) & Node.DOCUMENT_POSITION_FOLLOWING),
+      // How much of the button the circle spans (its diameter; an engine may count the line into the box of a
+      // shape), and how far its centre is from the button's.
+      span: Math.round((2 * circle.r.baseVal.value * Math.hypot(matrix.a, matrix.b)) / around.width * 100) / 100,
+      centre: [Math.abs(box.left + box.width / 2 - around.left - around.width / 2), Math.abs(box.top + box.height / 2 - around.top - around.height / 2)].map((value) => Math.round(value * 10) / 10),
+      button: [outline.outlineStyle, parseFloat(outline.outlineWidth), outline.outlineColor, around.width, around.height],
+    };
+  });
+
+  for (const [state, name, span] of [['default', 'the lit sphere', 0.84], ['axis', 'the sphere of an axis', 0.66], ['back', 'a light behind the sphere', 0.84], ['axisBack', 'an axis that points away', 0.66]]) {
+    test(`edit-globe-14: under forced colours the outline of ${name} is its boundary, in ButtonBorder and a pixel wide or more`, async ({ page }) => {
+      const watch = watchPage(page);
+      await openGallery(page, { component: 'direction-globe', state });
+      const plain = await rim(page);
+      expect(plain.forced).toBe(false);
+      await page.emulateMedia({ forcedColors: 'active' });
+      const forced = await rim(page);
+      expect(forced.forced).toBe(true);
+      // The line: a system colour that stands out from the page, 1.38 pixels wide (1.5 units of a picture 92 pixels
+      // wide), a circle around the middle of the button that spans most of it, drawn over the sphere.
+      expect(forced.stroke).toBe(forced.system.ButtonBorder);
+      expect(forced.system.ButtonBorder).not.toBe(forced.system.Canvas);
+      expect(forced.width).toBe(1.38);
+      expect(forced.fill).toBe('none');
+      expect(forced.over).toBe(true);
+      expect(forced.span).toBe(span);
+      expect(forced.centre).toEqual([0, 0]);
+      // Without forced colours the line is the theme's, and thinner: the rule changes nothing there. The circle
+      // and the button have the same size in both.
+      expect(plain.stroke).not.toBe(forced.stroke);
+      expect(plain.width).toBeLessThan(forced.width);
+      expect([plain.span, plain.button.slice(3)]).toEqual([forced.span, [92, 92]]);
+      expect(forced.button.slice(3)).toEqual([92, 92]);
+      // The focus ring is still drawn around the button, in Highlight.
+      expect(forced.button.slice(0, 1)).toEqual(['none']);
+      await page.locator('.helios-direction-globe__globe').focus();
+      const focused = await rim(page);
+      expect(focused.button.slice(0, 3)).toEqual(['solid', 2, focused.system.Highlight]);
+      expect(focused.stroke).toBe(focused.system.ButtonBorder);
+      watch.assertClean();
+    });
+  }
+});

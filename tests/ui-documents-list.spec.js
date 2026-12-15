@@ -1,6 +1,6 @@
 // The workspace switch, the document list and the manage dialog: docs/ui/spec/13_shell_and_documents.md, section 7.
 import { test, expect } from '@playwright/test';
-import { mountCustom, watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, mountCustom, openGallery, watchPage } from './ui-helpers.js';
 
 // A workspace of the studio preset with documents in a `MemoryCatalog`, and the two examples of the mockup, which
 // make paths of nodes. Nothing is returned: the interface is `window.__host.ui`.
@@ -271,6 +271,47 @@ test.describe('the document list', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(trigger.y + 1);
     await list.getByRole('button', { name: 'Close workspaces' }).click();
     await expect(list).toBeHidden();
+    watch.assertClean();
+  });
+});
+
+test.describe('document list under forced colours', () => {
+  test('theme-14: the two buttons of a row have a boundary in ButtonBorder, the boxes of two rows stand apart, and the line between the rows is not drawn', async ({ page }) => {
+    const watch = watchPage(page);
+    await openGallery(page, { component: 'document-list', state: 'default' });
+    const rule = () => page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('.helios-document-list__row'));
+      return [style.borderBlockStartWidth, style.borderBlockStartColor];
+    });
+    const plain = await rule();
+    const { before, forced } = await expectForcedBoundaries(page, '.helios-document-list__open, .helios-document-list__manage',
+      { offset: -3, least: 8, focus: '.helios-document-list__open' });
+    // No box changed (the helper compared them): only the inside of the button that opens did. Its picture is clear of the line.
+    const picture = await page.evaluate(() => {
+      const open = document.querySelector('.helios-document-list__open');
+      return open.firstElementChild.getBoundingClientRect().left - open.getBoundingClientRect().left;
+    });
+    expect(picture).toBeGreaterThanOrEqual(6);
+    // The lines of two boxes are 4 pixels apart or more, across a row and from row to row.
+    const inset = 2;
+    const boxes = forced.items.map((item) => item.box);
+    let nearest = Infinity;
+    for (const a of boxes) {
+      for (const b of boxes) {
+        if (a === b) continue;
+        const sameRow = Math.abs(a[1] - b[1]) < 1;
+        const sameColumn = Math.abs(a[0] - b[0]) < 1;
+        if (sameRow && b[0] > a[0]) nearest = Math.min(nearest, (b[0] + inset) - (a[0] + a[2] - inset));
+        if (sameColumn && b[1] > a[1]) nearest = Math.min(nearest, (b[1] + inset) - (a[1] + a[3] - inset));
+      }
+    }
+    expect(nearest).toBeGreaterThanOrEqual(4);
+    expect(before.items.length).toBe(forced.items.length);
+    // The line between two rows would run 2 pixels beside both boxes: it keeps its width and takes the colour of the page.
+    const now = await rule();
+    expect(now[0]).toBe(plain[0]);
+    expect(now[1]).toBe(forced.system.Canvas);
+    expect(plain[1]).not.toBe(forced.system.Canvas);
     watch.assertClean();
   });
 });

@@ -66,4 +66,18 @@ export const statListStyles = css`
   .helios-stat-list__action:where([data-touch] *) {
     min-block-size: var(--helios-ui-touch-target);
   }
+  /* Forced colours. A value that opens is a button without a box: it gets a boundary in a system colour, an
+     outline at its edge, which changes no size. The button is 5 pixels wider at each side, into the gap between
+     two values, so that the number does not touch the line, and the number stays where it was. The focus ring
+     takes its place in focus. */
+  @media (forced-colors: active) {
+    .helios-stat-list__action {
+      margin-inline: -5px;
+      padding-inline: 5px;
+    }
+    .helios-stat-list__action:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -1px;
+    }
+  }
 `;

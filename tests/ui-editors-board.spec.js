@@ -33,7 +33,7 @@ async function drag(page, a, b) {
 const connection = (page, channel) => page.evaluate((id) => window.__ui.element.shownConnections[id] ?? null, channel);
 
 // A host's lists, as mapping-cables.mjs: two attributes and forty more, four channels.
-async function mountHost(page, { width = 360, connections = { color: 'Group', size: 'Score' } } = {}) {
+async function mountHost(page, { width = 360, connections = { color: 'Group', size: 'Score' }, size = 'pointer' } = {}) {
   await mountCustom(page, ({ lib, el }) => {
     const out = { selects: [], connects: [], disconnects: [], previews: [] };
     window.__out = out;
@@ -54,7 +54,7 @@ async function mountHost(page, { width = 360, connections = { color: 'Group', si
     board.addEventListener('helios-disconnect', (event) => out.disconnects.push(event.detail));
     board.addEventListener('helios-preview', (event) => out.previews.push(event.detail));
     return board;
-  }, { width });
+  }, { width, size });
   await page.evaluate((value) => {
     window.__ui.element.connections = value;
     return window.__ui.element.updateComplete;
@@ -401,10 +401,11 @@ test.describe('mapping board, with a host\'s lists', () => {
     expect(mixed).toContain(now.lines.shape);
   });
 
-  for (const width of [1440, 390, 320]) {
-    test(`edit-board-12, 13: both scroll tracks are in the gutter, clear of the connectors, at ${width} pixels`, async ({ page }) => {
+  // Side by side: a board of 360 pixels, the least width that does not stack its lists (edit-board-17).
+  for (const width of [1440, 390]) {
+    test(`edit-board-12, 13: side by side both scroll tracks are in the gutter, clear of the connectors, at ${width} pixels`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      await mountHost(page, { width: Math.min(360, width - 100) });
+      await mountHost(page, { width: 360 });
       await page.evaluate(() => {
         window.__ui.frame.style.left = '10px';
         window.__ui.element.listHeight = 90;
@@ -418,6 +419,7 @@ test.describe('mapping board, with a host\'s lists', () => {
         const columns = [fields, channels].map((list) => box(list.parentElement));
         return {
           direction: getComputedStyle(channels).direction,
+          sideBySide: columns[1].left > columns[0].right && Math.abs(columns[1].top - columns[0].top) < 0.5,
           scrolls: channels.scrollHeight > channels.clientHeight && fields.scrollHeight > fields.clientHeight,
           fieldsReach: box(fields).right - columns[0].right,
           channelsReach: columns[1].left - box(channels).left,
@@ -427,13 +429,14 @@ test.describe('mapping board, with a host\'s lists', () => {
         };
       });
       expect(lanes.scrolls).toBe(true);
+      expect(lanes.sideBySide).toBe(true);
       expect(lanes.direction).toBe('rtl');
       expect(lanes.fieldsReach).toBeGreaterThanOrEqual(16);
       expect(lanes.channelsReach).toBeGreaterThanOrEqual(16);
       expect(lanes.fieldDot).toBeGreaterThanOrEqual(24);
       expect(lanes.channelDot).toBeGreaterThanOrEqual(24);
       expect(lanes.between).toBeGreaterThanOrEqual(12);
-      // Narrow: rows shrink with their lists, so no connector leaves its list.
+      // Narrow (the lists are stacked there): rows shrink with their lists, so no connector leaves its list.
       await page.evaluate(() => { window.__ui.frame.style.width = '240px'; });
       await frames(page);
       const narrow = await page.evaluate(() => ['.helios-mapping-board__sources', '.helios-mapping-board__channels'].map((selector) => {
@@ -451,6 +454,208 @@ test.describe('mapping board, with a host\'s lists', () => {
       expect(narrow).toEqual([{ sideways: 0, wider: 0, outside: 0 }, { sideways: 0, wider: 0, outside: 0 }]);
     });
   }
+
+  // What the board shows of its two lists. Runs in the page.
+  const readLayout = () => {
+    const box = (element) => element.getBoundingClientRect();
+    const board = document.querySelector('.helios-mapping-board');
+    const grid = box(board.querySelector('.helios-mapping-board__grid'));
+    const [sources, channels] = ['.helios-mapping-board__sources', '.helios-mapping-board__channels'].map((selector) => board.querySelector(selector));
+    const columns = [sources, channels].map((list) => box(list.parentElement));
+    const rows = [sources, channels].flatMap((list) => [...list.querySelectorAll('.helios-mapping-board__socket:not([hidden])')].map((row) => {
+      const name = row.querySelector('.helios-mapping-board__name');
+      const port = box(row.querySelector('.helios-mapping-board__port'));
+      const body = box(row.querySelector('.helios-mapping-board__body'));
+      const dot = box(row.querySelector('.helios-mapping-board__connector'));
+      return {
+        name: name.textContent,
+        cut: name.scrollWidth - name.clientWidth,
+        nameWidth: name.clientWidth,
+        portAfterBody: port.left >= body.right - 0.5,
+        portAtRight: Math.abs(port.right - (box(row).right - 1)) < 0.6,
+        trackToDot: box(list).right - dot.right,
+        inside: box(row).left >= box(list).left && box(row).right <= box(list).right + 0.5,
+      };
+    }));
+    // Two buttons of the board that share more than one square pixel.
+    const buttons = [...board.querySelectorAll('button, input, [role="separator"]')].filter((element) => element.checkVisibility());
+    let overlaps = 0;
+    for (let a = 0; a < buttons.length; a += 1) {
+      for (let b = a + 1; b < buttons.length; b += 1) {
+        if (buttons[a].contains(buttons[b]) || buttons[b].contains(buttons[a])) continue;
+        // Rows of one list scroll under its edge: they are compared where they are shown.
+        const clip = (element) => {
+          const r = box(element);
+          const list = element.closest('.helios-mapping-board__list');
+          const frame = list ? box(list) : r;
+          return { left: r.left, right: r.right, top: Math.max(r.top, frame.top), bottom: Math.min(r.bottom, frame.bottom) };
+        };
+        const [p, q] = [clip(buttons[a]), clip(buttons[b])];
+        if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) overlaps += 1;
+      }
+    }
+    return {
+      grid: grid.width,
+      stacked: columns[1].top >= columns[0].bottom,
+      sideBySide: columns[1].left > columns[0].right && Math.abs(columns[1].top - columns[0].top) < 0.5,
+      columnWidths: columns.map((column) => column.width),
+      directions: [sources, channels].map((list) => getComputedStyle(list).direction),
+      sideways: [sources, channels].map((list) => list.scrollWidth - list.clientWidth),
+      rows,
+      overlaps,
+    };
+  };
+
+  // 229 pixels with ports of the touch size is the board of the Mapping panel in a page of 1280 pixels zoomed to 200%.
+  for (const [size, width] of [['touch', 229], ['pointer', 220], ['pointer', 359]]) {
+    test(`edit-board-17: a board narrower than 360 pixels stacks its lists and shows every name, at ${width} pixels (${size})`, async ({ page }) => {
+      await mountHost(page, { width, size });
+      await page.evaluate(() => {
+        window.__ui.frame.style.left = '10px';
+        // The longest names of the three scopes, with the four of the host.
+        window.__ui.element.channels = [...window.__ui.element.channels, { id: 'outlineColor', label: 'Outline color' }, { id: 'weight', label: 'Font weight' }, { id: 'decoration', label: 'Decoration' }];
+        return window.__ui.element.updateComplete;
+      });
+      await frames(page);
+      const layout = await page.evaluate(readLayout);
+      expect(layout.grid).toBe(width);
+      expect(layout.stacked).toBe(true);
+      expect(layout.columnWidths).toEqual([width, width]);
+      expect(layout.directions).toEqual(['ltr', 'ltr']);
+      expect(layout.sideways).toEqual([0, 0]);
+      expect(layout.rows.length).toBeGreaterThan(8);
+      // Every name is shown in full, and the two that begin alike can be told apart.
+      expect(layout.rows.filter((row) => row.cut > 0).map((row) => row.name)).toEqual([]);
+      expect(layout.rows.map((row) => row.name)).toEqual(expect.arrayContaining(['Group', 'Score', 'Color', 'Outline width', 'Outline color', 'Font weight']));
+      // The port of every row is at the right, after its body; the scroll track is clear of every connector.
+      expect(layout.rows.filter((row) => !row.portAfterBody || !row.portAtRight || !row.inside).map((row) => row.name)).toEqual([]);
+      expect(Math.min(...layout.rows.map((row) => row.trackToDot))).toBeGreaterThanOrEqual(24);
+      expect(layout.overlaps).toBe(0);
+    });
+  }
+
+  test('edit-board-17: at 360 pixels the lists stand side by side, and a board that grows or shrinks across that width changes at once', async ({ page }) => {
+    await mountHost(page, { width: 360 });
+    await frames(page);
+    let layout = await page.evaluate(readLayout);
+    expect(layout.sideBySide).toBe(true);
+    expect(layout.stacked).toBe(false);
+    expect(layout.directions).toEqual(['ltr', 'rtl']);
+    // One pixel narrower the lists are stacked.
+    await page.evaluate(() => { window.__ui.frame.style.width = '359px'; });
+    await frames(page);
+    layout = await page.evaluate(readLayout);
+    expect(layout.stacked).toBe(true);
+    // The cables follow: each still ends on its two connectors.
+    const ends = await page.evaluate(() => {
+      const grid = document.querySelector('.helios-mapping-board__grid').getBoundingClientRect();
+      const centreOf = (selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return [box.x + box.width / 2 - grid.x, box.y + box.height / 2 - grid.y];
+      };
+      const numbers = document.querySelector('.helios-mapping-board__cable[data-channel="color"] .helios-mapping-board__cable-strand').getAttribute('d').match(/-?\d+(?:\.\d+)?/g).map(Number);
+      return { start: numbers.slice(0, 2), end: numbers.slice(-2), a: centreOf('[data-attribute="Group"] .helios-mapping-board__connector'), b: centreOf('[data-channel="color"] .helios-mapping-board__connector') };
+    });
+    for (let index = 0; index < 2; index += 1) {
+      expect(Math.abs(ends.start[index] - ends.a[index])).toBeLessThan(0.02);
+      expect(Math.abs(ends.end[index] - ends.b[index])).toBeLessThan(0.02);
+    }
+    await page.evaluate(() => { window.__ui.frame.style.width = '360px'; });
+    await frames(page);
+    expect((await page.evaluate(readLayout)).sideBySide).toBe(true);
+  });
+
+  test('edit-board-18: with the lists stacked the cables run down the lane at the right, and a port under a cable takes the press', async ({ page }) => {
+    // At rest: with reduced motion a cable is drawn as its rest curve.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mountHost(page, { width: 300, connections: { color: 'Group', size: 'Metric39' } });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.evaluate(() => { window.__ui.element.connections = { color: 'Group', size: 'Metric39', outline: 'Score' }; return window.__ui.element.updateComplete; });
+    await frames(page, 3);
+    const read = () => page.evaluate(() => {
+      const grid = document.querySelector('.helios-mapping-board__grid').getBoundingClientRect();
+      const centreOf = (selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return [box.x + box.width / 2 - grid.x, box.y + box.height / 2 - grid.y];
+      };
+      const points = (channel) => {
+        const numbers = document.querySelector(`.helios-mapping-board__cable[data-channel="${channel}"] .helios-mapping-board__cable-strand`).getAttribute('d').match(/-?\d+(?:\.\d+)?/g).map(Number);
+        return numbers.reduce((list, value, index) => (index % 2 ? list : [...list, [value, numbers[index + 1]]]), []);
+      };
+      const lists = ['.helios-mapping-board__sources', '.helios-mapping-board__channels'].map((selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return { top: box.top - grid.top, bottom: box.bottom - grid.top, right: box.right - grid.left };
+      });
+      return {
+        color: points('color'),
+        size: points('size'),
+        outline: points('outline'),
+        group: centreOf('[data-attribute="Group"] .helios-mapping-board__connector'),
+        colorDot: centreOf('[data-channel="color"] .helios-mapping-board__connector'),
+        sizeDot: centreOf('[data-channel="size"] .helios-mapping-board__connector'),
+        lists,
+      };
+    });
+    let now = await read();
+    // The colour cable starts and ends on its two connectors, which stand one above the other, and bends to the right between them.
+    expect(Math.abs(now.color[0][0] - now.group[0])).toBeLessThan(0.02);
+    expect(Math.abs(now.color[0][1] - now.group[1])).toBeLessThan(0.02);
+    expect(Math.abs(now.color.at(-1)[0] - now.colorDot[0])).toBeLessThan(0.02);
+    expect(Math.abs(now.color.at(-1)[1] - now.colorDot[1])).toBeLessThan(0.02);
+    expect(Math.abs(now.group[0] - now.colorDot[0])).toBeLessThan(0.6);
+    expect(now.colorDot[1]).toBeGreaterThan(now.group[1] + 100);
+    const column = Math.max(now.group[0], now.colorDot[0]);
+    expect(Math.max(...now.color.map(([x]) => x))).toBeGreaterThan(column + 9.5);
+    expect(Math.min(...now.color.map(([x]) => x))).toBeGreaterThanOrEqual(Math.min(now.group[0], now.colorDot[0]) - 0.01);
+    // The cables stand apart by their rank (the third one 8 pixels further out), and stay clear of the right edge of the lists, where a scroll track of 15 pixels is.
+    expect(Math.max(...now.outline.map(([x]) => x)) - Math.max(...now.color.map(([x]) => x))).toBeGreaterThan(7.5);
+    expect(Math.max(...now.outline.map(([x]) => x))).toBeLessThan(now.lists[0].right - 15 - 2.75);
+    // Metric39 is below the attributes: its cable starts at the bottom edge of that list, in the lane.
+    await expect(page.locator('.helios-mapping-board__cable[data-channel="size"]')).toHaveAttribute('data-source-edge', 'below');
+    expect(Math.abs(now.size[0][1] - (now.lists[0].bottom - 1.5))).toBeLessThan(0.02);
+    expect(now.size[0][0]).toBeGreaterThan(column);
+    expect(now.size[0][0]).toBeLessThan(now.lists[0].right);
+    expect(Math.abs(now.size.at(-1)[1] - now.sizeDot[1])).toBeLessThan(0.02);
+    // Scrolled, Group is above the list: the colour cable starts at the top edge, with its mark.
+    await page.locator('.helios-mapping-board__sources').evaluate((list) => { list.scrollTop = 500; });
+    await expect(page.locator('.helios-mapping-board__cable[data-channel="color"]')).toHaveAttribute('data-source-edge', 'above');
+    now = await read();
+    expect(Math.abs(now.color[0][1] - (now.lists[0].top + 1.5))).toBeLessThan(0.02);
+    expect(now.color[0][0]).toBeGreaterThan(column);
+    expect(now.color[0][0]).toBeLessThan(now.lists[0].right);
+    await expect(page.locator('.helios-mapping-board__cable[data-channel="color"] .helios-mapping-board__cable-continuation')).not.toHaveAttribute('d', '');
+    await page.locator('.helios-mapping-board__sources').evaluate((list) => { list.scrollTop = 0; });
+    await frames(page, 3);
+
+    // Every port that is shown takes a press anywhere on it, also where a cable passes: the cables lie under the ports.
+    const covered = await page.evaluate(() => {
+      const out = [];
+      for (const port of document.querySelectorAll('.helios-mapping-board__socket:not([hidden]) .helios-mapping-board__port')) {
+        const box = port.getBoundingClientRect();
+        const list = port.closest('.helios-mapping-board__list').getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        if (y < list.top + 2 || y > list.bottom - 2) continue;
+        for (const x of [box.left + 2, box.left + box.width / 2, box.right - 2]) {
+          if (!port.contains(document.elementFromPoint(x, y))) out.push(`${port.closest('.helios-mapping-board__socket').dataset.attribute ?? port.closest('.helios-mapping-board__socket').dataset.channel} at ${Math.round(x - box.left)}`);
+        }
+      }
+      return out;
+    });
+    expect(covered).toEqual([]);
+    // The cable from Group to Color passes the port of Score; a press at its right end arms Score.
+    const scorePort = port(src(page, 'Score'));
+    const box = await scorePort.boundingBox();
+    await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2);
+    await expect(scorePort).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    // A cable can still be taken beside the rows: dragged from its middle to another visual, it moves there.
+    now = await read();
+    const grid = await page.locator('.helios-mapping-board__grid').boundingBox();
+    const middle = now.color[Math.floor(now.color.length / 2)];
+    await drag(page, { x: grid.x + middle[0], y: grid.y + middle[1] + 12 }, await centre(dst(page, 'shape')));
+    expect(await connection(page, 'shape')).toBe('Group');
+    expect(await connection(page, 'color')).toBe(null);
+  });
 
   test('edit-board-16, edit-cords-02: listeners, observers and frames live only while the board is in the page', async ({ page }) => {
     await page.addInitScript(() => {

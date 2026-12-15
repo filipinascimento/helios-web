@@ -140,19 +140,26 @@ export function edgeOffset(gutter, rank, count) {
  * Where the end of a cable is: at its connector, or, for a row scrolled out of
  * view, at the edge of the list.
  *
+ * Side by side, the end of a row out of view lies in the gutter, beyond the
+ * inner edge of its list. With the lists stacked there is no gutter: the
+ * cables run down a lane at the right of the connectors of both lists, and
+ * the end lies in that lane, to the right of the connector.
+ *
  * @public
  * @param {{ x: number, y: number }} connector - The centre of the row's connector.
  * @param {{ top: number, bottom: number, left: number, right: number }} list - The box of the row's list.
- * @param {{ fromAttributes: boolean, gutter: number, rank: number, count: number }} options - Which list, the width of the gutter, the cable's rank and the number of channels.
+ * @param {{ fromAttributes: boolean, gutter: number, rank: number, count: number, stacked?: boolean }} options - Which list, the width of the gutter (stacked: of the lane, from the connector to the right edge of the list), the cable's rank, the number of channels, and whether the lists are stacked.
  * @returns {{ x: number, y: number, side?: 'above' | 'below' }}
  */
-export function cableEnd(connector, list, { fromAttributes, gutter, rank, count }) {
+export function cableEnd(connector, list, { fromAttributes, gutter, rank, count, stacked = false }) {
   const side = clippedSide(connector.y, list.top, list.bottom);
   if (!side) return { x: connector.x, y: connector.y };
   const offset = edgeOffset(gutter, rank, count);
+  let x = fromAttributes ? list.right + offset : list.left - offset;
+  if (stacked) x = connector.x + offset;
   return {
     side,
-    x: fromAttributes ? list.right + offset : list.left - offset,
+    x,
     y: side === 'above' ? list.top + 1.5 : list.bottom - 1.5,
   };
 }

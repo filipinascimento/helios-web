@@ -338,7 +338,7 @@ Eight entries above name a dark value that is not a semantic token (the switch f
 | `high-contrast` | dark | `dark` | Solid surfaces, no shadows, borders at 3 to 1 or more, text at 7 to 1 or more. Chosen automatically under `(prefers-contrast: more)` when the theme is `auto`. |
 | `auto` | follows the system | | Resolves to `dark` or `light` from `prefers-color-scheme`, and to `high-contrast` when the system asks for more contrast. Not a set of values. |
 
-Forced colours: under `(forced-colors: active)` the base sheet maps borders and the focus ring to system colours (`CanvasText`, `Highlight`) and removes the glass material. No theme is needed for it.
+Forced colours: under `(forced-colors: active)` the base sheet maps borders and the focus ring to system colours (`CanvasText`, `Highlight`) and removes the glass material. No theme is needed for it. What bounds a control there is in [section 6.3](#63-forced-colours).
 
 ### 6.1 What the light draft changes from the current light theme
 
@@ -377,6 +377,34 @@ Ratios follow the WCAG definition. "Dark, glass" is the glass surface over the d
 | `border` on surface | 1.7 | 1.5 | | 1.3 | | 6.8 | none: a separator is decoration |
 
 Without rule 9 the dark glass at its normal opacity of 0.72 over a white canvas gives 3.7 for `muted`, 4.2 for `accent` and 3.1 for `danger`. That combination is common: a user in the dark theme who sets a white background to prepare a figure.
+
+### 6.3 Forced colours
+
+Under `(forced-colors: active)` the browser draws text, borders and outlines in the colours of the system and removes shadows; the base sheet maps the tokens of the borders and of the focus ring to system colours (`CanvasText`, `Highlight`), fills the surfaces with `Canvas` and removes the glass. The fills, washes and shadows that set a control apart in a theme are gone there, so **every control keeps a boundary**: a line in a system colour around it (theme-14, with no exemption).
+
+A control that draws a box of its own has it already: its border, the border of a part inside it (the track of a switch), or of the box it sits in (a field around its input and its clear button). A button that a theme draws without a box gets its boundary from a `forced-colors: active` rule in the sheet of its component:
+
+1. **An outline, not a border.** The boundary is an outline of 1 pixel in `ButtonBorder`, at the edge of the button or inside it (`outline-offset` of 0 or less). An outline takes no room, so no size changes; and the rule exists only under forced colours, so nothing at all changes outside them.
+2. **The focus ring wins.** The rule is written for the button that is not in focus (`:where(:not(:focus-visible))`). The button in focus has the focus ring instead, `--helios-ui-focus-width` in `Highlight`, as everywhere.
+3. **No two lines run side by side.** The boundaries of two buttons stand 4 pixels apart or more (where two buttons touch, each outline is 2 pixels inside its button), or one line serves both (the outline falls on a border that is already there). A boundary is 3 pixels or more from every other line of the layout: the lines of a row, the border of a table, of a panel or of the rail. A rule that would run between two boxes, 2 pixels from each, is drawn in `Canvas`, with its width kept. One distance is smaller, and kept: the frame of the rail's strip is 2 pixels from the boxes of its buttons, because a box one pixel smaller would leave a pixel under the descenders of the names.
+4. **The text is clear of the line.** The text of a button is 2 pixels or more from its line (3 or more at the two ends of a name). Where it would be closer, the button is wider under forced colours by a padding and the same negative margin: its box grows into the room around it, and its text is where it was. Only the buttons of the rail's strip, which touch each other, get the padding alone: one with a long name ("Open network", "Arrange") is 3 or 4 pixels wider there.
+5. **A picture is bounded by its own shape.** A browser does not force the colours of an SVG, so a control that is drawn by a picture keeps the colours of the picture. Its boundary is the outer shape of the picture, stroked in `ButtonBorder` at 1 pixel or more.
+
+| Control | Boundary under forced colours | Sheet |
+| --- | --- | --- |
+| Navigation rail: the panel buttons, the actions and "Arrange" | an outline with the corners of `radius-control`. In the column it is one pixel inside the button (`outline-offset: -2px`): the boxes are 5 pixels apart, 4 from the border of the rail, and a name is 2 pixels above its line. In the strip, where the buttons touch, it is 2 pixels inside (`-3px`): the boxes are 4 apart; a button has 6 pixels of padding at its two ends; and the rules at the start of "Arrange" and of the status are drawn in `Canvas`. | `HeliosNavigationRail.styles.js` |
+| Navigation rail: the button that folds it | an outline at its edge | the same |
+| Status bar: the save state | its own border, as in every theme. In the strip of the rail, which draws it without one, the outline of the strip's buttons. | the rail's, which removes the border |
+| Data table: the id of a row | an outline at its edge (`-1px`); the button is 3 pixels wider at each side (rule 4), so the line is 2 pixels from the number and 3 from the border of the table and from the lines of the row. In focus the row has the ring, as in every theme. | `HeliosDataTable.styles.js` |
+| Attribute list: the name of an attribute | an outline one pixel inside its edge (`-2px`), 3 pixels from the lines of its row; the button is 3 pixels longer at its end (rule 4), and a long name is cut where it was | `HeliosAttributeList.styles.js` |
+| Inspector grid: the name of an attribute | an outline at its edge (`-1px`), 3 pixels from the lines of its row; the button is 2 pixels longer at its end (rule 4), and a long name is cut where it was | `HeliosInspectorGrid.styles.js` |
+| Document list: the button that opens a document, and the one that manages it | an outline 2 pixels inside the button. The boxes of two rows are 5 pixels apart, and the line between two rows is drawn in `Canvas`. The button that opens has 6 pixels of padding at its two ends, so that its picture is clear of the line. | `HeliosDocumentList.styles.js` |
+| Window: the grip of its corner | an outline around its edge. Its two outer sides fall on the border of the window, which the frame cuts them to: the corner has one line, and the grip adds the two inside. | `HeliosWindow.styles.js` |
+| Dock row: the grips at its ends | an outline 3 pixels inside the grip, where its two lines are, and in their colour: it joins them into one closed shape, 5 pixels wide. | `HeliosRowEnds.styles.js` |
+| Stat list: a value that opens | an outline at its edge; the button is 5 pixels wider at each side (rule 4) | `HeliosStatList.styles.js` |
+| Direction globe: the globe | the outline of the sphere, stroked in `ButtonBorder`, 1.5 units of the picture (1.38 pixels) wide (rule 5; [editors 2](10_editors.md#2-heliosdirectionglobe), edit-globe-14) | `HeliosDirectionGlobe.styles.js` |
+
+The accessibility walk ([16, section 7](16_testing.md)) reads the boundary of every control of the roles that draw a box, over every state of the gallery and every tab of the built-in views: a border on four sides or an outline, of the control, of a part inside it or of the box around it, or, for a control drawn by a picture, a circle, ellipse or rectangle at least half as wide and as high as the control, stroked at 1 pixel or more in a system colour that stands out from the page. Its list of known gaps for forced colours is empty.
 
 ---
 
@@ -628,7 +656,7 @@ src/ui/theme/
 | theme-11 | `ui.surface.configure({ opacity: 2 })` throws a `RangeError`; `{ mode: 'x' }` throws a `TypeError`. | Node test |
 | theme-12 | In touch mode the computed heights are 34 (select), 34 (number field), 36 (row), 36 (tab), 39 (tool). On desktop they are 26, 29, 32, 29, 35. | Browser test in both modes against the gallery |
 | theme-13 | Under `prefers-reduced-motion: reduce` no element of the gallery has a computed transition duration above zero. | Browser test |
-| theme-14 | Under `forced-colors: active` the focus outline and control borders use system colours. | Browser test with forced colours emulation |
+| theme-14 | Under `forced-colors: active` the focus outline and control borders use system colours, and every control that draws a box, or is a button drawn without one, has a boundary in a system colour, with no exemption (section 6.3): a border or an outline, or the stroke of its outer shape for a control drawn by a picture. A button drawn without a box has an outline of 1 pixel in `ButtonBorder` that changes no size, and has no outline outside forced colours; in focus it has the focus ring in `Highlight` instead. No two of those lines run side by side. | Browser tests with forced colours emulation: the walk over the gallery and over the views (`tests/ui-a11y-gallery.spec.js`, `tests/ui-a11y-views.spec.js`), and a test for each control of the table of section 6.3, in the test file of its component |
 | theme-15 | A host rule `.x { --helios-ui-accent: red }` on an ancestor changes the accent, and a host that sets the old `--helios-ui-text` changes text colour. | Computed style |
 | theme-16 | With no explicit theme, switching the system scheme changes both the interface theme and the default of `appearance.background`; a background the user set is kept. | Port of the current auto-theme tests |
 | theme-17 | A session saved with `ui.theme: 'lab'` and loaded where `lab` is not defined uses `auto` and logs one warning. | Browser test |

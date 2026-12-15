@@ -125,4 +125,22 @@ export const documentListStyles = css`
     outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
     outline-offset: -2px;
   }
+  /* Forced colours. The two buttons of a row are drawn without a box: each gets a boundary in a system colour, an
+     outline 2 pixels inside its edge, which changes no size. The boxes of two rows are 5 pixels apart, and the
+     line between the rows, which would lie along both, takes the colour of the page: no two lines run side by
+     side. The button that opens has 6 pixels of padding at its two ends, so that its picture stands clear of the
+     line. The focus ring takes the place of the boundary of the button in focus. */
+  @media (forced-colors: active) {
+    .helios-document-list__row {
+      border-block-start-color: Canvas;
+    }
+    .helios-document-list__open {
+      padding-inline: 6px;
+    }
+    .helios-document-list__open:where(:not(:focus-visible)),
+    .helios-document-list__manage:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -3px;
+    }
+  }
 `;

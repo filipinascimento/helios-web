@@ -10,6 +10,11 @@ export const intervalStyles = css`
     gap: 5px;
     min-inline-size: 0;
     font-variant-numeric: tabular-nums;
+    /* The control asks for its own width (the last rule of the sheet). A container takes no width from its content,
+       so the width it brings to a place that is sized by its content is named: the one it had, two fields of 4em,
+       the two gaps and the least track. */
+    container: helios-interval / inline-size;
+    contain-intrinsic-inline-size: calc(8em + 30px);
   }
   .helios-interval__field {
     --helios-ui-number-width: 100%;
@@ -61,5 +66,24 @@ export const intervalStyles = css`
     .helios-interval__line { background: ButtonText; }
     .helios-interval__fill { background: Highlight; }
     .helios-interval__thumb { border-color: ButtonText; background: ButtonFace; }
+  }
+  /* Too narrow for a track between the fields. The fields take their 4em before the track grows, so a control
+     narrower than 8em + 54px (two fields, two gaps of 5 pixels, and 44 pixels) leaves the track less than two
+     thumbs of the touch size (22 pixels each): the thumbs at the two ends of the range would touch, and in a panel
+     of a page zoomed to 200% they lie on each other. The track then takes a row of its own, as wide as the control,
+     and the fields stand under its two ends. The order of the parts in the document, which is the order of the Tab
+     key, is the same in both layouts. */
+  @container helios-interval (max-width: calc(8em + 53.9px)) {
+    .helios-interval__track {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+    .helios-interval__field {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .helios-interval__field:where(.helios-interval__track ~ *) {
+      grid-column: 3;
+    }
   }
 `;

@@ -364,4 +364,46 @@ export const navigationRailStyles = css`
     flex: none;
     border-inline-start: var(--helios-ui-border-width) solid var(--helios-ui-border);
   }
+  /* Forced colours. A button of the rail is drawn without a box, so each gets a boundary in a system colour: an
+     outline inside its box, which changes no size. In the column it stands one pixel in from the edge of the
+     button: the buttons are 3 pixels apart there, so their boxes are 5 apart, and the name is 2 pixels or more
+     above the line. In the strip the buttons touch, so the line stands 2 pixels in: two buttons show two boxes
+     with 4 pixels between, and not one doubled line; a button there has 6 pixels at its two ends, so that a long
+     name is 3 pixels from the line. The two rules of the strip's foot would lie along those boxes: they take the
+     colour of the page. The save state has no border in the strip (the foot sets its width to 0) and gets the
+     same boundary there. The focus ring takes the place of the boundary of the button in focus. */
+  @media (forced-colors: active) {
+    .helios-navigation-rail__item,
+    .helios-navigation-rail__arrange {
+      border-radius: var(--helios-ui-radius-control);
+    }
+    .helios-navigation-rail__item:where(:not(:focus-visible)),
+    .helios-navigation-rail__arrange:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -2px;
+    }
+    .helios-navigation-rail__item:where([data-orientation="horizontal"] *),
+    .helios-navigation-rail__arrange:where([data-orientation="horizontal"] *) {
+      padding-inline: 6px;
+    }
+    .helios-navigation-rail__item:where([data-orientation="horizontal"] *):where(:not(:focus-visible)),
+    .helios-navigation-rail__arrange:where([data-orientation="horizontal"] *):where(:not(:focus-visible)) {
+      outline-offset: -3px;
+    }
+    .helios-navigation-rail__fold:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -1px;
+    }
+    .helios-navigation-rail__arrange:where([data-orientation="horizontal"] *),
+    .helios-navigation-rail__status:where([data-orientation="horizontal"] *) {
+      border-inline-start-color: Canvas;
+    }
+    .helios-status-bar__save:where(.helios-navigation-rail[data-orientation="horizontal"] *) {
+      border-radius: var(--helios-ui-radius-control);
+    }
+    .helios-status-bar__save:where(.helios-navigation-rail[data-orientation="horizontal"] *):where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -3px;
+    }
+  }
 `;

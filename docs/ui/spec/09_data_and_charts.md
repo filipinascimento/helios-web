@@ -503,6 +503,7 @@ Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ ru
 4. **Incomplete rules** (no text, no category chosen, an inverted range) give `null`, and the view's apply buttons do nothing. **New:** the view disables them instead ([11](11_views_project_and_data.md)).
 5. **A regular expression** that does not compile marks the text field invalid with the error's message. **New**
 6. The builder applies nothing itself. The view passes the rule to the selection or the filter behavior.
+7. **A narrow range.** Where the interval of "Range" puts its track on a row of its own ([03, section 11](03_controls.md#11-heliosinterval): a row narrower than 8em and 54 pixels, as in a panel of a page zoomed to 200%), the histogram stands behind that row, with the box of the track, and the text "Reading range…" has its middle on the middle of the track, in one line or in two, and adds no height. The wrapper asks for its own width with the interval's condition (`@container helios-rule-builder-range`). **New**
 
 ### Checks
 
@@ -515,6 +516,7 @@ Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ ru
 | data-rule-05 | The builder keeps no typed array after reading the extent. | Section 1 source rule; heap growth test |
 | data-rule-06 | The histogram behind the range has the bins of `distribution` for that attribute. | Compare with section 10.2 |
 | data-rule-07 | `tests/mapper-rules.test.js` and `tests/attribute-ranges.test.js` pass unchanged (they test the behaviors, which do not change). | Run them |
+| data-rule-08 | In a builder of 290 pixels the range is one row, 30 pixels high, and the histogram has the box of the interval's track. In a builder of 250 pixels the track has a row of its own and the whole width, the histogram has the box of the track still, and the two fields are under it. The text shown while the range is read has its middle on the middle of the track in both, in one line and in two, and changes the box of the range in neither. | Browser test with measured boxes |
 
 ---
 

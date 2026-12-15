@@ -1,7 +1,7 @@
 // The data table: docs/ui/spec/09_data_and_charts.md, sections 3 and 4.
 // A port of heliosweb-dev/tests/data-table.mjs, with the same meter of what is read from the network.
 import { test, expect } from '@playwright/test';
-import { classicScrollbars, mountCustom, watchPage } from './ui-helpers.js';
+import { classicScrollbars, mountCustom, openGallery, readBoundaries, watchPage } from './ui-helpers.js';
 
 const settle = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
@@ -379,6 +379,45 @@ test.describe('data table', () => {
     expect(await page.getByRole('searchbox').getAttribute('placeholder')).toBe('Find by ID');
     expect(await rows(page).nth(3).locator('.helios-data-table__cell').allTextContents()).toEqual(['3', '0']);
     expect(second[0]).toBe('2');
+    watch.assertClean();
+  });
+});
+
+test.describe('data table under forced colours', () => {
+  test('theme-14: the id of a row has a boundary in ButtonBorder with the number where it was, and the row keeps the focus ring', async ({ page }) => {
+    const watch = watchPage(page);
+    await openGallery(page, { component: 'data-table', state: 'default' });
+    const ids = '.helios-data-table__id';
+    const before = await readBoundaries(page, ids);
+    expect(before.items.length).toBeGreaterThan(3);
+    expect(before.items.every((item) => item.style === 'none')).toBe(true);
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forced = await readBoundaries(page, ids);
+    expect(forced.forced).toBe(true);
+    expect(forced.items.map((item) => [item.style, item.width, item.color, item.offset])).toEqual(forced.items.map(() => ['solid', 1, forced.system.ButtonBorder, -1]));
+    // The button is 3 pixels wider at each side and as high as it was; the number did not move, and is 2 pixels
+    // from the line.
+    forced.items.forEach((item, index) => {
+      const [left, top, width, height] = before.items[index].box;
+      expect(item.box).toEqual([left - 3, top, width + 6, height].map((value) => Math.round(value * 100) / 100));
+      expect(item.text).toEqual(before.items[index].text);
+      expect(item.text[0] - item.box[0]).toBeGreaterThanOrEqual(3);
+    });
+    // The box is clear of the other lines: 3 pixels or more from the lines of its row, above and below, and from
+    // the border of the table, at its start.
+    const clear = await page.evaluate(() => [...document.querySelectorAll('.helios-data-table__id')].map((button) => {
+      const [box, cell] = [button.getBoundingClientRect(), button.closest('td, [role="gridcell"], [role="cell"]').getBoundingClientRect()];
+      const frame = button.closest('.helios-data-table__viewport');
+      const edge = frame.getBoundingClientRect().left + parseFloat(getComputedStyle(frame).borderLeftWidth);
+      return Math.min(box.top - cell.top, cell.bottom - 1 - box.bottom, box.left - edge);
+    }));
+    expect(Math.min(...clear)).toBeGreaterThanOrEqual(3);
+    // In focus the id draws nothing itself: its row has the ring.
+    await page.locator(ids).first().focus();
+    const focused = await readBoundaries(page, `${ids}:focus-visible`);
+    expect(focused.items.map((item) => item.style)).toEqual(['none']);
+    const row = await readBoundaries(page, '.helios-data-table__row:has(:focus-visible)');
+    expect(row.items.map((item) => [item.style, item.width, item.color])).toEqual([['solid', 2, row.system.Highlight]]);
     watch.assertClean();
   });
 });

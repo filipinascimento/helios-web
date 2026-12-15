@@ -1,7 +1,7 @@
 // The window and the window manager: docs/ui/spec/06_windows_and_overlays.md, sections 1 and 2.
 // The fitting rules are ported from heliosweb-dev/tests/float-fit.mjs.
 import { test, expect } from '@playwright/test';
-import { mountCustom, watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, mountCustom, openGallery, watchPage } from './ui-helpers.js';
 
 const GAP = 8;
 const LEAST = 160;
@@ -855,5 +855,31 @@ test.describe('window', () => {
       return Number(getComputedStyle(tip).zIndex) > Number(getComputedStyle(window.__free.parentNode).zIndex) && tip.parentNode === window.__free.closest('.helios-overlay-layer');
     })).toBe(true);
     await page.evaluate(() => window.__free.close());
+  });
+});
+
+test.describe('window under forced colours', () => {
+  test('theme-14: the grip has a boundary in ButtonBorder; its two outer sides fall on the border of the window, so the corner has one line', async ({ page }) => {
+    await openGallery(page, { component: 'window', state: 'sized' });
+    await expectForcedBoundaries(page, '.helios-window__grip', { offset: 0, least: 2 });
+    const corner = await page.evaluate(() => [...document.querySelectorAll('.helios-window__grip')].filter((grip) => grip.checkVisibility()).map((grip) => {
+      const frame = grip.closest('.helios-window');
+      const style = getComputedStyle(frame);
+      const [inner, outer] = [grip.getBoundingClientRect(), frame.getBoundingClientRect()];
+      return {
+        // The outline is drawn in the pixel outside the grip: that pixel is the border of the frame, which cuts it.
+        // (The border is a line of the frame, which forced colours draw in a system colour as every border.)
+        right: outer.right - inner.right,
+        bottom: outer.bottom - inner.bottom,
+        border: [style.borderRightWidth, style.borderBottomWidth, style.borderRightStyle, style.borderBottomStyle],
+        clips: [style.overflowX, style.overflowY],
+      };
+    }));
+    expect(corner.length).toBeGreaterThanOrEqual(2);
+    for (const one of corner) {
+      expect([one.right, one.bottom]).toEqual([1, 1]);
+      expect(one.border).toEqual(['1px', '1px', 'solid', 'solid']);
+      expect(one.clips).toEqual(['hidden', 'hidden']);
+    }
   });
 });

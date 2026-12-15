@@ -1,7 +1,7 @@
 // The inspector grid with a real Helios instance: docs/ui/spec/09_data_and_charts.md, section 8
 // (checks data-inspector-01 to -08).
 import { test, expect } from '@playwright/test';
-import { watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, openGallery, watchPage } from './ui-helpers.js';
 
 const frames = (page, count = 3) => page.evaluate(async (count) => {
   for (let index = 0; index < count; index += 1) await new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -406,5 +406,29 @@ test.describe('HeliosInspectorGrid', () => {
     expect(await value(page, 0, 'Sample count')).toBe(12);
     expect(await value(page, 2, 'Sample count')).toBe(4);
     watch.assertClean();
+  });
+});
+
+test.describe('inspector grid under forced colours', () => {
+  test('theme-14: the name of an attribute has a boundary in ButtonBorder, with room after the name, and the focus ring takes its place', async ({ page }) => {
+    await openGallery(page, { component: 'inspector-grid', state: 'default' });
+    const { before, forced } = await expectForcedBoundaries(page, '.helios-inspector-grid__name', { offset: -1, sameBox: false, least: 5 });
+    forced.items.forEach((item, index) => {
+      const [left, top, width, height] = before.items[index].box;
+      expect(item.box).toEqual([left, top, width + 2, height].map((value) => Math.round(value * 100) / 100));
+      expect(item.text).toEqual(before.items[index].text);
+      expect(item.box[0] + item.box[2] - (item.text[0] + item.text[1])).toBeGreaterThanOrEqual(3.99);
+    });
+    // A long name is cut where it was: the button ends 2 pixels into the padding of its cell, not further.
+    const widest = await page.evaluate(async () => {
+      const name = document.querySelector('.helios-inspector-grid__name');
+      const cell = name.closest('td');
+      name.append(' with a name that is far too long for the column it is shown in');
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      const [box, around] = [name.getBoundingClientRect(), cell.getBoundingClientRect()];
+      return { end: around.right - box.right, padding: parseFloat(getComputedStyle(cell).paddingInlineEnd), cut: name.scrollWidth > name.clientWidth };
+    });
+    expect(widest.cut).toBe(true);
+    expect(widest.end).toBeCloseTo(widest.padding - 2, 1);
   });
 });

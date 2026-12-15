@@ -236,7 +236,7 @@ export function createAxisGlobe(diagram, id) {
   ]);
   const shell = svg('circle', { cx: 50, cy: 50, r: 33, fill: glass, class: 'helios-direction-globe__glass' });
   const grid = createContours(svg, 33);
-  const rim = svg('circle', { cx: 50, cy: 50, r: 33, fill: 'none', stroke: edge, 'stroke-width': 0.9 });
+  const rim = svg('circle', { cx: 50, cy: 50, r: 33, fill: 'none', stroke: edge, 'stroke-width': 0.9, class: 'helios-direction-globe__edge' });
   const axle = svg('path', { id: `${id}-axle`, fill: metal });
   const clip = svg('clipPath', { id: `${id}-glass-clip` });
   clip.append(svg('circle', { cx: 50, cy: 50, r: 33 }));

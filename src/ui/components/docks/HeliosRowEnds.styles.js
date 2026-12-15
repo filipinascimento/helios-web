@@ -70,4 +70,17 @@ export const rowEndsStyles = css`
     border-inline: 1px solid currentColor;
     pointer-events: none;
   }
+  /* Forced colours. The grip is drawn without a box: it gets a boundary in a system colour, an outline, which
+     changes no size. The outline stands 3 pixels inside the edge of the grip, where the two lines of the grip are:
+     it joins them into one closed shape, and no line runs beside another or beside the border of a dock. The
+     focus ring takes its place in focus, around the two lines. */
+  @media (forced-colors: active) {
+    .helios-row-ends__grip:where(:not(:focus-visible)) {
+      outline: 1px solid ButtonBorder;
+      outline-offset: -4px;
+    }
+    .helios-row-ends__lines {
+      border-inline-color: ButtonBorder;
+    }
+  }
 `;

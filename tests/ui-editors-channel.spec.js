@@ -1,5 +1,5 @@
 // The channel editor and the assignment table with a real Helios instance:
-// docs/ui/spec/10_editors.md, sections 6 and 7 (checks edit-channel-01 to -10
+// docs/ui/spec/10_editors.md, sections 6 and 7 (checks edit-channel-01 to -10 and -12
 // and edit-assign-03 to -05). Ports of tests/mappers-panel-scale-apply.spec.js,
 // tests/mappers-panel-edge-node-passthrough-endpoints.spec.js and
 // tests/mappers-panel-network-replaced.spec.js.
@@ -609,6 +609,51 @@ test.describe('HeliosChannelEditor distributions', () => {
     await expect.poll(backdrop).toEqual({ hidden: true, count: 12 });
     await expect(editor.locator('.helios-channel-editor__backdrop')).toBeHidden();
     expect(await page.evaluate(() => window.__row === document.querySelector('#editor .helios-channel-editor__domain') && window.__row.isConnected)).toBe(true);
+    watch.assertClean();
+  });
+
+  test('edit-channel-12: where the interval of the data domain puts its track on a row of its own, the histogram stands behind that row', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page);
+    await show(page, 'node', 'size', { type: 'linear', attributes: 'score', domain: [0, 1], range: [1, 20], transformType: 'linear', transformPower: 1 });
+    await expect(editor.locator('.helios-channel-editor__backdrop')).toBeVisible();
+    const read = () => page.evaluate(() => {
+      const box = (element) => { const r = element.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((value) => Math.round(value * 100) / 100); };
+      const domain = document.querySelector('#editor .helios-channel-editor__domain');
+      const interval = domain.querySelector('.helios-interval');
+      return {
+        domain: box(domain),
+        interval: box(interval),
+        track: box(interval.querySelector('.helios-interval__track')),
+        backdrop: box(domain.querySelector('.helios-channel-editor__backdrop')),
+        plot: box(domain.querySelector('.helios-histogram__plot')),
+        line: box(interval.querySelector('.helios-interval__line')),
+        fields: [...interval.querySelectorAll('.helios-interval__field')].map(box),
+        em: parseFloat(getComputedStyle(interval).fontSize),
+      };
+    });
+    // Wide (the editor is 340 pixels): one row, and the histogram has the box of the track.
+    const wide = await read();
+    expect(wide.interval[2]).toBeGreaterThanOrEqual(8 * wide.em + 54);
+    expect(wide.interval).toEqual(wide.domain);
+    expect(wide.backdrop).toEqual(wide.track);
+    expect(wide.fields[0][1]).toBeLessThan(wide.track[1] + wide.track[3]);
+    // Its bars span the line of the track: the plot is half a thumb in from each end, as the line is.
+    expect([wide.plot[0], wide.plot[2]]).toEqual([wide.line[0], wide.line[2]]);
+
+    // Narrow: the track has the first row and the whole width, and the histogram is still exactly behind it.
+    await page.evaluate(() => { document.getElementById('editor').closest('div').style.inlineSize = '210px'; });
+    await frames(page, 3);
+    const narrow = await read();
+    expect(narrow.interval[2]).toBeLessThan(8 * narrow.em + 54);
+    expect(narrow.interval).toEqual(narrow.domain);
+    expect(narrow.track[2]).toBe(narrow.interval[2]);
+    expect(narrow.track[1]).toBe(narrow.interval[1]);
+    expect(narrow.backdrop).toEqual(narrow.track);
+    expect([narrow.plot[0], narrow.plot[2]]).toEqual([narrow.line[0], narrow.line[2]]);
+    // The fields are under the track and the histogram, not over them.
+    for (const field of narrow.fields) expect(field[1]).toBeGreaterThanOrEqual(narrow.backdrop[1] + narrow.backdrop[3]);
+    expect(narrow.domain[3]).toBe(narrow.fields[0][1] + narrow.fields[0][3] - narrow.domain[1]);
     watch.assertClean();
   });
 });

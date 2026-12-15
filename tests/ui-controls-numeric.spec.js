@@ -801,6 +801,112 @@ test.describe('controls: interval', () => {
     expect(order).toEqual(['Minimum', 'Minimum slider', 'Maximum slider', 'Maximum']);
   });
 
+  test('controls-interval-08: narrower than 8em and 54 pixels the track takes a row of its own, with the fields under its two ends; the order and the names stay', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el(lib.HeliosInterval, { label: 'Degree', min: 0, max: 12, step: 1, value: [0, 12] }), { width: 280, size: 'touch' });
+    const layout = () => page.evaluate(() => {
+      const host = window.__ui.element;
+      const box = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      return {
+        host: box(host),
+        em: parseFloat(getComputedStyle(host).fontSize),
+        order: [...host.querySelectorAll('.helios-interval__field, .helios-interval__track')].map((part) => (part.classList.contains('helios-interval__track') ? 'track' : 'field')),
+        track: box(host.querySelector('.helios-interval__track')),
+        fields: [...host.querySelectorAll('.helios-interval__field')].map(box),
+        thumbs: [...host.querySelectorAll('.helios-interval__thumb')].map(box),
+        names: [...host.querySelectorAll('input, [role="slider"]')].map((element) => element.getAttribute('aria-label')),
+      };
+    });
+    const resize = async (width, font = '') => {
+      await page.evaluate(([width, font]) => {
+        window.__ui.element.parentElement.style.inlineSize = `${width}px`;
+        window.__ui.element.style.fontSize = font;
+      }, [width, font]);
+      return layout();
+    };
+    // The stops of the Tab key, from the first field.
+    const stops = async () => {
+      await page.getByRole('spinbutton', { name: 'Minimum', exact: true }).focus();
+      const order = [await page.evaluate(() => document.activeElement.getAttribute('aria-label'))];
+      for (let stop = 0; stop < 3; stop += 1) {
+        await page.keyboard.press('Tab');
+        order.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label')));
+      }
+      return order;
+    };
+    const names = ['Minimum', 'Minimum slider', 'Maximum slider', 'Maximum'];
+
+    // Wide: one row, the track between the fields.
+    const wide = await layout();
+    expect(wide.em).toBe(13);
+    expect(wide.host.height).toBe(36);
+    expect(wide.fields[0].right).toBeLessThanOrEqual(wide.track.left);
+    expect(wide.track.right).toBeLessThanOrEqual(wide.fields[1].left);
+    expect(wide.order).toEqual(['field', 'track', 'field']);
+    expect(wide.names).toEqual(names);
+    expect(await stops()).toEqual(names);
+
+    // 125 pixels: the interval of the Mapping panel in a page of 1280 pixels zoomed to 200%. The track has the
+    // first row and the whole width; the fields stand under its two ends, on one row.
+    const narrow = await resize(125);
+    expect(narrow.host.width).toBe(125);
+    expect([narrow.track.left, narrow.track.right, narrow.track.top]).toEqual([narrow.host.left, narrow.host.right, narrow.host.top]);
+    expect(narrow.track.height).toBe(36);
+    expect(narrow.fields[0].top).toBe(narrow.track.bottom + 5);
+    expect(narrow.fields[1].top).toBe(narrow.fields[0].top);
+    expect(narrow.fields[0].left).toBe(narrow.host.left);
+    expect(narrow.fields[1].right).toBe(narrow.host.right);
+    expect(narrow.fields[0].right).toBeLessThan(narrow.fields[1].left);
+    expect(narrow.host.height).toBe(36 + 5 + narrow.fields[0].height);
+    // The two thumbs of the touch size, at the two ends of the range, are apart by more than their width.
+    expect(narrow.thumbs.map((thumb) => thumb.width)).toEqual([22, 22]);
+    expect(narrow.thumbs[1].left - narrow.thumbs[0].right).toBeGreaterThan(22);
+    // The parts are in the same order in the document, have the same names, and the Tab key meets them in that order.
+    expect(narrow.order).toEqual(wide.order);
+    expect(narrow.names).toEqual(names);
+    expect(await stops()).toEqual(names);
+    // The thumbs work there: the keys of a slider, and a press on the track beside the fill.
+    await page.getByRole('slider', { name: 'Minimum slider' }).focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await value(page)).toEqual([1, 12]);
+    await page.evaluate(async () => {
+      window.__ui.element.value = [4, 8];
+      await window.__ui.element.updateComplete;
+    });
+    const line = await rect(page, '.helios-interval__line');
+    await page.mouse.click(line.left + line.width * 0.92, line.y);
+    expect(await value(page)).toEqual([4, 11]);
+    await page.evaluate(async () => {
+      window.__ui.element.value = [0, 12];
+      await window.__ui.element.updateComplete;
+    });
+
+    // The width where it changes: the fields at 4em each, the two gaps, and two thumbs of the touch size (44 pixels).
+    const under = await resize(8 * 13 + 53);
+    expect(under.track.width).toBe(157);
+    expect(under.fields[0].top).toBeGreaterThan(under.track.bottom);
+    const at = await resize(8 * 13 + 54);
+    expect(at.host.height).toBe(36);
+    expect(at.track.width).toBe(44);
+    expect(at.fields.map((field) => field.width)).toEqual([52, 52]);
+    // It follows the size of the text, as the fields do: at 16 pixels the same 170 pixels are too narrow.
+    expect((await resize(170)).host.height).toBe(36);
+    const larger = await resize(170, '16px');
+    expect(larger.em).toBe(16);
+    expect(larger.track.width).toBe(170);
+    expect(larger.fields[0].top).toBeGreaterThan(larger.track.bottom);
+    // A container takes no width from its content: in a place sized by its content the control brings the width
+    // it names, the one it had there (two fields of 4em, the two gaps and the least track of 20 pixels). That is
+    // too narrow for a track between the fields, so the track has its own row.
+    await page.evaluate(() => {
+      window.__ui.element.style.fontSize = '';
+      window.__ui.element.parentElement.style.inlineSize = 'max-content';
+    });
+    const own = await layout();
+    expect(own.host.width).toBe(8 * 13 + 30);
+    expect(own.track.width).toBe(8 * 13 + 30);
+    expect(own.fields[0].top).toBeGreaterThan(own.track.bottom);
+  });
+
   test('each thumb takes the keys of a slider, and each field commits the pair', async ({ page }) => {
     await openGallery(page, { component: 'interval', state: 'default' });
     await record(page);

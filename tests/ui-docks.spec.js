@@ -1,6 +1,6 @@
 // Docks, rows, dividers and row ends: docs/ui/spec/07_docks_and_arrangement.md, sections 1 to 6.
 import { test, expect } from '@playwright/test';
-import { watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, openGallery, watchPage } from './ui-helpers.js';
 import { boxes, frames, mountWorkspace, panelOf, resizeBox } from './ui-docks-helpers.js';
 
 const near = (actual, expected, tolerance = 1) => expect(Math.abs(actual - expected), `${actual} is near ${expected}`).toBeLessThanOrEqual(tolerance);
@@ -895,3 +895,21 @@ test.describe('the layout mode and panels a host places', () => {
   });
 });
 
+test.describe('row ends under forced colours', () => {
+  test('theme-14: the grip of a row has a boundary in ButtonBorder that joins its two lines into one closed shape', async ({ page }) => {
+    await openGallery(page, { component: 'dock-row', state: 'corners' });
+    const { forced } = await expectForcedBoundaries(page, '.helios-row-ends__grip', { offset: -4, least: 2 });
+    // The outline is drawn in the fourth pixel from each side of the grip: where its two lines are, and in their colour.
+    const lines = await page.evaluate(() => [...document.querySelectorAll('.helios-row-ends__grip')].filter((grip) => grip.checkVisibility()).map((grip) => {
+      const [outer, inner] = [grip.getBoundingClientRect(), grip.querySelector('.helios-row-ends__lines').getBoundingClientRect()];
+      const style = getComputedStyle(grip.querySelector('.helios-row-ends__lines'));
+      return { left: inner.left - outer.left, right: outer.right - inner.right, top: inner.top - outer.top, bottom: outer.bottom - inner.bottom, width: style.borderLeftWidth, colors: [style.borderLeftColor, style.borderRightColor] };
+    }));
+    for (const one of lines) {
+      expect([one.left, one.right, one.width]).toEqual([3, 3, '1px']);
+      expect(one.colors).toEqual([forced.system.ButtonBorder, forced.system.ButtonBorder]);
+      // The lines lie inside the shape, which is longer than they are.
+      expect(Math.min(one.top, one.bottom)).toBeGreaterThanOrEqual(4);
+    }
+  });
+});

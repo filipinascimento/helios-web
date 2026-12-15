@@ -65,6 +65,85 @@ export async function openGallery(page, params = {}) {
 }
 
 /**
+ * What bounds every element that matches `selector` and is shown: its outline, its box, and where its text starts
+ * and ends, with the system colours of the page to compare a colour with. For the tests of theme-14 (forced
+ * colours), which read it before and after `page.emulateMedia({ forcedColors: 'active' })`.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector
+ * @returns {Promise<{ forced: boolean, system: Record<'ButtonBorder' | 'Highlight' | 'Canvas' | 'CanvasText', string>, items: Array<{ style: string, width: number, color: string, offset: number, box: number[], text: number[] | null }> }>}
+ *   `box`: left, top, width, height; `text`: left and width of the text, or `null` for an element without text.
+ */
+export function readBoundaries(page, selector) {
+  return page.evaluate((selector) => {
+    const found = [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility());
+    // A system colour depends on the colour scheme of the element that uses it: the probe stands beside the first match.
+    const probe = document.createElement('span');
+    probe.style.position = 'absolute';
+    (found[0]?.parentElement ?? document.body).append(probe);
+    const system = {};
+    for (const name of ['ButtonBorder', 'Highlight', 'Canvas', 'CanvasText']) {
+      probe.style.color = name;
+      system[name] = getComputedStyle(probe).color;
+    }
+    probe.remove();
+    const round = (value) => Math.round(value * 100) / 100;
+    const items = found.map((element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = element.textContent.trim() ? range.getBoundingClientRect() : null;
+      return {
+        style: style.outlineStyle,
+        width: parseFloat(style.outlineWidth),
+        color: style.outlineColor,
+        offset: parseFloat(style.outlineOffset),
+        box: [box.left, box.top, box.width, box.height].map(round),
+        text: text ? [text.left, text.width].map(round) : null,
+      };
+    });
+    return { forced: matchMedia('(forced-colors: active)').matches, system, items };
+  }, selector);
+}
+
+/**
+ * theme-14 for controls that are drawn without a box. Without forced colours none of the elements that match
+ * has an outline. Under forced colours each has one of 1 pixel in `ButtonBorder` at `offset`; with `sameBox` no
+ * box changed. Then the element `focus` names is focused: it has the focus ring (2 pixels, `Highlight`) and the
+ * others keep their boundary.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector
+ * @param {{ offset: number, sameBox?: boolean, focus?: string | null, least?: number }} options
+ *   `least`: the least number of elements that must match.
+ * @returns {Promise<{ before: Awaited<ReturnType<typeof readBoundaries>>, forced: Awaited<ReturnType<typeof readBoundaries>> }>}
+ */
+export async function expectForcedBoundaries(page, selector, { offset, sameBox = true, focus = selector, least = 1 }) {
+  const before = await readBoundaries(page, selector);
+  expect(before.forced).toBe(false);
+  expect(before.items.length).toBeGreaterThanOrEqual(least);
+  expect(before.items.map((item) => item.style), 'no outline without forced colours').toEqual(before.items.map(() => 'none'));
+  await page.emulateMedia({ forcedColors: 'active' });
+  const forced = await readBoundaries(page, selector);
+  expect(forced.forced).toBe(true);
+  expect(forced.items.length).toBe(before.items.length);
+  expect(forced.system.ButtonBorder).not.toBe(forced.system.Canvas);
+  expect(forced.items.map((item) => [item.style, item.width, item.color, item.offset]))
+    .toEqual(forced.items.map(() => ['solid', 1, forced.system.ButtonBorder, offset]));
+  if (sameBox) expect(forced.items.map((item) => item.box)).toEqual(before.items.map((item) => item.box));
+  if (focus) {
+    await page.locator(focus).first().focus();
+    const ring = await readBoundaries(page, `:is(${focus}):focus-visible`);
+    expect(ring.items.map((item) => [item.style, item.width, item.color])).toEqual([['solid', 2, ring.system.Highlight]]);
+    expect(ring.system.Highlight).not.toBe(ring.system.Canvas);
+    const rest = await readBoundaries(page, `:is(${selector}):not(:focus-visible)`);
+    expect(rest.items.length).toBe(forced.items.length - 1);
+    expect(rest.items.every((item) => item.style === 'solid' && item.width === 1 && item.color === rest.system.ButtonBorder)).toBe(true);
+    await page.evaluate(() => document.activeElement?.blur());
+  }
+  return { before, forced };
+}
+
+/**
  * Opens the gallery fixture and mounts an element that is built in the page,
  * inside a new scope with its own settings store. `build` runs in the page
  * and gets `{ lib, el, scope, settings }`; it returns the element, which is

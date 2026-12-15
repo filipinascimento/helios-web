@@ -16,16 +16,9 @@ const KNOWN_GAPS = Object.freeze({
   keyboard: [
   ],
   zoom: [
-    'mapping/edges | helios-mapping-board > button.helios-mapping-board__body | clipped at 200% (text cut)',
-    'mapping/labels | helios-mapping-board > button.helios-mapping-board__body | clipped at 200% (text cut)',
-    'mapping/nodes | helios-interval > span.helios-interval__thumb + helios-interval > span.helios-interval__thumb | overlaps at 200%',
-    'mapping/nodes | helios-mapping-board > button.helios-mapping-board__body | clipped at 200% (text cut)',
     'mapping/nodes | helios-palette-picker > button.helios-palette-picker__trigger | clipped at 200% (text cut)',
   ],
   forced: [
-    'data/edges | helios-data-table > button.helios-data-table__id | no boundary in forced colours',
-    'data/network | helios-stat-list > button.helios-stat-list__action | no boundary in forced colours',
-    'data/nodes | helios-data-table > button.helios-data-table__id | no boundary in forced colours',
   ],
   motion: [
   ],

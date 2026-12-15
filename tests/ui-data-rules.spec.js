@@ -1,5 +1,5 @@
 // HeliosRuleBuilder with a real Helios instance: docs/ui/spec/09_data_and_charts.md, section 9
-// (checks data-rule-01 to -06; the pure parts are in ui-data-rules.test.js).
+// (checks data-rule-01 to -06 and -08; the pure parts are in ui-data-rules.test.js).
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -334,6 +334,77 @@ test.describe('HeliosRuleBuilder', () => {
       await builder.updateComplete;
     });
     expect(await page.evaluate(() => document.querySelector('#select .helios-rule-builder__backdrop').hidden)).toBe(true);
+    watch.assertClean();
+  });
+
+  test('data-rule-08: where the interval of the range puts its track on a row of its own, the histogram and the reading stand on that row', async ({ page }) => {
+    const watch = watchPage(page);
+    await setup(page);
+    await mount(page, 'select', { scope: 'node', keyPrefix: 'selection.node.rule' });
+    await expect(page.locator('#select .helios-rule-builder__backdrop')).toBeVisible();
+    // The scope is no box: the builder gets the width of a panel from a box around the scope.
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.id = 'select-box';
+      document.body.append(box);
+      box.append(document.getElementById('select-scope'));
+    });
+    const resize = async (width) => {
+      await page.evaluate((width) => { document.getElementById('select-box').style.inlineSize = `${width}px`; }, width);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+    // `reading`: with the reading shown as it is while the range is read, in one line or in two.
+    const read = (reading = null) => page.evaluate((reading) => {
+      const box = (element) => { const r = element.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((value) => Math.round(value * 100) / 100); };
+      const range = document.querySelector('#select .helios-rule-builder__range');
+      const interval = range.querySelector('.helios-interval');
+      const status = range.querySelector('.helios-rule-builder__reading');
+      const [hidden, text] = [status.hidden, status.textContent];
+      if (reading) {
+        status.hidden = false;
+        status.textContent = reading;
+      }
+      const out = {
+        range: box(range),
+        interval: box(interval),
+        track: box(interval.querySelector('.helios-interval__track')),
+        backdrop: box(range.querySelector('.helios-rule-builder__backdrop')),
+        reading: box(status),
+        fields: [...interval.querySelectorAll('.helios-interval__field')].map(box),
+        em: parseFloat(getComputedStyle(interval).fontSize),
+      };
+      status.hidden = hidden;
+      status.textContent = text;
+      return out;
+    }, reading);
+    const centre = (box) => [box[0] + box[2] / 2, box[1] + box[3] / 2];
+    const centred = (layout) => {
+      expect(Math.abs(centre(layout.reading)[0] - centre(layout.track)[0])).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(centre(layout.reading)[1] - centre(layout.track)[1])).toBeLessThanOrEqual(0.5);
+    };
+    // Wide (a builder of 290 pixels): one row; the histogram has the box of the track and the reading is at its middle.
+    await resize(290);
+    const wide = await read();
+    expect(wide.interval[2]).toBeGreaterThanOrEqual(8 * wide.em + 54);
+    expect(wide.range[3]).toBe(30);
+    expect(wide.backdrop).toEqual(wide.track);
+    centred(await read('Reading…'));
+    // Narrow: the track has the first row and the whole width; the histogram is still exactly behind it.
+    await resize(250);
+    const narrow = await read();
+    expect(narrow.interval[2]).toBeLessThan(8 * narrow.em + 54);
+    expect(narrow.interval).toEqual(narrow.range);
+    expect([narrow.track[0], narrow.track[1], narrow.track[2]]).toEqual([narrow.interval[0], narrow.interval[1], narrow.interval[2]]);
+    expect(narrow.backdrop).toEqual(narrow.track);
+    for (const field of narrow.fields) expect(field[1]).toBeGreaterThanOrEqual(narrow.track[1] + narrow.track[3]);
+    // The reading has its middle on the middle of the track, in one line and in two, and adds no height.
+    const oneLine = await read('Reading range…');
+    centred(oneLine);
+    expect(oneLine.range).toEqual(narrow.range);
+    const twoLines = await read('Reading the range of the attribute…');
+    expect(twoLines.reading[3]).toBeGreaterThan(oneLine.reading[3] * 1.5);
+    centred(twoLines);
+    expect(twoLines.range).toEqual(narrow.range);
     watch.assertClean();
   });
 });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { frames, mountWorkspace, resizeBox } from './ui-docks-helpers.js';
-import { mountCustom, watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, mountCustom, openGallery, readBoundaries, watchPage } from './ui-helpers.js';
 
 // The navigation rail (08, section 6): the launcher of panels at the start edge of a workspace.
 
@@ -947,6 +947,83 @@ test.describe('navigation rail over a real graph', () => {
     const watch = watchPage(page);
     await open(page);
     expect(await page.evaluate(() => [window.__ui.ui.navigationRail, document.querySelectorAll('helios-navigation-rail').length, window.__ui.ui.insets.left])).toEqual([null, 0, 0]);
+    watch.assertClean();
+  });
+});
+
+// The buttons of the rail are drawn without a box: under forced colours each has a boundary (02, section 6.3).
+test.describe('navigation rail under forced colours', () => {
+  const buttons = '.helios-navigation-rail__item, .helios-navigation-rail__arrange';
+  // The clear distance between the lines of two boxes that follow each other, along `axis` (0: x, 1: y).
+  const distances = (items, axis) => {
+    const sorted = [...items].sort((a, b) => a.box[axis] - b.box[axis]);
+    return sorted.slice(1).map((item, index) => {
+      const previous = sorted[index];
+      const inset = (one) => -one.offset - one.width;
+      return Math.round(((item.box[axis] + inset(item)) - (previous.box[axis] + previous.box[axis + 2] - inset(previous))) * 100) / 100;
+    });
+  };
+
+  // How far the text of each button is from the inner edge of its line, at its two ends.
+  const textRoom = (items) => items.filter((item) => item.text).map((item) => {
+    const inset = -item.offset;
+    return Math.min(item.text[0] - (item.box[0] + inset), item.box[0] + item.box[2] - inset - (item.text[0] + item.text[1]));
+  });
+
+  test('theme-14: in the column every button of the rail has a boundary in ButtonBorder, one pixel inside its box, and the focus ring takes its place', async ({ page }) => {
+    const watch = watchPage(page);
+    await openGallery(page, { component: 'navigation-rail', state: 'default' });
+    const { forced } = await expectForcedBoundaries(page, buttons, { offset: -2, least: 9, focus: '.helios-navigation-rail__item' });
+    // Two buttons, one above the other, show two boxes with room between: no line runs along another.
+    expect(Math.min(...distances(forced.items, 1))).toBeGreaterThanOrEqual(5);
+    // The name stands at the foot of its button: its line is 2 pixels or more above the boundary.
+    const room = await page.evaluate(() => [...document.querySelectorAll('.helios-navigation-rail__item-label, .helios-navigation-rail__arrange-label')]
+      .filter((label) => label.checkVisibility())
+      .map((label) => {
+        const button = label.closest('button');
+        const inset = -parseFloat(getComputedStyle(button).outlineOffset);
+        return Math.round((button.getBoundingClientRect().bottom - inset - label.getBoundingClientRect().bottom) * 100) / 100;
+      }));
+    expect(room.length).toBe(forced.items.length);
+    expect(Math.min(...room)).toBeGreaterThanOrEqual(2);
+    await page.emulateMedia({ forcedColors: 'none' });
+    await expectForcedBoundaries(page, '.helios-navigation-rail__fold', { offset: -1 });
+    watch.assertClean();
+  });
+
+  test('theme-14: in the strip the buttons touch and their boxes do not; the save state has the same boundary, and the two rules of the foot are not drawn', async ({ page }) => {
+    const watch = watchPage(page);
+    await openGallery(page, { component: 'navigation-rail', state: 'strip' });
+    const strip = `${buttons}, .helios-status-bar__save`;
+    const rules = () => page.evaluate(() => ['.helios-navigation-rail__arrange', '.helios-navigation-rail__status'].map((selector) => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return [style.borderInlineStartWidth, style.borderInlineStartColor];
+    }));
+    const plain = await rules();
+    const { before, forced } = await expectForcedBoundaries(page, strip, { offset: -3, sameBox: false, least: 4, focus: '.helios-status-bar__save' });
+    // A button has 6 pixels at its two ends there, so a long name is 3 pixels from the line. A button with a short
+    // name has its least width, and is as wide as it was; none changed its height.
+    expect(Math.min(...textRoom(forced.items))).toBeGreaterThanOrEqual(3);
+    const wider = forced.items.map((item, index) => Math.round((item.box[2] - before.items[index].box[2]) * 100) / 100);
+    expect(Math.min(...wider)).toBe(0);
+    expect(wider.filter((value) => value === 0).length).toBeGreaterThan(4);
+    expect(Math.max(...wider)).toBeLessThanOrEqual(6);
+    expect(forced.items.map((item) => item.box[3])).toEqual(before.items.map((item) => item.box[3]));
+    // The panel buttons of the strip touch (they have no gap, and those past the edge are scrolled to): their
+    // boxes are 4 pixels apart. Arrange and the save state, at the end, are apart by that or more.
+    const panels = await readBoundaries(page, '.helios-navigation-rail__item');
+    expect(panels.items.length).toBeGreaterThan(4);
+    expect(distances(panels.items, 0)).toEqual(panels.items.slice(1).map(() => 4));
+    const foot = await readBoundaries(page, '.helios-navigation-rail__arrange, .helios-status-bar__save');
+    expect(foot.items.length).toBe(2);
+    expect(Math.min(...distances(foot.items, 0))).toBeGreaterThanOrEqual(4);
+    expect(forced.items.length).toBe(panels.items.length + 2);
+    // The rules at the start of Arrange and of the status would run 2 pixels beside a box: they keep their width
+    // and take the colour of the page.
+    const now = await rules();
+    expect(now.map(([width]) => width)).toEqual(plain.map(([width]) => width));
+    expect(now.map(([, color]) => color)).toEqual([forced.system.Canvas, forced.system.Canvas]);
+    expect(plain.map(([, color]) => color)).not.toContain(forced.system.Canvas);
     watch.assertClean();
   });
 });

@@ -1,7 +1,7 @@
 // The attribute picker and the attribute list over a real network:
 // docs/ui/spec/09_data_and_charts.md, sections 5 to 7 (data-picker-01..03, data-list-01..04, data-attr-04).
 import { test, expect } from '@playwright/test';
-import { watchPage } from './ui-helpers.js';
+import { expectForcedBoundaries, openGallery, watchPage } from './ui-helpers.js';
 
 // A Helios instance whose network has attributes of several types in the three scopes.
 async function engine(page) {
@@ -428,5 +428,37 @@ test.describe('attribute picker and attribute list', () => {
       };
     });
     expect(await page.evaluate(() => window.__ui.left)).toEqual({ picker: false, list: false });
+  });
+});
+
+test.describe('attribute list under forced colours', () => {
+  test('theme-14: the name of an attribute has a boundary in ButtonBorder, with room after the name, and the focus ring takes its place', async ({ page }) => {
+    await openGallery(page, { component: 'attribute-list', state: 'default' });
+    const { before, forced } = await expectForcedBoundaries(page, '.helios-attribute-list__name', { offset: -2, sameBox: false, least: 4 });
+    // The button is 3 pixels longer at its end and starts where it did; the name did not move, and is 3 pixels
+    // from the line, which is one pixel inside the edge.
+    forced.items.forEach((item, index) => {
+      const [left, top, width, height] = before.items[index].box;
+      expect(item.box).toEqual([left, top, width + 3, height].map((value) => Math.round(value * 100) / 100));
+      expect(item.text).toEqual(before.items[index].text);
+      expect(item.box[0] + item.box[2] - (item.text[0] + item.text[1])).toBeGreaterThanOrEqual(4.99);
+    });
+    // The line is 3 pixels or more from the lines of its row, above and below.
+    const clear = await page.evaluate(() => [...document.querySelectorAll('.helios-attribute-list__name')].map((button) => {
+      const [box, cell] = [button.getBoundingClientRect(), button.closest('td, th').getBoundingClientRect()];
+      return Math.min(box.top - cell.top, cell.bottom - 1 - box.bottom) + 1;
+    }));
+    expect(Math.min(...clear)).toBeGreaterThanOrEqual(3);
+    // A long name is cut where it was: the button ends 3 pixels into the padding of its cell, not further.
+    const widest = await page.evaluate(async () => {
+      const name = document.querySelector('.helios-attribute-list__name');
+      const cell = name.closest('td, th');
+      name.append(' with a name that is far too long for the column it is shown in');
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      const [box, around] = [name.getBoundingClientRect(), cell.getBoundingClientRect()];
+      return { end: around.right - box.right, padding: parseFloat(getComputedStyle(cell).paddingInlineEnd), cut: name.scrollWidth > name.clientWidth };
+    });
+    expect(widest.cut).toBe(true);
+    expect(widest.end).toBeCloseTo(widest.padding - 3, 1);
   });
 });

@@ -47,6 +47,7 @@ const GRAVITY = 1600;
  * @property {string | null} [color] - A CSS colour for the cord (it sets `--helios-ui-cable-color` on the cord); `null` inherits it.
  * @property {{ x: number, y: number } | null} [tip] - Where a loose end is: a plug is drawn there.
  * @property {boolean} [loose] - A cable being pulled.
+ * @property {boolean} [sideways] - The lists of the board are stacked: the cord hangs to the right, into the lane beside the connectors, instead of down.
  */
 
 /**
@@ -57,13 +58,20 @@ const GRAVITY = 1600;
  * The sag of a cord at rest: `min(17, 5 + 0.1 × horizontal distance + 2 × rank)`
  * pixels, upward (negative) for a cord whose two ends are both below the lists.
  *
+ * A cord between stacked lists hangs sideways, into the lane at the right of
+ * the connectors: its sag is `min(30, 10 + 4 × rank, 4 + 0.2 × vertical distance)`
+ * pixels to the right, so that the cords stand apart by their rank and a short
+ * one does not loop.
+ *
  * @public
  * @param {CordEnd} a - The attribute end.
  * @param {CordEnd} b - The channel end.
  * @param {number} [rank=0] - The order of the cord among the cables.
- * @returns {number} Pixels; positive hangs down.
+ * @param {boolean} [sideways=false] - The lists are stacked: the cord hangs to the right.
+ * @returns {number} Pixels; positive hangs down, or to the right for a sideways cord.
  */
-export function cordSag(a, b, rank = 0) {
+export function cordSag(a, b, rank = 0, sideways = false) {
+  if (sideways) return Math.min(30, 10 + rank * 4, 4 + Math.abs(b.y - a.y) * 0.2);
   const gravity = a.side === 'below' && b.side === 'below' ? -1 : 1;
   return gravity * Math.min(17, 5 + Math.abs(b.x - a.x) * 0.1 + rank * 2);
 }
@@ -75,13 +83,15 @@ export function cordSag(a, b, rank = 0) {
  * @param {{ x: number, y: number }} a - The first end.
  * @param {{ x: number, y: number }} b - The last end.
  * @param {number} sag - The depth of the parabola at its middle, in pixels.
+ * @param {boolean} [sideways=false] - The sag is along x (to the right when positive), not along y: a cord between stacked lists.
  * @returns {CordPoint[]} `CORD_SEGMENTS + 1` points, each at rest (`oldX`, `oldY` equal to `x`, `y`).
  */
-export function restCurve(a, b, sag) {
+export function restCurve(a, b, sag, sideways = false) {
   return Array.from({ length: CORD_SEGMENTS + 1 }, (_, index) => {
     const t = index / CORD_SEGMENTS;
-    const x = a.x + (b.x - a.x) * t;
-    const y = a.y + (b.y - a.y) * t + 4 * t * (1 - t) * sag;
+    const bend = 4 * t * (1 - t) * sag;
+    const x = a.x + (b.x - a.x) * t + (sideways ? bend : 0);
+    const y = a.y + (b.y - a.y) * t + (sideways ? 0 : bend);
     return { x, y, oldX: x, oldY: y };
   });
 }
@@ -106,9 +116,9 @@ export function segmentLength(points) {
  * direction. The two ends do not move.
  *
  * @public
- * @param {{ points: CordPoint[], length: number, gravity: number }} chain - The points (changed in place), the length of a segment, and `1` or `-1`.
+ * @param {{ points: CordPoint[], length: number, gravity: number, sideways?: boolean }} chain - The points (changed in place), the length of a segment, `1` or `-1`, and whether the pull is to the right (a cord between stacked lists) instead of down.
  */
-export function relaxCord({ points, length, gravity }) {
+export function relaxCord({ points, length, gravity, sideways = false }) {
   const segments = points.length - 1;
   const pull = (gravity * GRAVITY) / (CORD_RATE * CORD_RATE);
   for (let index = 1; index < segments; index += 1) {
@@ -117,8 +127,8 @@ export function relaxCord({ points, length, gravity }) {
     const vy = (point.y - point.oldY) * DAMPING;
     point.oldX = point.x;
     point.oldY = point.y;
-    point.x += vx;
-    point.y += vy + pull;
+    point.x += vx + (sideways ? pull : 0);
+    point.y += vy + (sideways ? 0 : pull);
   }
   for (let pass = 0; pass < PASSES; pass += 1) {
     for (let step = 0; step < segments; step += 1) {
@@ -261,12 +271,14 @@ export class MappingCords {
         chain.plug.setAttribute('cx', String(spec.tip.x));
         chain.plug.setAttribute('cy', String(spec.tip.y));
       }
-      const key = [spec.a.x, spec.a.y, spec.b.x, spec.b.y, spec.a.side, spec.b.side, spec.rank].join();
+      const sideways = Boolean(spec.sideways);
+      const key = [spec.a.x, spec.a.y, spec.b.x, spec.b.y, spec.a.side, spec.b.side, spec.rank, sideways].join();
       if (chain.key === key) continue;
       chain.key = key;
       changed = true;
-      chain.gravity = spec.a.side === 'below' && spec.b.side === 'below' ? -1 : 1;
-      const rest = restCurve(spec.a, spec.b, cordSag(spec.a, spec.b, spec.rank ?? 0));
+      chain.sideways = sideways;
+      chain.gravity = !sideways && spec.a.side === 'below' && spec.b.side === 'below' ? -1 : 1;
+      const rest = restCurve(spec.a, spec.b, cordSag(spec.a, spec.b, spec.rank ?? 0, sideways), sideways);
       chain.length = segmentLength(rest);
       chain.rest = rest;
       if (!chain.points || reduced) {
@@ -346,7 +358,7 @@ export class MappingCords {
     plug.setAttribute('class', `${CORD_CLASS}-plug`);
     plug.setAttribute('r', '3.5');
     group.append(tails, plug);
-    return { group, paths, tails, plug, key: null, points: null, rest: null, length: 0, gravity: 1 };
+    return { group, paths, tails, plug, key: null, points: null, rest: null, length: 0, gravity: 1, sideways: false };
   }
 
   #draw(chain) {
