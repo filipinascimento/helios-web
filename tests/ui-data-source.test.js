@@ -397,6 +397,8 @@ test('a network that elements were removed from: every position has its row, nea
     const left = Array.from(nodes).filter((id) => !gone.has(id));
     const source = new NetworkTableSource(new Instance(network), { columns: [] });
     assert.equal(source.count, left.length);
+    // Building the row order for these gaps can take more than one scan slice.
+    await source.setQuery({});
     const idsAt = (ordinals) => rowsOf(source, ordinals).map((row) => row[1]);
     const all = Array.from({ length: left.length }, (_, index) => index);
     assert.deepEqual(idsAt(all), left);
