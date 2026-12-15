@@ -116,7 +116,7 @@ test.describe('Inspect & select: inspector picking', () => {
     await pick(page, null, -1);
     await expect(heading).toHaveText('Edge 4');
     await page.evaluate(() => window.__ui.helios.behavior.selection.clearSelection());
-    await expect(panel.getByText('Select a node or edge to inspect its attributes.')).toBeVisible();
+    await expect(panel.getByText('No nodes selected.')).toBeVisible();
     watch.assertClean();
   });
 
@@ -139,6 +139,10 @@ test.describe('Inspect & select: inspector picking', () => {
     const watch = watchPage(page);
     const panel = await openInspector(page);
     const toggle = panel.getByRole('switch', { name: 'Edit network' });
+    // The switch comes with an element: with nothing inspected the tab is one line.
+    await expect(panel.getByText('No nodes selected.')).toBeVisible();
+    await expect(toggle).toBeHidden();
+    await page.evaluate(() => window.__ui.helios.behavior.selection.selectNodes([1], { mode: 'replace' }));
     await expect(toggle).toBeVisible();
     expect(await page.evaluate(() => window.__ui.helios.editing())).toBe(false);
     await toggle.click();

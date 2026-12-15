@@ -93,7 +93,7 @@ test.describe('inspect view', () => {
       builtin: true,
       tabRequires: { select: ['selection'] },
     });
-    expect(await groups(page)).toEqual(['grid', 'empty']);
+    expect(await groups(page)).toEqual(['grid']);
     await select(page, [1], [2]);
     await expect.poll(() => groups(page)).toEqual(['scope', 'grid']);
     await tab(panel, 'Selection');
@@ -123,22 +123,24 @@ test.describe('inspect view', () => {
     watch.assertClean();
   });
 
-  test('the Inspector: the empty state browses the tables, the grid follows the selection, Deselect clears it', async ({ page }) => {
+  test('the Inspector: the empty state is one line, the grid follows the selection, Deselect clears it', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openInspect(page);
-    await expect(panel.getByText('Select a node or edge to inspect its attributes.')).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Deselect' })).toBeHidden();
-    await panel.getByRole('button', { name: 'Browse edges' }).click();
-    await expect.poll(() => page.evaluate(() => [window.__shell.isOpen('data'), window.__shell.panel('data')?.tab])).toEqual([true, 'edges']);
-    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect' }));
-    await panel.getByRole('button', { name: 'Browse nodes' }).click();
-    await expect.poll(() => page.evaluate(() => window.__shell.panel('data')?.tab)).toBe('nodes');
-    await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect' }));
+    // Nothing selected: the tab is the line "No nodes selected." and nothing else, no button and no switch.
+    const body = panel.getByRole('tabpanel');
+    const shown = () => body.evaluate((element) => ({
+      text: element.innerText.trim(),
+      controls: [...element.querySelectorAll('button, input, select, [role="switch"], [tabindex="0"]')].filter((control) => control.checkVisibility()).length,
+    }));
+    await expect(panel.getByText('No nodes selected.')).toBeVisible();
+    expect(await shown()).toEqual({ text: 'No nodes selected.', controls: 0 });
     await page.evaluate(() => { window.__grid = window.__shell.panel('inspect').querySelector('.helios-inspector-grid'); });
 
     await select(page, [3]);
     await expect(panel.getByRole('heading', { name: 'Node 3' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Deselect' })).toBeVisible();
+    // "Edit network" comes with the element it makes editable.
+    await expect(panel.getByRole('switch', { name: 'Edit network' })).toBeVisible();
     // Nodes and edges: Nodes or Edges is chosen, and the grid shows that kind; nothing is drawn again.
     await expect(panel.getByRole('radio', { name: 'Edges' })).toBeHidden();
     await select(page, [3, 4], [5]);
@@ -156,7 +158,7 @@ test.describe('inspect view', () => {
     await page.evaluate(() => window.__shell.open('inspect', { tab: 'inspect' }));
     await panel.getByRole('button', { name: 'Deselect' }).click();
     expect(await selected(page)).toEqual({ nodes: [], edges: [] });
-    await expect(panel.getByRole('button', { name: 'Browse nodes' })).toBeVisible();
+    await expect.poll(shown).toEqual({ text: 'No nodes selected.', controls: 0 });
     watch.assertClean();
   });
 

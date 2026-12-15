@@ -452,7 +452,7 @@ Events: `helios-attribute-activate` `{ scope, name }` (the name was pressed; the
 5. **Errors.** A vector with the wrong number of components restores the shown value. An error thrown by the write is shown on the control through the browser's validity message and cleared on the next input; nothing is written to the other elements after the error. **Mockup:** lines 557 to 568. **New:** the write of all elements is one undo step where the network supports it.
 6. **Each value control is named by its attribute** (`aria-label`), since the grid's first column is its visible label.
 7. **The search field** filters rows by name as the user types.
-8. **Empty.** With nothing to inspect the grid shows "Select a node or edge to inspect its attributes." and the slot `empty` (the view puts "Browse nodes" and "Browse edges" there). **Mockup:** lines 470 to 478.
+8. **Empty.** With nothing to inspect the grid shows one line, "No nodes selected." (string `inspector.empty`), and under it the slot `empty`, for a host that wants something there. The Inspect view puts nothing in it. **Mockup:** lines 470 to 478 had a sentence and two buttons, "Browse nodes" and "Browse edges"; they were removed on the owner's word (18_as_built.md).
 9. **Following.** The grid redraws on a selection change, on `editing:changed`, and when an attribute of the inspected elements changes.
 10. **Direction of an edge.** The endpoints are written as "12 to 40" for a directed network and "12 and 40" for an undirected one. **New:** the mockup uses an arrow and a dash; words are read correctly by a screen reader.
 

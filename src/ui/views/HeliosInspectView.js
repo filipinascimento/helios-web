@@ -142,7 +142,7 @@ const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9
  * for a click on the graph (Escape or "Cancel" end it); the sheet comes back
  * with the picked element.
  *
- * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
+ * Group ids: `scope`, `grid` (Inspector); `current`, `match`,
  * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
  * `connected`, `hover` (Interaction styles). Each is drawn by a method of its
  * own, `render<Group>Group(ui, context)`, which a subclass replaces to change
@@ -321,20 +321,19 @@ export class HeliosInspectView extends HeliosView {
   }
 
   /**
-   * The group `grid`: "Edit network" (while `editable` is null), "Pick on
-   * graph" (in the phone layout), the inspector grid, which follows the
-   * selection and the editing state itself (or the view's `editable`) and
-   * shows a picked element, and "Select" and "Deselect" below it. The group
-   * `empty` stands in the grid's empty area.
+   * The group `grid`: "Edit network" (while `editable` is null and the grid
+   * shows an element), "Pick on graph" (in the phone layout), the inspector
+   * grid, which follows the selection and the editing state itself (or the
+   * view's `editable`) and shows a picked element, and "Select" and
+   * "Deselect" below it. With nothing to inspect the group is one line, the
+   * grid's "No nodes selected.".
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
    */
   renderGridGroup(ui, context) {
     const { signal } = context;
-    const empty = this.renderEmptyGroup(ui, context);
-    empty.setAttribute('slot', 'empty');
-    const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid', editable: this.editable }, empty);
+    const grid = this.el(HeliosInspectorGrid, { class: 'helios-inspect-view__grid', editable: this.editable });
     this.#grids.add(grid);
     signal.addEventListener('abort', () => this.#grids.delete(grid), { once: true });
     // The row shows and hides itself by its own rules: it stands in a part the view hides.
@@ -342,6 +341,8 @@ export class HeliosInspectView extends HeliosView {
     editing.hidden = this.editable !== null;
     this.#editSwitches.add(editing);
     signal.addEventListener('abort', () => this.#editSwitches.delete(editing), { once: true });
+    // The switch stands beside what it makes editable: its place is hidden while the grid shows nothing.
+    const editingPlace = this.el('div', { class: 'helios-inspect-view__part' }, editing);
     const pickOnGraph = ui.action(this.t('view.inspect.pickOnGraph'), () => { if (!pickOnGraph.blocked) picking.start(); });
     const top = this.el('div', { class: 'helios-inspect-view__actions' }, pickOnGraph);
     const select = ui.action(this.t('view.inspect.select'), () => { if (!select.blocked) picking.select(); });
@@ -354,29 +355,13 @@ export class HeliosInspectView extends HeliosView {
       const { scope, name } = event.detail ?? {};
       if (typeof name === 'string' && name) this.#run('panel.open', { id: 'data', tab: 'fields', params: { attribute: { scope, name } } });
     }, { signal });
-    const group = ui.group({ id: 'grid', title: '' }, editing, top, grid, actions);
-    const picking = this.#followPicks({ grid, group, top, select, deselect, actions }, context);
+    const group = ui.group({ id: 'grid', title: '' }, editingPlace, top, grid, actions);
+    const picking = this.#followPicks({ grid, group, top, select, deselect, actions, editingPlace }, context);
     this.watch([INSPECT_SCOPE], () => picking.apply(), signal);
     this.#patch(['selection'], () => picking.selectionChanged(), signal);
     this.#patch(['network'], () => picking.reset(), signal);
     this.#patch(['topology'], () => picking.topologyChanged(), signal);
     return group;
-  }
-
-  /**
-   * The group `empty`: "Browse nodes" and "Browse edges", under the grid's
-   * text "Select a node or edge to inspect its attributes."
-   * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
-   * @param {object} context
-   * @returns {HTMLElement}
-   */
-  // eslint-disable-next-line no-unused-vars
-  renderEmptyGroup(ui, context) {
-    const browse = (tab, label) => ui.action(this.t(label), () => this.#run('panel.open', { id: 'data', tab }));
-    return ui.group({ id: 'empty', title: '' },
-      this.el('div', { class: 'helios-inspect-view__actions' },
-        browse('nodes', 'view.inspect.browseNodes'),
-        browse('edges', 'view.inspect.browseEdges')));
   }
 
   // --- Selection -------------------------------------------------------------
@@ -938,7 +923,7 @@ export class HeliosInspectView extends HeliosView {
   // can be seen (or while "Pick on graph" waits for a click), shows a picked element in the grid without selecting
   // it, and ends with the draw. The grid is given `scope` and `ids` and patches its rows itself.
   #followPicks(parts, context) {
-    const { grid, group, top, select, deselect, actions } = parts;
+    const { grid, group, top, select, deselect, actions, editingPlace } = parts;
     const { signal } = context;
     const helios = this.helios ?? null;
     const panel = context.panel ?? null;
@@ -985,6 +970,9 @@ export class HeliosInspectView extends HeliosView {
       if (deselect.hidden !== (nodes + edges === 0)) deselect.hidden = nodes + edges === 0;
       const none = select.hidden && deselect.hidden;
       if (actions.hidden !== none) actions.hidden = none;
+      // Nothing picked and nothing selected: the tab is the grid's one line.
+      const nothing = !pick && nodes + edges === 0;
+      if (editingPlace.hidden !== nothing) editingPlace.hidden = nothing;
     };
 
     // "Pick on graph": the sheet is lowered and a notice asks for a click; the sheet comes back after it.

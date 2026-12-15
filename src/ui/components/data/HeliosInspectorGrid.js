@@ -56,8 +56,9 @@ const exists = (network, scope, id) => (scope === 'edge' ? network?.hasEdgeIndex
  * elements or their values change; a new selection with the same attributes
  * changes text and controls, not rows. It draws at most once per frame.
  *
- * Children with `slot="empty"` stand under the text of the empty grid (the
- * Inspect view puts "Browse nodes" and "Browse edges" there).
+ * With nothing to inspect the grid is one line, "No nodes selected."
+ * Children with `slot="empty"` stand under that line; the Inspect view puts
+ * nothing there.
  *
  * @public
  * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.

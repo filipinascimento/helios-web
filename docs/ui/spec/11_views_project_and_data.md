@@ -328,9 +328,8 @@ Working with elements: looking at one, selecting many, hiding some, and how the 
 | (`scope`) | Nodes / Edges | segmented, shown when both nodes and edges are selected | UI state `inspect.scope` | Nodes | `inspect.scope` | Bound |
 | (`grid`) | | [`HeliosInspectorGrid`](09_data_and_charts.md#8-heliosinspectorgrid) | the selection | | | Bound |
 | (`grid`) | Deselect | button, below the grid | `selection.clearSelection()` | | | Bound |
-| (`empty`) | Browse nodes, Browse edges | two buttons under "Select a node or edge to inspect its attributes." | open Network data at that table | | | Bound |
 
-Rules: the grid follows the selection and the editing state itself. An attribute's name in the grid opens it in the Attributes tab of Network data.
+Rules: with nothing picked and nothing selected the tab is one line, the grid's "No nodes selected.": no button, and no "Edit network" (the switch is shown with the element it makes editable; the same setting is "Editable network" of Network data). The grid follows the selection and the editing state itself. An attribute's name in the grid opens it in the Attributes tab of Network data.
 
 ### Tab: Selection (`select`)
 
@@ -429,7 +428,7 @@ Rules:
 
 ### Group ids
 
-`scope`, `grid`, `empty` (Inspector); `current`, `match`, `saved` (Selection); `filters` (Filters); `picking`, `emphasis`, `connected`, `hover` (Interaction styles).
+`scope`, `grid` (Inspector); `current`, `match`, `saved` (Selection); `filters` (Filters); `picking`, `emphasis`, `connected`, `hover` (Interaction styles).
 
 ### Checks
 

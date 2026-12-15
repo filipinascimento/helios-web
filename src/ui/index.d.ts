@@ -2491,7 +2491,7 @@ declare namespace __core_strings_en {
         'chart.stat.modularity': "Modularity";
         'chart.dimension.global': "Global";
         'chart.dimension.local': "Mean per node";
-        'inspector.empty': "Select a node or edge to inspect its attributes.";
+        'inspector.empty': "No nodes selected.";
         'inspector.node': "Node {id}";
         'inspector.edge': "Edge {id}";
         'inspector.selected.node.one': "{count} selected node";
@@ -2913,8 +2913,6 @@ declare namespace __core_strings_en {
         'view.inspect.pickOnGraph': "Pick on graph";
         'view.inspect.pickPrompt': "Click a node or an edge on the graph.";
         'view.inspect.pickCancel': "Cancel";
-        'view.inspect.browseNodes': "Browse nodes";
-        'view.inspect.browseEdges': "Browse edges";
         'view.inspect.selectionTab': "Selection";
         'view.inspect.current': "Current selection";
         'view.inspect.count': "{nodes} · {edges}";
@@ -7907,7 +7905,7 @@ declare namespace __views_HeliosInspectView {
      * for a click on the graph (Escape or "Cancel" end it); the sheet comes back
      * with the picked element.
      *
-     * Group ids: `scope`, `grid`, `empty` (Inspector); `current`, `match`,
+     * Group ids: `scope`, `grid` (Inspector); `current`, `match`,
      * `saved` (Selection); `filters` (Filters); `picking`, `emphasis`,
      * `connected`, `hover` (Interaction styles). Each is drawn by a method of its
      * own, `render<Group>Group(ui, context)`, which a subclass replaces to change
@@ -8010,24 +8008,17 @@ declare namespace __views_HeliosInspectView {
          */
         renderScopeGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
-         * The group `grid`: "Edit network" (while `editable` is null), "Pick on
-         * graph" (in the phone layout), the inspector grid, which follows the
-         * selection and the editing state itself (or the view's `editable`) and
-         * shows a picked element, and "Select" and "Deselect" below it. The group
-         * `empty` stands in the grid's empty area.
+         * The group `grid`: "Edit network" (while `editable` is null and the grid
+         * shows an element), "Pick on graph" (in the phone layout), the inspector
+         * grid, which follows the selection and the editing state itself (or the
+         * view's `editable`) and shows a picked element, and "Select" and
+         * "Deselect" below it. With nothing to inspect the group is one line, the
+         * grid's "No nodes selected.".
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
          */
         renderGridGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
-        /**
-         * The group `empty`: "Browse nodes" and "Browse edges", under the grid's
-         * text "Select a node or edge to inspect its attributes."
-         * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
-         * @param {object} context
-         * @returns {HTMLElement}
-         */
-        renderEmptyGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
          * The tab `select`. Without the capability `selection` it says that the
          * selection is not available.
@@ -13810,8 +13801,9 @@ declare namespace __components_data_HeliosInspectorGrid {
      * elements or their values change; a new selection with the same attributes
      * changes text and controls, not rows. It draws at most once per frame.
      *
-     * Children with `slot="empty"` stand under the text of the empty grid (the
-     * Inspect view puts "Browse nodes" and "Browse edges" there).
+     * With nothing to inspect the grid is one line, "No nodes selected."
+     * Children with `slot="empty"` stand under that line; the Inspect view puts
+     * nothing there.
      *
      * @public
      * @fires helios-attribute-activate - `{ scope, name }`: the name of an attribute was pressed.

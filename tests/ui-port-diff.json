@@ -18,7 +18,7 @@
   "figure-export-availability.spec.js": {"removedExpects":0,"addedExpects":0},
   "vector-figure.spec.js": {"removedExpects":0,"addedExpects":0},
   "basic-selection-panel.spec.js": {"removedExpects":14,"addedExpects":11},
-  "inspector.spec.js": {"removedExpects":5,"addedExpects":7},
+  "inspector.spec.js": {"removedExpects":5,"addedExpects":8},
   "controls-filter.spec.js": {"removedExpects":8,"addedExpects":8},
   "docs-basic-metrics-panel.spec.js": {"removedExpects":15,"addedExpects":10},
   "network-io.spec.js": {"removedExpects":12,"addedExpects":16},

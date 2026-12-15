@@ -301,7 +301,7 @@ test.describe('HeliosInspectorGrid', () => {
     await frames(page);
     const empty = page.locator('#grid .helios-inspector-grid__empty');
     await expect(empty).toBeVisible();
-    await expect(empty.locator('.helios-inspector-grid__empty-text')).toHaveText('Select a node or edge to inspect its attributes.');
+    await expect(empty.locator('.helios-inspector-grid__empty-text')).toHaveText('No nodes selected.');
     await expect(empty.locator('.probe')).toBeVisible();
     await expect(page.locator('#grid .helios-inspector-grid__content')).toBeHidden();
     watch.assertClean();

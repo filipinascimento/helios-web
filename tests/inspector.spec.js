@@ -22,6 +22,12 @@ function editSwitch(panel) {
   return panel.getByRole('switch', { name: 'Edit network' });
 }
 
+// Editing on or off with nothing inspected: the Inspector shows its switch with an element only, so the engine's own
+// switch is used (the same setting as "Editable network" of Network data).
+async function setEditing(page, on) {
+  await page.evaluate((on) => { window.__helios.editing(on); }, on);
+}
+
 // The 0.12 "Apply <name>" buttons: the grid writes a value when its field commits.
 async function apply(field) {
   await field.press('Enter');
@@ -86,14 +92,14 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
     const { selectedNodes, selectedEdges } = window.__helios.behavior.selection.state;
     return [[...selectedNodes], [...selectedEdges]];
   });
-  const edit = editSwitch(panel);
   const nodes = toolbar(page, 'add-node');
   const edges = toolbar(page, 'add-edge');
   const remove = toolbar(page, 'delete-selection');
   await expect(nodes).toBeHidden();
   await expect(edges).toBeHidden();
   await expect(remove).toBeHidden();
-  await edit.click();
+  await expect(editSwitch(panel)).toBeHidden();
+  await setEditing(page, true);
   await expect(remove).toBeHidden();
   const { x, y } = await graphCenter(page);
   await nodes.click();
@@ -161,8 +167,7 @@ test('repeat placement, inspect an edge, delete targeted elements, and preserve 
 });
 
 test('pointer, area selection, and edit modes are exclusive and editing off restores the pointer', async ({ page }) => {
-  const panel = await openInspector(page);
-  const edit = editSwitch(panel);
+  await openInspector(page);
   const pointer = toolbar(page, 'pointer');
   const rectangle = toolbar(page, 'rectangle');
   const lasso = toolbar(page, 'lasso');
@@ -171,7 +176,7 @@ test('pointer, area selection, and edit modes are exclusive and editing off rest
   await expect(pointer).toHaveAttribute('aria-pressed', 'true');
   await rectangle.click();
   await expect(rectangle).toHaveAttribute('aria-pressed', 'true');
-  await edit.click();
+  await setEditing(page, true);
   await nodes.click();
   await expect(rectangle).toHaveAttribute('aria-pressed', 'false');
   await expect(nodes).toHaveAttribute('aria-pressed', 'true');
@@ -183,7 +188,7 @@ test('pointer, area selection, and edit modes are exclusive and editing off rest
   await pointer.click();
   await expect(edges).toHaveAttribute('aria-pressed', 'false');
   await nodes.click();
-  await edit.click();
+  await setEditing(page, false);
   await expect(nodes).toBeHidden();
   await expect(edges).toBeHidden();
   await expect(pointer).toHaveAttribute('aria-pressed', 'true');
