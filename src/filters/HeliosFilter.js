@@ -48,8 +48,8 @@ function normalizeStringOperator(value, fallback = 'contains') {
 function toQueryNumber(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return null;
-  if (numeric === 0) return '0';
-  return String(Number(numeric.toPrecision(12)));
+  // Inclusive bounds must round-trip, including the exact extrema of a Float attribute.
+  return String(numeric);
 }
 
 function quoteQueryString(value) {

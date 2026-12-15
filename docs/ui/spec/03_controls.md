@@ -615,7 +615,7 @@ Role `slider` with `aria-valuemin`, `aria-valuemax`, `aria-valuenow`, and `aria-
 | `step` | `step` | number or `'any'` | `'any'` | The amount an arrow key changes the value. With `'any'` an arrow changes the last shown digit. |
 | `integer` | `integer` | boolean | `false` | Rounds on commit. Set automatically when `step` is a whole number of 1 or more. **Mockup** line 95. |
 | `unit` | `unit` | string | `''` | Shown after the number, for example `px` or `°`. Not part of the value. |
-| `digits` | `digits` | number | `4` | Significant digits shown when not editing |
+| `digits` | `digits` | number | `4` | Significant digits shown when not editing. Continuous fields use scientific notation for nonzero magnitudes below 0.001 or at least 1,000,000. Integer controls keep their digits. Focus shows the stored value. |
 
 ### Behaviour
 
@@ -783,14 +783,16 @@ Two values that bound a range: a filter between a minimum and a maximum, or the 
 1. The width that decides is the control's own, by a container query on the host (`@container helios-interval (max-width: calc(8em + 53.9px))`; `container: helios-interval / inline-size`), not the window's: a narrow column of a wide page gets the same layout. The threshold comes from the size of the fields (the `em` of the control), the gap and the thumb of the touch size; a query cannot read a custom property, so the 44 pixels of the two thumbs are written out.
 2. A container takes no width from its content. The host therefore names the width it brings to a place that is sized by its content, `contain-intrinsic-inline-size: calc(8em + 30px)`: the width it had there before, two fields, the gaps and the least track of 20 pixels. That width is under the threshold, so there the track has its own row, 8em and 30 pixels wide, where it was 20 pixels wide between the fields.
 3. Only the places change. The order of the parts in the document, which is the order of the Tab key (field "Minimum", the two thumbs, field "Maximum"), and every name are the same in both layouts, and so are the height of the track and the sizes of the thumbs.
-4. An element that puts a backdrop behind the track (the histogram of a data domain, [editors 6](10_editors.md#6-helioschanneleditor); the range of a rule, [09, section 9](09_data_and_charts.md)) follows with the same condition on a container of its own, so that the backdrop stays behind the track.
+4. A [compact histogram](09_data_and_charts.md#102-helioshistogram) uses the same axis as the rail. The highlighted range runs between vertical guides that meet the triangular thumbs. The fields align to opposite ends below the track and each takes at most 7.5em.
+5. Drag across the histogram in either direction to set both ends. Drag close to a guide to adjust that end, or drag the filled rail to move the range. A tap moves the closer end. Escape cancels a drag. The thumbs and numeric fields remain keyboard accessible.
 
 ### Properties
 
 | Property | Attribute | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `value` | `value` (JSON) | `[number, number]` | `[min, max]` | |
-| `min`, `max`, `softMin`, `softMax`, `step`, `scale`, `unit`, `digits` | | | | As in the value control, for both ends |
+| `min`, `max`, `softMin`, `softMax`, `step`, `scale`, `unit`, `digits` | | | | As in the value control, for both ends. The interval also accepts signed square root (`sqrt`) and symmetric log (`symlog`) scales. |
+| `histogram` | property only | `HeliosHistogram` | `null` | A compact chart with bins in the interval's scale. The chart occupies the portion of the track corresponding to its data extent. |
 | `allowReverse` | `allow-reverse` | boolean | `false` | Lets the first value exceed the second. Needed for an inverted output range, such as large values drawn small. **Mockup** line 149. |
 | `rangeDrag` | `range-drag` | boolean | `true` | Dragging the fill between the thumbs moves both. **Current** (`allowRangeDrag`). |
 | `minKey`, `maxKey` | `min-key`, `max-key` | string | `''` | Two state keys, one per end. Used instead of `key` when the store keeps the ends apart. |
@@ -819,7 +821,7 @@ Role `group` on the host, named by the label. Inside: field "Minimum", slider "M
 
 | Override point | Kind | Typical use |
 | --- | --- | --- |
-| `renderBackdrop()` | method | a histogram of the attribute behind the track ([09_data_and_charts.md](09_data_and_charts.md), `HeliosHistogram`) |
+| `renderBackdrop()` | method | additional noninteractive decoration behind the track |
 | `pickThumb(fraction)` | method | a different rule for which thumb a press takes |
 
 ### Checks

@@ -2473,6 +2473,13 @@ declare namespace __core_strings_en {
         'attributes.noValues': "No values";
         'attributes.empty': "No attributes in this scope.";
         'chart.empty': "No finite values";
+        'chart.histogram.options': "Histogram options";
+        'chart.histogram.bins': "Bins";
+        'chart.histogram.auto': "Automatic";
+        'chart.histogram.axis': "Value scale";
+        'chart.histogram.linear': "Linear";
+        'chart.histogram.sqrt': "Square root";
+        'chart.histogram.symlog': "Symmetric log";
         'chart.histogram.caption': "Node distribution";
         'chart.histogram.unit': "nodes";
         'chart.histogram.bin': "{from} to {to} · {count} {unit}";
@@ -4414,8 +4421,10 @@ declare namespace __components_controls_HeliosInterval {
         softMax: number | undefined;
         /** The amount an arrow key changes an end. Default: a two-hundredth of the track. */
         step: number | undefined;
-        /** `'linear'` or `'log'`. */
-        scale: "linear" | "log";
+        /** Axis scale. Square root and symmetric log accept negative values and zero. */
+        scale: "linear" | "log" | "sqrt" | "symlog";
+        /** A compact histogram with bins in the same scale. Drag across its bars to choose an interval. */
+        histogram: unknown;
         /** Shown after the number in each field. */
         unit: string;
         /** Significant digits the fields show when not editing. */
@@ -4877,27 +4886,34 @@ declare namespace __components_controls_numeric {
         max: number;
     }): boolean;
     /**
+     * Both transforms are monotone on the entire real line, including zero.
+     * @param {number} value
+     * @param {string} [scale]
+     * @returns {number}
+     */
+    export function axisValue(value: number, scale?: string): number;
+    /**
      * The position of a value on a track, from 0 to 1.
      * @param {number} value
      * @param {{ min: number, max: number }} range - The ends of the track.
-     * @param {'linear' | 'log'} [scale='linear']
+     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
      * @returns {number}
      */
     export function toPosition(value: number, range: {
         min: number;
         max: number;
-    }, scale?: "linear" | "log"): number;
+    }, scale?: "linear" | "log" | "sqrt" | "symlog"): number;
     /**
      * The value at a position of a track.
      * @param {number} fraction - From 0 to 1.
      * @param {{ min: number, max: number }} range
-     * @param {'linear' | 'log'} [scale='linear']
+     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
      * @returns {number}
      */
     export function fromPosition(fraction: number, range: {
         min: number;
         max: number;
-    }, scale?: "linear" | "log"): number;
+    }, scale?: "linear" | "log" | "sqrt" | "symlog"): number;
     /**
      * Rounds to the nearest multiple of `step` for an integer control.
      * @param {number} value
@@ -4927,7 +4943,7 @@ declare namespace __components_controls_numeric {
      * @param {1 | -1} sign
      * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range - The hard range, and the soft range a logarithmic step is measured on.
      * @param {number} step
-     * @param {'linear' | 'log'} scale
+     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
      * @param {boolean} integer
      * @returns {number}
      */
@@ -4936,7 +4952,7 @@ declare namespace __components_controls_numeric {
         max?: number;
         softMin?: number;
         softMax?: number;
-    }, step: number, scale: "linear" | "log", integer: boolean): number;
+    }, step: number, scale: "linear" | "log" | "sqrt" | "symlog", integer: boolean): number;
     /**
      * The value one step away: what an arrow key gives, or ten steps with
      * `count` 10 (PageUp and PageDown).
@@ -4944,7 +4960,7 @@ declare namespace __components_controls_numeric {
      * @param {number} count - Signed number of steps.
      * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range
      * @param {number} step
-     * @param {'linear' | 'log'} scale
+     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
      * @returns {number}
      */
     export function coarseStep(value: number, count: number, range: {
@@ -4952,14 +4968,15 @@ declare namespace __components_controls_numeric {
         max?: number;
         softMin?: number;
         softMax?: number;
-    }, step: number, scale: "linear" | "log"): number;
+    }, step: number, scale: "linear" | "log" | "sqrt" | "symlog"): number;
     /**
      * Shows a number with a number of significant digits and no trailing zeros.
      * @param {number} value
      * @param {number} [digits=4]
+     * @param {boolean} [integer=false] - Keep integer fields in ordinary notation.
      * @returns {string}
      */
-    export function formatNumber(value: number, digits?: number): string;
+    export function formatNumber(value: number, digits?: number, integer?: boolean): string;
     /**
      * Reads a number from typed text. Accepts a decimal comma and a trailing unit.
      * @param {string} text
@@ -10275,7 +10292,7 @@ declare namespace __components_editors_HeliosChannelEditor {
      * method are built when the source kind or the method changes and kept while
      * only values change; folds keep their open state when the rows are built
      * again. The attribute's extent and histogram are read in slices and never
-     * kept as values. The histogram is drawn behind the interval of a scale;
+     * kept as values. The histogram is drawn above the interval of a scale;
      * `distributions = false` leaves it out (it is then not read).
      *
      * With `attribute` set it shows the attribute's details instead: its type,
@@ -10319,12 +10336,12 @@ declare namespace __components_editors_HeliosChannelEditor {
         methods: unknown;
         /**
          * Whether the distribution of the source attribute (a histogram) is drawn
-         * behind the interval of a scale. With `false` the histogram is not read
+         * above the interval of a scale. With `false` the histogram is not read
          * and the backdrop stays hidden; a change is applied in place, the rows
          * are not built again. Turned on again, the histogram of the attribute
          * shown is read then.
          * @example
-         * editor.distributions = false; // no histogram behind "Data domain"
+         * editor.distributions = false; // no histogram above "Data domain"
          */
         distributions: boolean;
         contextChanged(key: any): void;
@@ -11811,7 +11828,7 @@ declare namespace __components_editors_channelDraft {
     /**
      * The extent of a numeric attribute of dimension 1, read in slices, as the
      * 0.12 panel computes it: an integer type is widened to whole numbers, and a
-     * single value `v` gives `[v, v + 1]`. The index gives `[0, count - 1]`.
+     * single value `v` gives `[v, v + 1]`. Index uses the first and last active ids.
      *
      * @public
      * @param {object | null} network - The network.
@@ -12155,11 +12172,31 @@ declare namespace __components_charts_distribution {
      */
     export function distribution(values: Iterable<number> | (() => Iterable<number>)): Distribution;
     /**
-     * The summary a histogram draws: the bins of a set of numbers.
-     *
-     * Specification: docs/ui/spec/09_data_and_charts.md, section 10.2.
+     * A compact range chart may ask for a different number of bins, equally
+     * spaced in screen coordinates. The extent and mean stay in data units.
+     * @param {number} count
+     * @param {number} min
+     * @param {number} max
+     * @param {{count?: number, scale?: string}} [options]
+     * @returns {{ counts: number[], add: (value: number) => void }}
      */
-    /** The most bins a distribution has. */
+    export function createBins(count: number, min: number, max: number, options?: {
+        count?: number;
+        scale?: string;
+    }): {
+        counts: number[];
+        add: (value: number) => void;
+    };
+    /**
+     * @param {Iterable<number> | (() => Iterable<number>)} values
+     * @param {{count?: number, scale?: string}} [options]
+     * @returns {Distribution}
+     */
+    export function summarizeBins(values: Iterable<number> | (() => Iterable<number>), options?: {
+        count?: number;
+        scale?: string;
+    }): Distribution;
+    /** The most bins an automatic distribution has. */
     export const DISTRIBUTION_MAX_BINS: 16;
     export type Distribution = {
         /**
@@ -12313,7 +12350,7 @@ declare namespace __components_charts_HeliosHistogram {
      * it (`renderDistribution` puts one there).
      *
      * With `compact` it has no caption and no axis text and fills its container:
-     * the backdrop of an interval control. Its host then sets `aria-hidden` on it.
+     * the plot above an interval control. Its host then sets `aria-hidden` on it.
      *
      * A new `summary` patches the bars in place: a bar is kept for each bin and
      * only its geometry and tooltip change. It fires no event.
@@ -12337,8 +12374,10 @@ declare namespace __components_charts_HeliosHistogram {
         caption: string;
         /** What is counted, in the tooltips of the bars. Default: "nodes". */
         unit: string;
-        /** No caption and no axis text, and the chart fills its container: the backdrop of an interval. */
+        /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
         compact: boolean;
+        /** The value axis on which the bins were counted. */
+        scale: "linear" | "sqrt" | "symlog";
         contextChanged(key: any): void;
         /** The bar elements, one per bin, in order. A copy of the list. @returns {SVGRectElement[]} */
         get bars(): SVGRectElement[];
@@ -13433,7 +13472,7 @@ declare namespace __components_data_HeliosRuleBuilder {
      * | --- | --- | --- |
      * | String | Match, Text | `{ scope, attribute, id, type: 'string', operator, value }` |
      * | Category, MultiCategory | Choose by, Categories (with the number of elements in each, "N of M selected", All and None) | `{ scope, attribute, id, type: 'categorical', values }` |
-     * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram behind | `{ scope, attribute, id, type: 'numeric', min, max }` |
+     * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram above | `{ scope, attribute, id, type: 'numeric', min, max }` |
      * | Query | Expression | `{ scope, type: 'query', id: scope + '-query', query }` |
      *
      * The rule's `id` is `scope + '-' + attribute`, so a second rule on the same
@@ -13480,12 +13519,14 @@ declare namespace __components_data_HeliosRuleBuilder {
         scope: "node" | "edge";
         /** The prefix of the settings keys that hold the builder's state, for example `selection.node.rule`. Empty: nothing is remembered. */
         keyPrefix: string;
-        /** Draws the distribution of a numeric attribute behind its range. */
+        /** Draws the distribution of a numeric attribute above its range. */
         histogram: boolean;
         /** The one attribute the rule is over (or `'$query'`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. */
         attribute: string;
         /** Every row takes the whole width, with no label column (the labels name the controls), and the range is a histogram over a wide track with its two fields under it. */
         stacked: boolean;
+        /** Options for a numeric range. A rule card places this button in its heading. */
+        get histogramButton(): any;
         contextChanged(key: any): void;
         update(changed: any): void;
         /**
@@ -13797,13 +13838,16 @@ declare namespace __components_data_extent {
      *
      * @param {object} network - The network.
      * @param {'node' | 'edge'} scope - Whose attribute.
-     * @param {string} name - The attribute's name. Its type is numeric and its dimension 1.
+     * @param {string | null} name - A scalar numeric attribute, or null for the active element ids.
      * @param {object} [options]
-     * @param {boolean} [options.bins=false] - Also counts the values in the bins of `distribution`.
+     * @param {boolean | { count?: number, scale?: string }} [options.bins=false] - Count bins, optionally on a transformed axis.
      * @returns {AttributeExtent}
      */
-    export function readExtent(network: object, scope: "node" | "edge", name: string, { bins }?: {
-        bins?: boolean | undefined;
+    export function readExtent(network: object, scope: "node" | "edge", name: string | null, { bins }?: {
+        bins?: boolean | {
+            count?: number;
+            scale?: string;
+        } | undefined;
     }): AttributeExtent;
     /**
      * Reads the extent of a scalar numeric attribute in slices: 256 elements
@@ -13813,15 +13857,18 @@ declare namespace __components_data_extent {
      *
      * @param {object} network - The network.
      * @param {'node' | 'edge'} scope - Whose attribute.
-     * @param {string} name - The attribute's name. Its type is numeric and its dimension 1.
+     * @param {string | null} name - A scalar numeric attribute, or null for the active element ids.
      * @param {object} [options]
-     * @param {boolean} [options.bins=false] - Also counts the values in the bins of `distribution`.
+     * @param {boolean | { count?: number, scale?: string }} [options.bins=false] - Count bins, optionally on a transformed axis.
      * @param {AbortSignal} [options.signal] - Stops the read when it aborts.
      * @param {() => boolean} [options.current] - Asked before each turn; `false` stops the read (a newer read replaced it, or the network is another one).
      * @returns {Promise<AttributeExtent | null>} The extent, or `null` when the read was stopped.
      */
-    export function scanExtent(network: object, scope: "node" | "edge", name: string, { bins, signal, current }?: {
-        bins?: boolean | undefined;
+    export function scanExtent(network: object, scope: "node" | "edge", name: string | null, { bins, signal, current }?: {
+        bins?: boolean | {
+            count?: number;
+            scale?: string;
+        } | undefined;
         signal?: AbortSignal | undefined;
         current?: (() => boolean) | undefined;
     }): Promise<AttributeExtent | null>;

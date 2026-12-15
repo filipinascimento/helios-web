@@ -40,8 +40,10 @@ export class HeliosInterval extends HeliosControl {
     softMax: { type: Number, attribute: 'soft-max' },
     /** The amount an arrow key changes an end. Default: a two-hundredth of the track. */
     step: { type: Number },
-    /** `'linear'` or `'log'`. */
-    scale: { type: String, default: 'linear', values: ['linear', 'log'] },
+    /** Axis scale. Square root and symmetric log accept negative values and zero. */
+    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'symlog'] },
+    /** A compact histogram with bins in the same scale. Drag across its bars to choose an interval. */
+    histogram: { type: Object, attribute: false, default: null },
     /** Shown after the number in each field. */
     unit: { type: String, default: '' },
     /** Significant digits the fields show when not editing. */
@@ -73,7 +75,7 @@ export class HeliosInterval extends HeliosControl {
     const pair = [0, 1].map((index) => {
       let number = optionalNumber(source[index]) ?? fallback[index];
       if (integer) number = Math.round(number);
-      return clean(clamp(number, range.min, range.max));
+      return clamp(number, range.min, range.max);
     });
     if (!allowReverse && pair[0] > pair[1]) pair.reverse();
     return /** @type {[number, number]} */ (pair);
@@ -82,6 +84,7 @@ export class HeliosInterval extends HeliosControl {
   #fields = [];
   #thumbs = [];
   #track;
+  #plot;
   #drag = null;
 
   renderControl() {
@@ -94,6 +97,7 @@ export class HeliosInterval extends HeliosControl {
     const fill = this.el('span', { class: 'helios-interval__fill' });
     const line = this.el('span', { class: 'helios-interval__line' }, fill);
     this.#thumbs = [0, 1].map(() => this.el('span', { class: 'helios-interval__thumb', role: 'slider', attrs: { 'aria-orientation': 'horizontal' } }));
+    this.#plot = this.el('div', { class: 'helios-interval__plot', 'aria-hidden': 'true' });
     this.#track = this.el('div', { class: 'helios-interval__track' }, ...this.renderBackdrop(), line, ...this.#thumbs);
     this.append(this.#fields[0], this.#track, this.#fields[1]);
   }
@@ -115,7 +119,8 @@ export class HeliosInterval extends HeliosControl {
       this.#setEnd(this.pickThumb(fraction), this.#valueAt(fraction), true);
     });
     dragSession(this, this.#track, {
-      immediate: (event) => event.pointerType !== 'touch',
+      // A tap on a bar moves the closer end. Wait for a drag before starting a brush.
+      immediate: (event) => event.pointerType !== 'touch' && !this.#plot.contains(event.target),
       start: ({ x, target }) => this.#startDrag(x, target),
       move: ({ x }) => this.#moveDrag(x, false),
       end: ({ x, reason }) => {
@@ -184,6 +189,7 @@ export class HeliosInterval extends HeliosControl {
 
   /** The ends of the track: the soft range, or 0 to 1 when there is none. @returns {{ min: number, max: number }} */
   get trackRange() {
+    if (this.#drag?.track) return this.#drag.track;
     const range = this.range;
     return range.slider ? { min: range.softMin, max: range.softMax } : { min: 0, max: 1 };
   }
@@ -197,6 +203,7 @@ export class HeliosInterval extends HeliosControl {
   get effectiveStep() {
     const step = optionalNumber(this.step);
     if (step !== undefined && step > 0) return step;
+    if (this.wholeNumbers) return 1;
     const { min, max } = this.trackRange;
     return defaultStep(min, max);
   }
@@ -207,6 +214,7 @@ export class HeliosInterval extends HeliosControl {
     const range = this.range;
     const track = this.trackRange;
     const scale = this.#scale();
+    this.#syncPlot(track, scale);
     const step = this.effectiveStep;
     const blocked = this.blocked;
     const names = [this.t('interval.minimum'), this.t('interval.maximum')];
@@ -235,7 +243,7 @@ export class HeliosInterval extends HeliosControl {
       thumb.setAttribute('aria-valuemin', String(track.min));
       thumb.setAttribute('aria-valuemax', String(track.max));
       thumb.setAttribute('aria-valuenow', String(clamp(value[index], track.min, track.max)));
-      thumb.setAttribute('aria-valuetext', formatNumber(value[index], this.digits));
+      thumb.setAttribute('aria-valuetext', formatNumber(value[index], this.digits, this.wholeNumbers));
       thumb.setAttribute('aria-disabled', String(blocked));
     });
   }
@@ -246,7 +254,7 @@ export class HeliosInterval extends HeliosControl {
 
   formatValue(value) {
     const pair = Array.isArray(value) ? value : [];
-    return pair.map((end) => formatNumber(optionalNumber(end) ?? 0, this.digits)).join(' – ');
+    return pair.map((end) => formatNumber(optionalNumber(end) ?? 0, this.digits, this.wholeNumbers)).join(' – ');
   }
 
   /**
@@ -272,8 +280,25 @@ export class HeliosInterval extends HeliosControl {
     return [];
   }
 
+  #syncPlot(track, scale) {
+    const chart = this.histogram?.summary?.count ? this.histogram : null;
+    this.toggleAttribute('data-histogram', Boolean(chart));
+    if (!chart) {
+      this.#plot.remove();
+      return;
+    }
+    if (chart.parentNode !== this.#plot) this.#plot.replaceChildren(chart);
+    if (this.#plot.parentNode !== this.#track) this.#track.prepend(this.#plot);
+    // A manually widened data domain leaves empty space outside the sample.
+    const { min, max } = chart.summary;
+    const start = toPosition(min, track, scale);
+    const end = toPosition(max, track, scale);
+    chart.style.insetInlineStart = min === max ? `clamp(0px, ${start * 100}% - 1px, 100% - 2px)` : `${start * 100}%`;
+    chart.style.inlineSize = min === max ? '2px' : `${(end - start) * 100}%`;
+  }
+
   #scale() {
-    return this.scale === 'log' && canUseLog(this.trackRange) ? 'log' : 'linear';
+    return this.scale === 'log' && !canUseLog(this.trackRange) ? 'linear' : this.scale;
   }
 
   #positions() {
@@ -290,7 +315,7 @@ export class HeliosInterval extends HeliosControl {
   // Where a pointer is along the track, from 0 to 1, between the centres of a thumb at each end.
   #fractionAt(clientX) {
     const rect = this.#track.getBoundingClientRect();
-    const inset = this.#thumbs[0].offsetWidth / 2;
+    const inset = this.#thumbs[0].getBoundingClientRect().width / 2;
     let fraction = (clientX - rect.left - inset) / Math.max(1, rect.width - 2 * inset);
     if (getComputedStyle(this).direction === 'rtl') fraction = 1 - fraction;
     return Math.min(1, Math.max(0, fraction));
@@ -303,7 +328,8 @@ export class HeliosInterval extends HeliosControl {
     const value = fromPosition(fraction, track, scale);
     if (fraction <= 0 || fraction >= 1) return value;
     if (this.wholeNumbers) return snap(value, this.effectiveStep, true);
-    if (scale === 'linear') return snapToStep(value, this.effectiveStep, track.min);
+    if (this.histogram && !this.step) return value;
+    if (scale === 'linear') return clean(snapToStep(value, this.effectiveStep, track.min));
     return value;
   }
 
@@ -324,10 +350,21 @@ export class HeliosInterval extends HeliosControl {
     const positions = this.#positions();
     const low = Math.min(...positions);
     const high = Math.max(...positions);
+    const track = this.trackRange;
+    if (this.#plot.contains(target)) {
+      const index = this.pickThumb(fraction);
+      const distance = Math.abs(positions[index] - fraction) * this.#plot.getBoundingClientRect().width;
+      const edge = distance <= this.#thumbs[0].offsetWidth / 2;
+      this.#drag = edge
+        ? { mode: 'thumb', index: low === high ? null : index, origin: fraction, track }
+        : { mode: 'brush', anchor: this.#valueAt(fraction), track };
+      this.beginInteraction();
+      return true;
+    }
     const pressed = target?.closest?.('.helios-interval__thumb');
     // A press on the fill, between the thumbs, moves both ends.
     if (!pressed && this.rangeDrag && fraction > low && fraction < high) {
-      this.#drag = { mode: 'range', origin: fraction, values: [...this.value], positions };
+      this.#drag = { mode: 'range', track, origin: fraction, values: [...this.value], positions };
       this.beginInteraction();
       return true;
     }
@@ -335,7 +372,7 @@ export class HeliosInterval extends HeliosControl {
     // thumbs at the same place waits for the first movement: forward takes the second, back the first,
     // so that neither end is stuck behind the other.
     const index = pressed && positions[0] === positions[1] ? null : this.pickThumb(fraction);
-    this.#drag = { mode: 'thumb', index, origin: fraction };
+    this.#drag = { mode: 'thumb', track, index, origin: fraction };
     this.#thumbs[index ?? this.#thumbs.indexOf(pressed)].focus({ preventScroll: true });
     if (!pressed) this.#setEnd(index, this.#valueAt(fraction), false);
     else this.beginInteraction();
@@ -346,6 +383,11 @@ export class HeliosInterval extends HeliosControl {
     const drag = this.#drag;
     if (!drag) return;
     const fraction = this.#fractionAt(x);
+    if (drag.mode === 'brush') {
+      const value = this.#valueAt(fraction);
+      this.commit([Math.min(value, drag.anchor), Math.max(value, drag.anchor)], { final: false });
+      return;
+    }
     if (drag.mode === 'thumb') {
       if (drag.index === null) {
         if (fraction === drag.origin) return;
@@ -363,7 +405,8 @@ export class HeliosInterval extends HeliosControl {
     if (scale === 'linear') {
       const span = drag.values[1] - drag.values[0];
       let first = drag.values[0] + shift * (track.max - track.min);
-      first = this.wholeNumbers ? snap(first, this.effectiveStep, true) : snapToStep(first, this.effectiveStep, track.min);
+      if (this.wholeNumbers) first = snap(first, this.effectiveStep, true);
+      else if (!this.histogram || this.step) first = snapToStep(first, this.effectiveStep, track.min);
       let second = first + span;
       const least = Math.min(first, second);
       const most = Math.max(first, second);
@@ -374,7 +417,7 @@ export class HeliosInterval extends HeliosControl {
         first -= most - track.max;
         second -= most - track.max;
       }
-      next = [clean(first), clean(second)];
+      next = this.histogram ? [first, second] : [clean(first), clean(second)];
     } else {
       const least = Math.min(...drag.positions);
       const most = Math.max(...drag.positions);
@@ -397,7 +440,11 @@ export class HeliosInterval extends HeliosControl {
     if (event.key === 'ArrowUp' || event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) sign = 1;
     else if (event.key === 'ArrowDown' || event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) sign = -1;
     let next;
-    if (sign) next = event.shiftKey ? fineStep(value, sign, limits, step, scale, integer) : coarseStep(value, sign, limits, step, scale);
+    const axisStep = (scale === 'symlog' || scale === 'sqrt') && !integer && !this.step;
+    if (axisStep && (sign || event.key === 'PageUp' || event.key === 'PageDown')) {
+      const count = sign || (event.key === 'PageUp' ? 10 : -10);
+      next = fromPosition(toPosition(value, track, scale) + count / (event.shiftKey ? 2000 : 200), track, scale);
+    } else if (sign) next = event.shiftKey ? fineStep(value, sign, limits, step, scale, integer) : coarseStep(value, sign, limits, step, scale);
     else if (event.key === 'PageUp') next = coarseStep(value, 10, limits, step, scale);
     else if (event.key === 'PageDown') next = coarseStep(value, -10, limits, step, scale);
     else if (event.key === 'Home') next = track.min;

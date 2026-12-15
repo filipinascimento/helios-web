@@ -507,7 +507,7 @@ A row "Attribute" with an attribute picker, then the rows for the chosen attribu
 | --- | --- | --- | --- |
 | `scope` | `'node'` or `'edge'` | `'node'` | |
 | `keyPrefix` | string | | Settings prefix for the builder's own state, for example `select.node.rule`. The mockup's keys are `<mode>.<scope>.rule.attribute`, then `.<attribute>.operator`, `.value`, `.values`, `.entry` and the interval's two keys. |
-| `histogram` | boolean | `true` | draws the attribute's distribution behind the range. **Current**, kept. |
+| `histogram` | boolean | `true` | Shows the interactive distribution and its options above a numeric range. |
 | `attribute` | string | `''` | the one attribute the rule is over (or `$query`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. |
 | `stacked` | boolean | `false` | every row takes the whole width, with no label column (the labels still name the controls). The range is the histogram, then a track as wide as the builder, then its two fields; the categories are up to nine lines high. A card of `HeliosRuleList` is a builder with `attribute` and `stacked`. |
 | `rule` | getter | | the rule as built now, or `null` when incomplete |
@@ -522,7 +522,7 @@ Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ ru
 4. **Incomplete rules** (no text, no category chosen, an inverted range) give `null`, and the view's apply buttons do nothing. **New:** the view disables them instead ([11](11_views_project_and_data.md)).
 5. **A regular expression** that does not compile marks the text field invalid with the error's message. **New**
 6. The builder applies nothing itself. The view passes the rule to the selection or the filter behavior.
-7. **A narrow range.** Where the interval of "Range" puts its track on a row of its own ([03, section 11](03_controls.md#11-heliosinterval): a row narrower than 8em and 54 pixels, as in a panel of a page zoomed to 200%), the histogram stands behind that row, with the box of the track, and the text "Reading range…" has its middle on the middle of the track, in one line or in two, and adds no height. The wrapper asks for its own width with the interval's condition (`@container helios-rule-builder-range`). **New**
+7. **Numeric range.** The chart and its [interval](03_controls.md#11-heliosinterval) share one axis. The heading holds a Histogram options button next to Remove. A standalone builder places it above the chart. The same layout applies to filters and selection rules.
 
 ### Checks
 
@@ -533,9 +533,9 @@ Methods: `read()` returns the rule or `null`. Events: `helios-rule-change` `{ ru
 | data-rule-03 | Reopening a panel whose remembered attribute is numeric builds both the selection and the filter builders with their intervals. | Port of `selection-filters.mjs` lines 50 to 61 |
 | data-rule-04 | Typing a text for one attribute, switching to another and back restores the text. | Browser test |
 | data-rule-05 | The builder keeps no typed array after reading the extent. | Section 1 source rule; heap growth test |
-| data-rule-06 | The histogram behind the range has the bins of `distribution` for that attribute. | Compare with section 10.2 |
+| data-rule-06 | Automatic linear bins match `distribution`. A transformed axis bins in screen coordinates. | Compare whole and sliced reads |
 | data-rule-07 | `tests/mapper-rules.test.js` and `tests/attribute-ranges.test.js` pass unchanged (they test the behaviors, which do not change). | Run them |
-| data-rule-08 | In a builder of 290 pixels the range is one row, 30 pixels high, and the histogram has the box of the interval's track. In a builder of 250 pixels the track has a row of its own and the whole width, the histogram has the box of the track still, and the two fields are under it. The text shown while the range is read has its middle on the middle of the track in both, in one line and in two, and changes the box of the range in neither. | Browser test with measured boxes |
+| data-rule-08 | The two markers align with the chart boundaries, with the two fields below. Changing the bin count or axis preserves the bounds. | Browser test with measured boxes |
 
 ### 9.1 `HeliosRuleList`
 
@@ -597,7 +597,9 @@ Members: `rules` and `read()` (the complete rules, in the order of the cards), `
 3. A value goes to bin `floor((value - min) / (max - min) × bins)`, and the greatest value to the last bin.
 4. Two passes over the iterable and no copy: the caller passes a generator that reads inside `withBufferAccess`.
 
-Properties: `summary` (the object above), `caption` (default "Node distribution"), `unit` (default "nodes", for the tooltips), `compact` (no caption and no axis text: the backdrop of an interval).
+Properties: `summary` (the object above), `caption` (default "Node distribution"), `unit` (default "nodes", for the tooltips), `compact` (only the bars fill the axis) and `scale` (the axis used to bin the values).
+
+Histogram options offer Automatic or 8, 16, 32 or 64 bins. A constant attribute always has one bin. The linear, signed square root and symmetric log (`sign(x) × log1p(abs(x))`) choices control both the bin edges and the slider positions. The displayed bounds and stored rules stay in the original units.
 
 Drawing: bars from x 7 over a width of 266, each `266 / bins` wide less a 2 pixel gap, heights relative to the fullest bin over 70 pixels, standing on an axis at y 79. Below the axis the least value at the left and the greatest at the right; one centred value when they are equal. Each bar has a tooltip "{from} to {to} · {n} nodes". With `count` 0: the text "No finite values" and no chart.
 

@@ -481,7 +481,7 @@ export function disconnectDraft(scope, channel, previous) {
 /**
  * The extent of a numeric attribute of dimension 1, read in slices, as the
  * 0.12 panel computes it: an integer type is widened to whole numbers, and a
- * single value `v` gives `[v, v + 1]`. The index gives `[0, count - 1]`.
+ * single value `v` gives `[v, v + 1]`. Index uses the first and last active ids.
  *
  * @public
  * @param {object | null} network - The network.
@@ -496,8 +496,8 @@ export async function attributeExtent(network, scope, source, { signal } = {}) {
   const { kind, name } = parseSource(source);
   const elements = kind === 'node' || scope !== 'edge' ? 'node' : 'edge';
   if (kind === 'index') {
-    const count = network[`${elements}Count`];
-    return Number.isFinite(count) && count > 0 ? [0, Math.max(0, count - 1)] : null;
+    const { start, end, count } = elementIds(network, elements);
+    return count ? [start, Math.max(start + 1, end - 1)] : null;
   }
   const attribute = sourceAttribute(network, scope, source);
   if (!attribute || attribute.dimension !== 1 || !['Boolean', 'Float', 'Double', 'Integer', 'UnsignedInteger', 'BigInteger', 'UnsignedBigInteger'].includes(attribute.type)) return null;

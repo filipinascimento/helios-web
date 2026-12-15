@@ -82,10 +82,22 @@ export function canUseLog(range) {
 }
 
 /**
+ * Both transforms are monotone on the entire real line, including zero.
+ * @param {number} value
+ * @param {string} [scale]
+ * @returns {number}
+ */
+export function axisValue(value, scale) {
+  if (scale === 'sqrt') return Math.sign(value) * Math.sqrt(Math.abs(value));
+  if (scale === 'symlog') return Math.sign(value) * Math.log1p(Math.abs(value));
+  return value;
+}
+
+/**
  * The position of a value on a track, from 0 to 1.
  * @param {number} value
  * @param {{ min: number, max: number }} range - The ends of the track.
- * @param {'linear' | 'log'} [scale='linear']
+ * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
  * @returns {number}
  */
 export function toPosition(value, range, scale = 'linear') {
@@ -95,7 +107,8 @@ export function toPosition(value, range, scale = 'linear') {
   if (scale === 'log' && canUseLog(range)) {
     fraction = Math.log(Math.max(value, min) / min) / Math.log(max / min);
   } else {
-    fraction = (value - min) / (max - min);
+    const start = axisValue(min, scale);
+    fraction = (axisValue(value, scale) - start) / (axisValue(max, scale) - start);
   }
   return Math.min(1, Math.max(0, fraction));
 }
@@ -104,13 +117,20 @@ export function toPosition(value, range, scale = 'linear') {
  * The value at a position of a track.
  * @param {number} fraction - From 0 to 1.
  * @param {{ min: number, max: number }} range
- * @param {'linear' | 'log'} [scale='linear']
+ * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
  * @returns {number}
  */
 export function fromPosition(fraction, range, scale = 'linear') {
   const { min, max } = range;
   const at = Math.min(1, Math.max(0, fraction));
+  if (at === 0) return min;
+  if (at === 1) return max;
   if (scale === 'log' && canUseLog(range)) return min * (max / min) ** at;
+  if (scale === 'sqrt' || scale === 'symlog') {
+    const start = axisValue(min, scale);
+    const t = start + (axisValue(max, scale) - start) * at;
+    return Math.sign(t) * (scale === 'sqrt' ? t * t : Math.expm1(Math.abs(t)));
+  }
   return min + (max - min) * at;
 }
 
@@ -154,7 +174,7 @@ export function clean(value) {
  * @param {1 | -1} sign
  * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range - The hard range, and the soft range a logarithmic step is measured on.
  * @param {number} step
- * @param {'linear' | 'log'} scale
+ * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
  * @param {boolean} integer
  * @returns {number}
  */
@@ -175,7 +195,7 @@ export function fineStep(value, sign, range, step, scale, integer) {
  * @param {number} count - Signed number of steps.
  * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range
  * @param {number} step
- * @param {'linear' | 'log'} scale
+ * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
  * @returns {number}
  */
 export function coarseStep(value, count, range, step, scale) {
@@ -193,14 +213,18 @@ export function coarseStep(value, count, range, step, scale) {
  * Shows a number with a number of significant digits and no trailing zeros.
  * @param {number} value
  * @param {number} [digits=4]
+ * @param {boolean} [integer=false] - Keep integer fields in ordinary notation.
  * @returns {string}
  */
-export function formatNumber(value, digits = 4) {
+export function formatNumber(value, digits = 4, integer = false) {
   if (!finite(value)) return '';
   if (value === 0) return '0';
   const precision = Math.min(21, Math.max(1, Math.round(digits) || 4));
-  // Whole numbers keep all their digits: 12345 is not shown as 12350.
-  if (Number.isInteger(value) && Math.abs(value) < 1e15) return String(value);
+  if (!integer && (Math.abs(value) < 0.001 || Math.abs(value) >= 1e6)) {
+    return Number(value.toPrecision(precision)).toExponential().replace('e+', 'e');
+  }
+  // Ordinary whole numbers keep all their digits.
+  if (Number.isInteger(value)) return String(value);
   const text = Number(value.toPrecision(precision));
   return String(text);
 }
@@ -230,8 +254,7 @@ export function parseNumber(text, unit = '') {
  */
 export function lastDigitStep(value, digits = 4) {
   const text = formatNumber(value, digits);
-  if (text === '' || /e/i.test(text)) return 1;
-  const point = text.indexOf('.');
-  if (point < 0) return 1;
-  return 10 ** -(text.length - point - 1);
+  const [mantissa, exponent = '0'] = text.split('e');
+  const decimals = mantissa.split('.')[1]?.length ?? 0;
+  return 10 ** (Number(exponent) - decimals);
 }

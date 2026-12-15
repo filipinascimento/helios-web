@@ -348,7 +348,7 @@ export class HeliosRuleList extends HeliosElement {
     });
     const builder = this.el(HeliosRuleBuilder, { class: 'helios-rule-list__builder', attribute: name, stacked: true, scope: this.scope, keyPrefix: this.keyPrefix, histogram: this.histogram });
     const card = this.el('div', { class: 'helios-rule-list__card', role: 'listitem', dataset: { attribute: name } },
-      this.el('div', { class: 'helios-rule-list__card-head' }, title, remove),
+      this.el('div', { class: 'helios-rule-list__card-head' }, title, builder.histogramButton, remove),
       builder);
     return { name, card, title, remove, builder };
   }

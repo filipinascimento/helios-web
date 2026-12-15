@@ -13,7 +13,7 @@
 import { HeliosElement } from '../../core/HeliosElement.js';
 import { followReasons } from '../../core/reasons.js';
 import { frameThrottle } from '../../core/timing.js';
-import { HeliosHistogram } from '../charts/HeliosHistogram.js';
+import { rangeHistogram } from '../charts/rangeHistogram.js';
 import { HeliosCheckList } from '../controls/HeliosCheckList.js';
 import { HeliosInterval } from '../controls/HeliosInterval.js';
 import { HeliosSegmented } from '../controls/HeliosSegmented.js';
@@ -50,7 +50,7 @@ function setOptions(control, options) {
  * | --- | --- | --- |
  * | String | Match, Text | `{ scope, attribute, id, type: 'string', operator, value }` |
  * | Category, MultiCategory | Choose by, Categories (with the number of elements in each, "N of M selected", All and None) | `{ scope, attribute, id, type: 'categorical', values }` |
- * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram behind | `{ scope, attribute, id, type: 'numeric', min, max }` |
+ * | Float, Double, Integer, UnsignedInteger, Boolean | Range, over the attribute's extent, with its histogram above | `{ scope, attribute, id, type: 'numeric', min, max }` |
  * | Query | Expression | `{ scope, type: 'query', id: scope + '-query', query }` |
  *
  * The rule's `id` is `scope + '-' + attribute`, so a second rule on the same
@@ -99,7 +99,7 @@ export class HeliosRuleBuilder extends HeliosElement {
     scope: { type: String, default: 'node', values: ['node', 'edge'] },
     /** The prefix of the settings keys that hold the builder's state, for example `selection.node.rule`. Empty: nothing is remembered. */
     keyPrefix: { type: String, attribute: 'key-prefix', default: '' },
-    /** Draws the distribution of a numeric attribute behind its range. */
+    /** Draws the distribution of a numeric attribute above its range. */
     histogram: { type: Boolean, default: true },
     /** The one attribute the rule is over (or `'$query'`): the row "Attribute" is not shown and the key `<prefix>.attribute` is not used. Empty: the attribute is chosen in the builder. */
     attribute: { type: String, default: '' },
@@ -107,6 +107,8 @@ export class HeliosRuleBuilder extends HeliosElement {
     stacked: { type: Boolean, default: false },
   };
 
+  #binOptions = { count: 0, scale: 'linear' };
+  #distribution = null;
   #picker = null;
   #attributeRow = null;
   #rows = null;
@@ -132,6 +134,12 @@ export class HeliosRuleBuilder extends HeliosElement {
   #followedNetwork = null;
   #stopValues = [];
   #reread = frameThrottle(() => this.#readValues());
+
+  /** Options for a numeric range. A rule card places this button in its heading. */
+  get histogramButton() {
+    this.#distribution ??= rangeHistogram(this, this.#binOptions, () => this.#readRange(this.#network(), this.#attribute, true));
+    return this.#distribution.button;
+  }
 
   render() {
     this.#picker = this.el(HeliosAttributePicker, { accept: isRuleAttribute });
@@ -372,6 +380,7 @@ export class HeliosRuleBuilder extends HeliosElement {
   // Replaces the rows of one kind with those of another. The rows of a kind are built once and kept.
   #showKind(kind) {
     this.#kind = kind;
+    if (this.#distribution) this.#distribution.button.hidden = true;
     this.#scan += 1;
     const parts = kind ? (this.#kinds.get(kind) ?? this.#build(kind)) : null;
     this.#rows.replaceChildren(...(parts?.rows ?? []));
@@ -395,12 +404,14 @@ export class HeliosRuleBuilder extends HeliosElement {
       const textRow = this.#row('values', text);
       parts = { entry, list, text, listRow, textRow, rows: [this.#row('entry', entry), listRow, textRow] };
     } else if (kind === 'numeric') {
-      const backdrop = this.el(HeliosHistogram, { class: 'helios-rule-builder__backdrop', compact: true, 'aria-hidden': 'true' });
+      const button = this.histogramButton;
       const interval = this.el(HeliosInterval, { class: 'helios-rule-builder__interval' });
       const reading = this.el('span', { class: 'helios-rule-builder__reading', role: 'status' });
       reading.hidden = true;
-      const range = this.el('div', { class: 'helios-rule-builder__range' }, backdrop, interval, reading);
-      parts = { backdrop, interval, reading, rows: [this.#row('range', range, { for: interval })] };
+      const range = this.el('div', { class: 'helios-rule-builder__range' }, interval, reading);
+      const row = this.#row('range', range, { for: interval });
+      if (!button.parentNode) range.prepend(button);
+      parts = { interval, reading, rows: [row] };
     } else {
       const text = this.el(HeliosTextField, { commitOn: 'input' });
       parts = { text, rows: [this.#row('expression', text)] };
@@ -523,7 +534,7 @@ export class HeliosRuleBuilder extends HeliosElement {
     });
   }
 
-  #readRange(network, attribute) {
+  #readRange(network, attribute, rebin = false) {
     const token = (this.#scan += 1);
     const parts = this.#kinds.get('numeric');
     if (!network || !attribute) {
@@ -531,15 +542,17 @@ export class HeliosRuleBuilder extends HeliosElement {
       return;
     }
     const scope = this.scope;
-    const bins = this.histogram;
+    const bins = this.histogram && { ...this.#binOptions };
     const count = network[scope === 'edge' ? 'edgeCount' : 'nodeCount'] ?? 0;
     if (count <= EXTENT_SLICED_ABOVE) {
       this.#applyExtent(parts, readExtent(network, scope, attribute.name, { bins }));
       return;
     }
     // A large network: the range waits, disabled, while the extent is read in slices.
-    this.#limits = null;
-    this.#showReading(parts, true);
+    if (!rebin) {
+      this.#limits = null;
+      this.#showReading(parts, true);
+    }
     const current = () => token === this.#scan && this.#network() === network;
     scanExtent(network, scope, attribute.name, { bins, signal: this.signal, current }).then((result) => {
       if (!result || !current() || !this.isConnected) return;
@@ -552,7 +565,7 @@ export class HeliosRuleBuilder extends HeliosElement {
     parts.reading.hidden = !reading;
     parts.interval.disabled = reading;
     parts.interval.toggleAttribute('aria-busy', reading);
-    if (reading) parts.backdrop.hidden = true;
+    if (reading) this.#distribution.show(parts.interval, null);
   }
 
   // Shows an extent on the range: its limits, the stored ends inside them, and the histogram.
@@ -569,8 +582,7 @@ export class HeliosRuleBuilder extends HeliosElement {
       interval.softMax = high;
       interval.value = this.#range();
     }
-    parts.backdrop.summary = result?.summary ?? null;
-    parts.backdrop.hidden = !this.histogram || !(result?.summary?.count > 0);
+    this.#distribution.show(interval, result?.summary ?? null);
   }
 
   // The range the rule takes: the stored ends, or the limits for an end that holds none, kept inside the limits.

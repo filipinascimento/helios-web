@@ -155,7 +155,7 @@ export class HeliosValueControl extends HeliosControl {
   }
 
   formatValue(value) {
-    return formatNumber(optionalNumber(value) ?? 0, this.digits);
+    return formatNumber(optionalNumber(value) ?? 0, this.digits, this.wholeNumbers);
   }
 
   /**

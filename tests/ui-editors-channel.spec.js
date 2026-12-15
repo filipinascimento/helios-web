@@ -141,11 +141,36 @@ test.describe('HeliosChannelEditor', () => {
     watch.assertClean();
   });
 
+  test('edit-channel-12: a wider domain positions the bars over the data and brushing changes the mapper', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page, { channel: 'size' });
+    await show(page, 'node', 'size', { type: 'linear', attributes: 'score', domain: [-1, 3], range: [1, 20], transformType: 'linear', transformPower: 1 });
+    const plot = editor.locator('.helios-channel-editor__domain .helios-interval__plot');
+    await expect(plot).toBeVisible();
+    await plot.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await plot.boundingBox();
+    const chart = await plot.locator('helios-histogram').boundingBox();
+    expect(chart.x).toBeCloseTo(x + width / 4, 0);
+    expect(chart.width).toBeCloseTo(width / 4, 0);
+    await page.mouse.move(x + width * 0.3, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width * 0.45, y + height / 2, { steps: 5 });
+    await page.mouse.up();
+    await frames(page);
+    const { domain } = await config(page, 'node', 'size');
+    expect(domain[0]).toBeCloseTo(0.2, 1);
+    expect(domain[1]).toBeCloseTo(0.8, 1);
+    watch.assertClean();
+  });
+
   test('edit-channel-05: a config set from code updates the clean editor, and not one with an unapplied edit in manual mode', async ({ page }) => {
     const watch = watchPage(page);
     const editor = await setup(page, { channel: 'color', apply: 'manual' });
     await show(page, 'node', 'color', { type: 'colormap', attributes: '$index', colormap: 'interpolateViridis', domain: [0, 11], transformType: 'linear', transformPower: 1, alpha: 1, clamp: true });
     await expectValue(sourceSelect(editor), 'index');
+    const plot = editor.locator('.helios-channel-editor__domain .helios-interval__plot');
+    await expect(plot).toBeVisible();
+    expect(await plot.locator('helios-histogram').evaluate((chart) => chart.summary.count)).toBe(12);
     await setConfig(page, 'node', 'color', {
       type: 'categorical', attributes: 'group', domain: [0, 1, 2], range: ['#1f77b4ff', '#ff7f0eff', '#2ca02cff'], defaultValue: '#888888ff',
       meta: { categorical: { palette: 'category18', preferScheme: true } },

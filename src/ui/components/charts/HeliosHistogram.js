@@ -4,6 +4,7 @@
  * Specification: docs/ui/spec/09_data_and_charts.md, sections 10.1 and 10.2.
  */
 import { HeliosElement } from '../../core/HeliosElement.js';
+import { fromPosition } from '../controls/numeric.js';
 import { histogramStyles } from './HeliosHistogram.styles.js';
 import { formatNumber, formatTick } from './numbers.js';
 
@@ -21,7 +22,7 @@ const PLOT = Object.freeze({ left: 7, width: 266, base: 78, height: 70, axis: 79
  * it (`renderDistribution` puts one there).
  *
  * With `compact` it has no caption and no axis text and fills its container:
- * the backdrop of an interval control. Its host then sets `aria-hidden` on it.
+ * the plot above an interval control. Its host then sets `aria-hidden` on it.
  *
  * A new `summary` patches the bars in place: a bar is kept for each bin and
  * only its geometry and tooltip change. It fires no event.
@@ -47,8 +48,10 @@ export class HeliosHistogram extends HeliosElement {
     caption: { type: String, default: '' },
     /** What is counted, in the tooltips of the bars. Default: "nodes". */
     unit: { type: String, default: '' },
-    /** No caption and no axis text, and the chart fills its container: the backdrop of an interval. */
+    /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
     compact: { type: Boolean, default: false },
+    /** The value axis on which the bins were counted. */
+    scale: { type: String, default: 'linear', values: ['linear', 'sqrt', 'symlog'] },
   };
 
   #figure = null;
@@ -109,7 +112,9 @@ export class HeliosHistogram extends HeliosElement {
     this.#caption.textContent = caption;
     this.#caption.hidden = this.compact;
     this.#plot.setAttribute('aria-label', caption);
-    // A backdrop is stretched over the box it is given.
+    // Compact plots use the entire shared axis. No caption or label gutters.
+    this.#plot.setAttribute('viewBox', this.compact ? '7 6 266 72' : '0 0 280 106');
+    this.#axis.style.display = this.compact ? 'none' : '';
     if (this.compact) this.#plot.setAttribute('preserveAspectRatio', 'none');
     else this.#plot.removeAttribute('preserveAspectRatio');
     const summary = this.summary;
@@ -135,6 +140,7 @@ export class HeliosHistogram extends HeliosElement {
 
   #drawBars(summary, bins) {
     const { min, max } = summary;
+    const gap = this.compact ? Math.min(2, PLOT.width / bins.length / 5) : 2;
     const width = PLOT.width / bins.length;
     let peak = 0;
     for (const n of bins) if (n > peak) peak = n;
@@ -144,12 +150,14 @@ export class HeliosHistogram extends HeliosElement {
     bins.forEach((n, index) => {
       const bar = bars[index];
       const height = peak > 0 ? (PLOT.height * n) / peak : 0;
-      bar.setAttribute('x', String(PLOT.left + index * width));
+      const left = this.compact && index > 0 ? gap / 2 : 0;
+      const right = this.compact ? (index === bins.length - 1 ? 0 : gap / 2) : gap;
+      bar.setAttribute('x', String(PLOT.left + index * width + left));
       bar.setAttribute('y', String(PLOT.base - height));
-      bar.setAttribute('width', String(Math.max(1, width - 2)));
+      bar.setAttribute('width', String(Math.max(1, width - left - right)));
       bar.setAttribute('height', String(height));
-      const from = min + ((max - min) * index) / bins.length;
-      const to = min + ((max - min) * (index + 1)) / bins.length;
+      const from = fromPosition(index / bins.length, { min, max }, this.scale);
+      const to = fromPosition((index + 1) / bins.length, { min, max }, this.scale);
       bar.setAttribute('data-helios-tooltip', from === to
         ? this.t('chart.histogram.binSingle', { value: formatNumber(from), count: n, unit })
         : this.t('chart.histogram.bin', { from: formatNumber(from), to: formatNumber(to), count: n, unit }));

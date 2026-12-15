@@ -2,6 +2,13 @@ import { css } from '../../core/styles.js';
 
 // The chart tokens fall back to theme tokens while the themes do not set them.
 export const histogramStyles = css`
+  .helios-histogram-options {
+    --helios-ui-icon-button-size: 23px;
+    --helios-ui-icon-button-icon: 15px;
+  }
+  .helios-histogram-options:where([hidden]) {
+    display: none;
+  }
   .helios-histogram {
     display: block;
     min-inline-size: 0;

@@ -8,7 +8,7 @@ import { setInternal } from '../../core/properties.js';
 import { followReasons } from '../../core/reasons.js';
 import { hasString } from '../../core/strings.js';
 import { createFpsThrottle, frameThrottle } from '../../core/timing.js';
-import { HeliosHistogram } from '../charts/HeliosHistogram.js';
+import { rangeHistogram } from '../charts/rangeHistogram.js';
 import { HeliosButton } from '../controls/HeliosButton.js';
 import { HeliosColorField } from '../controls/HeliosColorField.js';
 import { HeliosIconButton } from '../controls/HeliosIconButton.js';
@@ -22,7 +22,7 @@ import { HeliosValueControl } from '../controls/HeliosValueControl.js';
 import { HeliosVectorField } from '../controls/HeliosVectorField.js';
 import { attributeTypeLabel, describeAttribute, isNumericType } from '../data/attributes.js';
 import { elementIds } from '../data/elementIds.js';
-import { scanExtent } from '../data/extent.js';
+import { extentLimits, scanExtent } from '../data/extent.js';
 import { HeliosDisclosure } from '../settings/HeliosDisclosure.js';
 import { HeliosSettingGroup } from '../settings/HeliosSettingGroup.js';
 import { HeliosSettingNote } from '../settings/HeliosSettingNote.js';
@@ -97,7 +97,7 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
  * method are built when the source kind or the method changes and kept while
  * only values change; folds keep their open state when the rows are built
  * again. The attribute's extent and histogram are read in slices and never
- * kept as values. The histogram is drawn behind the interval of a scale;
+ * kept as values. The histogram is drawn above the interval of a scale;
  * `distributions = false` leaves it out (it is then not read).
  *
  * With `attribute` set it shows the attribute's details instead: its type,
@@ -143,12 +143,12 @@ export class HeliosChannelEditor extends HeliosElement {
     methods: { type: Object, attribute: false, default: null },
     /**
      * Whether the distribution of the source attribute (a histogram) is drawn
-     * behind the interval of a scale. With `false` the histogram is not read
+     * above the interval of a scale. With `false` the histogram is not read
      * and the backdrop stays hidden; a change is applied in place, the rows
      * are not built again. Turned on again, the histogram of the attribute
      * shown is read then.
      * @example
-     * editor.distributions = false; // no histogram behind "Data domain"
+     * editor.distributions = false; // no histogram above "Data domain"
      */
     distributions: { type: Boolean, default: true },
   };
@@ -179,6 +179,7 @@ export class HeliosChannelEditor extends HeliosElement {
   #given = null;              // a draft a host set before the editor read the engine
   #dirty = false;
   #layout = '';               // the shape of the rows of the method: rebuilt when it changes
+  #binOptions = { count: 0, scale: 'linear' };
   #section = null;            // { patch(draft), faults, release }
   #generation = 0;            // counts reads, so that a registered method's rows follow a read
   #invalid = null;            // the control that shows a reason
@@ -392,7 +393,7 @@ export class HeliosChannelEditor extends HeliosElement {
       this.#refit = fitted && draft && !this.#dirty && this.#dataKey(draft) === fitted.key && same(draft.scale?.domain, fitted.domain)
         ? fitted
         : null;
-    } else if (reason === 'attributes') {
+    } else if (reason === 'attributes' || reason === 'topology') {
       this.#dropData();
       if (this.#draft && this.#missingSource(this.#draft) && !this.#dirty) this.#read();
       else this.#sync();
@@ -1059,12 +1060,17 @@ export class HeliosChannelEditor extends HeliosElement {
       });
     }
 
-    const backdrop = this.el(HeliosHistogram, { class: 'helios-channel-editor__backdrop', compact: true, 'aria-hidden': 'true', hidden: true });
+    const plot = rangeHistogram(this, this.#binOptions, () => {
+      this.#extent?.controller.abort();
+      this.#extent = null;
+      if (this.#draft) this.#loadData(this.#draft);
+    });
     const domain = this.#wire(this.el(HeliosInterval, { class: 'helios-channel-editor__interval', value: draft.scale?.domain ?? [0, 1] }),
       (value, final) => this.#edit((next) => { next.scale = { ...(next.scale ?? {}), domain: value }; }, { final }), { live: true });
     const domainRow = this.el(HeliosSettingRow, {
-      class: 'helios-channel-editor__row', label: this.t('channelEditor.domain'), hint: this.t('channelEditor.hint.domain'), for: domain,
-    }, this.el('div', { class: 'helios-channel-editor__domain' }, backdrop, domain));
+      class: 'helios-channel-editor__row helios-channel-editor__domain', label: this.t('channelEditor.domain'), hint: this.t('channelEditor.hint.domain'), for: domain,
+    }, domain);
+    domainRow.labelElement.append(plot.button);
     add(domainRow);
     faults.domain = domainRow;
     patch((next) => {
@@ -1081,9 +1087,9 @@ export class HeliosChannelEditor extends HeliosElement {
       if (Number.isFinite(high) && domain.softMax !== (high > low ? high : low + 1)) domain.softMax = high > low ? high : low + 1;
       if (domain.disabled !== divergent) domain.disabled = divergent;
       this.#show(domain, shown);
-      const summary = read?.summary ?? null;
-      if (backdrop.summary !== summary) backdrop.summary = summary;
-      backdrop.hidden = !(this.distributions && summary?.count > 0);
+      const summary = this.distributions ? read?.summary : null;
+      plot.show(domain, summary);
+      domainRow.layout = summary?.count ? 'stacked' : 'columns';
     });
 
     // The fold: transform, limits and overrides.
@@ -1355,8 +1361,13 @@ export class HeliosChannelEditor extends HeliosElement {
       const controller = new AbortController();
       const record = { key, controller, extent: null, summary: null, binned: bins };
       this.#extent = record;
-      const histogram = bins ? this.#histogram(network, draft.source, controller.signal) : Promise.resolve(null);
-      Promise.all([attributeExtent(network, this.scope, draft.source, { signal: controller.signal }), histogram]).then(([extent, summary]) => {
+      // Counting the bins already requires a pass over the extent.
+      const data = bins
+        ? this.#histogram(network, draft.source, controller.signal).then((summary) => ({
+          extent: summary?.count ? extentLimits([summary.min, summary.max]) : null, summary,
+        }))
+        : attributeExtent(network, this.scope, draft.source, { signal: controller.signal }).then((extent) => ({ extent, summary: null }));
+      data.then(({ extent, summary }) => {
         if (this.#extent !== record || controller.signal.aborted || !this.isConnected) return;
         record.extent = extent;
         // A histogram read since (the distributions turned on meanwhile) is kept.
@@ -1382,15 +1393,17 @@ export class HeliosChannelEditor extends HeliosElement {
     }
   }
 
-  // The bins of a numeric attribute of dimension 1, read in slices (`scanExtent`); null for the index.
+  // Read active ids for Index and scalar values for numeric attributes.
   async #histogram(network, source, signal) {
     const { kind, name } = parseSource(source);
-    if (kind === 'index') return null;
-    const attribute = sourceAttribute(network, this.scope, source);
-    if (!attribute || attribute.dimension !== 1 || !isNumericType(attribute.type)) return null;
     const elements = this.scope === 'edge' ? 'edge' : 'node';
-    const internal = elements === 'node' && NODE_VISUAL_SOURCES[name] ? NODE_VISUAL_SOURCES[name].internal : name;
-    const result = await scanExtent(network, elements, internal, { bins: true, signal });
+    let internal = null;
+    if (kind !== 'index') {
+      const attribute = sourceAttribute(network, this.scope, source);
+      if (!attribute || attribute.dimension !== 1 || !isNumericType(attribute.type)) return null;
+      internal = elements === 'node' && NODE_VISUAL_SOURCES[name] ? NODE_VISUAL_SOURCES[name].internal : name;
+    }
+    const result = await scanExtent(network, elements, internal, { bins: { ...this.#binOptions }, signal });
     return result?.summary ?? null;
   }
 

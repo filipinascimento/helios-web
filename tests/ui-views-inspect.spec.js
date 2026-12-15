@@ -21,6 +21,10 @@ async function openInspect(page, { width = 1000, height = 720, layout = 'desktop
   await page.evaluate(async ([layout, open, DEGREE]) => {
     const { lib, helios, AttributeType } = window.__ui;
     const network = helios.network;
+    network.defineNodeAttribute('weight', AttributeType.Float, 1);
+    network.withBufferAccess(() => {
+      network.getNodeAttributeBuffer('weight').view.set([0.00007631, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99900025]);
+    });
     network.defineNodeAttribute('Degree', AttributeType.Integer, 1);
     network.defineNodeAttribute('Name', AttributeType.String, 1);
     network.defineNodeAttribute('Field', AttributeType.String, 1);
@@ -137,6 +141,7 @@ test.describe('inspect view', () => {
     await expect(replace).toHaveAttribute('aria-disabled', 'true');
 
     await adder(panel, 'Add rule…').selectOption({ label: 'Degree' });
+    await expect(card(panel, 'Degree').locator('.helios-interval__plot')).toBeVisible();
     await expect(card(panel, 'Degree')).toContainText('Degree (Numeric)');
     await expect(panel.getByText('No rules.', { exact: true })).toBeHidden();
     await expect(minimum(panel)).toHaveValue(String(SAMPLE.min));
@@ -165,6 +170,60 @@ test.describe('inspect view', () => {
     await expect(panel.getByText('No rules.', { exact: true })).toBeVisible();
     await expect(replace).toHaveAttribute('aria-disabled', 'true');
     await expect(add).toHaveAttribute('aria-disabled', 'true');
+    watch.assertClean();
+  });
+
+  test('filter histogram shares its axis with the slider and preserves bounds when rebinned', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openInspect(page, { open: { tab: 'filter' } });
+    await adder(panel, 'Add filter…').selectOption({ label: 'weight' });
+    const item = card(panel, 'weight');
+    const plot = item.locator('.helios-interval__plot');
+    const bounds = () => item.locator('helios-interval').evaluate((control) => control.value);
+    await expect(minimum(item)).toHaveValue('7.631e-5');
+    const [min, max] = await bounds();
+    expect([min, max]).toEqual([Math.fround(0.00007631), Math.fround(0.99900025)]);
+    await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.filters.state.nodeCount)).toBe(12);
+    const { x, y, width, height } = await plot.boundingBox();
+    const rail = await item.locator('.helios-interval__line').boundingBox();
+    expect(rail.x).toBeCloseTo(x, 0);
+    expect(rail.width).toBeCloseTo(width, 0);
+    const fields = item.locator('.helios-interval__field');
+    expect((await fields.first().boundingBox()).width).toBeLessThanOrEqual(100);
+    const drag = async (start, end, top = y + height / 2) => {
+      await page.mouse.move(x + start * width, top);
+      await page.mouse.down();
+      await page.mouse.move(x + end * width, top, { steps: 5 });
+      await page.mouse.up();
+      await frames(page);
+    };
+    await drag(0.8, 0.2);
+    const [low, high] = await bounds();
+    expect(low).toBeCloseTo(0.2, 1);
+    expect(high).toBeCloseTo(0.8, 1);
+    await drag(0.2, 0.35);
+    const [adjusted, fixed] = await bounds();
+    expect(adjusted).toBeCloseTo(0.35, 1);
+    expect(fixed).toBe(high);
+    await drag(0.5, 0.6, rail.y + rail.height / 2);
+    const [a, b] = await bounds();
+    expect(a).toBeCloseTo(0.45, 1);
+    expect(b - a).toBeCloseTo(high - adjusted, 6);
+    const options = item.getByRole('button', { name: 'Histogram options' });
+    const menu = page.locator('helios-menu').last();
+    await options.click();
+    await menu.getByText('32', { exact: true }).click();
+    await expect(plot.locator('rect')).toHaveCount(32);
+    await options.click();
+    await menu.getByText('Square root', { exact: true }).click();
+    await frames(page);
+    expect(await bounds()).toEqual([a, b]);
+    expect(await page.evaluate(() => window.__ui.helios.behavior.filters.serialize().filter.rules[0])).toMatchObject({ min: a, max: b });
+    for (const [index, value] of [a, b].entries()) {
+      const thumb = await item.locator('.helios-interval__thumb').nth(index).boundingBox();
+      const fraction = (Math.sqrt(value) - Math.sqrt(min)) / (Math.sqrt(max) - Math.sqrt(min));
+      expect(Math.abs(thumb.x + thumb.width / 2 - x - fraction * width)).toBeLessThan(1);
+    }
     watch.assertClean();
   });
 

@@ -7,9 +7,9 @@
  * The values live in the network's memory, which an allocation can move. So
  * the values are read inside `network.withBufferAccess`, the view is never
  * kept after the session, and nothing is copied: what is kept is the least
- * and the greatest value and, when asked, at most sixteen counts.
+ * and the greatest value and, when asked, a bounded set of counts.
  */
-import { DISTRIBUTION_MAX_BINS, distribution } from '../charts/distribution.js';
+import { createBins, summarizeBins } from '../charts/distribution.js';
 import { elementIds } from './elementIds.js';
 
 /** Above this many elements the extent is read in slices, and the range waits for it. */
@@ -52,9 +52,9 @@ function finish(count, min, max, summary) {
  *
  * @param {object} network - The network.
  * @param {'node' | 'edge'} scope - Whose attribute.
- * @param {string} name - The attribute's name. Its type is numeric and its dimension 1.
+ * @param {string | null} name - A scalar numeric attribute, or null for the active element ids.
  * @param {object} [options]
- * @param {boolean} [options.bins=false] - Also counts the values in the bins of `distribution`.
+ * @param {boolean | { count?: number, scale?: string }} [options.bins=false] - Count bins, optionally on a transformed axis.
  * @returns {AttributeExtent}
  */
 export function readExtent(network, scope, name, { bins = false } = {}) {
@@ -63,12 +63,12 @@ export function readExtent(network, scope, name, { bins = false } = {}) {
   // whatever the order the network is drawn in.
   const elements = elementIds(network, scope);
   return network.withBufferAccess(() => {
-    const view = network[getter](name).view;
+    const view = name === null ? null : network[getter](name).view;
     if (bins) {
       // The function opens no session of its own: both passes run in this one.
-      const summary = distribution(function* values() {
-        for (let id = elements.start; id < elements.end; id += 1) if (elements.has(id)) yield Number(view[id]);
-      });
+      const summary = summarizeBins(function* values() {
+        for (let id = elements.start; id < elements.end; id += 1) if (elements.has(id)) yield view ? Number(view[id]) : id;
+      }, bins);
       return finish(summary.count, summary.min, summary.max, summary);
     }
     let min = Infinity;
@@ -76,7 +76,7 @@ export function readExtent(network, scope, name, { bins = false } = {}) {
     let count = 0;
     for (let id = elements.start; id < elements.end; id += 1) {
       if (!elements.has(id)) continue;
-      const value = Number(view[id]);
+      const value = view ? Number(view[id]) : id;
       if (!Number.isFinite(value)) continue;
       if (value < min) min = value;
       if (value > max) max = value;
@@ -94,9 +94,9 @@ export function readExtent(network, scope, name, { bins = false } = {}) {
  *
  * @param {object} network - The network.
  * @param {'node' | 'edge'} scope - Whose attribute.
- * @param {string} name - The attribute's name. Its type is numeric and its dimension 1.
+ * @param {string | null} name - A scalar numeric attribute, or null for the active element ids.
  * @param {object} [options]
- * @param {boolean} [options.bins=false] - Also counts the values in the bins of `distribution`.
+ * @param {boolean | { count?: number, scale?: string }} [options.bins=false] - Count bins, optionally on a transformed axis.
  * @param {AbortSignal} [options.signal] - Stops the read when it aborts.
  * @param {() => boolean} [options.current] - Asked before each turn; `false` stops the read (a newer read replaced it, or the network is another one).
  * @returns {Promise<AttributeExtent | null>} The extent, or `null` when the read was stopped.
@@ -111,17 +111,16 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
   let max = -Infinity;
   let sum = 0;
   let count = 0;
-  let counts = null;
-  let span = 0;
+  let histogram = null;
   let pass = 1;
   let from = elements.start;
   // One slice of ids of a pass: the view is taken, used and let go inside the session.
   const read = (stop) => network.withBufferAccess(() => {
-    const view = network[getter](name).view;
+    const view = name === null ? null : network[getter](name).view;
     if (pass === 1) {
       for (; from < stop; from += 1) {
         if (!elements.has(from)) continue;
-        const value = Number(view[from]);
+        const value = view ? Number(view[from]) : from;
         if (!Number.isFinite(value)) continue;
         if (value < min) min = value;
         if (value > max) max = value;
@@ -129,13 +128,11 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
         count += 1;
       }
     } else {
-      const size = counts.length;
       for (; from < stop; from += 1) {
         if (!elements.has(from)) continue;
-        const value = Number(view[from]);
+        const value = view ? Number(view[from]) : from;
         if (!Number.isFinite(value)) continue;
-        const index = size === 1 ? 0 : Math.floor(((value - min) / span) * size);
-        counts[Math.min(size - 1, index)] += 1;
+        histogram.add(value);
       }
     }
   });
@@ -152,15 +149,14 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
           // The second pass counts the bins, as `distribution` does.
           pass = 2;
           from = elements.start;
-          span = max - min;
-          counts = new Array(min === max ? 1 : Math.min(DISTRIBUTION_MAX_BINS, Math.ceil(Math.sqrt(count)))).fill(0);
+          histogram = createBins(count, min, max, bins);
         }
       } while (from < total && performance.now() < deadline);
       if (from < total) {
         setTimeout(turn, 0);
         return;
       }
-      const summary = bins ? (count ? { count, min, max, mean: sum / count, bins: counts } : { count: 0, bins: [] }) : null;
+      const summary = bins ? (count ? { count, min, max, mean: sum / count, bins: histogram.counts } : { count: 0, bins: [] }) : null;
       resolve(finish(count, min, max, summary));
     };
     turn();

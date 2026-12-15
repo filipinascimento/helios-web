@@ -2,6 +2,9 @@
 
 ## 0.13.0
 
+- Filters, selection rules and mapping domains now share a histogram with draggable boundaries, aligned slider markers and compact fields. The options button changes the bin count and axis scale. Index distributions include active IDs.
+- Numeric fields use scientific notation for very small and very large values. Full-range filters keep both endpoints at their original precision.
+
 - Figure and Network exports suggest editable names from the network or workspace. Download network sits beside the format. Export sits under the file name and stays available when Preview is closed. Closing Preview stops image updates.
 - Analyze lists collapsible metrics with one-click calculation, cancellation and status icons. A check shows a current calculation and a refresh arrow flags changed settings, graph data or outputs.
 

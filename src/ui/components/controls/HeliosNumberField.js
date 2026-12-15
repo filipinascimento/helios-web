@@ -1,4 +1,5 @@
 import { activeElementOf } from '../../core/focus.js';
+import { isExplicit } from '../../core/properties.js';
 import { HeliosControl } from './HeliosControl.js';
 import { numberFieldStyles } from './HeliosNumberField.styles.js';
 import { clamp, clean, formatNumber, isInteger, lastDigitStep, optionalNumber, parseNumber } from './numeric.js';
@@ -96,6 +97,8 @@ export class HeliosNumberField extends HeliosControl {
 
   /** Whether the step, or `integer`, makes this a field of whole numbers. @returns {boolean} */
   get wholeNumbers() {
+    // A composite may compute a whole step for a continuous range.
+    if (this.embedded && isExplicit(this, 'integer')) return this.integer;
     return this.integer || isInteger(optionalNumber(this.step));
   }
 
@@ -106,6 +109,7 @@ export class HeliosNumberField extends HeliosControl {
 
   updateControl() {
     const input = this.#input;
+    this.toggleAttribute('data-scientific', /e[-+]?\d/i.test(this.formatValue(this.value)));
     const min = optionalNumber(this.min);
     const max = optionalNumber(this.max);
     input.disabled = this.blocked;
@@ -131,7 +135,7 @@ export class HeliosNumberField extends HeliosControl {
     const number = optionalNumber(value) ?? 0;
     const decimals = optionalNumber(this.decimals);
     const text = decimals === undefined
-      ? formatNumber(number, this.digits)
+      ? formatNumber(number, this.digits, this.wholeNumbers)
       : String(clean(Number(number.toFixed(Math.min(20, Math.max(0, Math.round(decimals)))))));
     if (!this.unit) return text;
     // A sign such as ° or % follows the number at once; a word follows a space.
@@ -144,7 +148,7 @@ export class HeliosNumberField extends HeliosControl {
 
   #fullText() {
     const value = optionalNumber(this.value);
-    return value === undefined ? '' : String(clean(value));
+    return value === undefined ? '' : String(value);
   }
 
   // The text: what is being typed while editing, the full value with focus, the formatted value otherwise.

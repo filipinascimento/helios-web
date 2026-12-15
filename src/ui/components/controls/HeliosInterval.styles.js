@@ -75,20 +75,84 @@ export const intervalStyles = css`
       grid-column: 3;
     }
   }
-  /* stacked: the track always has a row of its own, and each field half of the row under it. */
-  .helios-interval:where([stacked]) {
+  /* Stacked ranges keep the fields at opposite ends even in a wide panel. */
+  .helios-interval:where([stacked], [data-histogram]) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 4px 8px;
   }
-  :where(.helios-interval[stacked]) > .helios-interval__track {
+  :where(.helios-interval[stacked], .helios-interval[data-histogram]) > .helios-interval__track {
     grid-column: 1 / -1;
     grid-row: 1;
   }
-  :where(.helios-interval[stacked]) > .helios-interval__field {
+  :where(.helios-interval[stacked], .helios-interval[data-histogram]) > .helios-interval__field {
     grid-column: 1;
     grid-row: 2;
+    justify-self: start;
+    --helios-ui-number-width: min(100%, 7.5em);
   }
-  :where(.helios-interval[stacked]) > .helios-interval__field:where(.helios-interval__track ~ *) {
+  :where(.helios-interval[stacked], .helios-interval[data-histogram]) > .helios-interval__field:where(.helios-interval__track ~ *) {
     grid-column: 2;
+    justify-self: end;
+  }
+
+  /* The plot and rail share their exact endpoints, including on touch screens. */
+  .helios-interval:where([data-histogram]) {
+    --h-marker: calc(var(--h-thumb) * .8);
+    row-gap: 2px;
+  }
+  :where(.helios-interval[data-histogram]) > .helios-interval__track {
+    block-size: calc(48px + var(--h-marker) + 4px);
+  }
+  .helios-interval__plot {
+    position: absolute;
+    inset-inline: calc(var(--h-thumb) / 2);
+    inset-block: 0 calc(var(--h-marker) + 4px);
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  :where(.helios-interval__plot) > .helios-histogram {
+    position: absolute;
+    inset-block: 0;
+    pointer-events: none;
+  }
+  :where(.helios-interval__plot:dir(rtl)) > .helios-histogram {
+    transform: scaleX(-1);
+  }
+  .helios-interval__plot::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(var(--h-low) * 100%) calc((1 - var(--h-high)) * 100%);
+    background: color-mix(in srgb, var(--helios-ui-fill) 10%, transparent);
+    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--helios-ui-bg-solid) 70%, transparent);
+    border-inline: 1.5px solid color-mix(in srgb, var(--helios-ui-active) 60%, var(--helios-ui-fg-strong));
+    pointer-events: none;
+  }
+  :where(.helios-interval[data-histogram]) .helios-interval__line {
+    inset-block-start: auto;
+    inset-block-end: var(--h-marker);
+    block-size: 4px;
+  }
+  :where(.helios-interval[data-histogram]) .helios-interval__thumb {
+    inset-block-start: auto;
+    inset-block-end: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    cursor: ew-resize;
+  }
+  :where(.helios-interval[data-histogram]) .helios-interval__thumb::before {
+    content: '';
+    position: absolute;
+    inset: 0 6% 10%;
+    clip-path: polygon(50% 0, 100% 80%, 100% 94%, 93% 100%, 7% 100%, 0 94%, 0 80%);
+    background: var(--helios-ui-active);
+  }
+  :where(.helios-interval[data-histogram]) .helios-interval__thumb:where(:hover, :focus-visible)::before {
+    background: var(--helios-ui-fg-strong);
+  }
+  @media (forced-colors: active) {
+    .helios-interval__plot::after { border-color: Highlight; }
+    .helios-interval__thumb::before { forced-color-adjust: none; background: ButtonText; }
   }
 `;

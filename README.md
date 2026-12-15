@@ -110,6 +110,12 @@ The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappin
 share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.
 
+Numeric filters, selection rules and mapping domains share an
+[interactive histogram](docs/ui/spec/03_controls.md#11-heliosinterval).
+Drag across the bars to set a range, drag either boundary to adjust it, or
+slide the highlighted rail to move both ends. Histogram options change bin
+count and axis scale while keeping the original data values.
+
 The package has two entries. `helios-web` is the engine; it also re-exports
 `HeliosUI` and the other interface names 0.12 exported. `helios-web/ui` is the
 interface library: the workspace, the panels and every component, for an

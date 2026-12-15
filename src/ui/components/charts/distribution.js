@@ -4,7 +4,9 @@
  * Specification: docs/ui/spec/09_data_and_charts.md, section 10.2.
  */
 
-/** The most bins a distribution has. */
+import { axisValue } from '../controls/numeric.js';
+
+/** The most bins an automatic distribution has. */
 export const DISTRIBUTION_MAX_BINS = 16;
 
 /**
@@ -54,6 +56,38 @@ function pass(values) {
  * });
  */
 export function distribution(values) {
+  return summarizeBins(values);
+}
+
+/**
+ * A compact range chart may ask for a different number of bins, equally
+ * spaced in screen coordinates. The extent and mean stay in data units.
+ * @param {number} count
+ * @param {number} min
+ * @param {number} max
+ * @param {{count?: number, scale?: string}} [options]
+ * @returns {{ counts: number[], add: (value: number) => void }}
+ */
+export function createBins(count, min, max, options = {}) {
+  const bins = Number.isInteger(options.count) && options.count > 0
+    ? Math.min(64, options.count) : Math.min(DISTRIBUTION_MAX_BINS, Math.ceil(Math.sqrt(count)));
+  const size = min === max ? 1 : bins;
+  const counts = new Array(size).fill(0);
+  const start = axisValue(min, options.scale);
+  const span = axisValue(max, options.scale) - start;
+  const add = (value) => {
+    const index = span ? Math.floor(((axisValue(value, options.scale) - start) / span) * size) : 0;
+    counts[Math.max(0, Math.min(size - 1, index))] += 1;
+  };
+  return { counts, add };
+}
+
+/**
+ * @param {Iterable<number> | (() => Iterable<number>)} values
+ * @param {{count?: number, scale?: string}} [options]
+ * @returns {Distribution}
+ */
+export function summarizeBins(values, options) {
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
@@ -66,13 +100,9 @@ export function distribution(values) {
     count += 1;
   }
   if (!count) return { count: 0, bins: [] };
-  const size = min === max ? 1 : Math.min(DISTRIBUTION_MAX_BINS, Math.ceil(Math.sqrt(count)));
-  const bins = new Array(size).fill(0);
-  const span = max - min;
+  const bins = createBins(count, min, max, options);
   for (const value of pass(values)) {
-    if (!Number.isFinite(value)) continue;
-    const index = min === max ? 0 : Math.floor(((value - min) / span) * size);
-    bins[Math.min(size - 1, index)] += 1;
+    if (Number.isFinite(value)) bins.add(value);
   }
-  return { count, min, max, mean: sum / count, bins };
+  return { count, min, max, mean: sum / count, bins: bins.counts };
 }

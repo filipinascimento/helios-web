@@ -152,6 +152,23 @@ test('data-rule-06: the bins of the extent are those of distribution', async () 
   network.dispose?.();
 });
 
+test('transformed bins agree across scans and Index counts only active ids', async () => {
+  const { network, nodes } = await fixture();
+  network.withBufferAccess(() => {
+    network.getNodeAttributeBuffer('Degree').view.set([0, 1, 4, 9, 16, 25, 36, 49]);
+  });
+  const options = { bins: { count: 8, scale: 'sqrt' } };
+  const result = readExtent(network, 'node', 'Degree', options);
+  assert.deepEqual(result.summary.bins, Array(8).fill(1));
+  assert.deepEqual(result.extent, [0, 49]);
+  assert.deepEqual(await scanExtent(network, 'node', 'Degree', options), result);
+  network.removeNodes([nodes[0], nodes[4]]);
+  const ids = await scanExtent(network, 'node', null, { bins: true });
+  assert.deepEqual(ids.summary, distribution([1, 2, 3, 5, 6, 7]));
+  assert.deepEqual(ids, readExtent(network, 'node', null, { bins: true }));
+  network.dispose?.();
+});
+
 test('data-rule-05: the sliced read gives the same extent and bins, in turns, and stops when asked', async () => {
   const network = await HeliosNetwork.create();
   const count = EXTENT_SCAN_CHUNK * 40 + 17;

@@ -1,4 +1,5 @@
 import { warnOnce } from '../../core/dev.js';
+import { isExplicit } from '../../core/properties.js';
 import { HeliosControl } from './HeliosControl.js';
 import { sliderStyles } from './HeliosSlider.styles.js';
 import {
@@ -131,6 +132,8 @@ export class HeliosSlider extends HeliosControl {
 
   /** Whether the step, or `integer`, makes this a slider of whole numbers. @returns {boolean} */
   get wholeNumbers() {
+    // A composite may compute a whole step for a continuous range.
+    if (this.embedded && isExplicit(this, 'integer')) return this.integer;
     return this.integer || isInteger(optionalNumber(this.step));
   }
 
@@ -167,7 +170,7 @@ export class HeliosSlider extends HeliosControl {
   }
 
   formatValue(value) {
-    const text = formatNumber(optionalNumber(value) ?? this.range.min);
+    const text = formatNumber(optionalNumber(value) ?? this.range.min, 4, this.wholeNumbers);
     if (!this.unit) return text;
     return /^[a-z]/i.test(this.unit) ? `${text} ${this.unit}` : `${text}${this.unit}`;
   }

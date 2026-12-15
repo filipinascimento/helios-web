@@ -30,12 +30,21 @@ function captureWarnings(run) {
   return warnings;
 }
 
-test('controls-numeric-01: fromPosition is the inverse of toPosition for linear and log ranges', () => {
+test('scientific notation preserves integer controls and the step of the last digit', () => {
+  assert.equal(formatNumber(0.00007631), '7.631e-5');
+  assert.equal(formatNumber(-12345678.9), '-1.235e7');
+  assert.equal(formatNumber(12345678, 4, true), '12345678');
+  assert.equal(lastDigitStep(0.00007631), 1e-8);
+});
+
+test('controls-numeric-01: fromPosition is the inverse of toPosition across axis scales', () => {
   const random = randomSequence(7);
   // A range here is the two ends of a track.
   const ranges = [
     [{ min: 0, max: 1 }, 'linear'],
     [{ min: -250, max: 4000 }, 'linear'],
+    [{ min: -25, max: 100 }, 'sqrt'],
+    [{ min: -100, max: 25 }, 'symlog'],
     [{ min: 0.01, max: 100 }, 'log'],
     [{ min: 1e-6, max: 1e6 }, 'log'],
   ];
