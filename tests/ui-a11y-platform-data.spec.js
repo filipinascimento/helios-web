@@ -134,6 +134,29 @@ test.describe('the platform\'s tree: the data table, the network view and the ma
     expectQuiet(watch);
   });
 
+  test('a legend is a group with its title as its name, and each of its texts is there once', async ({ page }) => {
+    const watch = watchPage(page);
+    await openStudio(page);
+    await expect(page.locator('.helios-legends-layer .helios-legend')).not.toHaveCount(0);
+    const legends = await page.evaluate(() => [...document.querySelectorAll('.helios-legends-layer .helios-legend')].map((legend) => ({
+      name: legend.getAttribute('aria-label'),
+      said: [...legend.querySelectorAll('text')].filter((text) => text.getAttribute('aria-hidden') !== 'true').map((text) => text.textContent),
+      drawn: legend.querySelectorAll('text').length,
+    })));
+    const tree = await PlatformTree.open(page);
+    const nodes = await tree.read();
+    for (const legend of legends) {
+      expect(legend.name, 'the legend has a title').toBeTruthy();
+      // The outline copies are drawn and not read.
+      expect(legend.drawn).toBe(legend.said.length * 2);
+      const groups = nodes.filter((node) => node.role === 'AXGroup' && node.attributes.AXDescription === legend.name && (node.attributes.AXDOMClassList ?? '').includes('helios-legend'));
+      expect(groups, legend.name).toHaveLength(1);
+      expect(PlatformTree.texts(groups[0]), legend.name).toEqual(legend.said);
+    }
+    await tree.close();
+    expectQuiet(watch);
+  });
+
   test('the value of an item of the mapping board is whether it is pressed; what it is connected to is its description', async ({ page }) => {
     const watch = watchPage(page);
     await openStudio(page);

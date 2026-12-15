@@ -47,6 +47,47 @@ test.describe('legends overlay', () => {
     }
   });
 
+  test('a legend is a group named by its title, and the outline copy of each text is not read', async ({ page }) => {
+    await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32');
+    await waitForHelios(page);
+    await page.evaluate(() => {
+      window.__helios.density({ enabled: true, property: 'Uniform' });
+      window.__helios.legends({ showDensity: true, showNodeColor: true, titles: { nodeColor: 'Node colour', density: 'Density of nodes' } });
+      window.__helios.requestRender();
+    });
+    await expect(page.locator('.helios-legend[data-legend-kind="nodeColor"]')).toHaveCount(1);
+    await expect(page.locator('.helios-legend[data-legend-kind="density"]')).toHaveCount(1);
+    const read = await page.evaluate(() => [...document.querySelectorAll('.helios-legends-layer .helios-legend')].map((legend) => {
+      const texts = [...legend.querySelectorAll('text')];
+      const said = texts.filter((text) => text.getAttribute('aria-hidden') !== 'true').map((text) => text.textContent);
+      const hidden = texts.filter((text) => text.getAttribute('aria-hidden') === 'true');
+      return {
+        kind: legend.dataset.legendKind,
+        role: legend.getAttribute('role'),
+        name: legend.getAttribute('aria-label'),
+        said,
+        // Every hidden text is an outline (it has a stroke) and stands just before the text it repeats.
+        outlines: hidden.map((text) => [text.hasAttribute('stroke'), text.nextElementSibling?.textContent === text.textContent, text.nextElementSibling?.getAttribute('aria-hidden')]),
+      };
+    }));
+    expect(read.map((legend) => [legend.kind, legend.role, legend.name]).sort()).toEqual([
+      ['density', 'group', 'Density of nodes'],
+      ['nodeColor', 'group', 'Node colour'],
+    ]);
+    for (const legend of read) {
+      expect(legend.said.length, legend.kind).toBeGreaterThan(1);
+      // With the outline on (the default) each text is drawn twice and read once.
+      expect(legend.outlines.length, legend.kind).toBe(legend.said.length);
+      expect(legend.outlines.every(([stroke, same, next]) => stroke && same && next !== 'true'), legend.kind).toBe(true);
+    }
+    // What the browser gives assistive technology: one group of that name, each text in it once.
+    for (const legend of read) {
+      const group = page.getByRole('group', { name: legend.name, exact: true });
+      await expect(group).toHaveCount(1);
+      expect((await group.ariaSnapshot()).trim(), legend.kind).toBe(`- group "${legend.name}": ${legend.said.join(' ')}`);
+    }
+  });
+
   test('continuous legend ramps preserve the native colormap between ticks', async ({ page }) => {
     await page.goto('/tests/fixtures/demo.html?renderer=webgl&layout=none&mode=2d&nodes=32&interface=studio');
     await waitForHelios(page);

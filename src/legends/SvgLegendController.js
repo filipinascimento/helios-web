@@ -1313,6 +1313,8 @@ export class SvgLegendController {
       outlineText.setAttribute('stroke-width', `${outlineWidth}`);
       outlineText.setAttribute('stroke-linejoin', 'round');
       if (config.illustratorCompatible !== true) outlineText.setAttribute('paint-order', 'stroke');
+      // The outline is a second copy of the same text, drawn under it: only the copy above is read.
+      outlineText.setAttribute('aria-hidden', 'true');
       group.appendChild(outlineText);
       appended.push(outlineText);
     }
@@ -1346,6 +1348,12 @@ export class SvgLegendController {
       legendGroup.setAttribute('class', 'helios-legend');
       legendGroup.dataset.legendKind = item.kind;
       legendGroup.setAttribute('transform', `translate(${item.x}, ${item.y})`);
+      // A legend with a title is a group of that name, so its texts are not heard as loose text of the page.
+      const legendName = typeof item.title === 'string' ? item.title.trim() : '';
+      if (legendName) {
+        legendGroup.setAttribute('role', 'group');
+        legendGroup.setAttribute('aria-label', legendName);
+      }
 
       if (config.showPanel === true) {
         const panel = document.createElementNS(SVG_NS, 'rect');

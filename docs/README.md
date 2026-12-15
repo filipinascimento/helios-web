@@ -571,6 +571,11 @@ gray outline. Disable this with `legends({ interactiveCategorical: false })`,
 or tune hover and click separately with `legendHoverHighlight` and
 `legendClickSelect`.
 
+For assistive technology each legend that has a title is a group of that name
+(`role="group"`, `aria-label`), on screen and in an exported SVG. A legend text
+with an outline is drawn twice; the outline copy is `aria-hidden`, so the text
+is read once.
+
 To set the smoothing bandwidth and intensity together, pass them to `density()`. The same options work under `density` in the Helios constructor.
 
 ```js
