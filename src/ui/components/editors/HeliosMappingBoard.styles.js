@@ -269,14 +269,6 @@ export const mappingBoardStyles = css`
   .helios-mapping-board__grip-bar:where(.helios-mapping-board__grip:hover *, .helios-mapping-board__grip:focus-visible *) {
     background: var(--helios-ui-accent);
   }
-  .helios-mapping-board__status {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 
   /* Stacked. Side by side, a row of the visuals with ports of the touch size keeps 80 pixels for its name in a
      board of 360 pixels: (360 - 54) / 2 - 12 - 61. That is the width of the longest name of a built-in channel,

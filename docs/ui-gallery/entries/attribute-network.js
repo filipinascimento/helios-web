@@ -32,6 +32,11 @@ export function sampleNetwork({ scopes = ['node', 'edge', 'network'], nodes = 6 
     edgeCount: 4,
     nodeIndices: Uint32Array.from({ length: nodes }, (_, index) => index),
     edgeIndices: Uint32Array.of(0, 1, 2, 3),
+    // The ids, for what reads the elements in slices (elementIds.js): no element was removed.
+    nodeValidRange: { start: 0, end: nodes },
+    edgeValidRange: { start: 0, end: 4 },
+    hasNodeIndex: (id) => id >= 0 && id < nodes,
+    hasEdgeIndex: (id) => id >= 0 && id < 4,
     withBufferAccess: (fn) => fn(),
     on: () => () => {},
   };

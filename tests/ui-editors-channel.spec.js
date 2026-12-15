@@ -336,6 +336,57 @@ test.describe('HeliosChannelEditor', () => {
     watch.assertClean();
   });
 
+  test('data-source-08 (in the editor): the counts of the categories are those of the network when the order it is drawn in changes during the read', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page, { channel: 'shape' });
+    const truth = await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      const network = helios.network;
+      network.addNodes(900);
+      const count = network.nodeCount;
+      network.defineNodeAttribute('kind', AttributeType.String, 1);
+      const truth = { x: 0, y: 0, z: 0 };
+      for (let id = 0; id < count; id += 1) {
+        const kind = 'xyz'[id % 3];
+        network.setNodeStringAttribute('kind', id, kind);
+        truth[kind] += 1;
+      }
+      network.categorizeNodeAttribute('kind', { sortOrder: 'alphabetical' });
+      // After each buffer session that read 'kind', a node that was read already is drawn last, as the engine does
+      // for a node under the pointer. A read by position would count it again and skip the node at its place.
+      const open = network.withBufferAccess.bind(network);
+      const buffer = network.getNodeAttributeBuffer.bind(network);
+      let reading = false;
+      window.__moved = [];
+      network.getNodeAttributeBuffer = (name) => { reading ||= name === 'kind'; return buffer(name); };
+      network.withBufferAccess = (fn, needs) => {
+        reading = false;
+        const result = open(fn, needs);
+        if (reading) {
+          const id = 3 * window.__moved.length;
+          network.promoteActiveNodesToRenderEnd([id]);
+          window.__moved.push(id);
+        }
+        reading = false;
+        return result;
+      };
+      return { count, kinds: Object.entries(truth) };
+    });
+    expect(truth.count).toBe(912);
+    await sourceSelect(editor).selectOption({ label: 'kind' });
+    await editor.getByText('Category assignments', { exact: true }).click();
+    const counts = () => page.evaluate(() => (document.querySelector('#editor helios-assignment-table')?.entries ?? []).map((entry) => [entry.label, entry.count]));
+    await expect.poll(counts).toEqual(truth.kinds);
+    // The read took several sessions, and the order changed after each: the nodes moved are the last ones drawn.
+    const drawn = await page.evaluate(() => {
+      const network = window.__ui.helios.network;
+      return { moved: window.__moved, last: network.withBufferAccess(() => Array.from(network.nodeIndices.slice(-3)), { nodeIndices: true }) };
+    });
+    expect(drawn.moved.length).toBeGreaterThanOrEqual(3);
+    expect(drawn.moved).toEqual(expect.arrayContaining(drawn.last));
+    watch.assertClean();
+  });
+
   test('edit-channel-07: an edge colour from a node attribute changes its endpoints and applies', async ({ page }) => {
     const watch = watchPage(page);
     const editor = await setup(page, { scope: 'edge', channel: 'color', apply: 'manual' });

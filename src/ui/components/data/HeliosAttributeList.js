@@ -19,6 +19,7 @@ import { HeliosSettingGroup } from '../settings/HeliosSettingGroup.js';
 import { HeliosSettingRow } from '../settings/HeliosSettingRow.js';
 import { ATTRIBUTE_SCOPES, attributeTypeLabel, listAttributes, markField } from './attributes.js';
 import { categoryLabels, cellReader } from './cellText.js';
+import { elementIds } from './elementIds.js';
 import { fieldStyles } from './field.styles.js';
 import { attributeListStyles } from './HeliosAttributeList.styles.js';
 
@@ -385,8 +386,11 @@ export class HeliosAttributeList extends HeliosElement {
     if (scope === 'network') {
       ids = [0];
     } else {
-      const indexKey = scope === 'node' ? 'nodeIndices' : 'edgeIndices';
-      ids = network.withBufferAccess(() => Array.from(network[indexKey].subarray(0, size)), { [indexKey]: true });
+      // The first by id, not the first the network draws: an element under the pointer is drawn last, and the
+      // sample would lose it (elementIds.js).
+      const elements = elementIds(network, scope);
+      ids = [];
+      for (let id = elements.start; id < elements.end && ids.length < size; id += 1) if (elements.has(id)) ids.push(id);
     }
     if (!ids.length) return [];
     // The reader is made and used in one session, and only the text is kept.

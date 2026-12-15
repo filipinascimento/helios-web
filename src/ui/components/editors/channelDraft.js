@@ -14,6 +14,7 @@
  * of 256 elements for at most 7 milliseconds a turn; a category dictionary
  * (which allocates) is read before. Nothing of the network is kept.
  */
+import { elementIds } from '../data/elementIds.js';
 import { channelInfo, EDGE_STATE_ATTRIBUTE, LABEL_AUTO_CONTRAST, NODE_VISUAL_SOURCES, SHAPE_CYCLE, unassignedSource } from './channels.js';
 import {
   channelMethods,
@@ -566,23 +567,22 @@ async function attributeCategories(network, scope, name, type, { signal } = {}) 
  * @returns {Promise<boolean>} `false` when the signal aborted.
  */
 async function scanValues(network, scope, name, visit, signal, strings = false) {
-  const indexKey = scope === 'edge' ? 'edgeIndices' : 'nodeIndices';
   const api = scope === 'edge' ? 'Edge' : 'Node';
-  const count = network[`${scope}Count`] ?? 0;
-  let from = 0;
+  // In the order of the ids: the order the network is drawn in changes between two turns when an element is selected
+  // or hovered (elementIds.js).
+  const ids = elementIds(network, scope);
+  const count = ids.end;
+  let from = ids.start;
   while (from < count) {
     if (signal?.aborted) return false;
     const deadline = performance.now() + CHANNEL_SCAN_BUDGET_MS;
     do {
-      const end = Math.min(count, from + CHANNEL_SCAN_CHUNK);
+      const stop = Math.min(count, from + CHANNEL_SCAN_CHUNK);
       network.withBufferAccess(() => {
-        const ids = network[indexKey];
         const buffer = network[`get${api}AttributeBuffer`](name);
-        const stop = Math.min(end, ids.length);
-        if (strings) for (; from < stop; from += 1) visit(buffer.getString(ids[from]));
-        else for (; from < stop; from += 1) visit(buffer.view[ids[from]]);
-        from = end;
-      }, { [indexKey]: true });
+        if (strings) { for (; from < stop; from += 1) if (ids.has(from)) visit(buffer.getString(from)); }
+        else for (; from < stop; from += 1) if (ids.has(from)) visit(buffer.view[from]);
+      });
     } while (from < count && performance.now() < deadline);
     if (from < count) await new Promise((resolve) => { setTimeout(resolve, 0); });
   }

@@ -221,6 +221,8 @@
  { "view": "export", "tab": "figure", "group": "quality", "label": "Show crop on graph", "key": "behaviors.exporter.showFrame", "default": "`false`", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:412" },
  { "view": "export", "tab": "network", "group": "network", "label": "Network format", "key": "export.network.format", "default": "`bxnet`", "range": "bxnet, zxnet, xnet, gml, gt (the engine's writers)", "status": "Bound", "source": "12_views_appearance_and_output.md:428" },
  { "view": "export", "tab": "network", "group": "network", "label": "Download network", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:429" },
- { "view": "export", "tab": "workspace", "group": "workspace", "label": "(name)", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:437" },
- { "view": "export", "tab": "workspace", "group": "workspace", "label": "Download workspace", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:438" }
+ { "view": "export", "tab": "network", "group": "network", "label": "(status)", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:430" },
+ { "view": "export", "tab": "workspace", "group": "workspace", "label": "(name)", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:438" },
+ { "view": "export", "tab": "workspace", "group": "workspace", "label": "Download workspace", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:439" },
+ { "view": "export", "tab": "workspace", "group": "workspace", "label": "(status)", "key": "", "default": "", "range": "", "status": "Bound", "source": "12_views_appearance_and_output.md:440" }
 ]

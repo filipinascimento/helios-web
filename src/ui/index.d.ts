@@ -354,6 +354,7 @@ export import EXTENT_SLICED_ABOVE = __components_data_extent.EXTENT_SLICED_ABOVE
 export import extentLimits = __components_data_extent.extentLimits;
 export import readExtent = __components_data_extent.readExtent;
 export import scanExtent = __components_data_extent.scanExtent;
+export import elementIds = __components_data_elementIds.elementIds;
 export import HeliosInspectorGrid = __components_data_HeliosInspectorGrid.HeliosInspectorGrid;
 export import INSPECTOR_SEARCH_THRESHOLD = __components_data_HeliosInspectorGrid.INSPECTOR_SEARCH_THRESHOLD;
 export import INSPECTOR_SLICE_THRESHOLD = __components_data_HeliosInspectorGrid.INSPECTOR_SLICE_THRESHOLD;
@@ -2845,6 +2846,7 @@ declare namespace __core_strings_en {
         'assignment.boundOrder': "A bound must lie between the bounds before and after it. The last valid bound is kept.";
         'view.export.unavailable': "This tab is not available here.";
         'view.export.noFiles': "There is no way to save files here.";
+        'view.export.saved': "Saved {name}";
         'view.export.figure.group': "Save figure";
         'view.export.figure.format': "File type";
         'view.export.figure.format.png': "PNG";
@@ -8454,7 +8456,9 @@ declare namespace __views_HeliosExportView {
          * storage: the network with the state of the view and the positions the
          * layout has now. A file of another format is `helios.saveNetwork`, after
          * the positions of a running layout were written to the network. The
-         * button shows progress and is disabled meanwhile; a failure is a notice.
+         * button shows progress and is disabled meanwhile; the status under it
+         * says the file that was written ("Saved network.bxnet"), and a failure is
+         * a notice.
          * @param {string} [format] - A format id of `helios.networkFileFormats()`. Default: the one chosen in the tab.
          * @returns {Promise<boolean>} Whether the file was given to the file service.
          */
@@ -8478,7 +8482,8 @@ declare namespace __views_HeliosExportView {
         /**
          * Gives the portable file of the current document to the file service, as
          * "{document name}.zxnet". The button shows progress and is disabled
-         * meanwhile; a failure is a notice.
+         * meanwhile; the status under it says the file that was written, and a
+         * failure is a notice.
          * @returns {Promise<boolean>} Whether the file was given to the file service.
          */
         downloadWorkspace(): Promise<boolean>;
@@ -13715,6 +13720,66 @@ declare namespace __components_data_extent {
          * - The distribution of the values, as `distribution` gives it, when the bins were asked for; otherwise `null`.
          */
         summary: __components_charts_distribution.Distribution | null;
+    };
+}
+
+declare namespace __components_data_elementIds {
+    /**
+     * The ids of the active elements of a scope, for a read that takes more
+     * than one turn.
+     *
+     * `network.nodeIndices` and `network.edgeIndices` are the order the network
+     * is drawn in. The engine moves a selected, highlighted or hovered element
+     * to the end of that order, and the versions of the topology do not change
+     * when it does. So a read that goes through one of those lists by position,
+     * in slices over several turns, reads one element twice and skips another
+     * when the pointer moves over the network between two slices. The ids do not
+     * move: a read in slices goes from `start` to `end` and asks `has(id)`.
+     *
+     * A read in one buffer session may still use the lists: nothing can move an
+     * element inside a session.
+     *
+     * Specification: docs/ui/spec/09_data_and_charts.md, section 1.
+     */
+    /**
+     * @typedef {object} ElementIds
+     * @property {number} start - The first id of an element; 0 when there is none.
+     * @property {number} end - One past the last id of an element.
+     * @property {number} count - How many elements there are.
+     * @property {boolean} whole - Every id from `start` to `end` is an element (nothing was removed in between).
+     * @property {(id: number) => boolean} has - Whether an id is an element. Always true when `whole`; else it asks the network, which it may do inside a buffer session.
+     */
+    /**
+     * Describes the ids of a scope. Call it before any view is taken (the
+     * network may have to work the range out), and again when the topology
+     * version of the scope changed.
+     *
+     * @param {object} network - The network, with `nodeCount`, `nodeValidRange` and `hasNodeIndex` (and the same for edges).
+     * @param {'node' | 'edge'} scope - Whose ids.
+     * @returns {ElementIds}
+     */
+    export function elementIds(network: object, scope: "node" | "edge"): ElementIds;
+    export type ElementIds = {
+        /**
+         * - The first id of an element; 0 when there is none.
+         */
+        start: number;
+        /**
+         * - One past the last id of an element.
+         */
+        end: number;
+        /**
+         * - How many elements there are.
+         */
+        count: number;
+        /**
+         * - Every id from `start` to `end` is an element (nothing was removed in between).
+         */
+        whole: boolean;
+        /**
+         * - Whether an id is an element. Always true when `whole`; else it asks the network, which it may do inside a buffer session.
+         */
+        has: (id: number) => boolean;
     };
 }
 

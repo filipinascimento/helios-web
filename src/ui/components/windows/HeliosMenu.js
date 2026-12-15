@@ -296,6 +296,25 @@ export class HeliosMenu extends HeliosPopover {
     return item && item.parentNode === this.#list ? item : null;
   }
 
+  // Focus that a key moved: the menu scrolls, and nothing around it does, until the item is in view. (Focus that
+  // follows the pointer never scrolls: the item is under the pointer already.)
+  #focusByKey(target) {
+    target.focus({ preventScroll: true });
+    const box = this.getBoundingClientRect();
+    const item = (target.closest('helios-menu-item') ?? target).getBoundingClientRect();
+    // The padding around the items stays around the item: the first item scrolls the menu to its start, the last to
+    // its end.
+    const style = this.ownerDocument.defaultView.getComputedStyle(this.#list);
+    const top = box.top + this.clientTop + parseFloat(style.paddingTop);
+    const bottom = box.top + this.clientTop + this.clientHeight - parseFloat(style.paddingBottom);
+    const left = box.left + this.clientLeft + parseFloat(style.paddingLeft);
+    const right = box.left + this.clientLeft + this.clientWidth - parseFloat(style.paddingRight);
+    if (item.top < top) this.scrollTop -= top - item.top;
+    else if (item.bottom > bottom) this.scrollTop += item.bottom - bottom;
+    if (item.left < left) this.scrollLeft -= left - item.left;
+    else if (item.right > right) this.scrollLeft += item.right - right;
+  }
+
   // What the keyboard moves between: the items that can be chosen.
   #targets() {
     return this.itemElements.filter((item) => item.actionable).map((item) => item.focusTarget).filter(Boolean);
@@ -378,7 +397,7 @@ export class HeliosMenu extends HeliosPopover {
     const focus = (index) => {
       event.preventDefault();
       if (!targets.length) return;
-      targets[(index + targets.length) % targets.length].focus({ preventScroll: true });
+      this.#focusByKey(targets[(index + targets.length) % targets.length]);
     };
     switch (event.key) {
       case nextKey: focus(current + 1); return;
@@ -419,7 +438,7 @@ export class HeliosMenu extends HeliosPopover {
         const candidate = actionable[(from + step + actionable.length) % actionable.length];
         if (candidate.label.trim().toLocaleLowerCase().startsWith(letter)) {
           event.preventDefault();
-          candidate.focusTarget.focus({ preventScroll: true });
+          this.#focusByKey(candidate.focusTarget);
           return;
         }
       }

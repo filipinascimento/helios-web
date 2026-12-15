@@ -181,6 +181,7 @@ export {
 export {
   EXTENT_SCAN_BUDGET_MS, EXTENT_SCAN_CHUNK, EXTENT_SLICED_ABOVE, extentLimits, readExtent, scanExtent,
 } from './components/data/extent.js';
+export { elementIds } from './components/data/elementIds.js';
 export { HeliosInspectorGrid, INSPECTOR_SEARCH_THRESHOLD, INSPECTOR_SLICE_THRESHOLD } from './components/data/HeliosInspectorGrid.js';
 export { inspectorControlKind, inspectorValueText, inspectorValuesMatch, parseInspectorValue } from './components/data/inspectorValues.js';
 export { fieldStyles } from './components/data/field.styles.js';

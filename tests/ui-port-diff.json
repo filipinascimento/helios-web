@@ -13,7 +13,7 @@
   "labels-ui.spec.js": {"removedExpects":1,"addedExpects":2},
   "labels-multiline.spec.js": {"removedExpects":0,"addedExpects":0},
   "labels-render-continuity.spec.js": {"removedExpects":0,"addedExpects":1},
-  "legends-overlay.spec.js": {"removedExpects":0,"addedExpects":0},
+  "legends-overlay.spec.js": {"removedExpects":0,"addedExpects":8},
   "figure-export.spec.js": {"removedExpects":11,"addedExpects":11},
   "figure-export-availability.spec.js": {"removedExpects":0,"addedExpects":0},
   "vector-figure.spec.js": {"removedExpects":0,"addedExpects":0},

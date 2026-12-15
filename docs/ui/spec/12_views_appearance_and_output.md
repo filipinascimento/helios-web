@@ -427,6 +427,7 @@ Rules. **Mockup** line numbers are of `view-views.js`.
 | --- | --- | --- | --- | --- | --- | --- |
 | Network format (`network`) | Network format | select | UI state `export.network.format` | `bxnet` | bxnet, zxnet, xnet, gml, gt (the engine's writers) | Bound |
 | Network format | Download network | button | the file of the format (rule below), saved as "{document name}.{format}" | | | Bound |
+| Network format | (status) | a `status` text under the button: the file that was written, "Saved {file name}" (string `view.export.saved`). Empty while a download runs, after a failure (which is a notice), and when another format is chosen. | | | | Bound |
 
 Rules: a file of a format the engine lists as `complete` (`helios.networkFileFormats()`: bxnet, zxnet, xnet) is the snapshot of the storage, `helios.storage.saveNetworkSnapshot(format, { output: 'blob', includeVisualization: true, includeCurrentPositions: true, fullVisualizationState: true, layoutRuntime: { preferDelegate: true }, storage: { includeJournal: false } })`: the network with the state of the view and the positions the layout has now, as "Save network" of 0.12 wrote. A file of another format (gml, gt) is `helios.saveNetwork(format, { output: 'blob' })` after `helios.syncDelegatePositionsToNetwork()`; for these a warning mark (`role="img"`, focusable, named by its sentence, which is also its tooltip) is shown beside the select. Without a document the file is named after the file the network was loaded from (`helios.networkFile().baseName`), else "network". The button shows progress while the file is built and is disabled meanwhile; a failure is a notice. A host can take the file instead of the browser's download with the workspace option `files: { save(blob, name) }` ([13](13_shell_and_documents.md)). Each format has a one-line description below the select ("bxnet: binary, smallest, keeps every attribute"). **New.** The rail's "Save network" opens this tab. **Mockup:** `network-overview.mjs` lines 77 to 83.
 
@@ -436,6 +437,7 @@ Rules: a file of a format the engine lists as `complete` (`helios.networkFileFor
 | --- | --- | --- | --- | --- |
 | Portable document (`workspace`) | (name) | the document's name as a title, and the text "Network, visual settings and panel arrangement." | | Bound |
 | Portable document | Download workspace | button | downloads the workspace file ([13](13_shell_and_documents.md)) | Bound |
+| Portable document | (status) | a `status` text under the button: "Saved {file name}" after the file was written; empty while a download runs and after a failure (a notice) | | Bound |
 
 ### 5.4 Group ids
 
@@ -454,6 +456,7 @@ Rules: a file of a format the engine lists as `complete` (`helios.networkFileFor
 | views-export-07 | The figure options survive a save and reload. | Browser test, after C5 |
 | views-export-08 | `tests/figure-export.spec.js` and `tests/figure-export-availability.spec.js` of the library pass through the deprecated layer, after the locator-only port of [14, section 13](14_compatibility.md#13-the-librarys-own-tests). | Run them |
 | views-export-09 | After "Export" the status reads "Exported {file name}" with the name of the file that was written, is visible, and focus is still on "Export"; the same export again empties the status and writes the line again; an option change empties it; a failure replaces it. | Mutation record of the status; a host save hook |
+| views-export-10 | After "Download network" the status under the button reads "Saved {file name}" with the name the file service was given; choosing another format empties it; a failed download leaves it empty and shows a notice. After "Download workspace" the status reads "Saved {document name}.zxnet". Both are `status` regions. | Browser test |
 
 ---
 

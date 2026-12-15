@@ -284,7 +284,7 @@ export class HeliosMappingBoard extends HeliosElement {
       'aria-valuemin': String(BOARD_HEIGHT_MIN),
       'aria-valuemax': String(BOARD_HEIGHT_MAX),
     }, this.el('span', { class: 'helios-mapping-board__grip-bar' }));
-    this.#status = this.el('span', { class: 'helios-mapping-board__status', role: 'status' });
+    this.#status = this.el('span', { class: 'helios-mapping-board__status helios-visually-hidden', role: 'status' });
     this.append(this.#search, this.#grid, this.#grip, this.#status);
   }
 

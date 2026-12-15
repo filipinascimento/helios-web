@@ -428,7 +428,7 @@ Rules:
 | edit-model-02 | Round trip for each engine type: constant, linear, colormap, categorical, threshold, passthrough, nodeAttribute, and the label and position sources. | Node test with `MappersBehavior` |
 | edit-model-03 | `connectDraft` of a Float attribute to node size gives a linear config whose domain is the attribute's extent. | Node test |
 | edit-model-04 | A config that holds a function reads as `custom` and is never written back by the editor. | Node test |
-| edit-model-05 | The model imports nothing from the DOM and nothing from `components/`. | Import check |
+| edit-model-05 | The model imports nothing from the DOM, and from `components/` only the two modules of `components/data/` that have no element and no DOM either: `attributes.js` (what an attribute is) and `elementIds.js` (the ids a scan goes through). | Import check |
 
 ---
 

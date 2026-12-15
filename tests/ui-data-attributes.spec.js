@@ -311,6 +311,17 @@ test.describe('attribute picker and attribute list', () => {
     });
     expect((await sample())[0]).toEqual(['Node 0', '9, 2']);
 
+    // The sample is the first elements by id (data-source-08): node 0 stays in it when the network draws it last, as
+    // the engine does for a node under the pointer, and a removed node gives its place to the next.
+    const order = await page.evaluate(() => {
+      const network = window.__ui.helios.network;
+      network.promoteActiveNodesToRenderEnd([0]);
+      window.__ui.element.refresh();
+      return network.withBufferAccess(() => [network.nodeIndices[0], network.nodeIndices.at(-1)], { nodeIndices: true });
+    });
+    expect(order).toEqual([1, 0]);
+    expect((await sample()).map((line) => line[0])).toEqual(['Node 0', 'Node 1', 'Node 2', 'Node 3']);
+
     // A category reads its label, a missing string the missing mark, an object its kind, the network attribute "Graph".
     await page.getByRole('button', { name: 'kind', exact: true }).click();
     await expect(fact('Type')).toHaveText('Category');

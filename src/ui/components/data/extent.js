@@ -10,6 +10,7 @@
  * and the greatest value and, when asked, at most sixteen counts.
  */
 import { DISTRIBUTION_MAX_BINS, distribution } from '../charts/distribution.js';
+import { elementIds } from './elementIds.js';
 
 /** Above this many elements the extent is read in slices, and the range waits for it. */
 export const EXTENT_SLICED_ABOVE = 200000;
@@ -57,30 +58,32 @@ function finish(count, min, max, summary) {
  * @returns {AttributeExtent}
  */
 export function readExtent(network, scope, name, { bins = false } = {}) {
-  const indexKey = scope === 'edge' ? 'edgeIndices' : 'nodeIndices';
   const getter = `get${capital(scope)}AttributeBuffer`;
+  // In the order of the ids, as `scanExtent` reads: the mean is a sum, and it is the same number, to the last digit,
+  // whatever the order the network is drawn in.
+  const elements = elementIds(network, scope);
   return network.withBufferAccess(() => {
     const view = network[getter](name).view;
-    const ids = network[indexKey];
     if (bins) {
       // The function opens no session of its own: both passes run in this one.
       const summary = distribution(function* values() {
-        for (let index = 0; index < ids.length; index += 1) yield Number(view[ids[index]]);
+        for (let id = elements.start; id < elements.end; id += 1) if (elements.has(id)) yield Number(view[id]);
       });
       return finish(summary.count, summary.min, summary.max, summary);
     }
     let min = Infinity;
     let max = -Infinity;
     let count = 0;
-    for (let index = 0; index < ids.length; index += 1) {
-      const value = Number(view[ids[index]]);
+    for (let id = elements.start; id < elements.end; id += 1) {
+      if (!elements.has(id)) continue;
+      const value = Number(view[id]);
       if (!Number.isFinite(value)) continue;
       if (value < min) min = value;
       if (value > max) max = value;
       count += 1;
     }
     return finish(count, min, max, null);
-  }, { [indexKey]: true });
+  });
 }
 
 /**
@@ -99,9 +102,11 @@ export function readExtent(network, scope, name, { bins = false } = {}) {
  * @returns {Promise<AttributeExtent | null>} The extent, or `null` when the read was stopped.
  */
 export function scanExtent(network, scope, name, { bins = false, signal = null, current = () => true } = {}) {
-  const indexKey = scope === 'edge' ? 'edgeIndices' : 'nodeIndices';
   const getter = `get${capital(scope)}AttributeBuffer`;
-  const total = network[scope === 'edge' ? 'edgeCount' : 'nodeCount'];
+  // The elements are gone through in the order of their ids: the order the network is drawn in changes between two
+  // turns when an element is selected or hovered (elementIds.js).
+  const elements = elementIds(network, scope);
+  const total = elements.end;
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
@@ -109,15 +114,14 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
   let counts = null;
   let span = 0;
   let pass = 1;
-  let from = 0;
-  // One slice of a pass: the view is taken, used and let go inside the session.
-  const read = (end) => network.withBufferAccess(() => {
+  let from = elements.start;
+  // One slice of ids of a pass: the view is taken, used and let go inside the session.
+  const read = (stop) => network.withBufferAccess(() => {
     const view = network[getter](name).view;
-    const ids = network[indexKey];
-    const stop = Math.min(end, ids.length);
     if (pass === 1) {
       for (; from < stop; from += 1) {
-        const value = Number(view[ids[from]]);
+        if (!elements.has(from)) continue;
+        const value = Number(view[from]);
         if (!Number.isFinite(value)) continue;
         if (value < min) min = value;
         if (value > max) max = value;
@@ -127,14 +131,14 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
     } else {
       const size = counts.length;
       for (; from < stop; from += 1) {
-        const value = Number(view[ids[from]]);
+        if (!elements.has(from)) continue;
+        const value = Number(view[from]);
         if (!Number.isFinite(value)) continue;
         const index = size === 1 ? 0 : Math.floor(((value - min) / span) * size);
         counts[Math.min(size - 1, index)] += 1;
       }
     }
-    from = Math.max(from, end);
-  }, { [indexKey]: true });
+  });
   return new Promise((resolve) => {
     const turn = () => {
       if (signal?.aborted || !current()) {
@@ -147,7 +151,7 @@ export function scanExtent(network, scope, name, { bins = false, signal = null, 
         if (from >= total && pass === 1 && bins && count) {
           // The second pass counts the bins, as `distribution` does.
           pass = 2;
-          from = 0;
+          from = elements.start;
           span = max - min;
           counts = new Array(min === max ? 1 : Math.min(DISTRIBUTION_MAX_BINS, Math.ceil(Math.sqrt(count)))).fill(0);
         }

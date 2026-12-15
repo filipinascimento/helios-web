@@ -20,6 +20,7 @@ import { HeliosTextField } from '../controls/HeliosTextField.js';
 import { HeliosValueControl } from '../controls/HeliosValueControl.js';
 import { HeliosVectorField } from '../controls/HeliosVectorField.js';
 import { attributeTypeLabel, describeAttribute, isNumericType } from '../data/attributes.js';
+import { elementIds } from '../data/elementIds.js';
 import { scanExtent } from '../data/extent.js';
 import { HeliosDisclosure } from '../settings/HeliosDisclosure.js';
 import { HeliosSettingGroup } from '../settings/HeliosSettingGroup.js';
@@ -1402,26 +1403,26 @@ export class HeliosChannelEditor extends HeliosElement {
         counts.set(entry.id, 0);
       }
     }
-    const indexKey = elements === 'edge' ? 'edgeIndices' : 'nodeIndices';
-    const total = network[`${elements}Count`] ?? 0;
-    let from = 0;
+    // In the order of the ids: the order the network is drawn in changes between two turns when an element is
+    // selected or hovered (elementIds.js).
+    const ids = elementIds(network, elements);
+    const total = ids.end;
+    let from = ids.start;
     while (from < total) {
       if (signal.aborted) return null;
       const deadline = performance.now() + CHANNEL_SCAN_BUDGET_MS;
       do {
-        const end = Math.min(total, from + CHANNEL_SCAN_CHUNK);
+        const stop = Math.min(total, from + CHANNEL_SCAN_CHUNK);
         network.withBufferAccess(() => {
-          const ids = network[indexKey];
           const buffer = network[`get${api}AttributeBuffer`](name);
-          const stop = Math.min(end, ids.length);
           for (; from < stop; from += 1) {
-            const value = strings ? buffer.getString(ids[from]) : buffer.view[ids[from]];
+            if (!ids.has(from)) continue;
+            const value = strings ? buffer.getString(from) : buffer.view[from];
             if (strings && (typeof value !== 'string' || !value || value === '__NA__')) continue;
             if (strings && !counts.has(value) && counts.size >= CATEGORY_STRING_LIMIT) continue;
             counts.set(value, (counts.get(value) ?? 0) + 1);
           }
-          from = end;
-        }, { [indexKey]: true });
+        });
       } while (from < total && performance.now() < deadline);
       if (from < total) await new Promise((resolve) => { setTimeout(resolve, 0); });
     }

@@ -10,6 +10,7 @@
  * kept after a session, and nothing is copied: what is kept is one count per
  * category id.
  */
+import { elementIds } from './elementIds.js';
 import { EXTENT_SCAN_BUDGET_MS, EXTENT_SCAN_CHUNK } from './extent.js';
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -29,24 +30,24 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
  * @returns {Promise<Map<number, number> | null>} Category id to the number of elements that have it, or `null` when the count was stopped.
  */
 export function scanCategoryCounts(network, scope, attribute, { signal = null, current = () => true } = {}) {
-  const indexKey = scope === 'edge' ? 'edgeIndices' : 'nodeIndices';
   const api = capital(scope);
   const multi = attribute.type === 'MultiCategory';
   const name = attribute.name;
-  const total = network[scope === 'edge' ? 'edgeCount' : 'nodeCount'] ?? 0;
+  // The elements are gone through in the order of their ids: the order the network is drawn in changes between two
+  // turns when an element is selected or hovered (elementIds.js).
+  const elements = elementIds(network, scope);
+  const total = elements.end;
   const counts = new Map();
   const add = (id) => counts.set(id, (counts.get(id) ?? 0) + 1);
-  let from = 0;
-  // One slice: the views are taken, used and let go inside the session.
-  const read = (end) => network.withBufferAccess(() => {
-    const ids = network[indexKey];
-    const stop = Math.min(end, ids.length);
+  let from = elements.start;
+  // One slice of ids: the views are taken, used and let go inside the session.
+  const read = (stop) => network.withBufferAccess(() => {
     if (multi) {
       const { offsets, ids: entries } = network[`get${api}MultiCategoryBuffers`](name);
       for (; from < stop; from += 1) {
-        const element = ids[from];
-        const start = offsets[element];
-        const last = offsets[element + 1];
+        if (!elements.has(from)) continue;
+        const start = offsets[from];
+        const last = offsets[from + 1];
         for (let index = start; index < last; index += 1) {
           const id = entries[index];
           // An id listed twice for one element is counted once.
@@ -58,12 +59,12 @@ export function scanCategoryCounts(network, scope, attribute, { signal = null, c
     } else {
       const { view } = network[`get${api}AttributeBuffer`](name);
       for (; from < stop; from += 1) {
-        const id = Number(view[ids[from]]);
+        if (!elements.has(from)) continue;
+        const id = Number(view[from]);
         if (Number.isFinite(id)) add(id);
       }
     }
-    from = Math.max(from, end);
-  }, { [indexKey]: true });
+  });
   return new Promise((resolve) => {
     const turn = () => {
       if (signal?.aborted || !current()) {

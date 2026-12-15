@@ -551,6 +551,8 @@ Static helper: `HeliosMenu.open(anchor, items, options)` returns the menu; in a 
 
 **Mockup:** lines 157 to 162; `dimension-tool.mjs` lines 51 to 59.
 
+**A key shows the item it moved to.** A menu with more items than fit scrolls (the menu itself, see Accessibility below). Focus moved by a key scrolls the menu, and nothing around it, just far enough for the item to be whole inside the padding of the menu: the first item brings the menu to its start and the last to its end. Focus that follows the pointer never scrolls, because the item is under the pointer already.
+
 ### Accessibility
 
 Role `menu`; items have `menuitem`, `menuitemradio` or `menuitemcheckbox` with `aria-checked`. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. A list of plain links is a navigation with links, not a menu: `HeliosMenu` renders it that way when every item is a link, and its trigger then has no `aria-haspopup`: it is a button that shows and hides the list (`aria-expanded`, `aria-controls`).
@@ -568,6 +570,7 @@ Role `menu`; items have `menuitem`, `menuitemradio` or `menuitemcheckbox` with `
 | windows-menu-05 | Typing a letter moves to the next item that starts with it; disabled items are skipped. | Keyboard test |
 | windows-menu-06 | A menu of links only has the role `navigation` and contains links with `rel="noopener"`. | Role queries |
 | windows-menu-07 | An item with `command` shows the command's label and shortcut and is disabled while the command is. | Browser test |
+| windows-menu-08 | In a menu of 40 items that does not fit, End, Home, each arrow step, the wrap from the last item to the first and a letter leave the item in focus whole inside the menu; the menu scrolls no further than one item per step, and the page does not scroll. | Keyboard test |
 
 ---
 

@@ -26,7 +26,7 @@ What each shows:
 - **Mapping & style**: the mapping board that connects attributes to visual channels, the editor of the selected channel, labels, the density layer, the legends. The heading "Visuals" of the board has a mark over the mappers of its scope (`mappers.node`, `mappers.edge`, `mappers.label`): it shows a changed channel and restores the channels to their defaults. Each item of the board says what it is connected to in its description, to a screen reader: an attribute "Mapped to Color and Size", a visual "Mapped from Score".
 - **Layout**: the algorithm, its parameters as the layout describes them, a monitor with a trace of the layout's energy, start positions.
 - **Scene & effects**: dimension, background, edge blending, the interface theme, shading, ambient occlusion, the camera, rendering quality.
-- **Export**: a figure with a preview, the network in a file format, the portable workspace file. The status under "Export" says how an export ended, to a screen reader too: the file that was written ("Exported figure.png") or the message of a failure.
+- **Export**: a figure with a preview, the network in a file format, the portable workspace file. The status under "Export" says how an export ended, to a screen reader too: the file that was written ("Exported figure.png") or the message of a failure. "Download network" and "Download workspace" say the file they wrote in the same way ("Saved karate club.bxnet"); their failures are notices.
 
 A section is a group of a tab that can also open as a panel of its own: `ui.open('legends')` shows the Legends group of Mapping & style alone. While both panels are open, the group lives in the section's panel and the owner shows a placeholder.
 

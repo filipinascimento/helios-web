@@ -405,15 +405,20 @@ test.describe('export view', () => {
     watch.assertClean();
   });
 
-  test('views-export-05: a host save hook receives the network file, named after the network', async ({ page }) => {
+  test('views-export-05 and views-export-10: a host save hook receives the network file, named after the network, and the status says the file', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openExport(page, { hostSave: true, open: { tab: 'network' } });
     let downloads = 0;
     page.on('download', () => { downloads += 1; });
     await panel.getByRole('combobox', { name: 'Network format' }).selectOption('zxnet');
+    const status = panel.locator('.helios-export-view__status');
+    await expect(status).toHaveRole('status');
+    await expect(status).toHaveText('');
     await panel.getByRole('button', { name: 'Download network' }).click();
     await expect.poll(() => page.evaluate(() => window.__saved.length)).toBe(1);
     const base = await page.evaluate(() => window.__ui.helios.networkFile().baseName);
+    // The status says the file that was written, and is emptied when another format is chosen.
+    await expect(status).toHaveText(`Saved ${base || 'network'}.zxnet`);
     expect(await page.evaluate(() => window.__saved.map(({ name, purpose, size }) => ({ name, purpose, big: size > 10 })))).toEqual([
       { name: `${base || 'network'}.zxnet`, purpose: 'network', big: true },
     ]);
@@ -428,13 +433,17 @@ test.describe('export view', () => {
       helios.saveNetwork = async (format, options) => { window.__order.push(`save:${format}`); return save(format, options); };
     });
     await panel.getByRole('combobox', { name: 'Network format' }).selectOption('gml');
+    await expect(status).toHaveText('');
     await panel.getByRole('button', { name: 'Download network' }).click();
     await expect.poll(() => page.evaluate(() => window.__saved.length)).toBe(2);
+    await expect(status).toHaveText(`Saved ${base || 'network'}.gml`);
     expect(await page.evaluate(() => [window.__order, window.__saved[1].name.endsWith('.gml')])).toEqual([['sync', 'save:gml'], true]);
     await page.evaluate(() => { window.__ui.helios.saveNetwork = async () => { throw new Error('No memory left.'); }; });
     await panel.getByRole('button', { name: 'Download network' }).click();
     await expect(page.getByText('The network could not be saved: No memory left.')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Download network' })).toBeEnabled();
+    // A failure leaves no file named in the status.
+    await expect(status).toHaveText('');
     expect(downloads).toBe(0);
     watch.assertClean();
   });
@@ -539,7 +548,7 @@ test.describe('export view', () => {
     watch.assertClean();
   });
 
-  test('with the documents of the interface the Workspace tab is listed and downloads the portable file of the document', async ({ page }) => {
+  test('views-export-10 (workspace): with the documents of the interface the Workspace tab is listed, downloads the portable file of the document and says its name', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openExport(page, { hostSave: true, documents: true, open: { tab: 'workspace' } });
     await expect(panel.getByRole('tab')).toHaveText(['Figure', 'Network', 'Workspace']);
@@ -552,6 +561,8 @@ test.describe('export view', () => {
     expect(saved.name).toBe('Untitled workspace.zxnet');
     expect(saved.purpose).toBe('workspace');
     expect(saved.size).toBeGreaterThan(100);
+    await expect(panel.locator('.helios-export-view__status')).toHaveRole('status');
+    await expect(panel.locator('.helios-export-view__status')).toHaveText('Saved Untitled workspace.zxnet');
     // The file opens again as a document with the same network.
     const again = await page.evaluate(async () => {
       const documents = window.__shell.documents;

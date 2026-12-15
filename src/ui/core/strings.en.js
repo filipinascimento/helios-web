@@ -835,6 +835,7 @@ export const STRINGS_EN = Object.freeze({
   'assignment.boundOrder': 'A bound must lie between the bounds before and after it. The last valid bound is kept.',
   'view.export.unavailable': 'This tab is not available here.',
   'view.export.noFiles': 'There is no way to save files here.',
+  'view.export.saved': 'Saved {name}',
   'view.export.figure.group': 'Save figure',
   'view.export.figure.format': 'File type',
   'view.export.figure.format.png': 'PNG',

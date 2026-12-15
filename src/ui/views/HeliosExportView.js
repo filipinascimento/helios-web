@@ -486,7 +486,9 @@ export class HeliosExportView extends HeliosView {
     }
     const note = ui.note('');
     const button = ui.action(this.t('view.export.network.download'), () => { this.downloadNetwork(); });
-    const shown = { button };
+    // Says the file that was written, to a screen reader too; a failure is a notice.
+    const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
+    const shown = { button, status };
     this.#network = shown;
     signal.addEventListener('abort', () => {
       if (this.#network === shown) this.#network = null;
@@ -497,9 +499,11 @@ export class HeliosExportView extends HeliosView {
       if (note.text !== text) note.text = text;
       const lossy = this.#networkFormats().find((format) => format.id === id)?.complete === false;
       if (mark.hidden === lossy) mark.hidden = !lossy;
+      // The file named in the status had the format chosen before.
+      if (status.textContent !== '') status.textContent = '';
     }, signal);
     return ui.group({ id: 'network', title: this.t('view.export.network.group') },
-      select, note, this.el('div', { class: 'helios-export-view__actions' }, button));
+      select, note, this.el('div', { class: 'helios-export-view__actions' }, button), status);
   }
 
   /**
@@ -510,7 +514,9 @@ export class HeliosExportView extends HeliosView {
    * storage: the network with the state of the view and the positions the
    * layout has now. A file of another format is `helios.saveNetwork`, after
    * the positions of a running layout were written to the network. The
-   * button shows progress and is disabled meanwhile; a failure is a notice.
+   * button shows progress and is disabled meanwhile; the status under it
+   * says the file that was written ("Saved network.bxnet"), and a failure is
+   * a notice.
    * @param {string} [format] - A format id of `helios.networkFileFormats()`. Default: the one chosen in the tab.
    * @returns {Promise<boolean>} Whether the file was given to the file service.
    */
@@ -524,6 +530,7 @@ export class HeliosExportView extends HeliosView {
     const files = this.context('files') ?? null;
     const notices = this.context('notices') ?? null;
     this.#busy(shown?.button, true);
+    this.#say(shown?.status, '');
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
       let data;
@@ -534,7 +541,9 @@ export class HeliosExportView extends HeliosView {
         data = await helios.saveNetwork(entry.id, { output: 'blob' });
       }
       const blob = data instanceof Blob ? data : new Blob([data]);
-      await files.save(blob, `${this.#networkBaseName()}${entry.extensions?.[0] ?? `.${entry.id}`}`, { purpose: 'network' });
+      const name = `${this.#networkBaseName()}${entry.extensions?.[0] ?? `.${entry.id}`}`;
+      await files.save(blob, name, { purpose: 'network' });
+      this.#say(shown?.status, this.t('view.export.saved', { name }));
       return true;
     } catch (error) {
       notices?.show(this.t('view.export.network.failed', { message: messageOf(error) }), { kind: 'error', id: 'export.network' });
@@ -569,20 +578,23 @@ export class HeliosExportView extends HeliosView {
     const title = this.el('p', { class: 'helios-export-view__title' });
     const text = this.el('p', { class: 'helios-export-view__text', text: this.t('view.export.workspace.description') });
     const button = ui.action(this.t('view.export.workspace.download'), () => { this.downloadWorkspace(); });
-    const shown = { title, button };
+    // Says the file that was written, to a screen reader too; a failure is a notice.
+    const status = this.el('p', { class: 'helios-export-view__status', role: 'status' });
+    const shown = { title, button, status };
     this.#workspace = shown;
     context.signal.addEventListener('abort', () => {
       if (this.#workspace === shown) this.#workspace = null;
     }, { once: true });
     this.#syncDocumentName();
     return ui.group({ id: 'workspace', title: this.t('view.export.workspace.group') },
-      title, text, this.el('div', { class: 'helios-export-view__actions' }, button));
+      title, text, this.el('div', { class: 'helios-export-view__actions' }, button), status);
   }
 
   /**
    * Gives the portable file of the current document to the file service, as
    * "{document name}.zxnet". The button shows progress and is disabled
-   * meanwhile; a failure is a notice.
+   * meanwhile; the status under it says the file that was written, and a
+   * failure is a notice.
    * @returns {Promise<boolean>} Whether the file was given to the file service.
    */
   async downloadWorkspace() {
@@ -593,11 +605,13 @@ export class HeliosExportView extends HeliosView {
     const notices = this.context('notices') ?? null;
     const current = documents.current?.() ?? null;
     this.#busy(shown?.button, true);
+    this.#say(shown?.status, '');
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
       const blob = await documents.exportFile(current?.id);
       const name = `${fileBaseName(current?.name, this.t('view.export.workspace.untitled'))}${WORKSPACE_EXTENSION}`;
       await files.save(blob, name, { purpose: 'workspace' });
+      this.#say(shown?.status, this.t('view.export.saved', { name }));
       return true;
     } catch (error) {
       notices?.show(this.t('view.export.workspace.failed', { message: messageOf(error) }), { kind: 'error', id: 'export.workspace' });
@@ -605,6 +619,11 @@ export class HeliosExportView extends HeliosView {
     } finally {
       this.#busy(shown?.button, false);
     }
+  }
+
+  // The text of a status line under a download button, if the tab that holds it is drawn.
+  #say(status, text) {
+    if (status && status.textContent !== text) status.textContent = text;
   }
 
   // --- inside: the figure ------------------------------------------------------

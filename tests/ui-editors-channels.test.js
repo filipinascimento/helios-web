@@ -703,7 +703,7 @@ test('edit-model-05: the model imports nothing from the DOM and nothing outside 
   for (const file of ['channels.js', 'channelSources.js', 'channelDraft.js']) {
     const source = readFileSync(new URL(`../src/ui/components/editors/${file}`, import.meta.url), 'utf8');
     for (const [, specifier] of source.matchAll(/from\s+'([^']+)'/g)) {
-      assert.match(specifier, /^(\.\/(channels|channelSources)\.js|\.\.\/\.\.\/core\/strings\.en\.js|\.\.\/data\/attributes\.js)$/, `${file} imports ${specifier}`);
+      assert.match(specifier, /^(\.\/(channels|channelSources)\.js|\.\.\/\.\.\/core\/strings\.en\.js|\.\.\/data\/(attributes|elementIds)\.js)$/, `${file} imports ${specifier}`);
     }
     assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\//g, ''), /\b(document|window|HTMLElement|customElements)\b/, file);
   }

@@ -635,6 +635,8 @@ src/ui/theme/
   contrast.js          relative luminance and contrast ratio, used by the test and by the gallery
 ```
 
+The base sheet also holds the three rules that are the same for every component and every theme: `.helios-scope` renders nothing of its own (`display: contents`); the attribute `hidden` hides any part of the library whatever `display` its own sheet gives it (`[hidden][class*="helios-"]`); and **`.helios-visually-hidden`** takes a text out of the picture and leaves it in the page for a screen reader (one pixel, clipped, out of the flow, no wrapping). A component that has text for a screen reader alone, such as a live region nobody sees (the facts of a compact status bar, the status of the mapping board), gives it that class and writes no rule of its own; the base sheet is in every document and shadow root a component's sheet is in. `display: none` and `hidden` are not used for such text: both take it from the screen reader too.
+
 `tokens.js` is data, so that the documentation table, the type check of `defineTheme` and the contrast test all read one list. The token tables of this file are generated from it into `docs/ui/theming.md`.
 
 ---

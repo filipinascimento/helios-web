@@ -203,6 +203,54 @@ test.describe('menu', () => {
     await expect(page.getByRole('menu')).toBeVisible();
   });
 
+  test('windows-menu-08: a menu taller than its space scrolls with the keyboard: the item a key moved focus to is in view, and the page does not scroll', async ({ page }) => {
+    await mountCustom(page, desk());
+    await page.evaluate(() => {
+      window.__menu('tool', Array.from({ length: 40 }, (unused, index) => ({ id: `item-${index}`, label: index === 30 ? 'Zebra' : `Item ${index + 1}` })), { label: 'Long' });
+    });
+    await frames(page);
+    // Where the item in focus is in the menu, and how far the menu and the page are scrolled.
+    const read = () => page.evaluate(() => {
+      const menu = document.querySelector('.helios-menu[role="menu"]');
+      const box = menu.getBoundingClientRect();
+      const item = document.activeElement.closest('helios-menu-item').getBoundingClientRect();
+      const [top, bottom] = [box.top + menu.clientTop, box.top + menu.clientTop + menu.clientHeight];
+      return {
+        label: document.activeElement.textContent.trim(),
+        inView: item.top >= top - 0.5 && item.bottom <= bottom + 0.5,
+        scrolled: Math.round(menu.scrollTop),
+        most: menu.scrollHeight - menu.clientHeight,
+        page: [window.scrollX, window.scrollY, document.scrollingElement.scrollTop],
+      };
+    });
+    const first = await read();
+    expect(first).toMatchObject({ label: 'Item 1', inView: true, scrolled: 0, page: [0, 0, 0] });
+    expect(first.most).toBeGreaterThan(100);
+    await page.keyboard.press('End');
+    const last = await read();
+    expect(last).toMatchObject({ label: 'Item 40', inView: true, page: [0, 0, 0] });
+    expect(last.scrolled).toBeGreaterThan(100);
+    await page.keyboard.press('Home');
+    expect(await read()).toMatchObject({ label: 'Item 1', inView: true, scrolled: 0, page: [0, 0, 0] });
+    // Step by step every item is in view when it has focus, and the menu scrolls no further than it must.
+    let before = 0;
+    for (let step = 0; step < 39; step += 1) {
+      await page.keyboard.press('ArrowDown');
+      const now = await read();
+      expect(now.inView, now.label).toBe(true);
+      expect(now.scrolled, now.label).toBeGreaterThanOrEqual(before);
+      expect(now.scrolled - before, now.label).toBeLessThanOrEqual(40);
+      before = now.scrolled;
+    }
+    // Past the end the arrow wraps to the first item, which is in view again; a letter shows its item too.
+    await page.keyboard.press('ArrowDown');
+    expect(await read()).toMatchObject({ label: 'Item 1', inView: true, scrolled: 0 });
+    await page.keyboard.press('z');
+    expect(await read()).toMatchObject({ label: 'Zebra', inView: true, page: [0, 0, 0] });
+    await page.keyboard.press('ArrowUp');
+    expect(await read()).toMatchObject({ label: 'Item 30', inView: true });
+  });
+
   test('check boxes and radio groups: a kept menu shows the new state, groups are separate, and the event tells the state', async ({ page }) => {
     await mountCustom(page, desk());
     await page.evaluate(() => {

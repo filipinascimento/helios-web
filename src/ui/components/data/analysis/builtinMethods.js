@@ -27,6 +27,7 @@ import { renderCommunities, renderDimension, renderDistribution } from '../../ch
 import { resolveString } from '../../../core/strings.js';
 import { STRINGS_EN } from '../../../core/strings.en.js';
 import { attributeTypeName, describeAttribute } from '../attributes.js';
+import { elementIds } from '../elementIds.js';
 
 /** How long one step of a stepped method may take, in milliseconds. The page stays under 50 milliseconds per task. */
 export const ANALYSIS_STEP_BUDGET_MS = 16;
@@ -244,15 +245,24 @@ const betweenness = distributionMethod('betweenness',
     let result = null;
     let processed = 0;
     let chunk = 1;
-    const total = network.nodeCount;
-    while (processed < total) {
+    // The sources are taken in the order of their ids. The order the network is drawn in changes while the run
+    // yields, when a node is selected or hovered: by position, one node would be a source twice and another never
+    // (elementIds.js).
+    const ids = elementIds(network, 'node');
+    const total = ids.count;
+    let next = ids.start;
+    while (processed < total && next < ids.end) {
       context.check();
       const started = now();
-      // Only this chunk of node ids crosses a yield. The measure allocates, so it is called after the session ends.
-      const sources = network.withBufferAccess(
-        () => network.nodeIndices.slice(processed, processed + chunk),
-        { nodeIndices: true },
-      );
+      // Only this chunk of node ids crosses a yield, and no view is held: the measure allocates.
+      const sources = new Uint32Array(Math.min(chunk, total - processed));
+      let filled = 0;
+      for (; next < ids.end && filled < sources.length; next += 1) {
+        if (!ids.has(next)) continue;
+        sources[filled] = next;
+        filled += 1;
+      }
+      if (filled < sources.length) throw new Error(say(context, 'analysis.error.sources'));
       result = network.measureBetweennessCentrality({
         ...config(p),
         outNodeAttribute: null,
