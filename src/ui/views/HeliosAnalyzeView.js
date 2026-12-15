@@ -564,6 +564,8 @@ export class HeliosAnalyzeView extends HeliosView {
     shown.hint = existing.length && !run?.controller ? this.t('view.analyze.replaceHint', { attribute: names }) : '';
     if (shown.hint) button.setAttribute('aria-description', shown.hint);
     else button.removeAttribute('aria-description');
+    // A tooltip that is shown for the button follows its hint.
+    this.context('tooltips')?.refresh?.(button);
     const message = run?.message ?? '';
     if (feedback.textContent !== message) feedback.textContent = message;
     const running = Boolean(run?.controller);

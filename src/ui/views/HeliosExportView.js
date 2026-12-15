@@ -323,7 +323,7 @@ export class HeliosExportView extends HeliosView {
       if (svg.hidden !== hidden) svg.hidden = hidden;
     }, context.signal);
     const tooltips = this.context('tooltips') ?? null;
-    const tip = { text: () => mark.getAttribute('aria-label') ?? '', kind: 'hint' };
+    const tip = { text: () => mark.getAttribute('aria-label') ?? '', kind: 'hint', attributes: ['aria-label'] };
     const release = tooltips?.attach?.(mark, tip);
     if (typeof release === 'function') context.signal.addEventListener('abort', release, { once: true });
     const presets = this.#presetOptions();

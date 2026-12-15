@@ -112,7 +112,16 @@ export class HeliosSettingRow extends HeliosElement {
   update(changed) {
     const text = this.labelText;
     if (this.#text.textContent !== text) this.#text.textContent = text;
-    if (changed.has('hint') || this.hintText !== this.#hintShown) this.#attachHint();
+    const hint = this.hintText;
+    if (hint !== this.#hintShown) {
+      // A tooltip that is shown follows a hint that changes; the tooltip is attached while there is a hint.
+      if (hint && this.#releaseTip) {
+        this.#hintShown = hint;
+        this.context('tooltips')?.refresh(this.#label);
+      } else {
+        this.#attachHint();
+      }
+    }
     this.#name();
   }
 

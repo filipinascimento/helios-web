@@ -79,6 +79,8 @@ export class HeliosSegmented extends HeliosControl {
   }
 
   updateControl() {
+    // A group with no option yet takes the focus itself. Once it has segments, one of them is the tab stop.
+    if (this.#segments.length) this.removeAttribute('tabindex');
     const selected = this.#indexOf(this.value);
     const blocked = this.blocked;
     this.#segments.forEach((segment, index) => {
@@ -141,7 +143,11 @@ export class HeliosSegmented extends HeliosControl {
     this.#options = normalizeOptions(this.options);
     this.#segments = this.#options.map((option, index) => {
       const segment = this.el('span', { class: 'helios-segmented__option', role: 'radio' });
-      if (option.hint) segment.setAttribute('data-helios-tooltip', option.hint);
+      if (option.hint) {
+        segment.setAttribute('data-helios-tooltip', option.hint);
+        // The tooltip of a segment is its description too, unless it only repeats the segment's name.
+        if (option.hint !== (option.ariaLabel || option.label)) segment.setAttribute('aria-description', option.hint);
+      }
       if (option.ariaLabel) segment.setAttribute('aria-label', option.ariaLabel);
       segment.append(...this.renderOption(option, index));
       return segment;

@@ -133,6 +133,7 @@ What a control inherits: `value`, `key`, `label`, `hint`, `disabled`, `readOnly`
 | `resolveBinding(settings)` | What the control binds: by default `key`. Override to bind two keys as one value, or a part of a stored object. |
 | `labelPressed()` | Called when the row's label is pressed: a switch toggles, a field takes focus. |
 | `focusTarget`, `hintTarget` | The part that takes focus; the part the tooltip of `hint` attaches to. |
+| `nameTarget`, `descriptionTarget` | The element that is given the name (`aria-label` or `aria-labelledby`), and the one that is given `hint` as its `aria-description`: by default the same. A control that names its parts itself returns `null` for the first and the first part that takes the focus for the second, so the hint is said once. |
 | `static rowLayout` | The layout a settings row takes for this control: `'bare'` for an editor that shows its own label. |
 
 ## A new tool

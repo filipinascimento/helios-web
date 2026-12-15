@@ -155,6 +155,8 @@ The first argument is any element of the scope the popup belongs to. A window or
 <helios-tooltip anchor="fit" kind="name">Fit network</helios-tooltip>
 ```
 
+A tooltip that is shown follows its anchor: when its text changes (the `text` of the element, the attribute `data-helios-tooltip`, the `label` of an icon button, the `hint` of a control) the shown text is replaced in place, and when there is no text any more it closes. Code that attaches a tooltip with a `text` function of its own names the attributes the function reads (`attributes: ['aria-label']`), or calls `tooltips.refresh(element)` when the text changed.
+
 ## Bars
 
 `HeliosBar` is the abstract class of the bars: `orientation`, `label`, `overflow` (`none`, `wrap`, `scroll`, `menu`), one tab stop with arrow keys between items, and a "More" menu for items that do not fit.

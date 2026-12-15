@@ -261,4 +261,144 @@ test.describe('tooltip', () => {
       parent: [true, [null, 'fit-tip']],
     });
   });
+
+  // A scope of the library: a button with a tooltip written as an attribute, an icon button, a switch with a hint
+  // and a button with a tooltip element, all in the scope's own overlay layer.
+  const anchors = () => `({ lib, el }) => {
+    const box = el('div', { style: { display: 'flex', gap: '40px', padding: '120px 60px' } },
+      el('button', { id: 'fold', type: 'button', text: '>', tabIndex: 0, attrs: { 'aria-label': 'Expand navigation', 'data-helios-tooltip': 'Expand navigation' } }),
+      el(lib.HeliosIconButton, { id: 'run', icon: 'play', label: 'Run layout' }),
+      el(lib.HeliosSwitch, { id: 'shade', label: 'Shading', hint: 'Lights the nodes from one side.' }),
+      el('button', { id: 'plain', type: 'button', text: 'p', tabIndex: 0 }, el(lib.HeliosTooltip, { id: 'plain-tip', text: 'First text' })),
+      el('button', { id: 'corner', type: 'button', text: 'c', tabIndex: 0, attrs: { 'aria-label': 'Selection tools' } }),
+    );
+    return box;
+  }`;
+  // The tooltip that is shown: its text, its anchor, and whether it is centred on its anchor (a name) within a pixel.
+  const shown = (page) => page.evaluate(() => {
+    const service = window.__tooltips;
+    const tip = service.element;
+    if (!tip) return null;
+    window.__tip ??= tip;
+    const box = tip.getBoundingClientRect();
+    const anchor = service.anchor.getBoundingClientRect();
+    return { text: tip.textContent, anchor: service.anchor.id, kind: tip.dataset.kind, same: tip === window.__tip, centred: Math.abs((box.left + box.right) / 2 - (anchor.left + anchor.right) / 2) <= 1, count: document.querySelectorAll('[role="tooltip"]').length };
+  });
+
+  test('windows-tooltip-07: a tooltip that is shown follows a text that changes, in place, and closes when its anchor has none', async ({ page }) => {
+    await mountCustom(page, anchors());
+    // The tooltip service of the scope.
+    await page.evaluate(() => { window.__tooltips = window.__ui.lib.contextOf(window.__ui.scope, 'tooltips'); });
+    const settle = () => page.evaluate(async () => {
+      await Promise.all([...document.querySelectorAll('helios-icon-button, helios-switch, helios-tooltip')].map((element) => element.updateComplete));
+      // A change of an attribute is observed, and reported after the task that made it.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // A tooltip written as an attribute: the button that folds the navigation changes its name when it is pressed.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#fold')).toBeFocused();
+    expect(await shown(page)).toEqual({ text: 'Expand navigation', anchor: 'fold', kind: 'name', same: true, centred: true, count: 1 });
+    await page.evaluate(() => {
+      const fold = document.getElementById('fold');
+      fold.setAttribute('aria-label', 'Collapse navigation');
+      fold.setAttribute('data-helios-tooltip', 'Collapse navigation');
+    });
+    await settle();
+    expect(await shown(page), 'the same tooltip, with the new text, placed again').toEqual({ text: 'Collapse navigation', anchor: 'fold', kind: 'name', same: true, centred: true, count: 1 });
+    // The kind is read again with the text.
+    await page.evaluate(() => {
+      const fold = document.getElementById('fold');
+      fold.setAttribute('data-helios-tooltip-kind', 'hint');
+      fold.setAttribute('data-helios-tooltip', 'Shows the names of the panels beside their icons.');
+    });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Shows the names of the panels beside their icons.', kind: 'hint', same: true, count: 1 });
+    expect(await page.evaluate(() => window.__tooltips.element.getBoundingClientRect().bottom < document.getElementById('fold').getBoundingClientRect().top), 'a hint opens above').toBe(true);
+    // No tooltip any more: it closes.
+    await page.evaluate(() => document.getElementById('fold').removeAttribute('data-helios-tooltip'));
+    await settle();
+    expect(await shown(page)).toBe(null);
+    await expect(page.locator('#fold')).toBeFocused();
+
+    // An icon button: its name is its tooltip, and follows the name; a hint takes its place, and leaves it again.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#run')).toBeFocused();
+    expect(await shown(page)).toMatchObject({ text: 'Run layout', anchor: 'run', kind: 'name', centred: true });
+    await page.evaluate(() => { document.getElementById('run').label = 'Pause layout'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Pause layout', anchor: 'run', same: true, centred: true, count: 1 });
+    await expect(page.getByRole('button', { name: 'Pause layout' })).toBeFocused();
+    await page.evaluate(() => { document.getElementById('run').hint = 'Pause'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Pause', anchor: 'run', same: true, centred: true });
+    await page.evaluate(() => { document.getElementById('run').hint = ''; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Pause layout', anchor: 'run', same: true });
+
+    // A control: its hint is its tooltip and its description; both follow, and the tooltip closes with the hint.
+    await page.keyboard.press('Tab');
+    const shade = page.getByRole('switch', { name: 'Shading' });
+    await expect(shade).toBeFocused();
+    expect(await shown(page)).toMatchObject({ text: 'Lights the nodes from one side.', anchor: 'shade', kind: 'hint' });
+    await page.evaluate(() => { document.getElementById('shade').hint = 'Lights the nodes from above.'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Lights the nodes from above.', anchor: 'shade', kind: 'hint', same: true, count: 1 });
+    await expect(shade).toHaveAttribute('aria-description', 'Lights the nodes from above.');
+    await page.evaluate(() => { document.getElementById('shade').hint = ''; });
+    await settle();
+    expect(await shown(page)).toBe(null);
+    await expect(shade).not.toHaveAttribute('aria-description');
+    // A hint that comes back is shown the next time the focus arrives.
+    await page.evaluate(() => { document.getElementById('shade').hint = 'Lights the nodes.'; });
+    await settle();
+    expect(await shown(page)).toBe(null);
+
+    // A tooltip element: its text.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#plain')).toBeFocused();
+    expect(await shown(page)).toMatchObject({ text: 'First text', anchor: 'plain' });
+    await page.evaluate(() => { document.getElementById('plain-tip').text = 'Second text'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Second text', anchor: 'plain', same: true, count: 1 });
+    // Without the property the text is what is written in the element, and that is followed too.
+    await page.evaluate(() => { document.getElementById('plain-tip').text = ''; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Second text', anchor: 'plain' });
+    await page.evaluate(() => { document.getElementById('plain-tip').textContent = 'Third text'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Third text', anchor: 'plain', same: true, count: 1 });
+    await page.evaluate(() => { document.getElementById('plain-tip').firstChild.data = 'Fourth text'; });
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Fourth text', anchor: 'plain', same: true, count: 1 });
+
+    // A tooltip attached by an owner that reads an attribute of the anchor names the attribute, and is followed too.
+    await page.evaluate(() => {
+      const corner = document.getElementById('corner');
+      window.__release = window.__tooltips.attach(corner, { text: () => corner.getAttribute('aria-label') ?? '', kind: 'name', attributes: ['aria-label'] });
+    });
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#corner')).toBeFocused();
+    expect(await shown(page)).toMatchObject({ text: 'Selection tools', anchor: 'corner' });
+    await page.evaluate(() => document.getElementById('corner').setAttribute('aria-label', 'Drawing tools'));
+    await settle();
+    expect(await shown(page)).toMatchObject({ text: 'Drawing tools', anchor: 'corner', same: true, centred: true });
+    // An owner whose text comes from elsewhere says when it changed; a call for another element does nothing.
+    await page.evaluate(() => {
+      const corner = document.getElementById('corner');
+      window.__release();
+      window.__words = 'One';
+      window.__release = window.__tooltips.attach(corner, { text: () => window.__words });
+      window.__tooltips.show(corner, { text: () => window.__words });
+      window.__words = 'Two';
+      window.__tooltips.refresh(document.getElementById('plain'));
+    });
+    expect(await shown(page)).toMatchObject({ text: 'One', anchor: 'corner' });
+    await page.evaluate(() => window.__tooltips.refresh(document.getElementById('corner')));
+    expect(await shown(page)).toMatchObject({ text: 'Two', anchor: 'corner', same: true });
+    await page.evaluate(() => {
+      window.__words = '';
+      window.__tooltips.refresh();
+    });
+    expect(await shown(page)).toBe(null);
+  });
 });

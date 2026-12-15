@@ -596,6 +596,17 @@ const release = tooltips.attach(element, { text, kind: 'name', placement: 'botto
 
 `HeliosControl` attaches a tooltip for its `hint` property, and `HeliosIconButton` for its `label`, so a component author rarely calls the service.
 
+`text` is a string or a function. The service reads it when the tooltip opens, and again while the tooltip is shown whenever the text of the anchor may have changed (behaviour 7). It learns of a change from where the text is read, and never by polling:
+
+| The text is read from | How the service learns of a change |
+| --- | --- |
+| the attribute `data-helios-tooltip` (and `data-helios-tooltip-kind`) | It observes these two attributes of the anchor while the tooltip is shown. |
+| another attribute of the anchor, through a `text` function | The owner names the attributes: `attach(element, { text: () => element.getAttribute('aria-label') ?? '', attributes: ['aria-label'] })`. They are observed while the tooltip is shown. |
+| a property of a component, through a `text` function | The owner calls `tooltips.refresh(element)` from its `update`, as `HeliosControl`, `HeliosIconButton`, `HeliosSettingRow`, `HeliosSettingMark` and `<helios-tooltip>` do. |
+| the text written in a `<helios-tooltip>` | The element observes its own content while it is connected, and calls `refresh`. |
+
+`refresh(element?)` does nothing when no tooltip is shown, or when the one shown belongs to another element.
+
 ### Behaviour
 
 1. **When it shows.** On pointer hover after 500 milliseconds (at once when another tooltip was shown in the last 300 milliseconds), and on keyboard focus (`:focus-visible`) at once. Never for a touch pointer: on touch, a long press on an icon button shows the name until release. **Mockup:** touch is skipped (line 85); the delay is **New** (the mockup's caption appears at once, which flickers when the pointer crosses a toolbar).
@@ -604,6 +615,7 @@ const release = tooltips.attach(element, { text, kind: 'name', placement: 'botto
 4. **One at a time.** One tooltip element per scope, reused.
 5. **Never the only way to learn something.** A tooltip repeats the accessible name or the description; it never holds content that is nowhere else.
 6. **No native `title`** on library components: it would show a second, delayed tooltip. Tests that look for a title use the accessible name instead.
+7. **It follows its anchor.** A tooltip repeats the name or the description of its anchor, so it never says what the anchor no longer says. When the text it would show changes while it is shown (the button that folds the navigation is pressed and is now named "Collapse navigation"; "Run layout" becomes "Pause layout"), the text of the same element is replaced in place, with its kind, and the tooltip is placed again for its new size. When the anchor has no text any more, the tooltip closes. **New:** before, a shown tooltip kept the text it opened with until the pointer or the focus left.
 
 ### Accessibility
 
@@ -623,6 +635,7 @@ The tooltip element has role `tooltip`. For a `hint`, the anchor gets `aria-desc
 | windows-tooltip-04 | The tooltip of a tool at the right edge of the scope stays inside the scope. | Bounding boxes |
 | windows-tooltip-05 | No element rendered by the library has a `title` attribute. | DOM scan of the workspace with every panel opened once |
 | windows-tooltip-06 | A setting whose entry has a description shows it as a hint, and the control has `aria-describedby`. | Browser test (kept from the current `mappers-panel-tooltips.spec.js`) |
+| windows-tooltip-07 | A tooltip that is shown follows a text that changes, in place (the same element, placed again), and closes when its anchor has none: for the attribute `data-helios-tooltip`, an icon button's `label` and `hint`, a control's `hint`, the `text` and the content of `<helios-tooltip>`, an attribute named in `attributes`, and `refresh()`. | Browser test; the two cases of the audit in `tests/ui-bars-rail.spec.js` and `tests/ui-editors-monitor.spec.js` |
 
 ---
 

@@ -1655,12 +1655,6 @@ declare namespace __core_overlay {
 
 declare namespace __core_tooltips {
     /**
-     * @typedef {object} TooltipOptions
-     * @property {string | (() => string)} text - The text, or a function that returns it when the tooltip opens.
-     * @property {'name' | 'hint'} [kind='hint'] - `'name'` repeats the name of a control that shows only an icon; `'hint'` explains a setting.
-     * @property {string} [placement] - Default: `'bottom'` for a name, `'top'` for a hint.
-     */
-    /**
      * Shows one tooltip at a time in an overlay layer. A component gets the
      * service with `this.context('tooltips')`.
      *
@@ -1699,6 +1693,15 @@ declare namespace __core_tooltips {
          * @param {TooltipOptions} options
          */
         show(element: Element, options: TooltipOptions): void;
+        /**
+         * Reads the text of the tooltip that is shown again, after the text of its
+         * anchor changed: the tooltip follows it in place, and closes when there is
+         * no text any more. The owner of an anchor calls this when it changed what
+         * its `text` function returns. Nothing happens when no tooltip is shown, or
+         * when the one shown belongs to another element.
+         * @param {Element} [element] - The anchor whose text changed. Default: whichever the tooltip is shown for.
+         */
+        refresh(element?: Element): void;
         /** Hides the tooltip. */
         hide(): void;
         /** Hides the tooltip and removes every listener the service added. */
@@ -1707,7 +1710,7 @@ declare namespace __core_tooltips {
     }
     export type TooltipOptions = {
         /**
-         * - The text, or a function that returns it when the tooltip opens.
+         * - The text, or a function that returns it. It is read when the tooltip opens, and again when the anchor's text changed while the tooltip is shown (`attributes`, `refresh()`).
          */
         text: string | (() => string);
         /**
@@ -1718,6 +1721,10 @@ declare namespace __core_tooltips {
          * - Default: `'bottom'` for a name, `'top'` for a hint.
          */
         placement?: string | undefined;
+        /**
+         * - The attributes of the element that `text` reads, for example `['aria-label']`. While the tooltip is shown, a change of one of them reads the text again. An owner whose text comes from somewhere else calls `refresh(element)` when it changed.
+         */
+        attributes?: string[] | undefined;
     };
 }
 
@@ -3745,11 +3752,21 @@ declare namespace __components_controls_HeliosControl {
         /** The element that takes focus. Default: the host. @returns {HTMLElement} */
         get focusTarget(): HTMLElement;
         /**
-         * The element that carries the accessible name and description. Default:
-         * the focus target. A composite control that names its parts itself returns `null`.
+         * The element that carries the accessible name. Default: the focus target.
+         * A composite control that names its parts itself returns `null`.
          * @returns {HTMLElement | null}
          */
         get nameTarget(): HTMLElement | null;
+        /**
+         * The element that carries the description, which is the text of the hint
+         * and of the tooltip. Default: the element that carries the name. A control
+         * that names its parts itself returns the part the hint describes: the
+         * first one that takes focus. A composite control whose parts are controls
+         * of their own (a slider and a field) returns `null` and gives the hint to
+         * one part instead, so that it is not said at each of them.
+         * @returns {HTMLElement | null}
+         */
+        get descriptionTarget(): HTMLElement | null;
         /**
          * Restores the default. A bound control resets its key in the store.
          */

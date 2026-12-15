@@ -364,7 +364,7 @@ export class HeliosCanvasToolbar extends HeliosBar {
       this.refreshItems();
     }
     if (this.isConnected && !this.#releaseTooltip) {
-      this.#releaseTooltip = this.context('tooltips')?.attach(this.#cornerButton, { text: () => this.#cornerButton.getAttribute('aria-label') ?? '', kind: 'name' }) ?? null;
+      this.#releaseTooltip = this.context('tooltips')?.attach(this.#cornerButton, { text: () => this.#cornerButton.getAttribute('aria-label') ?? '', kind: 'name', attributes: ['aria-label'] }) ?? null;
     }
   }
 

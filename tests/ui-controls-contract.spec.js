@@ -3,9 +3,13 @@
 // it with the keyboard; the same checks then run for all of them.
 import { test, expect } from '@playwright/test';
 import { entries } from '../docs/ui-gallery/entries/index.js';
+import { HeliosControl } from '../src/ui/index.js';
 import { openGallery, watchPage } from './ui-helpers.js';
 
 const controls = entries.filter((entry) => entry.contract);
+// Every control of the gallery, also the ones the shared checks above have no recipe for.
+const described = entries.filter((entry) => entry.component?.prototype instanceof HeliosControl);
+const HINT = 'What this setting is for.';
 
 async function mount(page, id, options = {}) {
   await openGallery(page);
@@ -211,5 +215,97 @@ for (const entry of controls) {
       });
       for (const size of sizes) expect(size).toBeGreaterThanOrEqual(36);
     });
+  });
+}
+
+// The tab stops of the control of a gallery state, with a hint given to the control. For each stop: the tooltip that
+// the focus shows, the description of the element with the focus (`own`), and the descriptions of the groups around
+// it up to the control, which a screen reader says when the focus enters them (`groups`).
+async function hintStops(page, id, state, hint, key = 'Tab') {
+  const mounted = await page.evaluate(async ({ id, state, hint }) => {
+    const ui = window.__ui;
+    ui.lib.defineHeliosUI();
+    ui.scope?.remove();
+    if (!ui.before) {
+      // Something to start from and something to arrive at, so that every stop in between is the control's.
+      ui.before = Object.assign(document.createElement('button'), { textContent: 'before' });
+      ui.after = Object.assign(document.createElement('button'), { textContent: 'after' });
+      ui.stage.before(ui.before);
+      ui.stage.after(ui.after);
+    }
+    Object.assign(ui, ui.mountState(ui.stage, id, state));
+    ui.hinted = [...ui.scope.querySelectorAll(ui.entry.component.tag)];
+    for (const control of ui.hinted) control.hint = hint;
+    await Promise.all([...ui.scope.querySelectorAll('*')].map((element) => element.updateComplete));
+    ui.before.focus();
+    return ui.hinted.length;
+  }, { id, state, hint });
+  const stops = [];
+  for (let turn = 0; mounted && turn < 60; turn += 1) {
+    await page.keyboard.press(key);
+    const stop = await page.evaluate(() => {
+      const ui = window.__ui;
+      const active = document.activeElement;
+      if (!active || active === ui.after || !ui.scope.contains(active)) return null;
+      const texts = (element, attribute) => (element.getAttribute(attribute) ?? '').split(/\s+/).filter(Boolean).map((part) => document.getElementById(part)?.textContent.trim() ?? '');
+      const descriptionOf = (element) => [element.getAttribute('aria-description') ?? '', ...texts(element, 'aria-describedby')].filter(Boolean).join(' ');
+      const control = ui.hinted.findIndex((element) => element.contains(active));
+      const groups = [];
+      if (control >= 0) {
+        for (let node = active.parentElement; node; node = node === ui.hinted[control] ? null : node.parentElement) {
+          if (['group', 'radiogroup'].includes(node.getAttribute('role'))) groups.push(descriptionOf(node));
+        }
+      }
+      const tip = document.querySelector('.helios-tooltip');
+      return {
+        control,
+        element: `${active.localName}${active.getAttribute('role') ? `[role=${active.getAttribute('role')}]` : ''}.${active.className}`,
+        names: [active.getAttribute('aria-label') ?? '', texts(active, 'aria-labelledby').join(' '), active.textContent.trim(), ...[...(active.labels ?? [])].map((label) => label.textContent.trim())].filter(Boolean),
+        tooltip: tip?.isConnected ? tip.textContent : '',
+        own: descriptionOf(active),
+        groups: groups.filter(Boolean),
+      };
+    });
+    if (!stop) break;
+    stops.push(stop);
+  }
+  return stops;
+}
+
+for (const entry of described) {
+  test(`controls-all-12: ${entry.id}: the hint a control shows as its tooltip is its description too`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    const watch = watchPage(page);
+    await openGallery(page);
+    // Safari gives Tab to fields only, and Option+Tab to everything.
+    const key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    let checked = 0;
+    for (const state of Object.keys(entry.states)) {
+      const stops = await hintStops(page, entry.id, state, HINT, key);
+      const said = new Map();
+      let carried = false;
+      stops.forEach((stop, index) => {
+        if (stop.control < 0) return;
+        const where = `${entry.id}, state "${state}", stop ${index + 1} (${stop.element})`;
+        const heard = said.get(stop.control) ?? [];
+        // What the focus shows as a tooltip, other than the name of the element, is given as a description: of the
+        // element, of the group around it, or of an earlier part of the same control (a later part of one row does
+        // not say it again).
+        if (stop.tooltip && !stop.names.includes(stop.tooltip)) {
+          checked += 1;
+          expect([stop.own, ...stop.groups, ...heard].some((text) => text.includes(stop.tooltip)), `${where} shows the tooltip "${stop.tooltip}" and gives no such description (its own: "${stop.own}")`).toBe(true);
+        }
+        // Two stops in a row of one control do not both say the hint.
+        const previous = stops[index - 1];
+        if (previous?.control === stop.control) expect(previous.own.includes(HINT) && stop.own.includes(HINT), `${where} says the hint again right after the stop before it`).toBe(false);
+        if ([stop.own, ...stop.groups].some((text) => text.includes(HINT))) carried = true;
+        said.set(stop.control, [...heard, stop.own]);
+      });
+      // A control that can be reached carries its hint at one stop at least, whether or not the focus shows a tooltip.
+      // (A disabled control has no stop.)
+      if (stops.some((stop) => stop.control >= 0)) expect(carried, `${entry.id}, state "${state}": no stop of the control is described by its hint`).toBe(true);
+    }
+    expect(checked, 'a tooltip was shown at one stop at least').toBeGreaterThan(0);
+    watch.assertClean();
   });
 }

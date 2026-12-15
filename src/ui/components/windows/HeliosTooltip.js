@@ -37,6 +37,7 @@ export class HeliosTooltip extends HeliosElement {
 
   #release = null;
   #attached = null;
+  #content = null;
 
   render() {
     // The text waits here; the tooltip of the scope shows it.
@@ -45,15 +46,24 @@ export class HeliosTooltip extends HeliosElement {
 
   connected() {
     this.#attach();
+    // The text written in the element is the text of the tooltip: one that is shown follows it when it is rewritten.
+    const Observer = this.ownerDocument.defaultView?.MutationObserver;
+    if (Observer) {
+      this.#content = new Observer(() => this.#follow());
+      this.#content.observe(this, { childList: true, characterData: true, subtree: true });
+    }
   }
 
   disconnected() {
+    this.#content?.disconnect();
+    this.#content = null;
     this.#detach();
   }
 
   update(changed) {
     if (changed.has('text') && this.text) this.textContent = this.text;
     this.#attach();
+    if (changed.has('text')) this.#follow();
   }
 
   contextChanged(key) {
@@ -78,6 +88,11 @@ export class HeliosTooltip extends HeliosElement {
   hide() {
     const tooltips = this.context('tooltips');
     if (tooltips && tooltips.anchor === this.anchorElement) tooltips.hide();
+  }
+
+  // A tooltip that is shown for the anchor reads its text again.
+  #follow() {
+    this.#attached?.tooltips.refresh(this.#attached.anchor);
   }
 
   #options() {

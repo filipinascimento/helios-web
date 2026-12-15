@@ -102,7 +102,7 @@ Entry metadata: when bound, `applyEntry(entry)` copies metadata from the state e
 ### Accessibility
 
 1. Every control has a role and a name. The name is `labelledBy` when set, else `label`. A control with neither logs one warning in development builds.
-2. `hint` becomes `aria-description` and the text of the tooltip.
+2. `hint` becomes `aria-description` and the text of the tooltip: what the pointer and the keyboard focus show, a screen reader is given. `HeliosControl.update` writes both, in one place, and every control goes through it. The description is on the element that has the name (`descriptionTarget`, by default `nameTarget`). A control that names its parts itself says which part carries it, so that it is said once and not at every part: the first part that takes the focus (the swatch of a colour field, the trigger of a palette picker; the slider of a value control, or its field when there is no slider). A composite with a group role (segmented, interval, check list, vector field) keeps it on the group, where it is said when the focus enters. A tooltip that is shown follows a hint that changes, and closes with a hint that goes ([06_windows_and_overlays.md, section 8](06_windows_and_overlays.md#8-heliostooltip)).
 3. A disabled control keeps its place in the accessibility tree and leaves the tab order.
 4. The smallest pointer target is `--helios-ui-touch-target` in touch mode.
 
@@ -117,6 +117,7 @@ Entry metadata: when bound, `applyEntry(entry)` copies metadata from the state e
 | `applyEntry(entry)` | method | when the key or the store changes | read extra metadata from the entry |
 | `renderControl()` | method | once, from `render()` | build the inner DOM |
 | `updateControl(changed)` | method | from `update(changed)`, after the family's own handling | patch the inner DOM |
+| `descriptionTarget` | getter | from `update(changed)` | the element that carries the hint as `aria-description`. Default: `nameTarget`. A control whose parts have names of their own returns the first part that takes the focus; one whose parts are controls returns `null` and gives the hint to one part (`part.hint`, with `part.embedded` so that the part shows no tooltip of its own). |
 
 ```js
 import { HeliosNumberField } from 'helios-web/ui';
@@ -240,7 +241,7 @@ A square button that shows only an icon or a short text such as "2D". Used in pa
 | `size` | `size` | `'header'`, `'tool'`, `'rail'` | `'header'` | 27, `--helios-ui-tool-size` or the rail's row |
 | `expanded` | `expanded` | boolean or empty | empty | When set, reflects `aria-expanded` for a button that opens a menu |
 
-Rules: a tooltip with `label` appears on hover and on keyboard focus ([06_windows_and_overlays.md](06_windows_and_overlays.md)). A button without `label` throws in development builds.
+Rules: a tooltip with `label` appears on hover and on keyboard focus ([06_windows_and_overlays.md](06_windows_and_overlays.md)). A tooltip that is shown follows the name: a button that is renamed by its own press ("Run layout" to "Pause layout") shows the new name at once. A button without `label` throws in development builds.
 
 | # | Check | How to verify |
 | --- | --- | --- |
@@ -363,7 +364,7 @@ Rule 3 differs from the family default (ignore input while busy). The class over
 | ArrowLeft, Home | select the first option |
 | ArrowRight, End | select the second option |
 
-Role `switch`. `aria-checked` is `true` for the second option. The accessible name is the label followed by the on option's name, for example "Dimension, 3D". `aria-description` is "Off selects 2D. On selects 3D." (string `modeSwitch.description`). The two visible names are `aria-hidden`.
+Role `switch`. `aria-checked` is `true` for the second option. The accessible name is the label followed by the on option's name, for example "Dimension, 3D". `aria-description` is "Off selects 2D. On selects 3D." (string `modeSwitch.description`), after the hint when the switch has one: "{hint} Off selects 2D. On selects 3D.". The two visible names are `aria-hidden`.
 
 ### Strings
 
@@ -435,7 +436,7 @@ Segments share the width in proportion to their content (`flex: 1 1 auto`). The 
 | ArrowLeft, ArrowUp | select and focus the previous option, wrapping |
 | Home, End | select and focus the first or last option |
 
-Role `radiogroup` on the host; role `radio` and `aria-checked` on each segment. One tab stop: the selected segment has `tabindex="0"`, the others `-1`. The group's name is its label; with no label it is the option names joined by " / ".
+Role `radiogroup` on the host; role `radio` and `aria-checked` on each segment. One tab stop: the selected segment has `tabindex="0"`, the others `-1`, and the host has none once it has segments, whenever its options were given. The group's name is its label; with no label it is the option names joined by " / ". The `hint` of an option is the tooltip of its segment and its `aria-description`, unless it only repeats the name of the segment.
 
 ### Example
 
@@ -621,7 +622,7 @@ Role `slider` with `aria-valuemin`, `aria-valuemax`, `aria-valuenow`, and `aria-
 1. Typing does not commit. Enter or leaving the field commits.
 2. Text that `parseValue` cannot read restores the stored value and dispatches nothing. **Mockup** lines 74 to 79.
 3. Escape while editing restores the value from before the edit.
-4. While the field has focus it shows the full value; otherwise it shows `formatValue(value)`.
+4. While the field has focus it shows the full value; otherwise it shows `formatValue(value)`. What the field says is what it shows (see Keyboard and accessibility).
 5. A committed value is rounded to 10 significant digits, which removes binary noise such as 0.30000000000000004. **Mockup** line 115.
 6. The mouse wheel never changes the value. A panel scrolls under the pointer without changing a setting.
 
@@ -639,6 +640,14 @@ ArrowLeft and ArrowRight move the caret and are never taken. **Mockup** line 130
 
 Role `spinbutton` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`. `inputmode="decimal"`, so phones show a numeric keypad.
 
+The value a screen reader is given is the one on the screen:
+
+1. `aria-valuetext` is exactly the text the field shows: the formatted value with its unit at rest ("0.1235", "12 px"), the full value with the focus ("0.123456789", "12"), and the text of the draft while one is typed. An empty field has none.
+2. While a draft is typed, `aria-valuenow` is the number the draft parses to, and is absent while it does not parse; `aria-invalid="true"` marks a draft that is not a number, as before. After Enter, Escape or leaving the field all three are those of the committed value again.
+3. The slider keeps its own text (`formatValue` with the unit, section 8): a slider shows no number of its own.
+
+The same code serves the field of a value control and the two fields of an interval.
+
 ### Extending
 
 `formatValue`, `parseValue` and `normalizeValue` from the family. See the `PercentField` example in section 1.
@@ -654,6 +663,8 @@ Role `spinbutton` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`. `input
 | controls-number-05 | `0.1 + 0.2` committed through the field stores 0.3. | Node test of `normalizeValue` |
 | controls-number-06 | A wheel event over a focused field does not change the value. | Browser test |
 | controls-number-07 | A value above `max` typed and committed is clamped to `max`. | Browser test |
+| controls-number-08 | `aria-valuetext` is the text the field shows: formatted at rest, in full with the focus, and after a step. | Browser test; in the platform's tree `tests/ui-a11y-platform-controls.spec.js` (`AXValueDescription`) |
+| controls-number-09 | While a draft is typed the field says the draft: `aria-valuetext` is the text, `aria-valuenow` the number it parses to or absent, `aria-invalid` while it does not parse. After Enter, Escape and leaving it says its value again. | Browser test; in the platform's tree `tests/ui-a11y-platform-controls.spec.js` (`AXValueDescription`, `AXInvalid`) |
 
 ---
 
@@ -703,6 +714,8 @@ The slider is a `HeliosSlider` and the field a `HeliosNumberField`. The value co
 
 Two tab stops: the slider (role `slider`, name "{label} slider") and the field (role `spinbutton`, name "{label}"). Keys as in sections 8 and 9. A fine step with Shift works from either. **Mockup** lines 128 to 143.
 
+The `hint` is one tooltip for the whole row, and the description (`aria-description`) of the part that takes the focus first: the slider, or the field when there is no slider. The other part has none, so that a screen reader that goes from the slider to the field of the same row does not hear the hint twice in a row. The host has no role and no description.
+
 ### Strings
 
 `valueControl.sliderName`: `{label} slider`
@@ -733,6 +746,7 @@ Two tab stops: the slider (role `slider`, name "{label} slider") and the field (
 | controls-value-05 | No finite soft range: the slider is absent and the control is a number field of full width. | DOM query |
 | controls-value-06 | Shift with ArrowRight on the slider changes the value by `step / 10`; on an integer control by 1. | Browser test |
 | controls-value-07 | The slider's accessible name is "{label} slider" and the field's is "{label}". | Role queries |
+| controls-value-08 | The hint describes the part that takes the focus first, the slider, or the field when there is no slider, and no other part; the tooltip is one for the row. | Browser test |
 
 ---
 
@@ -898,7 +912,7 @@ A search field has role `searchbox`, a search icon at the start, and a clear but
 
 ### Keyboard and accessibility
 
-The swatch is a button named "{label}, {hex}". Enter and Space open the picker.
+The swatch is a button named "{label}, {hex}". Enter and Space open the picker. The `hint` is the description of the swatch (`descriptionTarget`); the opacity field after it does not repeat it.
 
 ### Extending
 
@@ -1047,6 +1061,7 @@ One test file, `tests/ui-controls-contract.spec.js`, runs these against every cl
 | controls-all-09 | It works inside a shadow root. |
 | controls-all-10 | In touch mode its pointer target is at least 36 pixels in the direction of the layout. |
 | controls-all-11 | The stored value is never the same object as the control's `value` when the value is an array or object. |
+| controls-all-12 | The hint a control shows as its tooltip is its description too. In every state of its gallery entry, with a hint set: at each tab stop where the tooltip shows the hint, the hint is in the description of that stop, of a group around it, or of an earlier stop of the same control; two stops in a row do not both carry it; and one stop at least does. |
 
 ---
 

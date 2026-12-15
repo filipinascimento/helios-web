@@ -161,6 +161,11 @@ export class HeliosPalettePicker extends HeliosControl {
     return this.#trigger ?? this;
   }
 
+  /** The trigger shows the tooltip, so it carries the same text as its description. @returns {HTMLElement | null} */
+  get descriptionTarget() {
+    return this.#trigger ?? null;
+  }
+
   /** The tooltip: the hint, or the palette's name and family. */
   get hintText() {
     if (this.hint) return this.hint;

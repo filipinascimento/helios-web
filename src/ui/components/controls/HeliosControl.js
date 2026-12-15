@@ -153,8 +153,6 @@ export class HeliosControl extends HeliosElement {
         if (label) target.setAttribute('aria-label', label);
         else target.removeAttribute('aria-label');
       }
-      if (hint) target.setAttribute('aria-description', hint);
-      else target.removeAttribute('aria-description');
       // Only what the property wrote is taken away: a host may name what the control shows by the attribute itself.
       if (this.controls) {
         target.setAttribute('aria-controls', this.controls);
@@ -164,7 +162,17 @@ export class HeliosControl extends HeliosElement {
         this.#wroteControls = false;
       }
     }
-    if (changed.has('hint') || changed.has('embedded') || (hint && !this.embedded && !this.#releaseHint)) this.#attachHint();
+    // The text of the tooltip is the description too: what the pointer and the focus show, a screen reader is given.
+    const described = this.descriptionTarget;
+    if (described) {
+      if (hint) described.setAttribute('aria-description', hint);
+      else described.removeAttribute('aria-description');
+    }
+    // The tooltip is attached while the control has a hint. One that is shown follows a hint that changes, and
+    // closes with a hint that goes.
+    const tipped = Boolean(hint) && !this.embedded;
+    if (changed.has('embedded') || tipped !== Boolean(this.#releaseHint)) this.#attachHint();
+    else if (tipped) this.context('tooltips')?.refresh(this.hintTarget ?? this);
     this.toggleAttribute('data-missing', this.#missing);
     this.setAttribute('aria-disabled', String(blocked));
     if (this.readOnly) this.setAttribute('aria-readonly', 'true');
@@ -224,11 +232,22 @@ export class HeliosControl extends HeliosElement {
   get focusTarget() { return this; }
 
   /**
-   * The element that carries the accessible name and description. Default:
-   * the focus target. A composite control that names its parts itself returns `null`.
+   * The element that carries the accessible name. Default: the focus target.
+   * A composite control that names its parts itself returns `null`.
    * @returns {HTMLElement | null}
    */
   get nameTarget() { return this.focusTarget ?? this; }
+
+  /**
+   * The element that carries the description, which is the text of the hint
+   * and of the tooltip. Default: the element that carries the name. A control
+   * that names its parts itself returns the part the hint describes: the
+   * first one that takes focus. A composite control whose parts are controls
+   * of their own (a slider and a field) returns `null` and gives the hint to
+   * one part instead, so that it is not said at each of them.
+   * @returns {HTMLElement | null}
+   */
+  get descriptionTarget() { return this.nameTarget; }
 
   /**
    * Restores the default. A bound control resets its key in the store.

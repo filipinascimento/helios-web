@@ -89,6 +89,11 @@ export class HeliosColorField extends HeliosControl {
     return null;
   }
 
+  /** The swatch, the first part, carries the description; the opacity field after it does not repeat it. @returns {HTMLElement | null} */
+  get descriptionTarget() {
+    return this.#swatch ?? null;
+  }
+
   /** The form the value is kept in. @returns {import('./color.js').ColorFormat} */
   get effectiveFormat() {
     if (this.format === 'hex' || this.format === 'rgb01' || this.format === 'rgb255') return this.format;
@@ -116,8 +121,6 @@ export class HeliosColorField extends HeliosControl {
       this.#swatch.removeAttribute('aria-labelledby');
       this.#swatch.setAttribute('aria-label', label ? this.t('color.name', { label, value: hex }) : hex);
     }
-    if (this.hintText) this.#swatch.setAttribute('aria-description', this.hintText);
-    else this.#swatch.removeAttribute('aria-description');
     if (this.#native.value !== hex) this.#native.value = hex;
     this.#native.disabled = blocked;
     const withAlpha = this.hasAlpha;

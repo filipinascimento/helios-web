@@ -73,6 +73,7 @@ export class HeliosNumberField extends HeliosControl {
       const value = this.parseValue(input.value);
       // Invalid only while the text typed is not a number (03, section 1, the states); an empty field is being retyped.
       this.#markTyped(value === undefined && input.value.trim() !== '');
+      this.#say();
       this.#draft(value);
     });
     this.listen(input, 'change', (event) => event.stopPropagation());
@@ -105,21 +106,11 @@ export class HeliosNumberField extends HeliosControl {
 
   updateControl() {
     const input = this.#input;
-    const empty = this.optional && optionalNumber(this.value) === undefined;
-    const value = optionalNumber(this.value) ?? 0;
     const min = optionalNumber(this.min);
     const max = optionalNumber(this.max);
     input.disabled = this.blocked;
     input.readOnly = this.readOnly || this.busy;
     input.placeholder = this.placeholder;
-    // An empty field has no value to announce.
-    if (empty) {
-      input.removeAttribute('aria-valuenow');
-      input.removeAttribute('aria-valuetext');
-    } else {
-      input.setAttribute('aria-valuenow', String(value));
-      input.setAttribute('aria-valuetext', this.formatValue(value));
-    }
     if (min === undefined) input.removeAttribute('aria-valuemin');
     else input.setAttribute('aria-valuemin', String(min));
     if (max === undefined) input.removeAttribute('aria-valuemax');
@@ -158,17 +149,36 @@ export class HeliosNumberField extends HeliosControl {
 
   // The text: what is being typed while editing, the full value with focus, the formatted value otherwise.
   #show() {
-    if (this.#editing) return;
-    this.#markTyped(false);
-    const focused = activeElementOf(this) === this.#input;
-    const text = focused ? this.#fullText() : this.formatValue(this.value);
+    if (!this.#editing) {
+      this.#markTyped(false);
+      const focused = activeElementOf(this) === this.#input;
+      const text = focused ? this.#fullText() : this.formatValue(this.value);
+      const input = this.#input;
+      if (input.value !== text) {
+        // Replacing the text drops the selection. A field with all of its text
+        // selected stays that way, so that typing replaces the number.
+        const all = focused && input.value !== '' && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+        input.value = text;
+        if (all) input.select();
+      }
+    }
+    this.#say();
+  }
+
+  // The value the field says. Its text (`aria-valuetext`) is the text the field shows, so that reading the field
+  // again says what is on the screen: the full number with the focus, the formatted one with its unit otherwise,
+  // and the draft while one is typed. Its number (`aria-valuenow`) is the value; while a draft is typed, the
+  // number the draft parses to, and none while it does not parse. An empty field says no value.
+  #say() {
     const input = this.#input;
-    if (input.value === text) return;
-    // Replacing the text drops the selection. A field with all of its text
-    // selected stays that way, so that typing replaces the number.
-    const all = focused && input.value !== '' && input.selectionStart === 0 && input.selectionEnd === input.value.length;
-    input.value = text;
-    if (all) input.select();
+    const text = input.value;
+    let number;
+    if (this.#editing) number = this.parseValue(text);
+    else if (!(this.optional && optionalNumber(this.value) === undefined)) number = optionalNumber(this.value) ?? 0;
+    if (number === undefined) input.removeAttribute('aria-valuenow');
+    else input.setAttribute('aria-valuenow', String(number));
+    if (text === '') input.removeAttribute('aria-valuetext');
+    else input.setAttribute('aria-valuetext', text);
   }
 
   // The mark of text that is not a number. A mark a host set (a form that refused the value) is left alone.

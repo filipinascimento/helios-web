@@ -83,7 +83,10 @@ export class HeliosModeSwitch extends HeliosControl {
       // The name tells the state the switch turns on: "Dimension, 3D".
       if (this.labelledBy) this.setAttribute('aria-labelledby', `${this.labelledBy} ${this.#names[1].id}`);
       else this.setAttribute('aria-label', label ? `${label}, ${on.label}` : on.label);
-      this.setAttribute('aria-description', this.t('modeSwitch.description', { off: off.label, on: on.label }));
+      // The description says what each state selects, after the hint when the switch has one.
+      const modes = this.t('modeSwitch.description', { off: off.label, on: on.label });
+      const hint = this.hintText;
+      this.setAttribute('aria-description', hint ? `${hint} ${modes}` : modes);
     }
   }
 

@@ -118,6 +118,9 @@ export class HeliosValueControl extends HeliosControl {
     const step = this.effectiveStep;
     const integer = this.wholeNumbers;
     const label = this.accessibleLabel;
+    // The hint describes the first part that takes focus: the slider, or the field when there is no slider. The
+    // part after it in the same row does not say it again.
+    const hint = this.hintText;
     const shared = { step, integer, value: this.value, disabled: this.blocked, readOnly: this.readOnly, busy: this.busy };
     this.toggleAttribute('data-no-slider', !showSlider);
     if (showSlider) {
@@ -126,6 +129,7 @@ export class HeliosValueControl extends HeliosControl {
         max: range.softMax,
         scale: this.scale,
         label: label ? this.t('valueControl.sliderName', { label }) : '',
+        hint,
       });
       if (this.#slider.parentNode !== this) this.prepend(this.#slider);
     } else {
@@ -138,6 +142,7 @@ export class HeliosValueControl extends HeliosControl {
       digits: this.digits,
       label,
       labelledBy: this.labelledBy,
+      hint: showSlider ? '' : hint,
     });
   }
 

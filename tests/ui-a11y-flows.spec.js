@@ -167,16 +167,22 @@ test.describe('what a screen reader is given on the main flows', () => {
     // position of the range input there ("0.42…"), while Chrome's own tree has the text as `ariaValueText`
     // (18_as_built.md, "The spoken value of a slider in Chrome 158"). The line of the tree is checked where the
     // protocol carries the text; elsewhere the test says so.
-    const carried = say.focusLine === 'slider "Repulsion slider", value "3"';
+    // The slider is the first stop of its row: it says the hint of the setting, which is the tooltip of the row.
+    const carried = say.focusLine === 'slider "Repulsion slider", value "3", description "Layout parameter kRepulsion."';
     if (!carried) {
-      expect(say.focusLine).toMatch(/^slider "Repulsion slider", value "0\.\d+"$/);
+      expect(say.focusLine).toMatch(/^slider "Repulsion slider", value "0\.\d+", description "Layout parameter kRepulsion\."$/);
       test.info().annotations.push({ type: 'tree', description: `The accessibility tree of this browser does not carry aria-valuetext: ${say.focusLine}` });
     }
+    await expect(page.getByRole('tooltip')).toHaveText('Layout parameter kRepulsion.');
     const moved = await say.press('ArrowRight');
     expect(await asked()).toMatch(/^3\.0\d+$/);
-    if (carried) expect(moved).toEqual([expect.stringMatching(/^now: slider "Repulsion slider", value "3\.0\d+"$/)]);
+    if (carried) expect(moved).toEqual([expect.stringMatching(/^now: slider "Repulsion slider", value "3\.0\d+", description "Layout parameter kRepulsion\."$/)]);
+    // The field of the same row says the text it shows, the number in full, and does not say the hint again.
     const [field] = await say.press('Tab');
-    expect(field).toMatch(/^spinbutton "Repulsion", value "3\.0\d+"$/);
+    const shown = await page.evaluate(() => document.activeElement.value);
+    expect(shown).toMatch(/^3\.0\d{3,}$/);
+    expect(field).toBe(`spinbutton "Repulsion", value "${shown}"`);
+    expect(await asked()).toBe(shown);
     // Text that is not a number is invalid while it is typed; Escape restores the value.
     await say.press('ControlOrMeta+a');
     expect(await say.press('x')).toEqual(['now: spinbutton "Repulsion", value "x", invalid']);
@@ -319,7 +325,8 @@ test.describe('what a screen reader is given on the main flows', () => {
     await pressUntil(say, 'Tab', 'combobox "Source attribute"');
     expect(say.lines.at(-2)).toBe('enter group "Color mapping"');
     expect(say.focusLine).toBe('combobox "Source attribute", value "kind", collapsed, has popup menu');
-    expect(await say.press('Tab')).toEqual([expect.stringMatching(/^button "Choose palette, .+", collapsed, has popup dialog$/)]);
+    // The tooltip of the palette button, the palette and its family, is its description.
+    expect(await say.press('Tab')).toEqual([expect.stringMatching(/^button "Choose palette, (.+)", collapsed, has popup dialog, description "\1 · .+"$/)]);
     expect(await say.press('Tab')).toEqual(['DisclosureTriangle "Category assignments", collapsed']);
     expect(await say.press('Enter')).toEqual(['now: DisclosureTriangle "Category assignments", expanded']);
     // The assignments are setting rows, not a table (10, section 7): each colour is named by its category and says its value.

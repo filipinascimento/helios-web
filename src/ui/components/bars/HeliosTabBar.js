@@ -287,12 +287,9 @@ export class HeliosTabBar extends HeliosBar {
       const hasIcon = button.hasAttribute('data-has-icon');
       if (hasIcon) button.setAttribute('aria-label', tab.label ?? '');
       else button.removeAttribute('aria-label');
+      // A caption that is shown for a tab whose label is back goes with the attribute: the tooltip follows it.
       if (hasIcon && this.compact && tab.label) button.setAttribute('data-helios-tooltip', tab.label);
       else button.removeAttribute('data-helios-tooltip');
     }
-    // A caption that is shown for a tab whose label is back goes.
-    const tooltips = this.context('tooltips');
-    const anchor = tooltips?.anchor;
-    if (anchor && this.contains(anchor) && !anchor.hasAttribute('data-helios-tooltip')) tooltips.hide();
   }
 }

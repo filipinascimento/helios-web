@@ -363,6 +363,86 @@ test.describe('controls: number field', () => {
     await expect(page.getByRole('slider', { name: 'Gap' })).toHaveAttribute('aria-valuetext', '12 px');
   });
 
+  // What the field says as its value: the two attributes, and the text it shows.
+  const said = (field) => field.evaluate((input) => ({ shown: input.value, text: input.getAttribute('aria-valuetext'), now: input.getAttribute('aria-valuenow'), invalid: input.getAttribute('aria-invalid') }));
+
+  test('controls-number-08: aria-valuetext is the text the field shows: formatted at rest, in full with the focus, and after a step', async ({ page }) => {
+    await openGallery(page, { component: 'number-field', state: 'long' });
+    const field = page.getByRole('spinbutton', { name: 'Scale' });
+    expect(await said(field)).toEqual({ shown: '0.1235', text: '0.1235', now: '0.123456789', invalid: null });
+    await field.focus();
+    await expect(field).toHaveValue('0.123456789');
+    expect(await said(field)).toEqual({ shown: '0.123456789', text: '0.123456789', now: '0.123456789', invalid: null });
+    // A step changes the last shown digit: the text said is the text shown, not a rounding of it.
+    await page.keyboard.press('ArrowUp');
+    expect(await said(field)).toEqual({ shown: '0.123556789', text: '0.123556789', now: '0.123556789', invalid: null });
+    await field.blur();
+    expect(await said(field)).toEqual({ shown: '0.1236', text: '0.1236', now: '0.123556789', invalid: null });
+    // A value set from code, with the focus and without it.
+    await page.evaluate(async () => {
+      window.__ui.element.value = 905.1524672474568;
+      await window.__ui.element.updateComplete;
+    });
+    expect(await said(field)).toEqual({ shown: '905.2', text: '905.2', now: '905.1524672474568', invalid: null });
+    await field.focus();
+    await expect(field).toHaveValue('905.1524672');
+    expect(await said(field)).toMatchObject({ shown: '905.1524672', text: '905.1524672' });
+
+    // The unit is said where the field shows it.
+    await openGallery(page, { component: 'number-field', state: 'unit' });
+    const width = page.getByRole('spinbutton', { name: 'Width' });
+    expect(await said(width)).toEqual({ shown: '12 px', text: '12 px', now: '12', invalid: null });
+    await width.focus();
+    await expect(width).toHaveValue('12');
+    expect(await said(width)).toEqual({ shown: '12', text: '12', now: '12', invalid: null });
+  });
+
+  test('controls-number-09: while a draft is typed the field says the draft, and its value again after Enter, Escape and leaving', async ({ page }) => {
+    await openGallery(page, { component: 'number-field', state: 'limits' });
+    const field = page.getByRole('spinbutton', { name: 'Opacity' });
+    await field.focus();
+    expect(await said(field)).toEqual({ shown: '0.8', text: '0.8', now: '0.8', invalid: null });
+    // A draft that is a number: its text and its number, before any commit.
+    await field.fill('0.45');
+    expect(await value(page)).toBe(0.8);
+    expect(await said(field)).toEqual({ shown: '0.45', text: '0.45', now: '0.45', invalid: null });
+    // A draft beyond the limit is said as typed; the commit clamps it.
+    await field.fill('45');
+    expect(await said(field)).toEqual({ shown: '45', text: '45', now: '45', invalid: null });
+    // A draft that is not a number: its text, no number, and the mark of an invalid field.
+    await field.fill('45x');
+    expect(await said(field)).toEqual({ shown: '45x', text: '45x', now: null, invalid: 'true' });
+    // An empty draft says no value.
+    await field.fill('');
+    expect(await said(field)).toEqual({ shown: '', text: null, now: null, invalid: null });
+    // A value that arrives from outside does not replace what the draft says.
+    await field.fill('0.4');
+    await page.evaluate(async () => {
+      window.__ui.element.value = 0.3;
+      await window.__ui.element.updateComplete;
+    });
+    expect(await said(field)).toEqual({ shown: '0.4', text: '0.4', now: '0.4', invalid: null });
+    // Escape: the value the field holds.
+    await page.keyboard.press('Escape');
+    expect(await said(field)).toEqual({ shown: '0.3', text: '0.3', now: '0.3', invalid: null });
+    // Enter commits: the committed value, here clamped to the limit.
+    await field.fill('45');
+    await page.keyboard.press('Enter');
+    expect(await value(page)).toBe(1);
+    expect(await said(field)).toEqual({ shown: '1', text: '1', now: '1', invalid: null });
+    // Text that is not a number, then Enter: the value from before.
+    await field.fill('x');
+    expect(await said(field)).toEqual({ shown: 'x', text: 'x', now: null, invalid: 'true' });
+    await page.keyboard.press('Enter');
+    expect(await said(field)).toEqual({ shown: '1', text: '1', now: '1', invalid: null });
+    // Leaving the field commits too.
+    await field.fill('0.625');
+    expect(await said(field)).toMatchObject({ text: '0.625', now: '0.625' });
+    await field.blur();
+    expect(await value(page)).toBe(0.625);
+    expect(await said(field)).toEqual({ shown: '0.625', text: '0.625', now: '0.625', invalid: null });
+  });
+
   test('an optional number field may be empty: it holds null, and a key whose default is null makes its field optional', async ({ page }) => {
     await mountCustom(page, ({ lib, el }) => el('div', {},
       el(lib.HeliosNumberField, { label: 'Free', optional: true, value: null, min: 1, step: 1, placeholder: 'Auto' }),
@@ -543,6 +623,47 @@ test.describe('controls: value control', () => {
     })).toEqual({ stops: 2, keys: ['', ''], soft: [0.25, 3, 0, 100] });
   });
 
+  test('controls-value-08: the hint describes the part that takes the focus first, the slider, or the field when there is no slider, and no other part', async ({ page, browserName }) => {
+    await openGallery(page, { component: 'value-control', state: 'bound' });
+    const HINT = 'How large the nodes are drawn.';
+    const said = (hint) => page.evaluate(async (hint) => {
+      const { element } = window.__ui;
+      if (hint !== undefined) element.hint = hint;
+      await element.updateComplete;
+      await Promise.all([...element.querySelectorAll('helios-slider, helios-number-field')].map((part) => part.updateComplete));
+      const of = (selector) => (element.querySelector(selector) ? element.querySelector(selector).getAttribute('aria-description') : undefined);
+      return { host: element.getAttribute('aria-description'), slider: of('input[type="range"]'), field: of('[role="spinbutton"]') };
+    }, hint);
+    expect(await said(HINT)).toEqual({ host: null, slider: HINT, field: null });
+    const slider = page.getByRole('slider', { name: 'Node size slider', exact: true });
+    const field = page.getByRole('spinbutton', { name: 'Node size', exact: true });
+    await expect(slider).toHaveAccessibleDescription(HINT);
+    await expect(field).toHaveAccessibleDescription('');
+    // The tooltip of the row is one: it stays while the focus goes from the slider to the field.
+    const tooltip = page.getByRole('tooltip');
+    // (Safari gives Tab to fields only, and Option+Tab to everything.)
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await field.focus();
+    await page.keyboard.press(`Shift+${tab}`);
+    await expect(slider).toBeFocused();
+    await expect(tooltip).toHaveText(HINT);
+    await page.keyboard.press(tab);
+    await expect(field).toBeFocused();
+    await expect(tooltip).toHaveText(HINT);
+    // A hint that changes is followed by the description and by the tooltip that is shown.
+    expect(await said('How large each node is.')).toEqual({ host: null, slider: 'How large each node is.', field: null });
+    await expect(tooltip).toHaveText('How large each node is.');
+    // Without a slider the field is the first part.
+    await page.evaluate(() => { window.__ui.element.slider = false; });
+    expect(await said()).toEqual({ host: null, slider: undefined, field: 'How large each node is.' });
+    await expect(field).toHaveAccessibleDescription('How large each node is.');
+    await page.evaluate(() => { window.__ui.element.slider = true; });
+    expect(await said()).toEqual({ host: null, slider: 'How large each node is.', field: null });
+    // No hint: no description, and no tooltip.
+    expect(await said('')).toEqual({ host: null, slider: null, field: null });
+    await expect(tooltip).toHaveCount(0);
+  });
+
   test('a disabled composite dims once: its parts keep their own opacity', async ({ page }) => {
     await mountCustom(page, ({ lib, el }) => el(lib.HeliosValueControl, { label: 'Opacity', min: 0, max: 1, value: 0.4, disabled: true }), { width: 240 });
     const opacity = await page.evaluate(() => {
@@ -583,6 +704,27 @@ test.describe('controls: value control', () => {
     await page.keyboard.press('Escape');
     await settled(page);
     expect(Math.abs((await rect(page, '.helios-slider__thumb')).x - before.x), 'cancelling the edit returns the thumb').toBeLessThanOrEqual(1);
+  });
+
+  test('the field of a value control says its draft while it is typed, and the slider follows a draft that is a number', async ({ page }) => {
+    await openGallery(page, { component: 'value-control', state: 'default' });
+    const field = page.getByRole('spinbutton', { name: 'Node size', exact: true });
+    const slider = page.getByRole('slider', { name: 'Node size slider' });
+    const said = (part) => part.evaluate((input) => [input.getAttribute('aria-valuetext'), input.getAttribute('aria-valuenow'), input.getAttribute('aria-invalid')]);
+    await field.focus();
+    await field.fill('2.5');
+    expect(await value(page)).toBe(1);
+    expect(await said(field)).toEqual(['2.5', '2.5', null]);
+    expect(await said(slider)).toEqual(['2.5', '2.5', null]);
+    // Text that is not a number: the field says the text; the slider returns to the value the control holds.
+    await field.fill('2.5q');
+    await settled(page);
+    expect(await said(field)).toEqual(['2.5q', null, 'true']);
+    expect(await said(slider)).toEqual(['1', '1', null]);
+    await page.keyboard.press('Escape');
+    await settled(page);
+    expect(await said(field)).toEqual(['1', '1', null]);
+    expect(await said(slider)).toEqual(['1', '1', null]);
   });
 });
 
@@ -936,6 +1078,25 @@ test.describe('controls: interval', () => {
     await page.keyboard.press('Enter');
     expect(await value(page), 'a typed minimum stops at the maximum').toEqual([55, 55]);
     expect((await events(page)).every((event) => event.host && Array.isArray(event.value))).toBe(true);
+  });
+
+  test('each field of an interval says its draft while it is typed, and its end again after Escape', async ({ page }) => {
+    await openGallery(page, { component: 'interval', state: 'default' });
+    const said = (part) => part.evaluate((input) => [input.value, input.getAttribute('aria-valuetext'), input.getAttribute('aria-valuenow'), input.getAttribute('aria-invalid')]);
+    for (const [name, end] of [['Minimum', '30'], ['Maximum', '70']]) {
+      const field = page.getByRole('spinbutton', { name, exact: true });
+      await field.focus();
+      await field.fill('44');
+      await settled(page);
+      expect(await value(page), name).toEqual([30, 70]);
+      expect(await said(field), name).toEqual(['44', '44', '44', null]);
+      await field.fill('44z');
+      await settled(page);
+      expect(await said(field), name).toEqual(['44z', '44z', null, 'true']);
+      await page.keyboard.press('Escape');
+      await settled(page);
+      expect(await said(field), name).toEqual([end, end, end, null]);
+    }
   });
 
   test('an interval bound to one key writes the pair as one value', async ({ page }) => {

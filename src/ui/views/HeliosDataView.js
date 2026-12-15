@@ -392,7 +392,7 @@ export class HeliosDataView extends HeliosView {
       }
     }, { once: true });
     // The reason a button cannot map is its tooltip.
-    const release = this.context('tooltips')?.attach?.(map, { text: () => map.getAttribute('aria-description') ?? '', kind: 'hint' });
+    const release = this.context('tooltips')?.attach?.(map, { text: () => map.getAttribute('aria-description') ?? '', kind: 'hint', attributes: ['aria-description'] });
     if (typeof release === 'function') signal.addEventListener('abort', release, { once: true });
     this.watch([FIELDS_SCOPE, FIELDS_HIDDEN, FIELDS_ACTIVE], (get) => {
       const shown = this.#fieldScope(get(FIELDS_SCOPE));

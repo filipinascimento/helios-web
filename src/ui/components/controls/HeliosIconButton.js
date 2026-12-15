@@ -80,6 +80,8 @@ export class HeliosIconButton extends HeliosButton {
       if (this.expanded === null || this.expanded === undefined) this.removeAttribute('aria-expanded');
       else this.setAttribute('aria-expanded', String(Boolean(this.expanded)));
     }
+    // A tooltip that is shown follows the name, or the hint, that changed.
+    this.context('tooltips')?.refresh(this);
   }
 
   updateName() {

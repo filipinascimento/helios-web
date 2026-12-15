@@ -120,7 +120,7 @@ Events: `helios-change` `{ value, entry }` on a choice; `helios-toggle` `{ open 
 
 ### Accessibility
 
-The trigger is a button named "Choose palette, {label}", with `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`. The panel is a `dialog` named "Choose palette". The search field is a `combobox` with `aria-autocomplete="list"`, `aria-controls` the list and `aria-activedescendant` the active row. The list is a `listbox` named "Palettes"; rows are `option` with `aria-selected`, `aria-posinset` and `aria-setsize` (the number of matches, not of built rows). **Mockup:** lines 27 to 51 and 75 to 81. The family is given to a pointer user as the trigger's tooltip: "{label} · {family}".
+The trigger is a button named "Choose palette, {label}", with `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`. The panel is a `dialog` named "Choose palette". The search field is a `combobox` with `aria-autocomplete="list"`, `aria-controls` the list and `aria-activedescendant` the active row. The list is a `listbox` named "Palettes"; rows are `option` with `aria-selected`, `aria-posinset` and `aria-setsize` (the number of matches, not of built rows). **Mockup:** lines 27 to 51 and 75 to 81. The family is given to a pointer user as the trigger's tooltip: "{label} · {family}", and to a screen reader as the trigger's description (`aria-description`): the same text, or the `hint` when the picker has one.
 
 ### Tokens and strings
 

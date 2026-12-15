@@ -336,7 +336,19 @@ test.describe('controls: mode switch', () => {
     expect(await value()).toBe('3d');
     await page.keyboard.press('Space');
     expect(await value()).toBe('2d');
-    expect(await page.evaluate(() => window.__ui.element.getAttribute('aria-description'))).toBeTruthy();
+    // The description says what each state selects, after the hint when the switch has one.
+    await expect(control).toHaveAttribute('aria-description', 'Off selects 2D. On selects 3D.');
+    await page.evaluate(async () => {
+      window.__ui.element.hint = 'How many dimensions the layout has.';
+      await window.__ui.element.updateComplete;
+    });
+    await expect(control).toHaveAttribute('aria-description', 'How many dimensions the layout has. Off selects 2D. On selects 3D.');
+    await expect(control).toHaveAccessibleDescription('How many dimensions the layout has. Off selects 2D. On selects 3D.');
+    await page.evaluate(async () => {
+      window.__ui.element.hint = '';
+      await window.__ui.element.updateComplete;
+    });
+    await expect(control).toHaveAttribute('aria-description', 'Off selects 2D. On selects 3D.');
   });
 
   test('a mode switch bound to a key takes its options and label from the entry', async ({ page }) => {
@@ -425,6 +437,45 @@ test.describe('controls: segmented and select', () => {
     expect(await page.evaluate(() => window.__ui.element.value), 'PDF is disabled, so the next is PNG').toBe('png');
     await page.evaluate(() => window.__ui.element.querySelector('[aria-disabled="true"]').click());
     expect(await page.evaluate(() => window.__ui.element.value)).toBe('png');
+  });
+
+  test('controls-segmented-01: a group that is given its options after it was drawn is one tab stop too, and none while disabled', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el(lib.HeliosSegmented, { label: 'Coordinates' }));
+    const stops = () => page.evaluate(() => {
+      const { element } = window.__ui;
+      return [element, ...element.querySelectorAll('*')].filter((node) => node.tabIndex >= 0).map((node) => node.getAttribute('role'));
+    });
+    // With no option the group itself takes the focus.
+    expect(await stops()).toEqual(['radiogroup']);
+    await page.evaluate(async () => {
+      window.__ui.element.options = ['XYZ', 'Angles'];
+      await window.__ui.element.updateComplete;
+    });
+    expect(await stops(), 'the selected segment is the stop, not the group around it').toEqual(['radio']);
+    await page.evaluate(async () => {
+      window.__ui.element.disabled = true;
+      await window.__ui.element.updateComplete;
+    });
+    expect(await stops()).toEqual([]);
+  });
+
+  test('the tooltip of a segment is its description too, unless it repeats the name of the segment', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el(lib.HeliosSegmented, {
+      label: 'Coordinates',
+      options: [
+        { value: 'xyz', label: 'XYZ', hint: 'Cartesian components (X, Y, Z)' },
+        { value: 'angles', label: 'Az·El', ariaLabel: 'Azimuth and elevation', hint: 'Azimuth and elevation' },
+        { value: 'none', label: 'None' },
+      ],
+    }));
+    const radios = page.getByRole('radio');
+    await expect(radios.nth(0)).toHaveAttribute('aria-description', 'Cartesian components (X, Y, Z)');
+    await expect(radios.nth(1)).not.toHaveAttribute('aria-description');
+    await expect(radios.nth(2)).not.toHaveAttribute('aria-description');
+    // The focus shows the same text.
+    await page.keyboard.press('Tab');
+    await expect(radios.nth(0)).toBeFocused();
+    await expect(page.getByRole('tooltip')).toHaveText('Cartesian components (X, Y, Z)');
   });
 
   test('controls-segmented-03: three long options fit a 120 pixel container', async ({ page }) => {

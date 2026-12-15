@@ -122,7 +122,8 @@ export class HeliosSettingMark extends HeliosElement {
       // The menu sets `aria-expanded` while it is open.
       this.setAttribute('aria-haspopup', 'menu');
       if (!this.#menu) this.setAttribute('aria-expanded', 'false');
-      this.#releaseTip ??= this.context('tooltips')?.attach(this, { text: () => this.hintText, kind: 'hint' }) ?? null;
+      if (this.#releaseTip) this.context('tooltips')?.refresh(this);
+      else this.#releaseTip = this.context('tooltips')?.attach(this, { text: () => this.hintText, kind: 'hint' }) ?? null;
     } else {
       // A mark that hides has nothing left to offer: its menu closes.
       this.#menu?.close('api');

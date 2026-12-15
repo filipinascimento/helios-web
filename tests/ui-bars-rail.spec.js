@@ -243,6 +243,40 @@ test.describe('navigation rail', () => {
     watch.assertClean();
   });
 
+  test('the tooltip of the fold button follows its name when the keyboard presses it', async ({ page, browserName }) => {
+    const watch = watchPage(page);
+    await mountRail(page);
+    const tooltip = page.getByRole('tooltip');
+    // The focus arrives with the keyboard: from a button before the rail.
+    await page.evaluate(() => {
+      const before = document.createElement('button');
+      before.id = 'before';
+      before.textContent = 'before';
+      // Out of the flow: nothing moves, and the page does not scroll when the focus leaves it.
+      before.style.cssText = 'position: fixed; inset-block-end: 4px; inset-inline-end: 4px;';
+      window.__r.rail.before(before);
+      before.focus();
+    });
+    // Safari gives Tab to fields only, and Option+Tab to everything.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeFocused();
+    await expect(tooltip).toHaveText('Expand navigation');
+    // The press: the button says what it does now, and so does the tooltip that is shown for it.
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Collapse navigation' })).toBeFocused();
+    await expect(tooltip).toHaveText('Collapse navigation');
+    await expect(tooltip).toHaveCount(1);
+    // It is placed against the button where the button is now.
+    await expect.poll(() => page.evaluate(() => {
+      const tip = document.querySelector('[role="tooltip"]').getBoundingClientRect();
+      const fold = window.__r.rail.foldElement.getBoundingClientRect();
+      return [Math.abs((tip.left + tip.right) / 2 - (fold.left + fold.right) / 2) <= 1 || Math.round(tip.left) <= 8, Math.round(tip.top - fold.bottom)];
+    })).toEqual([true, 4]);
+    await page.keyboard.press('Enter');
+    await expect(tooltip).toHaveText('Expand navigation');
+    watch.assertClean();
+  });
+
   test('bars-rail-02: the fold button toggles the rail, its name and aria-expanded; the state is the setting ui.rail.expanded', async ({ page }) => {
     const watch = watchPage(page);
     await mountRail(page);

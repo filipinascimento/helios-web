@@ -99,6 +99,34 @@ test.describe('layout monitor', () => {
     watch.assertClean();
   });
 
+  test('the tooltip of the run button follows its name when the keyboard presses it', async ({ page }) => {
+    const watch = watchPage(page);
+    await mountCustom(page, inGroup(), { settings: SETTINGS, width: 322 });
+    const monitor = page.locator('#monitor');
+    const tooltip = page.getByRole('tooltip');
+    // The focus arrives with the keyboard: from a button before the monitor.
+    await page.evaluate(() => {
+      const before = document.createElement('button');
+      before.id = 'before';
+      before.textContent = 'before';
+      // Out of the flow: nothing moves, and the page does not scroll when the focus leaves it.
+      before.style.cssText = 'position: fixed; inset-block-end: 4px; inset-inline-end: 4px;';
+      document.getElementById('monitor').before(before);
+      before.focus();
+    });
+    await page.keyboard.press('Tab');
+    await expect(monitor.getByRole('button', { name: 'Run layout' })).toBeFocused();
+    await expect(tooltip).toHaveText('Run layout');
+    await page.keyboard.press('Enter');
+    await expect(monitor.getByRole('button', { name: 'Pause layout' })).toBeFocused();
+    await expect(tooltip).toHaveText('Pause layout');
+    await expect(tooltip).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(monitor.getByRole('button', { name: 'Run layout' })).toBeFocused();
+    await expect(tooltip).toHaveText('Run layout');
+    watch.assertClean();
+  });
+
   test('edit-monitor-02: a press shows the new state and icon at once; run reheats and starts, pause stops, reheat starts a stopped layout; what the layout says is followed', async ({ page }) => {
     const watch = watchPage(page);
     await mountCustom(page, inGroup(), { settings: SETTINGS, width: 322 });

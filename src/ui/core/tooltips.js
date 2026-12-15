@@ -25,10 +25,15 @@ function focusIsVisible(element) {
 
 /**
  * @typedef {object} TooltipOptions
- * @property {string | (() => string)} text - The text, or a function that returns it when the tooltip opens.
+ * @property {string | (() => string)} text - The text, or a function that returns it. It is read when the tooltip opens, and again when the anchor's text changed while the tooltip is shown (`attributes`, `refresh()`).
  * @property {'name' | 'hint'} [kind='hint'] - `'name'` repeats the name of a control that shows only an icon; `'hint'` explains a setting.
  * @property {string} [placement] - Default: `'bottom'` for a name, `'top'` for a hint.
+ * @property {string[]} [attributes] - The attributes of the element that `text` reads, for example `['aria-label']`. While the tooltip is shown, a change of one of them reads the text again. An owner whose text comes from somewhere else calls `refresh(element)` when it changed.
  */
+
+// What a tooltip of a kind is placed with.
+const placing = (options, kind) => ({ placement: options.placement ?? (kind === 'name' ? 'bottom' : 'top'), offset: kind === 'name' ? 4 : 8 });
+const textOf = (options) => (typeof options.text === 'function' ? options.text() : options.text);
 
 /**
  * Shows one tooltip at a time in an overlay layer. A component gets the
@@ -44,6 +49,9 @@ export class TooltipService {
   #element = null;
   #mount = null;
   #anchor = null;
+  // The options the shown tooltip was opened with: where its text is read again.
+  #options = null;
+  #observer = null;
   // Whether the tooltip is there because the pointer came over the anchor (and not the keyboard focus, or a long press).
   #hovered = false;
   #pending = null;
@@ -128,9 +136,12 @@ export class TooltipService {
       const owner = element.closest('[data-helios-tooltips]');
       return owner && owner !== root && root.contains(owner) ? null : element;
     };
+    // The text and the kind are read from the attributes each time, and the attributes are watched while the tooltip
+    // is shown: a button whose name changes when it is pressed does not keep the old one in its tooltip.
     const optionsOf = (element) => ({
       text: () => element.getAttribute('data-helios-tooltip') ?? '',
-      kind: element.getAttribute('data-helios-tooltip-kind') === 'hint' ? 'hint' : 'name',
+      get kind() { return element.getAttribute('data-helios-tooltip-kind') === 'hint' ? 'hint' : 'name'; },
+      attributes: ['data-helios-tooltip', 'data-helios-tooltip-kind'],
     });
     root.addEventListener('pointerover', (event) => {
       const element = find(event.target);
@@ -171,7 +182,7 @@ export class TooltipService {
   show(element, options) {
     this.#cancelTimer();
     this.#hovered = false;
-    const text = typeof options.text === 'function' ? options.text() : options.text;
+    const text = textOf(options);
     if (!text || !element.isConnected) {
       if (this.#anchor === element) this.hide();
       return;
@@ -187,14 +198,36 @@ export class TooltipService {
     this.#element.textContent = text;
     this.#element.setAttribute('data-kind', kind);
     this.#anchor = element;
-    this.#mount = this.#overlay.mount(this.#element, {
-      anchor: element,
-      placement: options.placement ?? (kind === 'name' ? 'bottom' : 'top'),
-      offset: kind === 'name' ? 4 : 8,
-      margin: 4,
-      layer: 'tooltip',
-    });
+    this.#options = options;
+    this.#mount = this.#overlay.mount(this.#element, { anchor: element, ...placing(options, kind), margin: 4, layer: 'tooltip' });
+    this.#observe(element, options);
     this.#watch(doc);
+  }
+
+  /**
+   * Reads the text of the tooltip that is shown again, after the text of its
+   * anchor changed: the tooltip follows it in place, and closes when there is
+   * no text any more. The owner of an anchor calls this when it changed what
+   * its `text` function returns. Nothing happens when no tooltip is shown, or
+   * when the one shown belongs to another element.
+   * @param {Element} [element] - The anchor whose text changed. Default: whichever the tooltip is shown for.
+   */
+  refresh(element) {
+    const anchor = this.#anchor;
+    if (!anchor || (element && element !== anchor)) return;
+    const options = this.#options;
+    const text = textOf(options);
+    if (!text || !anchor.isConnected) {
+      this.hide();
+      return;
+    }
+    const kind = options.kind === 'name' ? 'name' : 'hint';
+    const tip = this.#element;
+    if (tip.textContent === text && tip.getAttribute('data-kind') === kind) return;
+    tip.textContent = text;
+    tip.setAttribute('data-kind', kind);
+    // The size of the tooltip changed with its text: it is placed again.
+    this.#mount?.replace(placing(options, kind));
   }
 
   /** Hides the tooltip. */
@@ -203,7 +236,10 @@ export class TooltipService {
     if (!this.#anchor) return;
     this.#lastHidden = this.#now();
     this.#anchor = null;
+    this.#options = null;
     this.#hovered = false;
+    this.#observer?.disconnect();
+    this.#observer = null;
     this.#mount?.remove();
     this.#mount = null;
     this.#stopGlobal?.();
@@ -238,6 +274,17 @@ export class TooltipService {
   #leave(element) {
     if (this.#pending === element) this.#cancelTimer();
     if (this.#anchor === element) this.hide();
+  }
+
+  // While a tooltip is shown for an element, the attributes its text is read from are watched.
+  #observe(element, options) {
+    this.#observer?.disconnect();
+    this.#observer = null;
+    const names = options.attributes;
+    const Observer = element.ownerDocument.defaultView?.MutationObserver;
+    if (!Array.isArray(names) || !names.length || !Observer) return;
+    this.#observer = new Observer(() => this.refresh(element));
+    this.#observer.observe(element, { attributes: true, attributeFilter: [...names] });
   }
 
   #cancelTimer() {
