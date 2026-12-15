@@ -149,9 +149,10 @@ test.describe('what a screen reader is given on the main flows', () => {
     // What the slider asks to be said is its `aria-valuetext`, in every browser.
     const asked = () => page.evaluate(() => document.activeElement.getAttribute('aria-valuetext'));
     expect(await asked()).toBe('3');
-    // The tree of Chromium 149 carries that text. The tree of Chrome 158 does not: it gives the position of the
-    // range input there ("0.42…"), and nothing for an ARIA slider (18_as_built.md, "The spoken value of a slider in
-    // Chrome 158"). The line of the tree is checked where the tree carries the text; elsewhere the test says so.
+    // The DevTools protocol's tree of Chromium 149 carries that text. That of Chrome 158 does not: it gives the
+    // position of the range input there ("0.42…"), while Chrome's own tree has the text as `ariaValueText`
+    // (18_as_built.md, "The spoken value of a slider in Chrome 158"). The line of the tree is checked where the
+    // protocol carries the text; elsewhere the test says so.
     const carried = say.focusLine === 'slider "Repulsion slider", value "3"';
     if (!carried) {
       expect(say.focusLine).toMatch(/^slider "Repulsion slider", value "0\.\d+"$/);
