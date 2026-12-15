@@ -51,11 +51,10 @@ test.describe('ui-checks 12: the Scene view across a reload', () => {
     const watch = watchPage(page);
     const names = storageNames(testInfo);
     let panel = await open(page, names);
-    // In 2D the fold offers the way to 3D.
-    const fold = panel.locator('.helios-disclosure').filter({ hasText: '3D orbit' });
-    await expect(fold).toBeVisible();
-    if (!(await fold.evaluate((element) => element.isOpen))) await fold.getByText('3D orbit').first().click();
-    await fold.getByRole('button', { name: 'Switch to 3D' }).click();
+    const orbit = panel.getByRole('button', { name: '3D orbit', exact: true });
+    await expect(orbit).toBeHidden();
+    await panel.getByRole('button', { name: 'Switch to 3D' }).click();
+    await expect(orbit).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(() => page.evaluate(() => window.__ui.helios.mode())).toBe('3d');
     await expect(panel.locator(`.helios-setting[key="${AXIS}"]`)).toBeVisible();
     // The user aims the axis with the globe, and chooses azimuth and elevation.

@@ -124,6 +124,8 @@ test.describe('layout view', () => {
     await page.evaluate(() => { window.__ui.helios.behavior.layout.parameters({ kGravity: 0.01, kAttraction: 0.3 }); });
     await expect(panel.getByRole('spinbutton', { name: 'Gravity' })).toHaveValue('0.01');
     await expect(panel.getByRole('spinbutton', { name: 'Attraction' })).toHaveValue('0.3');
+    await expect(panel.getByRole('switch', { name: 'Pause on input' })).toBeVisible();
+    await expect(panel.getByRole('switch', { name: 'Stop at min temp' })).toBeHidden();
     // A switch and a select of the descriptor.
     await page.evaluate(() => { for (const fold of window.__shell.panel('layout').querySelectorAll('.helios-disclosure')) fold.open = true; });
     await panel.getByRole('switch', { name: 'Stop at min temp' }).click();

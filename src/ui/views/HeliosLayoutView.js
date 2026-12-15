@@ -22,8 +22,8 @@ const TEMPERATURE = 'alphaCurrent';
 
 /**
  * The groups a parameter of a layout can be in, in the order they are shown:
- * `forces` is a group with a heading, the others are folds below it. A
- * binding names its group with `group`.
+ * `forces` has a heading. The others fold only when they have several rows.
+ * A binding names its group with `group`.
  * @public
  */
 export const LAYOUT_GROUPS = Object.freeze(['forces', 'temperature', 'solver', 'components']);
@@ -112,7 +112,10 @@ export class HeliosLayoutView extends HeliosView {
     if (rows.forces.length) groups.push(ui.group({ id: 'forces', title: this.t('layout.forces') }, ...rows.forces));
     for (const group of LAYOUT_GROUPS) {
       if (group === 'forces' || !rows[group].length) continue;
-      groups.push(ui.group({ id: group, title: '' }, ui.more({ name: `layout.${group}`, title: this.t(FOLD_TITLES[group]) }, ...rows[group])));
+      const content = rows[group].length === 1
+        ? rows[group][0]
+        : ui.more({ name: `layout.${group}`, title: this.t(FOLD_TITLES[group]) }, ...rows[group]);
+      groups.push(ui.group({ id: group, title: '' }, content));
     }
     if (descriptor?.dynamic === true) groups.push(this.renderInteractionGroup(ui, context));
     return groups;
@@ -162,8 +165,7 @@ export class HeliosLayoutView extends HeliosView {
   // eslint-disable-next-line no-unused-vars
   renderInteractionGroup(ui, context) {
     return ui.group({ id: 'interaction', title: '' },
-      ui.more({ name: 'layout.interaction', title: this.t('layout.interactionFold') },
-        ui.setting(PAUSE_KEY, { label: this.t('layout.pauseOnInput') })));
+      ui.setting(PAUSE_KEY, { label: this.t('layout.pauseOnInput'), layout: 'spread' }));
   }
 
   /**

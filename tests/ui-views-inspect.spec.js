@@ -140,6 +140,19 @@ test.describe('inspect view', () => {
     watch.assertClean();
   });
 
+  test('Replace on change is available directly and applies edits to matching rules', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openInspect(page, { open: { tab: 'select' } });
+    const auto = panel.getByRole('switch', { name: 'Replace on change' });
+    await expect(auto).toHaveAttribute('aria-checked', 'false');
+    await expect(panel.getByText('Selection updates', { exact: true })).toHaveCount(0);
+    await auto.click();
+    await adder(panel, 'Add rule…').selectOption({ label: 'Degree' });
+    await fillNumber(minimum(panel), SAMPLE.max);
+    await expect.poll(async () => (await selected(page)).nodes).toEqual([3, 7, 11]);
+    watch.assertClean();
+  });
+
   test('views-inspect-01, -02: no rule at first; a card for Degree selects the nodes of the greatest degree with "Replace"', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openInspect(page, { open: { tab: 'select' } });

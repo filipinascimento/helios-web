@@ -227,12 +227,12 @@ Where the nodes are: the algorithm, its start positions, whether it runs, and it
 | fold "Temperature & convergence" (`temperature`) | bindings | | the same | | | | Bound |
 | fold "Solver & sampling" (`solver`) | bindings | | the same | | | | Bound |
 | fold "Disconnected components" (`components`) | bindings | | the same | | | | Bound |
-| fold "While interacting" (`interaction`, a dynamic layout) | Pause on input | switch | `behaviors.layout.pauseOnInteraction` | `false` | | `layout.pauseOnInput` | Bound |
+| Interaction (`interaction`, a dynamic layout) | Pause on input | switch | `behaviors.layout.pauseOnInteraction` | `false` | | `layout.pauseOnInput` | Bound |
 
 Rules:
 
 1. **The rows come from the layout's descriptor.** `layout.descriptor()` gives `{ key, dynamic, bindings }`; each binding is `{ key, label, type, get, min, max, inputMin, inputMax, sliderMin, sliderMax, step, scale, options, format }`. The control is a switch for `boolean`, a select for `select`, a read-only value for `display`, and a slider with number otherwise. **Mockup:** lines 21 to 43.
-2. **Which group a binding goes to.** A binding may name its group with `group: 'forces' | 'temperature' | 'solver' | 'components'`. **New.** Without it the view uses the mockup's rule on the label: Gravity, Repulsion, Attraction, Link distance, Output scale, Charge, Distance, Force strength, Strength or Jitter go to Forces; a label containing temp, alpha, velocity, decay, epochs or convergence goes to "Temperature & convergence"; one containing components or halo to "Disconnected components"; the rest to "Solver & sampling". **Mockup:** lines 194 to 198. A group with no bindings is not drawn.
+2. **Which group a binding goes to.** A binding may name its group with `group: 'forces' | 'temperature' | 'solver' | 'components'`. **New.** Without it the view uses the mockup's rule on the label: Gravity, Repulsion, Attraction, Link distance, Output scale, Charge, Distance, Force strength, Strength or Jitter go to Forces; a label containing temp, alpha, velocity, decay, epochs or convergence goes to "Temperature & convergence"; one containing components or halo to "Disconnected components"; the rest to "Solver & sampling". **Mockup:** lines 194 to 198. Empty groups are omitted. A single binding appears directly, without a fold.
 3. The display binding `alphaCurrent` is not a row: it is the monitor's temperature. **Mockup:** line 192.
 4. **Changing the algorithm** redraws the tab's groups for the new descriptor, keeping the Algorithm select focused. The rows show what the new descriptor's bindings return; the view keeps no parameter values of its own.
 5. The view follows `layout:changed`, `layout:start` and `layout:stop`, so a layout started from the canvas toolbar or from code shows as running here.
@@ -323,14 +323,14 @@ One group, `camera`, which is also a section. Columns in a row dock.
 | the same fold | Turns per second | slider with number | `camera.controls.orbitSpeed` | 0.08 | 0 to 1 (hard limit 10), step 0.01 | `camera.orbitSpeed` | Bound |
 | the same fold | Direction | select | `camera.controls.orbitDirection` | 1 | 1 Clockwise, -1 Counterclockwise | `camera.direction` | Bound |
 | the same fold | Orbit axis | [direction globe](10_editors.md#2-heliosdirectionglobe), mode `axis`, with a `basis` | `camera.controls.orbitAxis` | `[0, 1, 0]` | | | Bound |
-| the same fold, in 2D | Switch to 3D | button | sets `scene.dimension` to `3d`; disabled while the mode changes | | | | Bound |
+| Camera, in 2D | Switch to 3D | button | sets `scene.dimension` to `3d` and opens the orbit controls. Disabled while the mode changes | | | | Bound |
 
 Rules:
 
 1. **The pose row follows the camera.** The view listens to `camera:move` and updates the Zoom or Distance value at most every 100 milliseconds, and never while that field has focus. **Mockup:** lines 258 to 264 and 278 to 282.
 2. **The controls follow the engine.** On `camera:control-change` every row takes the engine's value, so a change from code or from the other home of the section shows. **Mockup:** line 257 and `syncControls`.
 3. **The orbit axis is stored in world space and shown in view space.** The globe gets `basis = { toView, fromView }` built from the camera's right, up and forward vectors, and the view calls `setDirection` when the camera turns, only while the fold is open. **Mockup:** `orbitBasis`, `viewAxis`, `worldAxis`, lines 217 to 231, and lines 309 to 324; `camera-orbit.mjs` lines 43 to 59 and 89 to 94.
-4. **The fold "3D orbit" has an address.** `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`, and in the app the fragment `#orbit-axis`, open the fold and scroll it into view. **Mockup:** lines 247 to 254; `camera-orbit.mjs` lines 18 to 20.
+4. **The fold "3D orbit" has an address.** `ui.open('scene', { tab: 'camera', params: { focus: 'orbit-axis' } })`, and in the app the fragment `#orbit-axis`, scroll to "Switch to 3D" in 2D or open the orbit controls in 3D. **Mockup:** lines 247 to 254; `camera-orbit.mjs` lines 18 to 20.
 5. A change of dimension redraws the group and keeps the folds that were open. **Mockup:** lines 256 and 275.
 6. Not shown, kept in `static keys` as not shown: `camera.controls.followTarget`, `followUpdateIntervalMs`, `targetNodeIndices` (following a node is started from the canvas), `orbitAngle`, the `autoFit` tuning keys (`autoFitCoverage`, `autoFitPaddingRatio`, `autoFitIntervalNodeCountRef`, `autoFitLargeNetworkScale`, `autoFitMaxIntervalMs`, `autoFitMaxSamples`, `autoFitMinIntervalMs`) and the `largeNetworkStartup*` keys. See open question 2.
 7. Because the group is a section, its element moves between the Scene panel and its own panel without being built again, and its subscriptions live while it is connected. **Mockup:** lines 240 to 271; `camera-orbit.mjs` lines 105 to 116.
@@ -367,7 +367,7 @@ The fold "Timing & interaction" is a row with `when="behaviors.appearance.edgeAd
 | views-scene-02 | Every row of the three tabs changes its state key and the engine's accessor of the same name. | Generated test over the tables |
 | views-scene-03 | "Enable shading" off hides the rows below and keeps their values; the power row reads "Off". | Browser test |
 | views-scene-04 | "Open Shading as a separate panel" moves the group; its switch still drives the engine; closing returns it. | panels-section checks of [05](05_panels.md#7-sections-that-open-as-panels) |
-| views-scene-05 | Opening the app at `#orbit-axis` shows the Camera tab with "3D orbit" open; in 2D the fold offers "Switch to 3D". | Port of `camera-orbit.mjs` lines 18 to 20 and 36 to 40 |
+| views-scene-05 | Opening the app at `#orbit-axis` shows Camera with "Switch to 3D" in 2D or "3D orbit" open in 3D. | Port of `camera-orbit.mjs` lines 18 to 20 and 36 to 40 |
 | views-scene-06 | The orbit axis written is the world axis for the globe's view direction; a camera turn changes what the globe shows and not the stored axis; orbiting does not change it. | Port of lines 43 to 59 and 77 to 94; edit-globe-10 |
 | views-scene-07 | After a save and reload the mode is 3D, the axis is the same and the globe's representation is still Az·El. | Port of lines 96 to 104 |
 | views-scene-08 | A detached Camera panel follows `cameraControls({ orbitAxis })` set from code; closing it removes its listeners. | Port of lines 105 to 116; listener count |

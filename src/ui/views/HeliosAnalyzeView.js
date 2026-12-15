@@ -50,7 +50,7 @@ const NUMBER = 'number';
 
 /**
  * The Analyze panel. One tab, `metrics` (Analysis): the metric list, one
- * row per parameter of the method (the advanced ones in the fold
+ * row per parameter of the method (multiple advanced options share
  * "Calculation settings"), Calculate with its feedback and progress bar, the
  * result, and buttons for the other results and the running methods.
  *
@@ -176,6 +176,7 @@ export class HeliosAnalyzeView extends HeliosView {
       rows: new Map(),
       controls: null,
       parameters: null,
+      advanced: null,
       button: null,
       hint: '',
       feedback: null,
@@ -238,8 +239,7 @@ export class HeliosAnalyzeView extends HeliosView {
 
   /**
    * The group `parameters`: one row per parameter of the method shown, the
-   * advanced ones in the fold "Calculation settings". Filled when a method
-   * is shown.
+   * advanced ones grouped in "Calculation settings" when several are visible.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -518,8 +518,13 @@ export class HeliosAnalyzeView extends HeliosView {
     shown.signal.addEventListener('abort', () => editor.abort(), { once: true });
     const rows = method ? this.#buildRows(method) : { primary: [], advanced: [] };
     const children = [...rows.primary];
-    if (rows.advanced.length) {
-      children.push(shown.ui.more({ name: 'analysis.calculation', title: this.t('view.analyze.calculationSettings') }, ...rows.advanced));
+    shown.advanced = null;
+    if (rows.advanced.length > 1) {
+      const fold = shown.ui.more({ name: 'analysis.calculation', title: this.t('view.analyze.calculationSettings') }, ...rows.advanced);
+      shown.advanced = { fold, rows: rows.advanced };
+      children.push(fold);
+    } else {
+      children.push(...rows.advanced);
     }
     if (shown.parameters) {
       shown.parameters.contentRoot.replaceChildren(...children);
@@ -589,6 +594,17 @@ export class HeliosAnalyzeView extends HeliosView {
       if (!Number.isFinite(limit)) continue;
       if (control.max !== limit) control.max = limit;
       if (params[param.key] > limit) this.settings?.set?.(name, limit, { source: 'ui' });
+    }
+    // A method's conditions may leave just one advanced option. Move the
+    // existing rows without changing the remembered state of the disclosure.
+    if (shown.advanced) {
+      const { fold, rows } = shown.advanced;
+      const inline = rows.filter((row) => !row.hidden).length < 2;
+      if (fold.hidden !== inline) {
+        fold.hidden = inline;
+        if (inline) fold.before(...rows);
+        else fold.contentRoot.append(...rows);
+      }
     }
     this.#sync();
   }

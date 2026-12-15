@@ -433,8 +433,8 @@ export class HeliosInspectView extends HeliosView {
   /**
    * The group `match`: the rules over the node attributes, one card per rule
    * (it starts with "No rules." and a list "Add rule…"), "Replace" and "Add
-   * matches", which select the nodes that match every rule, and the fold
-   * "Selection updates" with "Replace on change". The cards and their state
+   * matches", which select the nodes that match every rule, and the switch
+   * "Replace on change". The cards and their state
    * are kept under `selection.node.rule`.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
@@ -473,8 +473,7 @@ export class HeliosInspectView extends HeliosView {
     return ui.group({ id: 'match', title: this.t('view.inspect.match') },
       list,
       this.el('div', { class: 'helios-view__actions' }, replace, add),
-      ui.more({ name: 'inspect.selection.updates', title: this.t('view.inspect.updates') },
-        ui.row(this.t('view.inspect.auto'), ui.toggle(SELECTION_AUTO, false))));
+      ui.row(this.t('view.inspect.auto'), ui.toggle(SELECTION_AUTO, false), { layout: 'spread' }));
   }
 
   /**

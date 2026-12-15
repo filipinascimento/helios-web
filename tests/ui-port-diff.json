@@ -1,5 +1,5 @@
 {
-  "controls-appearance.spec.js": {"removedExpects":78,"addedExpects":54},
+  "controls-appearance.spec.js": {"removedExpects":78,"addedExpects":55},
   "edge-decorations.spec.js": {"removedExpects":4,"addedExpects":9},
   "density-map.spec.js": {"removedExpects":24,"addedExpects":21},
   "mappers-colormap-picker.spec.js": {"removedExpects":19,"addedExpects":11},

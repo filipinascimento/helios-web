@@ -345,7 +345,7 @@ Rules: with nothing picked and nothing selected the tab is one line, the grid's 
 | Select matching nodes (`match`) | Add rule… and the cards | [`HeliosRuleList`](09_data_and_charts.md#91-heliosrulelist), scope node: "No rules." at first, then one card per rule, as wide as the panel | UI state under `selection.node.rule` (`.cards`, and each card's state) | no card | `selection.node.rule.*` | Bound |
 | Select matching nodes | Replace | button | `applyNodeSelectionQuery(rules, 'replace')`, with the complete rules of the cards | | | Bound |
 | Select matching nodes | Add matches | button | `applyNodeSelectionQuery(rules, 'add')` | | | Bound |
-| Select matching nodes, fold "Selection updates" | Replace on change | switch | UI state `selection.auto` | `false` | `selection.auto` | Bound |
+| Select matching nodes | Replace on change | switch | UI state `selection.auto` | `false` | `selection.auto` | Bound |
 | Saved selections (`saved`), a fold | Recall | select: "Current selection", then the saved names | `behaviors.selection.savedSelectionAttribute`; choosing a name calls `restoreSelectionFromAttribute(name)` | `__current_selection__` | `selection.saved` | Bound |
 | Saved selections | Attribute name | text | UI state `selection.name` | `selection` | `selection.name` | Bound |
 | Saved selections | Save selection | button | `saveSelectionToAttribute(name)` | | | Bound |
@@ -480,7 +480,7 @@ interface AnalysisParameter {
   initial: unknown;
   options?: [value, label][] | ((context: { weights: string[]; network }) => [value, label][]);
   min?: number; max?: number; step?: number; sliderMax?: number;
-  advanced?: boolean;                    // goes into the fold "Calculation settings"
+  advanced?: boolean;                    // grouped under "Calculation settings" when multiple advanced options are visible
   when?(params): boolean;                // the row is hidden while false
   limit?(params): number;                // a maximum that depends on the other parameters
 }
@@ -520,7 +520,7 @@ Rules, all **Mockup** ([`analysis-methods.js` 11 to 44](https://github.com/filip
 | --- | --- | --- | --- | --- | --- | --- |
 | (`method`) | Method | collapsible metric rows with a run or sync button | UI state `analysis.metric` | `degree` | `analysis.metric` | Bound |
 | (`parameters`) | one row per parameter | by its `type`: select, number (with a slider when `sliderMax` is given), text, switch | UI state `analysis.<method>.<key>` | the parameter's `initial` | the same | Bound |
-| (`parameters`), fold "Calculation settings" | the advanced parameters | | | | | Bound |
+| (`parameters`) | a single advanced option inline, several under "Calculation settings" | | | | | Bound |
 | (`run`) | Calculate | button | | | | Bound |
 | (`run`) | (feedback) | a polite live `output`, and a progress bar named "Analysis progress" | | | | Bound |
 | (`result`) | | a region named "Analysis result": the method's label, what `renderResult` returns, a note, and the map actions | | | | Bound |

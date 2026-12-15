@@ -78,6 +78,14 @@ test.describe('scene view', () => {
     await page.evaluate(() => { window.__ui.helios.setMode('2d', { animate: false }); });
     await expect(panel.getByText('Zoom', { exact: true })).toBeVisible();
     await expect(panel.getByText('Distance', { exact: true })).toBeHidden();
+    const switchTo3d = panel.getByRole('button', { name: 'Switch to 3D' });
+    const orbit = panel.getByRole('button', { name: '3D orbit', exact: true });
+    await expect(orbit).toBeHidden();
+    await switchTo3d.click();
+    await expect(switchTo3d).toBeHidden();
+    await expect(orbit).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByText('Orbit axis', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(panel.getByRole('switch', { name: 'Orbit', exact: true })).toBeVisible();
     watch.assertClean();
   });
 
@@ -88,6 +96,10 @@ test.describe('scene view', () => {
     for (const tab of ['Scene', 'Camera', 'Rendering']) {
       await panel.getByRole('tab', { name: tab }).click();
       await frames(page, 2);
+      if (tab === 'Scene') {
+        await page.evaluate(() => { window.__ui.helios.shadedEnabled(true); });
+        await expect(panel.getByText('Light direction', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      }
       const result = await page.evaluate(async () => {
         const helios = window.__ui.helios;
         const panel = window.__shell.panel('scene');

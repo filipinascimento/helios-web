@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Single settings appear directly in Selection, Layout and Camera. Layout and Analyze only group advanced options when several are available. Switching to 3D from Camera opens the orbit controls. Direction globes show their labels once.
+
 - The Inspector aligns Edit network with the table and places Deselect beside the selection count. Panel actions now align with their fields or the right edge, and Workspace import buttons fill the row.
 
 - Network data keeps the Attributes table full width in every dock. The eye beside Scope shows or hides internal attributes.

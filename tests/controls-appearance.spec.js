@@ -523,8 +523,7 @@ test.describe('scene panel: tabs and appearance controls', () => {
 
     const layoutPanel = await openPanel(page, 'layout');
     await expect(layoutPanel).toBeVisible();
-    // The row is in the fold "While interacting".
-    await layoutPanel.getByText('While interacting', { exact: true }).click();
+    await expect(layoutPanel.getByText('While interacting', { exact: true })).toHaveCount(0);
     const pauseRow = rowByTitle(layoutPanel, 'Pause on input');
     await expect(pauseRow).toBeVisible();
     const pauseToggle = pauseRow.getByRole('switch', { name: 'Pause on input' });

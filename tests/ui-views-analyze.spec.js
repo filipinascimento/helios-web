@@ -74,6 +74,39 @@ const running = (page) => page.evaluate(() => window.__shell.analysis.book(windo
 
 test.describe('analyze view', () => {
 
+  test('Calculation settings groups only multiple visible advanced parameters', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openAnalyze(page);
+    await page.evaluate(() => {
+      window.__shell.analysis.register({
+        id: 'conditional', label: 'Conditional', group: 'Metrics',
+        parameters: [
+          { key: 'extra', label: 'Extra', type: 'toggle', initial: false },
+          { key: 'first', label: 'First', type: 'text', initial: '', advanced: true },
+          { key: 'second', label: 'Second', type: 'text', initial: '', advanced: true, when: (p) => p.extra },
+        ],
+        run: () => 1, renderResult: () => [],
+      });
+    });
+    await panel.getByRole('button', { name: 'Conditional', exact: true }).click();
+    const extra = panel.getByRole('switch', { name: 'Extra' });
+    const first = panel.getByRole('textbox', { name: 'First' });
+    const fold = panel.getByRole('button', { name: 'Calculation settings', exact: true });
+    await expect(fold).toBeHidden();
+    await first.fill('one');
+    await extra.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await fold.click();
+    await expect(first).toHaveValue('one');
+    await expect(panel.getByRole('textbox', { name: 'Second' })).toBeVisible();
+    await extra.click();
+    await expect(fold).toBeHidden();
+    await expect(first).toHaveValue('one');
+    await extra.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    watch.assertClean();
+  });
+
   test('quick actions track settings and network changes even on closed metrics', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openAnalyze(page);

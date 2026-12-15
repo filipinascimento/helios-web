@@ -2394,7 +2394,6 @@ declare namespace __core_strings_en {
         'layout.temperatureFold': "Temperature & convergence";
         'layout.solverFold': "Solver & sampling";
         'layout.componentsFold': "Disconnected components";
-        'layout.interactionFold': "While interacting";
         'layout.pauseOnInput': "Pause on input";
         'mapping.labels.display': "Label display";
         'mapping.labels.visibility': "Visibility";
@@ -2941,7 +2940,6 @@ declare namespace __core_strings_en {
         'view.inspect.match': "Select matching nodes";
         'view.inspect.replace': "Replace";
         'view.inspect.addMatches': "Add matches";
-        'view.inspect.updates': "Selection updates";
         'view.inspect.auto': "Replace on change";
         'view.inspect.saved': "Saved selections";
         'view.inspect.recall': "Recall";
@@ -7313,8 +7311,8 @@ declare namespace __views_HeliosSceneView {
 declare namespace __views_HeliosLayoutView {
     /**
      * The groups a parameter of a layout can be in, in the order they are shown:
-     * `forces` is a group with a heading, the others are folds below it. A
-     * binding names its group with `group`.
+     * `forces` has a heading. The others fold only when they have several rows.
+     * A binding names its group with `group`.
      * @public
      */
     export const LAYOUT_GROUPS: readonly string[];
@@ -8072,8 +8070,8 @@ declare namespace __views_HeliosInspectView {
         /**
          * The group `match`: the rules over the node attributes, one card per rule
          * (it starts with "No rules." and a list "Add rule…"), "Replace" and "Add
-         * matches", which select the nodes that match every rule, and the fold
-         * "Selection updates" with "Replace on change". The cards and their state
+         * matches", which select the nodes that match every rule, and the switch
+         * "Replace on change". The cards and their state
          * are kept under `selection.node.rule`.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
@@ -8173,7 +8171,7 @@ declare namespace __views_HeliosInspectView {
 declare namespace __views_HeliosAnalyzeView {
     /**
      * The Analyze panel. One tab, `metrics` (Analysis): the metric list, one
-     * row per parameter of the method (the advanced ones in the fold
+     * row per parameter of the method (multiple advanced options share
      * "Calculation settings"), Calculate with its feedback and progress bar, the
      * result, and buttons for the other results and the running methods.
      *
@@ -8252,8 +8250,7 @@ declare namespace __views_HeliosAnalyzeView {
         renderMethodGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
          * The group `parameters`: one row per parameter of the method shown, the
-         * advanced ones in the fold "Calculation settings". Filled when a method
-         * is shown.
+         * advanced ones grouped in "Calculation settings" when several are visible.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}

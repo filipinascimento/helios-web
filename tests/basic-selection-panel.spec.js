@@ -317,7 +317,7 @@ test.describe('main app selection panel', () => {
 
     // The folds start closed: those of the Selection tab, then those of the Interaction styles tab.
     let panel = await openInspect(page, 'select');
-    await expect(foldFor(panel, 'Selection updates')).not.toHaveAttribute('open', '');
+    await expect(panel.getByRole('switch', { name: 'Replace on change' })).toBeVisible();
     await expect(foldFor(panel, 'Saved selections')).not.toHaveAttribute('open', '');
     panel = await openInspect(page, 'states');
     await expect(panel).toBeVisible();

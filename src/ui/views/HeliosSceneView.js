@@ -183,7 +183,7 @@ export class HeliosSceneView extends HeliosView {
     const light = { props: { hideAlpha: true } };
     return ui.effect('shading', this.t('scene.shading'), `${APPEARANCE}shadedEnabled`,
       // The light is given in view space: it stays with the viewer when the camera turns.
-      ui.setting(`${APPEARANCE}shadedLightDirection`, { label: this.t('scene.lightDirection'), layout: 'stacked' }),
+      ui.setting(`${APPEARANCE}shadedLightDirection`, { label: this.t('scene.lightDirection'), layout: 'bare' }),
       row('shadedLightColor', 'scene.lightColor', light),
       row('shadedDiffuseStrength', 'scene.diffuse'),
       ui.more({ name: 'scene.material', title: this.t('scene.materialFold') },
@@ -244,7 +244,7 @@ export class HeliosSceneView extends HeliosView {
   renderCameraGroup(ui, context) {
     const { signal } = context;
     const row = (name, label, options = {}) => ui.setting(`${CONTROLS}${name}`, { label: this.t(label), ...options });
-    const orbit = this.#orbitFold(ui, context);
+    const { orbit, actions } = this.#orbitControls(ui, context);
     const group = ui.part('camera', this.t('scene.camera'),
       ui.row(this.t('scene.frame'), ui.action(this.t('scene.fit'), () => this.helios?.requestFrameNetwork?.({ resetOrientation: false }))),
       this.#poseRow(ui, 'zoom', '2d', signal),
@@ -254,13 +254,14 @@ export class HeliosSceneView extends HeliosView {
         row('autoFitIntervalMs', 'scene.autoFitInterval'),
         row('animation', 'scene.animation'),
         row('animationDurationMs', 'scene.animationDuration')),
-      orbit);
-    // An address of the fold: the fold is open and in view when the tab is shown.
+      actions, orbit);
+    // In 2D the orbit address points to the button that reveals the controls.
     if (context.params?.focus === ORBIT_FOLD && this.#addressed !== context.params) {
       this.#addressed = context.params;
       orbit.open = true;
       orbit.updateComplete.then(() => {
-        if (!signal.aborted && orbit.isConnected) orbit.scrollIntoView({ block: 'nearest' });
+        const target = orbit.hidden ? actions : orbit;
+        if (!signal.aborted && target.isConnected) target.scrollIntoView({ block: 'nearest' });
       });
     }
     return group;
@@ -458,23 +459,21 @@ export class HeliosSceneView extends HeliosView {
     return row;
   }
 
-  // The fold "3D orbit". In 3D: the orbit and its axis. In 2D: the way to 3D.
-  #orbitFold(ui, context) {
+  #orbitControls(ui, context) {
     const { signal } = context;
-    // The rows of the orbit are there in both dimensions and shown in 3D.
-    const three = (get) => get(DIMENSION_KEY) === '3d';
-    const row = (name, label, options = {}) => ui.setting(`${CONTROLS}${name}`, { label: this.t(label), when: three, ...options });
+    const row = (name, label, options = {}) => ui.setting(`${CONTROLS}${name}`, { label: this.t(label), ...options });
     // The axis is stored in world space and shown in view space: the globe is given how to convert.
     const basis = {
       toView: (vector) => this.#toView(vector),
       fromView: (vector) => this.#fromView(vector),
     };
-    const axis = row('orbitAxis', 'scene.orbitAxis', { layout: 'stacked', props: { mode: 'axis', basis } });
+    const axis = row('orbitAxis', 'scene.orbitAxis', { layout: 'bare', props: { mode: 'axis', basis } });
     // The button waits for the switch: it is off meanwhile, and hidden once the view is in 3D.
     const toThree = ui.action(this.t('scene.switchTo3d'), async () => {
       toThree.disabled = true;
       try {
         await this.#chooseDimension('3d');
+        if (!signal.aborted) fold.open = true;
       } finally {
         toThree.disabled = false;
       }
@@ -486,16 +485,15 @@ export class HeliosSceneView extends HeliosView {
       row('orbitDirection', 'scene.orbitDirection', {
         props: { options: [{ value: 1, label: this.t('scene.orbit.clockwise') }, { value: -1, label: this.t('scene.orbit.counterclockwise') }] },
       }),
-      axis,
-      actions);
-    const sync = () => {
-      if (signal.aborted) return;
-      actions.hidden = this.settings?.get?.(DIMENSION_KEY) === '3d';
-    };
-    this.watch([DIMENSION_KEY], sync, signal);
+      axis);
+    this.watch([DIMENSION_KEY], (get) => {
+      const three = get(DIMENSION_KEY) === '3d';
+      actions.hidden = three;
+      fold.hidden = !three;
+    }, signal);
     // The globe shows the axis as the viewer sees it: it is told when the camera turned, while the fold is open.
     const turned = frameThrottle(() => {
-      if (signal.aborted || !fold.isOpen || !axis.isConnected) return;
+      if (signal.aborted || fold.hidden || !fold.isOpen || !axis.isConnected) return;
       axis.controlElement?.setDirection?.();
     });
     const stop = this.helios?.on?.('camera:move', turned);
@@ -504,7 +502,7 @@ export class HeliosSceneView extends HeliosView {
       if (typeof stop === 'function') stop();
       turned.cancel();
     }, { once: true });
-    return fold;
+    return { orbit: fold, actions };
   }
 
   // The camera's right, up and forward vectors, in world space.
