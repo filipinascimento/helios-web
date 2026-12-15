@@ -102,10 +102,13 @@ test.describe('columns', () => {
     // A wheel over the second column scrolls it, and leaves the others where they are.
     const still = [state.parts[0], state.parts[2]];
     await page.mouse.move(state.lanes[1].left + 12, state.lanes[1].top + 80);
+    // The browser scrolls the column itself, and how far is its matter: 140 without a window, and 70 in Firefox in a
+    // window on a display of two device pixels to one (the event of Chromium says 280 there and it scrolls 140).
     await page.mouse.wheel(0, 140);
+    await expect.poll(async () => (await read(page)).lanes[1].scrollTop).toBeGreaterThan(50);
     await frames(page, 4);
     state = await read(page);
-    expect(state.lanes[1].scrollTop).toBeGreaterThan(100);
+    expect(state.lanes[1].scrollTop).toBeGreaterThan(50);
     expect([state.parts[0], state.parts[2]]).toEqual(still);
     expect(state.hints.map((hint) => hint.edge).sort()).toEqual(['down', 'up']);
     // The chip pages the column.

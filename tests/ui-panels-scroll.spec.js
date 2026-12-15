@@ -78,9 +78,16 @@ test.describe('scroll area', () => {
     // A wheel over the chip scrolls the region too.
     const chip = after.hints.find((hint) => hint.edge === 'down').chip;
     await page.mouse.move(chip.left + chip.width / 2, chip.top + chip.height / 2);
+    // The region scrolls by what the wheel says. What it says is read in the page: Firefox in a window on a
+    // display of two device pixels to one gives half of what the test asked for.
+    await page.evaluate(() => {
+      window.__wheel = 0;
+      window.addEventListener('wheel', (event) => { window.__wheel += event.deltaY; }, { capture: true, once: true });
+    });
     await page.mouse.wheel(0, 60);
-    await frames(page, 3);
-    expect((await hints(page)).scrollTop).toBeGreaterThan(after.scrollTop + 30);
+    await expect.poll(() => page.evaluate(() => window.__wheel)).toBeGreaterThan(0);
+    const turned = await page.evaluate(() => window.__wheel);
+    await expect.poll(async () => Math.abs((await hints(page)).scrollTop - (after.scrollTop + turned))).toBeLessThanOrEqual(1);
   });
 
   test('the hints follow scrolling: up only at the end, none when everything fits', async ({ page }) => {

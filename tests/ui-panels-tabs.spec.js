@@ -707,13 +707,16 @@ test.describe('bar', () => {
       expected.push(id === 'lasso' ? 'lasso:on' : id === 'export' ? 'export:disabled' : id);
     });
     expect(listed).toEqual(expected);
-    // The menu hangs below the "More" item, from its end edge.
+    // The menu hangs 4 pixels below the "More" item, from its end edge. An overlay is placed on a whole pixel
+    // (core/overlay.js), and in a window the bar of this page starts on a half one: the gap is 4, half a pixel more
+    // or less.
     const place = await page.evaluate(() => {
       const menu = document.querySelector('.helios-menu').getBoundingClientRect();
       const more = document.querySelector('lab-toolbar [data-bar-more]').getBoundingClientRect();
-      return [Math.round(menu.top - more.bottom), Math.abs(Math.round(menu.right - more.right))];
+      return [menu.top - more.bottom, Math.abs(menu.right - more.right)];
     });
-    expect(place).toEqual([4, 0]);
+    expect(Math.abs(place[0] - 4)).toBeLessThanOrEqual(0.5);
+    expect(place[1]).toBeLessThanOrEqual(0.5);
     // A press on "More" again closes it.
     await more.click();
     await expect(menu).toHaveCount(0);
