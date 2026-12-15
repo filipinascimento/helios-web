@@ -193,6 +193,9 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     const hiddenOptions = menu.locator('option').filter({ hasText: /^_/ });
     await expect(hiddenOptions).toHaveCount(0);
     const index = body(panel, 'attribute', '$index');
+    // The engine starts with Index driving Color even before the eye is used.
+    await expect(index).toBeVisible();
+    await panel.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await expect(index).toBeHidden();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -211,7 +214,9 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     await expect(panel.locator('[data-channel="size"][data-mapped]')).toBeVisible();
     await find.fill('');
     await toggle.click();
-    await expect(index).toBeHidden();
+    await expect(index).toBeVisible();
+    await expect(panel.locator('svg g[data-channel="size"]')).toBeVisible();
+    await expect(panel.locator('[data-internal][data-attribute^="_"]')).toHaveCount(0);
     await expect(hiddenOptions).toHaveCount(0);
     expect(await attributeOf(page, 'node', 'size')).toBe('$index');
     const source = panel.getByRole('combobox', { name: 'Source', exact: true });
@@ -221,10 +226,50 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     await disconnect.click();
     await expect.poll(() => attributeOf(page, 'node', 'size')).toBeNull();
     await expect(disconnect).toBeHidden();
+    await expect(index).toBeHidden();
     const value = panel.locator('.helios-channel-editor').getByRole('slider').first();
     await value.press('Home');
     await value.press('ArrowRight');
     await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.mappers.getChannelConfig('node', 'size').value)).toBeCloseTo(0.05);
+    watch.assertClean();
+  });
+
+  test('with the eye off a hidden source stays until its last cable is removed', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page);
+    const source = panel.getByRole('combobox', { name: 'Source', exact: true });
+    const index = body(panel, 'attribute', '$index');
+    await source.selectOption({ label: 'Score' });
+    await expect(index).toBeHidden();
+    await source.selectOption({ label: 'Index' });
+    await expect(index).toBeVisible();
+    await expect(panel.locator('svg g[data-channel="color"]')).toBeVisible();
+    await port(panel, 'attribute', '$index').click();
+    await port(panel, 'channel', 'size').click();
+    await expect.poll(() => attributeOf(page, 'node', 'size')).toBe('$index');
+    await panel.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect.poll(() => attributeOf(page, 'node', 'size')).toBeNull();
+    await expect(index).toBeVisible();
+    await expect(panel.locator('svg g[data-channel="color"]')).toBeVisible();
+    await port(panel, 'channel', 'color').click();
+    await expect(index).toBeHidden();
+
+    // An ordinary underscore-prefixed attribute follows the same rule as the virtual index.
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      helios.network.defineNodeAttribute('_privateScore', AttributeType.Float, 1);
+    });
+    const toggle = panel.getByRole('button', { name: 'Show hidden attributes' });
+    const field = body(panel, 'attribute', '_privateScore');
+    await toggle.click();
+    await port(panel, 'attribute', '_privateScore').click();
+    await port(panel, 'channel', 'size').click();
+    await expect.poll(() => attributeOf(page, 'node', 'size')).toBe('_privateScore');
+    await toggle.click();
+    await expect(field).toBeVisible();
+    await expect(index).toBeHidden();
+    await source.selectOption({ label: 'Score' });
+    await expect(field).toBeHidden();
     watch.assertClean();
   });
 

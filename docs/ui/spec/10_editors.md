@@ -472,7 +472,7 @@ Two lists side by side, attributes at the left and visual channels at the right,
 
 **Compact boards.** The columns stay side by side down to 200 pixels of board width. Below 360 pixels the rows use smaller type and less padding. Multiword channel names can wrap. Between 200 and 270 pixels the decorative marks give way to the names. Only boards narrower than 200 pixels stack their lists.
 
-**Hidden attributes.** The eye toggle adds Index (`$index`) and mappable underscore-prefixed attributes in muted rows after the ordinary attributes. Search uses their full names. Hiding the rows preserves the mappings. The setting `mapping.<scope>.board.showHidden` defaults to false.
+**Hidden attributes.** The eye toggle adds Index (`$index`) and mappable underscore-prefixed attributes in muted rows after the ordinary attributes. Search uses their full names. With the eye off, each connected hidden attribute and its cables stay on the board until its last mapping is removed or replaced. The setting `mapping.<scope>.board.showHidden` defaults to false.
 
 ```
  Attributes

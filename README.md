@@ -105,6 +105,7 @@ helios.ui.open('mapping', { tab: 'nodes' });
 ```
 
 In Mapping & style, the eye beside search reveals Index and hidden attributes.
+With the eye off, each connected attribute stays visible until its last cable is removed.
 The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappingboard)
 share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.

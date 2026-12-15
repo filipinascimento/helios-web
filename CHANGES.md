@@ -2,7 +2,7 @@
 
 ## 0.13.0
 
-- Mapping & style keeps the two lists side by side down to 200 px. Hover, focus or tap a shortened name to read it in full. The eye beside search reveals Index and compatible internal attributes. The Source row now includes a Disconnect icon. Standalone editors accept `internal`, and `listSources` accepts `{ internal: true }` as its fourth argument.
+- Mapping & style keeps the two lists side by side down to 200 px. Hover, focus or tap a shortened name to read it in full. The eye beside search reveals Index and compatible internal attributes. With the eye off, connected rows stay visible until their last cable is removed. The Source row now includes a Disconnect icon. Standalone editors accept `internal`, and `listSources` accepts `{ internal: true }` as its fourth argument.
 - Scroll arrows for closed sections no longer cover controls or extend the panel. The mapping board fits seven rows at its automatic height. Scrolling at the end of a mapping, palette or category list continues in its panel.
 - Settings groups and expanded sections use tighter spacing and theme colours. Narrow interval controls and palette previews get a full row. Numeric channel values, exponents, category limits and maximum label lines now have sliders beside their fields.
 

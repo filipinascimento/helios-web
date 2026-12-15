@@ -205,7 +205,7 @@ export class HeliosMappingBoard extends HeliosElement {
   #hover = null;
   #point = null;
   #previewKey = null;
-  #model = { attributes: [], connections: {} };
+  #model = { attributes: [], hidden: [], connections: {} };
   #pending = new Map();
   #writes = new Map();
   #observer = null;
@@ -529,29 +529,26 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#showHidden = show;
     this.#readModel();
     this.#patch();
-    // Return to the channel if the attribute being inspected has left the board.
-    if (this.inspected && !this.#sourceRows.has(this.inspected)) this.#select(this.selected);
   }
 
   // The attributes and connections of the engine.
   #readModel() {
     if (!this.#bound()) {
-      this.#model = { attributes: [], connections: {} };
+      this.#model = { attributes: [], hidden: [], connections: {} };
       return;
     }
     const helios = this.#helios();
     const scope = this.scope;
     const channels = listChannels(scope);
-    const fields = listAttributes(helios.network, scope === 'label' ? 'node' : scope, { internal: this.#showHidden });
+    const fields = listAttributes(helios.network, scope === 'label' ? 'node' : scope, { internal: true });
     const attributes = [];
-    const hidden = [];
+    const hidden = [sourceAttribute(helios.network, scope, 'index')];
     for (const field of fields) {
       if (field.name === '$index' || !channels.some((channel) => channelMethods(scope, channel.id, field).length)) continue;
       (field.name.startsWith('_') ? hidden : attributes).push(field);
     }
     // Keep ordinary fields in place when the extra rows appear.
-    if (this.#showHidden) attributes.push(sourceAttribute(helios.network, scope, 'index'), ...hidden);
-    this.#model = { attributes, connections: this.#model.connections };
+    this.#model = { attributes: attributes.concat(hidden), hidden, connections: this.#model.connections };
     this.#readConnections();
   }
 
@@ -564,8 +561,7 @@ export class HeliosMappingBoard extends HeliosElement {
     for (const channel of listChannels(scope)) {
       const config = mappers?.getChannelConfig?.(scope, channel.id) ?? null;
       const source = parseSource(sourceOf(config, scope, channel.id));
-      const name = source.kind === 'index' ? '$index' : source.kind === 'attribute' ? source.name : null;
-      connections[channel.id] = name && !this.#showHidden && hiddenField(name) ? null : name;
+      connections[channel.id] = source.kind === 'index' ? '$index' : source.kind === 'attribute' ? source.name : null;
     }
     this.#model.connections = connections;
   }
@@ -661,7 +657,6 @@ export class HeliosMappingBoard extends HeliosElement {
   // Brings the rows, the labels and the states up to date, keeping every row that stays.
   #patch() {
     if (!this.rendered) return;
-    this.#syncRows(this.#attributeList(), this.#sourceRows, this.#sourcesList, 'attribute');
     this.#syncRows(this.#channelList(), this.#channelRows, this.#channelsList, 'channel');
     this.#sourcesHead.textContent = this.t('board.attributes');
     const visuals = this.t('board.visuals');
@@ -676,9 +671,8 @@ export class HeliosMappingBoard extends HeliosElement {
     if (this.#search.value !== this.query && !this.#search.editing) this.#search.value = this.query;
     setAttr(this.#grip, 'aria-label', this.t('board.height'));
     setAttr(this.#grip, 'aria-description', this.t('board.heightHint'));
-    this.#applyQuery();
     this.#applyHeight();
-    this.#refreshStates();
+    this.#refreshStates({ syncSources: true });
     if (this.#restoreScroll && this.#settings) {
       this.#restoreScroll = false;
       const get = (name) => Number(this.#settings.get(`${this.#boundPrefix}.${STATE_KEYS[name].suffix}`)) || 0;
@@ -754,11 +748,27 @@ export class HeliosMappingBoard extends HeliosElement {
     this.#queueDraw();
   }
 
+  // Use the same connections as the cables, including a move still being written.
+  // Between full patches, only a hidden field's first or last cable changes the list.
+  #syncSources(connections, force) {
+    const filter = !this.#showHidden && !Array.isArray(this.sources) && this.#bound();
+    const connected = Object.values(connections);
+    const changed = ({ name }) => this.#sourceRows.has(name) !== connected.includes(name);
+    if (!force && !(filter && this.#model.hidden.some(changed))) return;
+
+    const attributes = this.#attributeList();
+    const visible = filter ? attributes.filter(({ name }) => !hiddenField(name) || connected.includes(name)) : attributes;
+    this.#syncRows(visible, this.#sourceRows, this.#sourcesList, 'attribute');
+    this.#applyQuery();
+    if (filter && this.inspected && !this.#sourceRows.has(this.inspected)) this.#select(this.selected);
+  }
+
   // The states of the rows: what is selected, armed, available, connected, and the colours of the connectors.
-  #refreshStates() {
+  #refreshStates({ syncSources = false } = {}) {
     if (!this.rendered) return;
     const channels = this.#channelList();
     const connections = this.#connectionMap();
+    this.#syncSources(connections, syncSources);
     const drag = this.#drag;
     const held = drag
       ? (drag.fromSource ? { attribute: drag.attr } : { channel: drag.channel })
