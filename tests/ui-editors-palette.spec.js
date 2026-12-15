@@ -122,6 +122,45 @@ test.describe('editors: palette picker', () => {
     expect(await page.evaluate(() => window.picker.value)).toBe('interpolateViridis');
   });
 
+  test('a second press spanning a frame cancels a filtered palette without reopening it', async ({ page }) => {
+    await openGallery(page, { component: 'palette-picker', state: 'bound' });
+    await record(page);
+    const button = trigger(page);
+    await button.click();
+    await search(page).fill('magma');
+    await page.keyboard.press('ArrowDown');
+    await button.hover();
+    await page.mouse.down();
+    // Give a focusout caused by the press time to run before the click.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect((await listState(page)).open).toBe(true);
+    await page.mouse.up();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(search(page)).toBeHidden();
+    await expect(button).toBeFocused();
+    expect(await page.evaluate(() => window.seen)).toEqual([['helios-toggle', true], ['helios-toggle', false]]);
+    expect((await listState(page)).value).toBe('interpolateViridis');
+    await button.click();
+    await expect(search(page)).toBeFocused();
+    await expect(search(page)).toHaveValue('');
+  });
+
+  test.describe('touch', () => {
+    test.use({ hasTouch: true });
+
+    test('a second tap cancels the search and keeps the current palette', async ({ page }) => {
+      await openGallery(page, { component: 'palette-picker', state: 'bound' });
+      await record(page);
+      await trigger(page).tap();
+      await search(page).fill('magma');
+      await trigger(page).tap();
+      await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(search(page)).toBeHidden();
+      expect((await listState(page)).value).toBe('interpolateViridis');
+      expect(await page.evaluate(() => window.seen)).toEqual([['helios-toggle', true], ['helios-toggle', false]]);
+    });
+  });
+
   test('bound to a key, a choice writes the key, the row shows its mark, and the mark restores the default', async ({ page }) => {
     await openGallery(page, { component: 'palette-picker', state: 'bound' });
     await record(page);

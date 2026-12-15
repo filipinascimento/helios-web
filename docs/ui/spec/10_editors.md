@@ -104,7 +104,7 @@ Events: `helios-change` `{ value, entry }` on a choice; `helios-toggle` `{ open 
 3. **The chosen entry is listed first** whenever it matches, so the current colours stay within reach in a long list. **Mockup:** lines 113 to 116.
 4. **Rows are built in batches of 28**: the first batch on open, the next when the list is scrolled to within 80 pixels of its end or when the keyboard moves past the last built row. **Mockup:** lines 70 to 90, 99 and 177 to 180.
 5. **Choosing** is by a click or tap on a row (on click, not on pointer down, so a swipe scrolls the list), or by Enter on the active row. It sets the value, closes the list and returns focus to the trigger. **Mockup:** lines 130 to 136 and 169 to 176.
-6. **Closing** without a choice: Escape (focus returns to the trigger and the key goes no further), a second press of the trigger, or focus leaving the picker. The rows are removed when the list closes. **Mockup:** lines 124 to 129, 162 to 168 and 181 to 186.
+6. **Closing** without a choice. Escape and a second click on the trigger close the list and return focus to the trigger. The press keeps focus inside the picker until the click, so it closes only once. Escape goes no further. Moving focus elsewhere also closes the list. Closing removes the rows and preserves the selected palette. **Mockup:** lines 124 to 129, 162 to 168 and 181 to 186.
 7. A pointer press on a row with a mouse does not take focus from the search field. **Mockup:** lines 170 to 172.
 
 ### Keyboard

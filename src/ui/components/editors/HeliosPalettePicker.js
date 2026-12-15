@@ -89,6 +89,11 @@ export class HeliosPalettePicker extends HeliosControl {
 
   connected() {
     this.#watchPalettes();
+    // WebKit can blur the search without focusing the button. Keep focus in
+    // the picker until click, or focusout closes the list and click reopens it.
+    this.listen(this.#trigger, 'mousedown', (event) => {
+      if (this.#shown && event.button === 0) event.preventDefault();
+    });
     this.listen(this.#trigger, 'click', () => this.#show(!this.#shown, true));
     this.listen(this.#trigger, 'keydown', (event) => {
       if (event.key !== 'ArrowDown') return;
