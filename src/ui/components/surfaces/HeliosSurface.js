@@ -21,7 +21,7 @@ import { surfaceStyles } from './HeliosSurface.styles.js';
  * @example
  * class LabCard extends HeliosSurface {
  *   static tag = 'lab-card';
- *   renderHeader() { return this.el('header', { class: 'lab-card__header' }); }
+ *   renderHeader() { return this.el('div', { class: 'lab-card__header' }); }
  * }
  */
 export class HeliosSurface extends HeliosElement {

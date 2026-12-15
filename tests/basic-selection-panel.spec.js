@@ -219,15 +219,20 @@ async function openInspect(page, tab) {
   return panel;
 }
 
-// A fold of the panel, by its title.
+// A disclosure of the panel, by the title on the button of its line.
+function disclosureFor(panel, title) {
+  return panel.locator('.helios-disclosure').filter({ has: panel.page().locator('.helios-disclosure__summary', { hasText: title }) }).first();
+}
+
+// A fold of the panel, by its title: the <details> that holds the content of the disclosure.
 function foldFor(panel, title) {
-  return panel.locator('details').filter({ has: panel.page().locator('summary', { hasText: title }) }).first();
+  return disclosureFor(panel, title).locator(':scope > details');
 }
 
 async function ensureSectionExpanded(panel, title) {
   const fold = foldFor(panel, title);
   if (!(await fold.evaluate((details) => details.open))) {
-    await fold.locator('summary').first().click();
+    await disclosureFor(panel, title).locator(':scope > .helios-disclosure__line > .helios-disclosure__summary').click();
   }
   await expect(fold).toHaveAttribute('open', '');
 }

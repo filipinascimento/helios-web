@@ -72,6 +72,7 @@ export class HeliosPopover extends HeliosSurface {
   #stack = null;
   #leaveStack = null;
   #bound = null;              // the anchor that shows the state
+  #announced = null;          // what this popover wrote as the `aria-haspopup` of that anchor; `null` when it wrote none
   #namedBy = null;            // the id of the anchor, while the anchor names the popover
   #observers = [];
   #focusBack = null;
@@ -81,6 +82,42 @@ export class HeliosPopover extends HeliosSurface {
 
   /** What the anchor announces with `aria-haspopup`. @protected */
   static popupKind = 'dialog';
+
+  /**
+   * What the anchor announces with `aria-haspopup` now: the `popupKind` of
+   * the class. A subclass whose kind follows what it holds answers here, and
+   * calls `announceToAnchor()` when the answer changes. Empty: the anchor
+   * announces no popup. It is then a button that shows and hides what it
+   * controls, which `aria-expanded` and `aria-controls` say.
+   * @protected
+   * @returns {string}
+   */
+  get anchorPopup() {
+    return this.constructor.popupKind;
+  }
+
+  /**
+   * Writes on the anchor what it opens (`anchorPopup`). The word of the
+   * class (`popupKind`) and what this popover wrote are a popover's to
+   * change: a menu that opened from the anchor before may have left the
+   * word. An anchor that says another word keeps it.
+   * @protected
+   */
+  announceToAnchor() {
+    const anchor = this.#bound;
+    if (!anchor) return;
+    const kind = this.anchorPopup;
+    const said = anchor.getAttribute('aria-haspopup');
+    if (said !== null && !this.#wrote(said)) return;
+    if (kind && said !== kind) anchor.setAttribute('aria-haspopup', kind);
+    else if (!kind && said !== null) anchor.removeAttribute('aria-haspopup');
+    this.#announced = kind || null;
+  }
+
+  // Whether an `aria-haspopup` is a word a popover of this class writes, and not the anchor's own.
+  #wrote(said) {
+    return said === this.#announced || said === this.constructor.popupKind;
+  }
 
   render() {
     super.render();
@@ -263,11 +300,13 @@ export class HeliosPopover extends HeliosSurface {
     if (previous) {
       previous.removeAttribute('aria-expanded');
       previous.removeAttribute('aria-controls');
-      if (previous.getAttribute('aria-haspopup') === this.constructor.popupKind) previous.removeAttribute('aria-haspopup');
+      const said = previous.getAttribute('aria-haspopup');
+      if (said !== null && this.#wrote(said)) previous.removeAttribute('aria-haspopup');
     }
     this.#bound = anchor ?? null;
+    this.#announced = null;
     if (!anchor) return;
-    if (!anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-haspopup', this.constructor.popupKind);
+    this.announceToAnchor();
     if (!anchor.hasAttribute('aria-expanded')) anchor.setAttribute('aria-expanded', 'false');
   }
 

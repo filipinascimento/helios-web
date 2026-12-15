@@ -180,7 +180,7 @@ A panel of an arrangement is `{ key, dock, tab?, width?, pinned? }`, where `dock
 
 ## The canvas toolbar
 
-The canvas toolbar stands over the graph: a row with the edit and select tools at the top left, a column with the view tools at the right, a corner button with a menu of links, and a chip "Inspect N" under the row while something is selected.
+The canvas toolbar stands over the graph: a row with the edit and select tools at the top left, a column with the view tools at the right, a corner button that shows a list of links, and a chip "Inspect N" under the row while something is selected.
 
 | Group | Tools (ids) |
 | --- | --- |
@@ -196,7 +196,7 @@ const ui = new HeliosUI({
 });
 ```
 
-- `toolbar` options: `corner` (`false`, or `{ label, icon, menuLabel, items }` for your own menu), `chip`, `zoomFactor`, `reserveLegendSpace`, `rowTools` and `columnTools` (lists of groups), `label`.
+- `toolbar` options: `corner` (`false`, or `{ label, icon, menuLabel, items }` for your own links; with an action among the items it is the button of a menu), `chip`, `zoomFactor`, `reserveLegendSpace`, `rowTools` and `columnTools` (lists of groups), `label`.
 - `tools: { edit, select, view, links }` says the same in groups; `toolbar` comes first where both speak.
 - Without a `toolbar` option the interface follows the engine's `quickControls` option: `quickControls: false` means no toolbar, and its `autoFit`, `layout` and `zoom` parts remove those tools.
 - While the workspace shows its toolbar, the engine shows none of its own. With `toolbar: false` the engine keeps its own toolbar.

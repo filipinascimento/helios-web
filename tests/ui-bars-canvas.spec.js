@@ -131,7 +131,7 @@ test.describe('the canvas toolbar', () => {
       .toEqual(['Delete selection', 'Add node', 'Add edge', 'Lasso', 'Rectangle', 'Move nodes', 'Pointer']);
     expect(await column.getByRole('button').evaluateAll((list) => list.map((item) => item.getAttribute('aria-label'))))
       .toEqual(['Dimension: 2D', 'Fit network', 'Pause layout', 'Zoom in', 'Zoom out']);
-    await expect(toolbar.getByRole('button', { name: 'Helios Web menu' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(toolbar.getByRole('button', { name: 'Helios Web links' })).toHaveAttribute('aria-expanded', 'false');
     // The row draws no line between its groups.
     expect(await row.locator('.helios-bar__separator').evaluateAll((list) => list.map((line) => getComputedStyle(line).display))).toEqual(['none']);
 
@@ -215,12 +215,12 @@ test.describe('the canvas toolbar', () => {
     expect(await walk(['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'])).toEqual(['Add node', 'Add edge', 'Add node', 'Delete selection', 'Delete selection']);
     expect(await walk(['End', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home'])).toEqual(['Inspect 3', 'Pointer', 'Inspect 3', 'Pointer', 'Delete selection']);
     // Around the corner: the end of the row leads to it, and it leads back into the row and down the column.
-    expect(await walk(['End', 'ArrowRight', 'ArrowRight', 'ArrowUp'])).toEqual(['Inspect 3', 'Helios Web menu', 'Helios Web menu', 'Helios Web menu']);
+    expect(await walk(['End', 'ArrowRight', 'ArrowRight', 'ArrowUp'])).toEqual(['Inspect 3', 'Helios Web links', 'Helios Web links', 'Helios Web links']);
     // The corner is of both arms: Home leads from it to the first tool of the row, End to the last of the column.
-    expect(await walk(['Home', 'End', 'ArrowRight', 'End', 'ArrowUp', 'Home', 'ArrowUp'])).toEqual(['Delete selection', 'Inspect 3', 'Helios Web menu', 'Zoom out', 'Zoom in', 'Dimension: 2D', 'Helios Web menu']);
-    expect(await walk(['ArrowLeft', 'ArrowRight', 'ArrowDown'])).toEqual(['Inspect 3', 'Helios Web menu', 'Dimension: 2D']);
+    expect(await walk(['Home', 'End', 'ArrowRight', 'End', 'ArrowUp', 'Home', 'ArrowUp'])).toEqual(['Delete selection', 'Inspect 3', 'Helios Web links', 'Zoom out', 'Zoom in', 'Dimension: 2D', 'Helios Web links']);
+    expect(await walk(['ArrowLeft', 'ArrowRight', 'ArrowDown'])).toEqual(['Inspect 3', 'Helios Web links', 'Dimension: 2D']);
     // Along the column; its first tool leads back to the corner.
-    expect(await walk(['ArrowDown', 'End', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'ArrowUp'])).toEqual(['Fit network', 'Zoom out', 'Zoom out', 'Zoom out', 'Zoom out', 'Dimension: 2D', 'Helios Web menu']);
+    expect(await walk(['ArrowDown', 'End', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'ArrowUp'])).toEqual(['Fit network', 'Zoom out', 'Zoom out', 'Zoom out', 'Zoom out', 'Dimension: 2D', 'Helios Web links']);
     // Tab leaves the toolbar from wherever focus is, and comes back to the same item.
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
@@ -247,17 +247,17 @@ test.describe('the canvas toolbar', () => {
       return focused(page);
     };
     await corner();
-    expect(await focused(page)).toBe('Helios Web menu');
+    expect(await focused(page)).toBe('Helios Web links');
     expect(await press('Home')).toBe('Delete selection');
     await corner();
     expect(await press('End')).toBe('Zoom out');
     // In an arm the two keys stay in the arm: the arrow that points at the corner reaches it.
     expect(await press('Home')).toBe('Dimension: 2D');
-    expect(await press('ArrowUp')).toBe('Helios Web menu');
+    expect(await press('ArrowUp')).toBe('Helios Web links');
     expect(await press('ArrowLeft')).toBe('Pointer');
     expect(await press('Home')).toBe('Delete selection');
     expect(await press('End')).toBe('Pointer');
-    expect(await press('ArrowRight')).toBe('Helios Web menu');
+    expect(await press('ArrowRight')).toBe('Helios Web links');
     // Neither key opens the menu of the corner, and no tool was run.
     expect(await page.evaluate(() => [window.__c.bar.cornerElement.getAttribute('aria-expanded'), document.querySelectorAll('helios-menu').length, window.__c.calls])).toEqual(['false', 0, []]);
 
@@ -270,20 +270,23 @@ test.describe('the canvas toolbar', () => {
     }, [rowTools, columnTools]);
     await arms(null, []);
     await corner();
-    expect(await press('End')).toBe('Helios Web menu');
+    expect(await press('End')).toBe('Helios Web links');
     expect(await press('Home')).toBe('Delete selection');
     // Without a row it is the first stop: Home stays, End leads down the column.
     await arms([], null);
     await corner();
-    expect(await press('Home')).toBe('Helios Web menu');
+    expect(await press('Home')).toBe('Helios Web links');
     expect(await press('End')).toBe('Zoom out');
     watch.assertClean();
   });
 
-  test('bars-canvas-06: the corner opens a navigation named "Helios Web links" under itself; Escape closes it', async ({ page }) => {
+  test('bars-canvas-06: the corner is a button that shows a navigation named "Helios Web links" under itself, and promises no menu; Escape closes it', async ({ page }) => {
     const watch = watchPage(page);
     await mountCanvas(page);
-    const corner = page.getByRole('button', { name: 'Helios Web menu' });
+    const corner = page.getByRole('button', { name: 'Helios Web links' });
+    // A button that shows and hides a list: it says whether the list is shown, and announces no popup.
+    const says = () => corner.evaluate((button) => [button.getAttribute('aria-expanded'), button.getAttribute('aria-haspopup'), button.getAttribute('aria-controls')]);
+    expect(await says()).toEqual(['false', null, null]);
     // The mark is drawn in the colour of the text: no picture is fetched.
     expect(await corner.evaluate((button) => [button.querySelector('svg').dataset.icon, button.querySelectorAll('img').length, getComputedStyle(button.querySelector('svg path:last-child')).fill === getComputedStyle(button).color]))
       .toEqual(['helios', 0, true]);
@@ -291,6 +294,8 @@ test.describe('the canvas toolbar', () => {
     const nav = page.getByRole('navigation', { name: 'Helios Web links' });
     await expect(nav).toBeVisible();
     await expect(corner).toHaveAttribute('aria-expanded', 'true');
+    // While the list is shown the corner names it as what it controls.
+    expect(await says()).toEqual(['true', null, await nav.getAttribute('id')]);
     expect(await nav.getByRole('link').evaluateAll((list) => list.map((link) => [link.textContent.trim(), link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]))).toEqual([
       ['Helios Web website', 'https://heliosweb.io/', '_blank', 'noopener'],
       ['Open the app', 'https://heliosweb.io/app/', '_blank', 'noopener'],
@@ -318,19 +323,36 @@ test.describe('the canvas toolbar', () => {
     await page.keyboard.press('Escape');
     await expect(nav).toHaveCount(0);
     await expect(corner).toHaveAttribute('aria-expanded', 'false');
+    expect(await says()).toEqual(['false', null, null]);
     await expect(corner).toBeFocused();
     // Pressing the corner again while the list is open closes it.
     await corner.click();
     await expect(nav).toBeVisible();
     await corner.click();
     await expect(nav).toHaveCount(0);
+    // A corner of the host with an action among its items is the button of a menu, and one with links only is not;
+    // the button follows the items it is given.
+    const custom = page.locator('.helios-canvas-toolbar__corner');
+    await page.evaluate(() => { window.__c.bar.corner = { label: 'Lab menu', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }, { label: 'About this view', run() {} }] }; });
+    await expect(custom).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(custom).toHaveAccessibleName('Lab menu');
+    await custom.click();
+    await expect(page.getByRole('menu', { name: 'Lab menu' })).toBeVisible();
+    await expect(custom).toHaveAttribute('aria-haspopup', 'menu');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { window.__c.bar.corner = { label: 'Lab links', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }] }; });
+    await expect(custom).toHaveAccessibleName('Lab links');
+    expect(await custom.evaluate((button) => [button.getAttribute('aria-expanded'), button.getAttribute('aria-haspopup')])).toEqual(['false', null]);
+    await custom.click();
+    await expect(page.getByRole('navigation', { name: 'Lab links' })).toBeVisible();
+    expect(await custom.evaluate((button) => [button.getAttribute('aria-expanded'), button.getAttribute('aria-haspopup')])).toEqual(['true', null]);
     watch.assertClean();
   });
 
   test('bars-canvas-07: without a corner button the row and the column meet in a plain corner', async ({ page }) => {
     const watch = watchPage(page);
     await mountCanvas(page, { props: { corner: false } });
-    await expect(page.getByRole('button', { name: 'Helios Web menu' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Helios Web links' })).toHaveCount(0);
     expect(await page.evaluate(() => window.__c.bar.cornerElement)).toBeNull();
     const at = await parts(page);
     // The frame is the same one: the joint still stands between the arms.

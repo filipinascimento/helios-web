@@ -198,7 +198,8 @@ export class HeliosDialog extends HeliosSurface {
   renderHeader() {
     this.#heading = this.el('h2', { class: 'helios-dialog__heading', id: this.uid('title') });
     this.#closeButton = this.el(HeliosIconButton, { class: 'helios-dialog__close', icon: 'close', label: this.t('dialog.close') });
-    this.#title = this.el('header', { class: 'helios-dialog__title helios-ui-dialog__title' }, this.#heading, this.#closeButton);
+    // A `div`: a `header` element here would be the banner of the page, and a `footer` its content information.
+    this.#title = this.el('div', { class: 'helios-dialog__title helios-ui-dialog__title' }, this.#heading, this.#closeButton);
     return this.#title;
   }
 
@@ -208,7 +209,7 @@ export class HeliosDialog extends HeliosSurface {
   }
 
   renderFooter() {
-    this.#actions = this.el('footer', { class: 'helios-dialog__actions helios-ui-dialog__actions', hidden: true });
+    this.#actions = this.el('div', { class: 'helios-dialog__actions helios-ui-dialog__actions', hidden: true });
     return this.#actions;
   }
 

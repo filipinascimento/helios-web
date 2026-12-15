@@ -335,8 +335,8 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(say.focusLine).toBe('combobox "Source attribute", value "kind", collapsed, has popup menu');
     // The tooltip of the palette button, the palette and its family, is its description.
     expect(await say.press('Tab')).toEqual([expect.stringMatching(/^button "Choose palette, (.+)", collapsed, has popup dialog, description "\1 · .+"$/)]);
-    expect(await say.press('Tab')).toEqual(['DisclosureTriangle "Category assignments", collapsed']);
-    expect(await say.press('Enter')).toEqual(['now: DisclosureTriangle "Category assignments", expanded']);
+    expect(await say.press('Tab')).toEqual(['button "Category assignments", collapsed']);
+    expect(await say.press('Enter')).toEqual(['now: button "Category assignments", expanded']);
     // The assignments are setting rows, not a table (10, section 7): each colour is named by its category and says its value.
     expect(await say.press('Tab')).toEqual(['enter group "Category assignments"', 'button "west #1f77b4"']);
     expect(await say.press('Tab')).toEqual(['spinbutton "Opacity of west", value "1"']);
@@ -527,15 +527,15 @@ test.describe('what a screen reader is given on the main flows', () => {
     // Choosing a tool: it is pressed; the one it replaces is not, which is said when focus reaches it.
     expect(await say.press('Enter')).toEqual(['now: button "Lasso", pressed']);
     expect(await say.press('End')).toEqual(['button "Pointer", not pressed']);
-    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web links", collapsed']);
     // The corner is of both arms: Home leads from it to the first tool of the row, End to the last of the column.
     // In an arm the two keys stay in the arm.
     expect(await say.press('Home')).toEqual(['enter group "Selection and editing"', 'button "Lasso", pressed']);
     expect(await say.press('End')).toEqual(['button "Pointer", not pressed']);
-    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web links", collapsed']);
     expect(await say.press('End')).toEqual(['enter group "View"', 'button "Zoom out"']);
     expect(await say.press('Home')).toEqual(['button "Dimension: 2D", collapsed, has popup menu']);
-    expect(await say.press('ArrowUp')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Helios Web links", collapsed']);
     // The column of view tools under the corner, in a group of its own.
     expect(await say.press('ArrowDown')).toEqual(['enter group "View"', 'button "Dimension: 2D", collapsed, has popup menu']);
     const view = [];

@@ -321,9 +321,10 @@ A titled set of rows.
 | Part | Class | Notes |
 | --- | --- | --- |
 | host | `.helios-setting-group` | padding `8px 1px`; `border-block-end: 1px solid var(--helios-ui-border)`; no rule on the last group, and none when the next group has a heading bar |
-| heading | `.helios-setting-group__heading` | an `<h3>`; font `--helios-ui-font-size-small`, weight `--helios-ui-font-weight-group`, colour `--helios-ui-fg-strong`, letter spacing 0.015em |
-| mark | a scope `HeliosSettingMark` in the heading | shown when a key of the group is changed (section 11, question 1) |
-| detach | `.helios-setting-group__detach` | an icon button, 14 pixel icon, at the end of the heading; only with `section` |
+| heading bar | `.helios-setting-group__heading` | a `<div>`, the row of the title, the mark and the detach button; font `--helios-ui-font-size-small`, weight `--helios-ui-font-weight-group`, colour `--helios-ui-fg-strong`, letter spacing 0.015em |
+| title | `.helios-setting-group__title` | the heading itself, an `<h3>` that holds the text of the title and nothing else; it takes the font of the bar |
+| mark | a scope `HeliosSettingMark` in the heading bar, after the title | shown when a key of the group is changed (section 11, question 1) |
+| detach | `.helios-setting-group__detach` | an icon button, 14 pixel icon, at the end of the heading bar; only with `section` |
 | power | `.helios-setting-group__power` | label, state text and switch; only with `toggle-key` |
 | body | `.helios-setting-group__body` | the rows |
 
@@ -332,6 +333,7 @@ A titled set of rows.
 | Property | Attribute | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `heading` | `heading` | string | `''` | Empty draws no heading bar |
+| `label` | `aria-label` | string | `''` | The name of a group without a heading, for a reader; it is not drawn. A heading names the group before it. |
 | `groupId` | `group-id` | string | the `section`, else the heading in kebab case | The group's id within its tab: what `ui.panels.extend` places content beside and what `hiddenGroups` names ([11, section 1](11_views_project_and_data.md#1-heliosview)) |
 | `section` | `section` | string | `''` | A section id of the view. When set, the group can open as its own panel and shows the detach button ([05_panels.md](05_panels.md)). |
 | `toggleKey` | `toggle-key` | string | `''` | A boolean key that enables the group |
@@ -354,7 +356,9 @@ A titled set of rows.
 
 ### Accessibility
 
-The host has role `group` and is named by its heading. Headings are `<h3>`; the panel title is the `<h2>` of its region ([05_panels.md](05_panels.md)).
+With a heading the host has role `group` and is named by it (`aria-labelledby`). Without a heading it is a group only when it has a `label` (`aria-label`), as the summary of the Data view has ("Network summary"). Otherwise nothing names the rows, and the host has no role: a group has a name. Headings are `<h3>`; the panel title is the `<h2>` of its region ([05_panels.md](05_panels.md)).
+
+**The heading is its title alone.** The mark and the detach button are siblings of the `<h3>` in the heading bar, not its children: a reader takes what stands inside a heading as the text of the heading, and "Shading" would read "Shading Shading: changed from the defaults Open Shading as a separate panel". An override of `renderHeading()` keeps to this: what it adds stands beside the title.
 
 ### Example
 
@@ -369,7 +373,7 @@ The host has role `group` and is named by its heading. Headings are `<h3>`; the 
 
 | Override point | Kind | Typical use |
 | --- | --- | --- |
-| `renderHeading()` | method | a count, a help link, a preset menu in the heading |
+| `renderHeading()` | method | a count, a help link, a preset menu in the heading bar, beside the title |
 | `renderPower()` | method | a different enabling control |
 
 ### Checks
@@ -381,7 +385,7 @@ The host has role `group` and is named by its heading. Headings are `<h3>`; the 
 | settings-group-03 | The detach button's accessible name is "Open Shading as a separate panel"; pressing it dispatches `helios-section-detach`. | Browser test |
 | settings-group-04 | A group shown alone in its own panel has no visible heading and no detach button. | Open the section as a panel |
 | settings-group-05 | A group followed by a group with a heading has a transparent bottom rule; the last group has none. | Computed style |
-| settings-group-06 | `getByRole('group', { name: 'Shading' })` finds it. | Role query |
+| settings-group-06 | `getByRole('group', { name: 'Shading' })` finds it; its heading is an `<h3>` whose text is "Shading" alone, with the mark and the detach button beside it; a group without a heading has no role, unless a `label` names it. | Role query |
 
 ---
 
@@ -399,7 +403,7 @@ A line that opens to show less-used settings, one level below a group.
 ### Anatomy
 
 ```
- [+] Background & theme            closed: summary min-height 27 (36 touch), gap 7, padding 3 5 3 2
+ [+] Background & theme            closed: line min-height 27 (36 touch), gap 7, padding 3 5 3 2
  [−] Material & targets        ●   open: the box shows a minus; a mark when a setting inside is changed
      ┌────────────────────────┐    content: margin-inline-start 8, padding 3 6 5,
      │ rows                   │    background --helios-ui-fg at 6%, radius 3
@@ -408,13 +412,18 @@ A line that opens to show less-used settings, one level below a group.
 
 | Part | Class | Notes |
 | --- | --- | --- |
-| summary | `.helios-disclosure__summary` | font 12px, weight 560, colour `--helios-ui-muted` (closed) or `--helios-ui-fg` (open); hover wash |
+| line | `.helios-disclosure__line` | the row of the button and the mark; font 12px, weight 560, colour `--helios-ui-muted` (closed) or `--helios-ui-fg` (open); hover wash; a press anywhere on it is a press on its button |
+| summary | `.helios-disclosure__summary` | a `<button>` with the box and the title, as high as the line; `aria-expanded`, and `aria-controls` naming the content |
 | box | `.helios-disclosure__box` | 16 by 16, border 1, radius 4; plus sign 7 by 1.5 pixels; open: minus sign in `--helios-ui-active`, filled |
+| mark | a scope `HeliosSettingMark` in the line, after the button | shown when a setting inside is changed |
+| details | `.helios-disclosure__details` | the native `<details>` that holds the content; its own `<summary>` is hidden |
 | content | `.helios-disclosure__content` | |
 
 ### Decision
 
-The component is built on a native `<details>` element, as the mockup is. The browser then provides find-in-page opening, the toggle event and the correct role.
+The content stands in a native `<details>` element, as the mockup's does. The browser then provides find-in-page opening and the toggle event.
+
+The line is not the `<summary>` of that element. A `<summary>` is a button, and the mark is one too: a mark inside it is a button in a button, and a reader gets the name of the mark as part of the name of the line. A mark outside the `<summary>` cannot stand between the line and the content in the Tab order either: all that follows a `<summary>` in a `<details>` is hidden while it is closed. So the line is a `<button>` with `aria-expanded` and `aria-controls`, the mark is its sibling, and the `<summary>` of the `<details>` is hidden. The layout, the Tab order (line, mark, content) and the look are those of a `<summary>` that holds the mark.
 
 ### Properties
 
@@ -423,13 +432,13 @@ The component is built on a native `<details>` element, as the mockup is. The br
 | `heading` | `heading` | string | `''` | |
 | `open` | `open` | boolean | `false` | |
 | `name` | `name` | string | `''` | An id unique within the view. With it, the open state is remembered for the session under `ui.disclosures` (scope `session`), so a tab shows the same disclosures open when the user returns. |
-| `keys` | `keys` (JSON) | array | the keys of the settings inside | What the summary's mark covers |
+| `keys` | `keys` (JSON) | array | the keys of the settings inside | What the line's mark covers |
 
 ### Behaviour
 
-1. **A changed setting inside is never hidden without a sign.** While closed, the summary shows a scope mark when any setting inside is changed. **New.** Without it a user cannot tell why the graph looks different from the defaults.
+1. **A changed setting inside is never hidden without a sign.** While closed, the line shows a scope mark when any setting inside is changed. **New.** Without it a user cannot tell why the graph looks different from the defaults.
 2. Opening and closing are immediate under reduced motion and take `--helios-ui-motion` otherwise.
-3. The left edge of the summary stays where it is when the content opens; the content is indented by 8 pixels. **Mockup:** the comment at `controls.css` 135 to 136.
+3. The left edge of the line stays where it is when the content opens; the content is indented by 8 pixels. **Mockup:** the comment at `controls.css` 135 to 136.
 
 ### Events
 
@@ -437,7 +446,7 @@ The component is built on a native `<details>` element, as the mockup is. The br
 
 ### Keyboard and accessibility
 
-Native: the summary is focusable; Enter and Space toggle. Focus outline `2px solid var(--helios-ui-focus-ring)` with offset 0.
+The button of the line is focusable; Enter and Space toggle. It says whether the content is shown (`aria-expanded`), and names the content with `aria-controls`. Its name is the title alone. The mark follows it in the Tab order, before the content. Focus outline `2px solid var(--helios-ui-focus-ring)` with offset 0, drawn around the line.
 
 ### Checks
 
@@ -445,7 +454,7 @@ Native: the summary is focusable; Enter and Space toggle. Focus outline `2px sol
 | --- | --- | --- |
 | settings-disclosure-01 | Summary height 27 on desktop, 36 in touch mode; the box is 16 by 16. | Bounding box |
 | settings-disclosure-02 | Opening does not move the summary's left edge; the content starts 8 pixels further in. | Bounding boxes |
-| settings-disclosure-03 | A closed disclosure with a changed setting inside shows a mark; pressing it restores the settings inside. | Browser test |
+| settings-disclosure-03 | A closed disclosure with a changed setting inside shows a mark; pressing it restores the settings inside. The mark is a sibling of the line's button, not inside it, and follows it in the Tab order. | Browser test |
 | settings-disclosure-04 | With `name`, the open state survives leaving and returning to the tab, and is not written to a saved session file. | Browser test |
 | settings-disclosure-05 | The browser's find-in-page opens a closed disclosure that contains the match (Chromium). | Manual check, listed in the release checklist |
 

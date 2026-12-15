@@ -161,7 +161,7 @@ test.describe('the option isolate of HeliosUI', () => {
 
     // The menu of the canvas toolbar: opened by a press, walked with the keys, closed by a press outside.
     // It is a list of links, so it has no menu role.
-    const corner = page.getByRole('button', { name: 'Helios Web menu' });
+    const corner = page.getByRole('button', { name: 'Helios Web links' });
     await corner.click();
     const menu = page.locator('helios-menu');
     await expect(menu).toBeVisible();

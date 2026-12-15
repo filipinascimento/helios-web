@@ -368,6 +368,8 @@ const dialog = HeliosDialog.open(scope, { heading: 'Arrange Scene & effects', bo
 
 Native `dialog` role with `aria-modal` (set by `showModal()`), named by the title. A `confirm` is described by its message (`aria-describedby`); one with `danger` (a confirmation that destroys) has the role `alertdialog`.
 
+The title bar (`__title`) and the button row (`__actions`) are `<div>` elements. A `<header>` or a `<footer>` there would be a landmark of the page (banner, content information) inside the dialog. The same holds for the title bar and the button row of every window, sheet, popover and drawer: none is a `header` or a `footer` element.
+
 ### Compatibility
 
 The class names `helios-ui-dialog`, `helios-ui-dialog__title`, `__body`, `__meta` and `__actions` stay on the parts, so a host style sheet written for 0.12 still applies ([14_compatibility.md](14_compatibility.md)).
@@ -427,7 +429,7 @@ A larger popover that belongs to a trigger: the list of workspaces that opens fr
 
 ### Accessibility
 
-Role `dialog` without `aria-modal`, named by its heading; the trigger has `aria-expanded` and `aria-controls`; the close button is named "Close {heading in lower case}" ("Close workspaces").
+Role `dialog` without `aria-modal`, named by its heading; the trigger has `aria-expanded` and `aria-controls`; the close button is named "Close {heading in lower case}" ("Close workspaces"). The header that stays (`__header`) is a `<div>`, not a `<header>`: it is no banner of the page.
 
 ### Checks
 
@@ -460,7 +462,7 @@ A small surface anchored to an element: a colour picker, a palette list, a short
 
 1. **Mounting.** The popover is mounted in the overlay layer of its scope with `overlay.mount(element, { anchor, placement })` and uses the native `popover` attribute, so it is in the top layer and still inherits the scope's tokens ([architecture 9](01_architecture.md#9-overlay-layer)).
 2. **Placement** is computed by `core/overlay.js`: the preferred side, flipped when it does not fit, then clamped to the scope with a margin of 8 pixels. It is recomputed when an ancestor scrolls, when the scope is resized and when the anchor moves.
-3. **The anchor shows the state**: `aria-expanded`, and `aria-controls` with the popover's id.
+3. **The anchor shows the state**: `aria-expanded`, and `aria-controls` with the popover's id. It also says what it opens with `aria-haspopup` (`dialog` for a popover, `menu` for a menu; a subclass answers in `anchorPopup`). An anchor that opens no popup of those kinds has none: a list of links is shown and hidden by its button, which `aria-expanded` and `aria-controls` say (section 7). The word of the popover's class is the popover's to write and to take away, also when a popover that opened from the same anchor before left it; an anchor that says another word (`true`, `listbox`) keeps it.
 4. **Focus** moves into the popover when it opens (the first focusable element) and returns to the anchor when it closes.
 5. **Nesting.** A popover opened from inside another stays open with it; Escape closes the innermost only.
 
@@ -551,7 +553,9 @@ Static helper: `HeliosMenu.open(anchor, items, options)` returns the menu; in a 
 
 ### Accessibility
 
-Role `menu`; items have `menuitem`, `menuitemradio` or `menuitemcheckbox` with `aria-checked`. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. A list of plain links is a `<nav>` with links, not a menu: `HeliosMenu` renders it that way when every item is a link. **Mockup:** the links popover is a `nav` (line 58).
+Role `menu`; items have `menuitem`, `menuitemradio` or `menuitemcheckbox` with `aria-checked`. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. A list of plain links is a navigation with links, not a menu: `HeliosMenu` renders it that way when every item is a link, and its trigger then has no `aria-haspopup`: it is a button that shows and hides the list (`aria-expanded`, `aria-controls`).
+
+**Nothing stands between the menu and its items.** The element that lays the items out (`.helios-menu__list`) has `role="none"` and does not scroll: the menu itself scrolls when its items do not fit. A box that scrolls, takes focus or carries a listener stays in the accessibility tree, and with one between a menu and its items the platform gives the menu as a plain group (macOS: `AXGroup` in place of `AXMenu`). The rule holds for every container with a role (a list box, a radio group, a toolbar): its items are its children in the tree. One case does not meet it yet: a bar whose `overflow` is `scroll` (the tab bar, the navigation rail) scrolls in its track, which so stays in the tree between the bar and its items ([08, section 1](08_bars_and_tools.md#1-heliosbar)); macOS still gives a tab list as a tab group that lists its tabs. **Mockup:** the links popover is a `nav` (line 58).
 
 ### Checks
 

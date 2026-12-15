@@ -59,6 +59,7 @@ A row or column of items that is one stop in the Tab order.
    | `menu` | items that do not fit move into a last item "More", which opens a menu of them ([06, section 7](06_windows_and_overlays.md#7-heliosmenu-and-heliosmenuitem)). **New** | `HeliosToolbar` in a host layout |
    | `none` | items shrink or are clipped by the host | |
 
+   The items stand in a track (`.helios-bar__track`, `role="presentation"`), which is nothing to a reader: the items are the children of the bar in the accessibility tree. With `scroll` the track is the element that scrolls and has `tabindex="-1"`, so that a browser does not make it a tab stop of its own; it then stays in the tree between the bar and its items, as every element that scrolls or takes focus does. With the other values it has no `tabindex` and is not in the tree.
 4. **Groups.** Items carry `data-group`. A bar draws a separator between groups (a 1 pixel line of `--helios-ui-border`, with role `separator`) when it shows more than one.
 5. **Touch.** With a coarse pointer or in the phone layout every item is at least `--helios-ui-touch-target` in both directions.
 6. **Tooltips.** An item without visible text gets its name as a tooltip through the tooltip service, never through the `title` attribute ([06, section 8](06_windows_and_overlays.md#8-heliostooltip)).
@@ -271,7 +272,7 @@ The toolbar over the graph: two arms that meet in a corner at the top right of t
 | Part | Class | Content |
 | --- | --- | --- |
 | edit row | `__row` | a `HeliosToolbar` with `tools="edit select"`, `reverse`, `overflow="wrap"` |
-| corner | `__corner` | the Helios mark; opens the links menu (5.4) |
+| corner | `__corner` | the Helios mark; shows the list of links (5.4) |
 | view column | `__column` | a `HeliosToolbar` with `tools="view"`, `orientation="vertical"`, `overflow="scroll"` |
 | chip | `__chip` | the selection chip (5.5), under the row |
 
@@ -317,7 +318,7 @@ Rules:
 
 ### 5.4 The corner
 
-A button with the Helios mark, in a square of `--helios-ui-tool-corner`. Name "Helios Web menu". It opens a menu of links below itself, aligned to its right edge, 4 pixels down.
+A button with the Helios mark, in a square of `--helios-ui-tool-corner`. Name "Helios Web links" (string `toolbar.corner`). It shows a list of links below itself, aligned to its right edge, 4 pixels down, and hides it again. The list is no menu, and the button does not promise one: it has `aria-expanded`, `aria-controls` while the list is shown, and no `aria-haspopup`; its name has no word "menu". The keys are those of a menu (ArrowDown, ArrowUp, Home, End, Escape), and Tab walks the links.
 
 - **Mockup:** [`canvas-tools.js` 53 to 85](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/canvas-tools.js#L53-L85); styles at `workspace.css` 37, 47 and 58 to 59; `workspace-navigation.mjs` lines 27 to 32.
 - **Current:** the button "Helios links" with a menu of "Go to heliosweb.io" and "Report a problem" ([`Helios.js` 12675 to 12698](https://github.com/filipinascimento/helios-web/blob/489f14a/src/Helios.js#L12675-L12698)); "quick controls expose Helios links menu" (`tests/quick-controls.test.js` line 268).
@@ -332,9 +333,9 @@ A button with the Helios mark, in a square of `--helios-ui-tool-corner`. Name "H
 
 Rules:
 
-1. A menu of links only is a `nav` element named "Helios Web links", with real `a` elements that open in a new tab with `rel="noopener"` ([06, section 7](06_windows_and_overlays.md#7-heliosmenu-and-heliosmenuitem)). The menu is at least 165 pixels wide and each link at least 34 pixels high (the touch target on touch).
+1. A list of links only is a navigation named "Helios Web links" (string `toolbar.links`), with real `a` elements that open in a new tab with `rel="noopener"` ([06, section 7](06_windows_and_overlays.md#7-heliosmenu-and-heliosmenuitem)). The list is at least 165 pixels wide and each link at least 34 pixels high (the touch target on touch).
 2. The mark is drawn as a mask in `currentColor`, so it follows the theme. **Mockup:** `instruments.css` 43. The mark's path data is inlined in the library; it is not fetched from a site.
-3. A host sets the links, adds actions, or removes the corner:
+3. A host sets the links, adds actions, or removes the corner. With an action among the items the popup is a menu, and only then does the button have `aria-haspopup="menu"`:
 
    ```js
    new HeliosUI({ helios, toolbar: { corner: { label: 'Lab menu', icon: 'lab-flask', items: [
@@ -375,7 +376,7 @@ Role `toolbar`, name "Canvas tools". The whole L is one tab stop. ArrowLeft and 
 | bars-canvas-03 | Choosing `3D` switches the view, the button says `3D`, the workspace has a change to keep, the Scene panel's switch is on and its mark shows a change; switching back there returns the button to `2D` and the mark to default. | Port of lines 61 to 100 |
 | bars-canvas-04 | On a phone the dimension button and its two choices are 39 by 39, like the other tools. | Port of lines 108 to 123 |
 | bars-canvas-05 | Two choices made in quick succession end in the second one, with one switch running at a time. | Browser test with a slowed `setMode` |
-| bars-canvas-06 | The corner opens a navigation named "Helios Web links" whose first link goes to `https://heliosweb.io/`; Escape closes it. | Port of `workspace-navigation.mjs` lines 27 to 32 |
+| bars-canvas-06 | The corner is a button named "Helios Web links" with `aria-expanded` and no `aria-haspopup`; it shows a navigation named "Helios Web links" whose first link goes to `https://heliosweb.io/`, and has `aria-controls` with the id of that navigation while it is shown; Escape closes it. A corner with an action among its items has `aria-haspopup="menu"` and opens a menu. | Port of `workspace-navigation.mjs` lines 27 to 32; role queries |
 | bars-canvas-07 | With `corner: false` there is no corner button and the frame of the row and column is continuous. | Screenshot and role query |
 | bars-canvas-08 | Selecting three nodes shows "Inspect 3"; pressing it opens the Inspector tab; clearing the selection hides the chip. | Browser test |
 | bars-canvas-09 | At a canvas width where the row does not fit, it wraps, stays inside the canvas area, and a click in the empty cell under the row reaches the graph. | Port of `tests/quick-controls-layout.spec.js` lines 3 to 77 |

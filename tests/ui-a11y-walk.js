@@ -2,7 +2,8 @@
 // (docs/ui/spec/16_testing.md, section 7).
 //
 // The walk tags every focusable or interactive element under a root, checks in the page what needs no name
-// (tabindex, ARIA references, tabs, focus inside aria-hidden), and then asks Playwright for each accessible
+// (tabindex, ARIA references, tabs, focus inside aria-hidden, a control inside a heading or a button, a group
+// that nothing names), and then asks Playwright for each accessible
 // name (`locator.ariaSnapshot()`, with `toHaveAccessibleName` when the snapshot shows another role). The names
 // are never computed by hand.
 //
@@ -15,9 +16,12 @@ export const SEVERITY = Object.freeze([
   'no accessible name',
   'focusable with no role',
   'dialog with no name',
+  'group with no name',
   'duplicate name in group',
   'positive tabindex',
   'focusable inside aria-hidden',
+  'control inside a heading',
+  'control inside a button',
   'broken reference',
   'tab outside a tablist',
   'tab controls no panel',
@@ -118,6 +122,12 @@ export function tagInPage({ root, where, interactive, boxed, mode }) {
         if (element.tabIndex >= 0 && !element.disabled) findings.push(`${where} | ${text} | focusable inside aria-hidden`);
         continue;
       }
+      // A heading is its text alone, and a button holds no control: a reader gets the names of what stands inside
+      // as the text of the heading, or of the button.
+      if (!dialog) {
+        const holder = element.parentElement?.closest('h1, h2, h3, h4, h5, h6, [role="heading"], button, summary, [role="button"]');
+        if (holder) findings.push(`${where} | ${text} | control inside a ${holder.matches('button, summary, [role="button"]') ? 'button' : 'heading'}`);
+      }
       if (role === 'tab') {
         if (!element.closest('[role="tablist"]')) findings.push(`${where} | ${text} | tab outside a tablist`);
         const controls = element.getAttribute('aria-controls');
@@ -197,6 +207,23 @@ export function tagInPage({ root, where, interactive, boxed, mode }) {
           if (!element.getRootNode().getElementById(id)) findings.push(`${where} | ${label(element)} | broken reference: ${attribute}`);
         }
       }
+    }
+    // A group has a name: the text that heads it (aria-labelledby, or the legend of a fieldset), or a label of its
+    // own. Rows that nothing names are no group.
+    const textOf = (element) => (element.getAttribute('aria-label') ?? '').trim() || element.textContent.trim();
+    const groups = [...top.querySelectorAll('[role="group"], fieldset')];
+    if (top.matches('[role="group"], fieldset')) groups.unshift(top);
+    for (const element of groups) {
+      const role = element.getAttribute('role');
+      if (role != null && role.trim().split(/\s+/)[0] !== 'group') continue;
+      if (element.closest('[inert], [aria-hidden="true"]')) continue;
+      if (!rendered(element) && getComputedStyle(element).display !== 'contents') continue;
+      const labelledby = (element.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/).filter(Boolean);
+      const named = labelledby.some((id) => { const target = element.getRootNode().getElementById(id); return target && textOf(target); })
+        || (element.getAttribute('aria-label') ?? '').trim()
+        || (element.localName === 'fieldset' && [...element.children].some((child) => child.localName === 'legend' && textOf(child)))
+        || (element.getAttribute('title') ?? '').trim();
+      if (!named) findings.push(`${where} | ${label(element)} | group with no name`);
     }
     // Positive tabindex anywhere under the root, rendered or not.
     for (const element of top.querySelectorAll('[tabindex]')) {

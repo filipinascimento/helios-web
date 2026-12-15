@@ -26,6 +26,12 @@ const toKebab = (text) => String(text ?? '').trim().toLowerCase().replace(/[^a-z
  * A titled set of settings rows. With `toggle-key` its first row is a switch
  * that enables the rest; with `section` it can open as a panel of its own.
  *
+ * With a heading it is a group (`role="group"`) named by it. The heading is
+ * an `<h3>` that holds the title and nothing else: the mark and the button
+ * that opens the group as a panel stand beside it in the heading bar. Without
+ * a heading it is a group only when it is given a name (`label`, the
+ * attribute `aria-label`): rows that nothing names have no role.
+ *
  * @public
  * @fires helios-section-detach - `{ section }` when the detach button is pressed
  * @example
@@ -41,6 +47,8 @@ export class HeliosSettingGroup extends HeliosElement {
   static properties = {
     /** The title. Empty draws no heading bar. */
     heading: { type: String, default: '' },
+    /** The name of a group without a heading, for a reader: it is not drawn. A heading names the group before it. */
+    label: { type: String, attribute: 'aria-label', default: '' },
     /** The group's id within its tab. Default: `section`, else the heading in kebab case. */
     groupId: { type: String, attribute: 'group-id', default: '' },
     /** A section id of the view. When set, the group can open as its own panel and shows the detach button. */
@@ -72,10 +80,11 @@ export class HeliosSettingGroup extends HeliosElement {
 
   render() {
     const own = [...this.childNodes];
-    this.setAttribute('role', 'group');
-    this.#title = this.el('span', { class: 'helios-setting-group__title', id: this.uid('heading') });
+    // The heading is the title alone. What can be pressed in the bar stands beside it: inside it, a reader would
+    // get the names of the buttons as the text of the heading.
+    this.#title = this.el('h3', { class: 'helios-setting-group__title', id: this.uid('heading') });
     this.#mark = this.el(HeliosSettingMark, { keys: [] });
-    this.#heading = this.el('h3', { class: 'helios-setting-group__heading' });
+    this.#heading = this.el('div', { class: 'helios-setting-group__heading' });
     this.#body = this.el('div', { class: 'helios-setting-group__body', id: this.uid('body') });
     this.renderHeading(this.#heading, this.#title, this.#mark);
     this.append(this.#heading, this.#body);
@@ -112,8 +121,11 @@ export class HeliosSettingGroup extends HeliosElement {
     if (this.#title.textContent !== heading) this.#title.textContent = heading;
     this.#heading.hidden = !bar;
     this.toggleAttribute('data-heading', bar);
+    // A group has a name: its heading, or the label it was given. Rows that nothing names are no group.
     if (heading) this.setAttribute('aria-labelledby', this.#title.id);
     else this.removeAttribute('aria-labelledby');
+    if (heading || this.label) this.setAttribute('role', 'group');
+    else this.removeAttribute('role');
     const id = this.resolvedGroupId;
     if (id) this.setAttribute('data-group', id);
     else this.removeAttribute('data-group');
@@ -131,13 +143,13 @@ export class HeliosSettingGroup extends HeliosElement {
     return this.#body;
   }
 
-  /** The heading bar. @returns {HTMLElement} */
+  /** The heading bar: the row that holds the heading (an `<h3>` with the title), the mark and the detach button. @returns {HTMLElement} */
   get headingElement() {
     this.prepare();
     return this.#heading;
   }
 
-  /** The scope mark in the heading. @returns {HeliosSettingMark} */
+  /** The scope mark in the heading bar, beside the heading. @returns {HeliosSettingMark} */
   get markElement() {
     this.prepare();
     return this.#mark;
@@ -157,10 +169,11 @@ export class HeliosSettingGroup extends HeliosElement {
   /**
    * Fills the heading bar. The default places the title, then the mark; the
    * detach button follows at the end. Override to add a count, a help link or
-   * a preset menu.
+   * a preset menu: beside the title, not inside it, so that the heading reads
+   * as its title alone.
    * @protected
-   * @param {HTMLElement} heading - The `<h3>`.
-   * @param {HTMLElement} title - The element that holds the heading text and names the group.
+   * @param {HTMLElement} heading - The heading bar, a `<div>`.
+   * @param {HTMLElement} title - The `<h3>` that holds the heading text and names the group.
    * @param {HeliosSettingMark} mark - The group's mark.
    */
   renderHeading(heading, title, mark) {

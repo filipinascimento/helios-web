@@ -27,6 +27,24 @@ const DEFAULTS = Object.freeze({ label: '', icon: '', hint: '', checked: false, 
  */
 
 /**
+ * Whether a menu of these items is a list of links: every item that can be
+ * chosen is a link. Such a menu is a navigation, and what opens it is a
+ * button that shows and hides it, not the button of a menu.
+ * @param {Array<{ type?: string, href?: string } | null | undefined>} items - `MenuItemSpec`s, or item elements.
+ * @returns {boolean}
+ */
+export function isLinkList(items) {
+  let links = 0;
+  for (const item of items ?? []) {
+    const type = item?.type ?? (item?.href ? 'link' : 'item');
+    if (type === 'separator' || type === 'heading') continue;
+    if (type !== 'link') return false;
+    links += 1;
+  }
+  return links > 0;
+}
+
+/**
  * A list of commands and choices that opens from a button. It is a popover:
  * it is placed against its anchor, a press outside and Escape close it, and
  * focus returns to the anchor.
@@ -40,7 +58,9 @@ const DEFAULTS = Object.freeze({ label: '', icon: '', hint: '', checked: false, 
  * whether it can run now.
  *
  * A menu whose items are all links is a list of links: it has the role
- * `navigation`, and the links keep their place in the tab order.
+ * `navigation`, the links keep their place in the tab order, and its anchor
+ * has no `aria-haspopup`: it shows and hides the list (`aria-expanded`,
+ * `aria-controls`).
  *
  * @public
  * @fires helios-select - `{ id, item, checked }` on the menu that was opened first, after an item was chosen: `item` is its `MenuItemSpec` (or the element, for an item written in the page)
@@ -101,13 +121,17 @@ export class HeliosMenu extends HeliosPopover {
   }
 
   #list = null;
+  #navigation = null;         // whether the menu is a list of links (the role `navigation`); `null` until the items are built
   #parentMenu = null;
   #submenu = null;
   #stopCommands = null;
   #commandsOf = null;
 
   renderBody() {
-    this.#list = this.el('div', { class: 'helios-menu__list' });
+    // The list lays the items out and is nothing to a reader: the items are the children of the menu. It carries
+    // listeners, which would keep it in the accessibility tree, and the platform then gives a menu whose children
+    // are no items as a plain group. For the same reason it does not scroll: the menu does (HeliosMenu.styles.js).
+    this.#list = this.el('div', { class: 'helios-menu__list', role: 'none' });
     return this.#list;
   }
 
@@ -148,6 +172,13 @@ export class HeliosMenu extends HeliosPopover {
 
   applyHeading() {
     this.#name();
+  }
+
+  // The button of a menu says "menu"; the button of a list of links only shows and hides it. Which of the two this
+  // is follows the role, once the items are built; before that, the items it was given.
+  get anchorPopup() {
+    const links = this.#navigation ?? isLinkList(this.items);
+    return links ? '' : this.constructor.popupKind;
   }
 
   /** The item elements, in order. @returns {HeliosMenuItem[]} */
@@ -210,9 +241,8 @@ export class HeliosMenu extends HeliosPopover {
       for (const extra of existing.slice(specs.length)) extra.remove();
     }
     const items = this.itemElements;
-    const actionable = items.filter((item) => item.type !== 'separator' && item.type !== 'heading');
     // A list of links is navigation, not a menu.
-    const links = actionable.length > 0 && actionable.every((item) => item.type === 'link');
+    const links = isLinkList(items);
     const compact = this.orientation === 'horizontal';
     for (const item of items) {
       item.plain = links;
@@ -223,6 +253,8 @@ export class HeliosMenu extends HeliosPopover {
     if (!role || role === 'navigation' || role === this.constructor.role) this.setAttribute('role', links ? 'navigation' : this.constructor.role);
     if (compact && !links) this.setAttribute('aria-orientation', 'horizontal');
     else this.removeAttribute('aria-orientation');
+    this.#navigation = this.getAttribute('role') === 'navigation';
+    this.announceToAnchor();
     this.#name();
   }
 

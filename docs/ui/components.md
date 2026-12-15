@@ -95,7 +95,7 @@ The palette picker offers the palettes of `registry.palettes`. A host that makes
 | --- | --- | --- | --- |
 | `<helios-setting>` | `HeliosSetting` | One setting as a row: label, control and mark from the entry of its key. | `key`, `control`, `when`, `props`, `label`, `hint`, `layout` |
 | `<helios-setting-row>` | `HeliosSettingRow` | A label beside any control. | `label`, `hint`, `layout` (`columns`, `spread`, `stacked`, `bare`) |
-| `<helios-setting-group>` | `HeliosSettingGroup` | Rows under a heading; a section; a switch in the heading. | `heading`, `groupId`, `section`, `toggleKey`, `headingHidden`; `helios-section-detach` |
+| `<helios-setting-group>` | `HeliosSettingGroup` | Rows under a heading; a section; a switch in the heading. | `heading`, `label`, `groupId`, `section`, `toggleKey`, `headingHidden`; `helios-section-detach` |
 | `<helios-setting-mark>` | `HeliosSettingMark` | The dot that shows a changed setting; a press opens a menu that resets it. | `key`, `scope`, `keys`, `name`, `restore()`; `helios-before-reset`, `helios-reset` |
 | `<helios-disclosure>` | `HeliosDisclosure` | A line that opens to show less-used settings. | `heading`, `open`, `name`; `helios-toggle` |
 | `<helios-setting-note>` | `HeliosSettingNote` | A line of muted text. | `text` |

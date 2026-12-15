@@ -2045,7 +2045,7 @@ declare namespace __core_strings_en {
         'toolbar.canvas': "Canvas tools";
         'toolbar.canvas.row': "Selection and editing";
         'toolbar.canvas.column': "View";
-        'toolbar.corner': "Helios Web menu";
+        'toolbar.corner': "Helios Web links";
         'toolbar.links': "Helios Web links";
         'links.website': "Helios Web website";
         'links.app': "Open the app";
@@ -5350,6 +5350,12 @@ declare namespace __components_settings_HeliosSettingGroup {
      * A titled set of settings rows. With `toggle-key` its first row is a switch
      * that enables the rest; with `section` it can open as a panel of its own.
      *
+     * With a heading it is a group (`role="group"`) named by it. The heading is
+     * an `<h3>` that holds the title and nothing else: the mark and the button
+     * that opens the group as a panel stand beside it in the heading bar. Without
+     * a heading it is a group only when it is given a name (`label`, the
+     * attribute `aria-label`): rows that nothing names have no role.
+     *
      * @public
      * @fires helios-section-detach - `{ section }` when the detach button is pressed
      * @example
@@ -5363,6 +5369,8 @@ declare namespace __components_settings_HeliosSettingGroup {
         static properties: __core_properties.PropertyDeclarations;
         /** The title. Empty draws no heading bar. */
         heading: string;
+        /** The name of a group without a heading, for a reader: it is not drawn. A heading names the group before it. */
+        label: string;
         /** The group's id within its tab. Default: `section`, else the heading in kebab case. */
         groupId: string;
         /** A section id of the view. When set, the group can open as its own panel and shows the detach button. */
@@ -5379,9 +5387,9 @@ declare namespace __components_settings_HeliosSettingGroup {
         update(changed: any): void;
         /** The body: where the group's rows go. @returns {HTMLElement} */
         get contentRoot(): HTMLElement;
-        /** The heading bar. @returns {HTMLElement} */
+        /** The heading bar: the row that holds the heading (an `<h3>` with the title), the mark and the detach button. @returns {HTMLElement} */
         get headingElement(): HTMLElement;
-        /** The scope mark in the heading. @returns {HeliosSettingMark} */
+        /** The scope mark in the heading bar, beside the heading. @returns {HeliosSettingMark} */
         get markElement(): HeliosSettingMark;
         /** The group's id within its tab: `groupId`, else `section`, else the heading in kebab case. @returns {string} */
         get resolvedGroupId(): string;
@@ -5390,10 +5398,11 @@ declare namespace __components_settings_HeliosSettingGroup {
         /**
          * Fills the heading bar. The default places the title, then the mark; the
          * detach button follows at the end. Override to add a count, a help link or
-         * a preset menu.
+         * a preset menu: beside the title, not inside it, so that the heading reads
+         * as its title alone.
          * @protected
-         * @param {HTMLElement} heading - The `<h3>`.
-         * @param {HTMLElement} title - The element that holds the heading text and names the group.
+         * @param {HTMLElement} heading - The heading bar, a `<div>`.
+         * @param {HTMLElement} title - The `<h3>` that holds the heading text and names the group.
          * @param {HeliosSettingMark} mark - The group's mark.
          */
         protected renderHeading(heading: HTMLElement, title: HTMLElement, mark: HeliosSettingMark): void;
@@ -5419,9 +5428,14 @@ declare namespace __components_settings_HeliosDisclosure {
     /** The settings key under which named disclosures remember whether they are open. */
     export const DISCLOSURES_KEY: "ui.disclosures";
     /**
-     * A line that opens to show less-used settings, one level below a group. It
-     * is built on a native `<details>` element, so the browser's find-in-page
-     * opens it.
+     * A line that opens to show less-used settings, one level below a group. Its
+     * content stands in a native `<details>` element, so the browser's
+     * find-in-page opens it.
+     *
+     * The line is a button that says whether the content is shown
+     * (`aria-expanded`, `aria-controls`), and the mark stands beside it: a
+     * `<summary>` is itself a button, and a mark inside it would be a button in a
+     * button. The `<summary>` of the `<details>` is therefore not shown.
      *
      * @public
      * @fires helios-toggle - `{ open }` after it opened or closed
@@ -5443,7 +5457,7 @@ declare namespace __components_settings_HeliosDisclosure {
          * entry `ui.disclosures`, the open state is remembered there.
          */
         name: string;
-        /** The keys or prefixes the summary's mark covers. Default: the keys of the settings inside. */
+        /** The keys or prefixes the line's mark covers. Default: the keys of the settings inside. */
         keys: unknown[] | null;
         contextChanged(key: any): void;
         update(changed: any): void;
@@ -5455,18 +5469,22 @@ declare namespace __components_settings_HeliosDisclosure {
         get isOpen(): boolean;
         /** The content: where the rows go. @returns {HTMLElement} */
         get contentRoot(): HTMLElement;
-        /** The line that opens and closes the disclosure. @returns {HTMLElement} */
-        get summaryElement(): HTMLElement;
-        /** The mark in the summary. @returns {HeliosSettingMark} */
+        /** The button of the line: it opens and closes the disclosure, and says which with `aria-expanded`. @returns {HTMLButtonElement} */
+        get summaryElement(): HTMLButtonElement;
+        /** The line: the row that holds the button and, after it, the mark. A press anywhere on it opens and closes. @returns {HTMLElement} */
+        get lineElement(): HTMLElement;
+        /** The mark of the line, beside its button. @returns {HeliosSettingMark} */
         get markElement(): HeliosSettingMark;
         /**
-         * Fills the summary. The default places the box, the title and the mark.
+         * Fills the button of the line. The default places the box and the title.
+         * What it holds is the name of the button: text and pictures, and nothing
+         * that can be pressed. The mark is not placed here: it follows the button
+         * in the line.
          * @protected
-         * @param {HTMLElement} summary
+         * @param {HTMLButtonElement} summary - The button of the line.
          * @param {HTMLElement} title - The element that holds the heading text.
-         * @param {HeliosSettingMark} mark
          */
-        protected renderSummary(summary: HTMLElement, title: HTMLElement, mark: HeliosSettingMark): void;
+        protected renderSummary(summary: HTMLButtonElement, title: HTMLElement): void;
         #private;
     }
     import HeliosElement = __core_HeliosElement.HeliosElement;
@@ -5995,7 +6013,7 @@ declare namespace __components_surfaces_HeliosSurface {
      * @example
      * class LabCard extends HeliosSurface {
      *   static tag = 'lab-card';
-     *   renderHeader() { return this.el('header', { class: 'lab-card__header' }); }
+     *   renderHeader() { return this.el('div', { class: 'lab-card__header' }); }
      * }
      */
     export class HeliosSurface extends HeliosElement {
@@ -9402,12 +9420,13 @@ declare namespace __components_bars_HeliosToolbar {
 
 declare namespace __components_bars_HeliosCanvasToolbar {
     /**
-     * The corner of the canvas toolbar: a button that opens a menu.
+     * The corner of the canvas toolbar: a button that shows and hides a list of
+     * links. With an action among its items it is the button of a menu.
      * @typedef {object} CanvasToolbarCorner
-     * @property {string} [label] - The name of the button. Default: "Helios Web menu".
+     * @property {string} [label] - The name of the button. Default: "Helios Web links".
      * @property {string} [icon] - An icon name. Default: `'helios'`, the Helios mark.
-     * @property {string} [menuLabel] - The name of the menu. Default: "Helios Web links" for the default links, else the name of the button.
-     * @property {import('../windows/HeliosMenu.js').MenuItemSpec[]} [items] - What the menu holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
+     * @property {string} [menuLabel] - The name of the list. Default: "Helios Web links" for the default links, else the name of the button.
+     * @property {import('../windows/HeliosMenu.js').MenuItemSpec[]} [items] - What the list holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
      */
     /**
      * The links of the corner of the canvas toolbar unless a host gives its own:
@@ -9434,7 +9453,7 @@ declare namespace __components_bars_HeliosCanvasToolbar {
      * The toolbar over the graph: a row of tools and a column of tools that meet
      * in a corner at the top right of the canvas area. The row holds the edit
      * and select tools, the column the view tools, the corner a button that
-     * opens a menu of links; under the row a chip says how much is selected and
+     * shows a list of links; under the row a chip says how much is selected and
      * opens the Inspector.
      *
      * The tools are those of the registry: registering a tool in a group the
@@ -9457,7 +9476,7 @@ declare namespace __components_bars_HeliosCanvasToolbar {
      * </helios-scope>
      * @example
      * const toolbar = document.createElement('helios-canvas-toolbar');
-     * toolbar.corner = { label: 'Lab menu', icon: 'lab-flask', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }] };
+     * toolbar.corner = { label: 'Lab links', icon: 'lab-flask', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }] };
      * toolbar.columnTools = ['view', 'lab'];
      */
     export class HeliosCanvasToolbar extends HeliosBar {
@@ -9527,11 +9546,12 @@ declare namespace __components_bars_HeliosCanvasToolbar {
         #private;
     }
     /**
-     * The corner of the canvas toolbar: a button that opens a menu.
+     * The corner of the canvas toolbar: a button that shows and hides a list of
+     * links. With an action among its items it is the button of a menu.
      */
     export type CanvasToolbarCorner = {
         /**
-         * - The name of the button. Default: "Helios Web menu".
+         * - The name of the button. Default: "Helios Web links".
          */
         label?: string | undefined;
         /**
@@ -9539,11 +9559,11 @@ declare namespace __components_bars_HeliosCanvasToolbar {
          */
         icon?: string | undefined;
         /**
-         * - The name of the menu. Default: "Helios Web links" for the default links, else the name of the button.
+         * - The name of the list. Default: "Helios Web links" for the default links, else the name of the button.
          */
         menuLabel?: string | undefined;
         /**
-         * - What the menu holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
+         * - What the list holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
          */
         items?: __components_windows_HeliosMenu.MenuItemSpec[] | undefined;
     };
@@ -14769,6 +14789,24 @@ declare namespace __components_windows_HeliosPopover {
         protected static role: string;
         /** What the anchor announces with `aria-haspopup`. @protected */
         protected static popupKind: string;
+        /**
+         * What the anchor announces with `aria-haspopup` now: the `popupKind` of
+         * the class. A subclass whose kind follows what it holds answers here, and
+         * calls `announceToAnchor()` when the answer changes. Empty: the anchor
+         * announces no popup. It is then a button that shows and hides what it
+         * controls, which `aria-expanded` and `aria-controls` say.
+         * @protected
+         * @returns {string}
+         */
+        protected get anchorPopup(): string;
+        /**
+         * Writes on the anchor what it opens (`anchorPopup`). The word of the
+         * class (`popupKind`) and what this popover wrote are a popover's to
+         * change: a menu that opened from the anchor before may have left the
+         * word. An anchor that says another word keeps it.
+         * @protected
+         */
+        protected announceToAnchor(): void;
         renderBody(): any;
         applyHeading(heading: any): void;
         /** The anchor as an element: the one given, or the one with the given id in the same document or shadow tree. @returns {Element | null} */
@@ -14827,6 +14865,17 @@ declare namespace __components_windows_HeliosMenu {
      * @property {MenuItemSpec[]} [items] - A submenu.
      */
     /**
+     * Whether a menu of these items is a list of links: every item that can be
+     * chosen is a link. Such a menu is a navigation, and what opens it is a
+     * button that shows and hides it, not the button of a menu.
+     * @param {Array<{ type?: string, href?: string } | null | undefined>} items - `MenuItemSpec`s, or item elements.
+     * @returns {boolean}
+     */
+    export function isLinkList(items: Array<{
+        type?: string;
+        href?: string;
+    } | null | undefined>): boolean;
+    /**
      * A list of commands and choices that opens from a button. It is a popover:
      * it is placed against its anchor, a press outside and Escape close it, and
      * focus returns to the anchor.
@@ -14840,7 +14889,9 @@ declare namespace __components_windows_HeliosMenu {
      * whether it can run now.
      *
      * A menu whose items are all links is a list of links: it has the role
-     * `navigation`, and the links keep their place in the tab order.
+     * `navigation`, the links keep their place in the tab order, and its anchor
+     * has no `aria-haspopup`: it shows and hides the list (`aria-expanded`,
+     * `aria-controls`).
      *
      * @public
      * @fires helios-select - `{ id, item, checked }` on the menu that was opened first, after an item was chosen: `item` is its `MenuItemSpec` (or the element, for an item written in the page)
@@ -14883,6 +14934,7 @@ declare namespace __components_windows_HeliosMenu {
         renderBody(): null;
         contextChanged(key: any): void;
         applyHeading(): void;
+        get anchorPopup(): any;
         /** The item elements, in order. @returns {HeliosMenuItem[]} */
         get itemElements(): HeliosMenuItem[];
         /** The menu this one was opened from, as a submenu; `null` for a menu of its own. @returns {HeliosMenu | null} */

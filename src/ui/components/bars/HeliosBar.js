@@ -83,8 +83,8 @@ export class HeliosBar extends HeliosElement {
   render() {
     const own = [...this.childNodes];
     this.classList.add('helios-bar');
-    // Not a tab stop of its own when it scrolls (Firefox, and Chromium when its items are all -1): the items are.
-    this.#track = this.el('div', { class: 'helios-bar__track', role: 'presentation', attrs: { tabindex: '-1' } });
+    // The track lays the items out and is nothing to a reader: the items are the children of the bar.
+    this.#track = this.el('div', { class: 'helios-bar__track', role: 'presentation' });
     this.append(this.#track);
     if (own.length) this.#track.append(...own);
     const items = this.renderItems();
@@ -137,6 +137,11 @@ export class HeliosBar extends HeliosElement {
     else this.removeAttribute('aria-label');
     this.#track.setAttribute('data-orientation', this.orientation);
     this.#track.setAttribute('data-overflow', this.overflow);
+    // A track that scrolls is not a tab stop of its own (Firefox, and Chromium when its items are all -1): the
+    // items are. Only such a track takes the attribute: an element that can take focus stays in the accessibility
+    // tree, between the bar and its items.
+    if (this.overflow === 'scroll') this.#track.setAttribute('tabindex', '-1');
+    else this.#track.removeAttribute('tabindex');
     if (changed.has('orientation') && changed.get('orientation') !== undefined) this.#startRoving();
     if (changed.has('overflow') || changed.has('orientation')) {
       this.#syncHints();

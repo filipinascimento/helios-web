@@ -684,7 +684,9 @@ test.describe('settings: group', () => {
     const measures = await page.evaluate(() => {
       const group = window.__ui.element;
       const heading = group.querySelector('.helios-setting-group__heading');
+      const title = heading.querySelector('.helios-setting-group__title');
       const style = getComputedStyle(heading);
+      const own = getComputedStyle(title);
       return {
         tag: heading.tagName,
         height: heading.getBoundingClientRect().height,
@@ -692,11 +694,73 @@ test.describe('settings: group', () => {
         font: style.fontSize,
         weight: style.fontWeight,
         padding: getComputedStyle(group).padding,
+        // The heading itself: an h3 with the text of the bar, and the title alone in it.
+        title: [title.tagName, title.textContent, title.childElementCount, own.fontSize, own.fontWeight, own.letterSpacing === style.letterSpacing, own.margin],
+        role: [group.getAttribute('role'), group.getAttribute('aria-labelledby') === title.id],
       };
     });
-    expect(measures).toEqual({ tag: 'H3', height: 25, width: 295, font: '12px', weight: '670', padding: '8px 1px' });
+    expect(measures).toEqual({
+      tag: 'DIV', height: 25, width: 295, font: '12px', weight: '670', padding: '8px 1px',
+      title: ['H3', 'Shading', 0, '12px', '670', true, '0px'],
+      role: ['group', true],
+    });
     await expect(page.getByRole('group', { name: 'Shading' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Shading', level: 3 })).toBeVisible();
+
+    // The mark and the button that opens the group as a panel stand beside the heading, not in it: the heading
+    // reads "Shading" whatever the bar holds.
+    const beside = await page.evaluate(async () => {
+      const { lib, scope, settings } = window.__ui;
+      const group = lib.createElement(document, lib.HeliosSettingGroup, { heading: 'Lighting', section: 'lighting' },
+        [lib.createElement(document, lib.HeliosSetting, { key: 'demo.shading.diffuse' })]);
+      scope.append(group);
+      settings.set('demo.shading.diffuse', 1.4);
+      await group.updateComplete;
+      await group.markElement.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const title = group.querySelector('.helios-setting-group__title');
+      const mark = group.markElement;
+      const detach = group.querySelector('.helios-setting-group__detach');
+      return {
+        heading: [title.tagName, title.textContent, title.querySelectorAll('*').length],
+        parents: [mark.parentElement === group.headingElement, detach.parentElement === group.headingElement, title.parentElement === group.headingElement],
+        order: [...group.headingElement.children].map((child) => child.className.split(' ')[0]),
+        mark: [mark.getAttribute('role'), mark.getAttribute('aria-label'), mark.closest('h1, h2, h3, h4, h5, h6, [role="heading"]')],
+      };
+    });
+    expect(beside).toEqual({
+      heading: ['H3', 'Lighting', 0],
+      parents: [true, true, true],
+      order: ['helios-setting-group__title', 'helios-setting-mark', 'helios-setting-group__detach'],
+      mark: ['button', 'Lighting: changed from the defaults', null],
+    });
+    await expect(page.getByRole('heading', { name: 'Lighting', exact: true, level: 3 })).toBeVisible();
+
+    // A group has a name: without a heading nothing names the rows, and the element is no group. The role comes
+    // and goes with the heading.
+    await openGallery(page, { component: 'setting-group', state: 'untitled' });
+    const untitled = page.locator('.helios-setting-group');
+    expect(await untitled.evaluate((group) => [group.getAttribute('role'), group.getAttribute('aria-labelledby')])).toEqual([null, null]);
+    await expect(page.getByRole('group')).toHaveCount(0);
+    expect(await untitled.evaluate(async (group) => {
+      group.heading = 'Quality';
+      await group.updateComplete;
+      const named = [group.getAttribute('role'), group.getAttribute('aria-labelledby') === group.querySelector('.helios-setting-group__title').id];
+      group.heading = '';
+      await group.updateComplete;
+      const plain = [group.getAttribute('role'), group.getAttribute('aria-labelledby')];
+      // A name that is not drawn makes it a group too: the attribute, or the property.
+      group.setAttribute('aria-label', 'Rendering');
+      await group.updateComplete;
+      const labelled = [group.getAttribute('role'), group.label];
+      group.removeAttribute('aria-label');
+      await group.updateComplete;
+      const bare = [group.getAttribute('role'), group.label];
+      group.label = 'Quality';
+      await group.updateComplete;
+      return [named, plain, labelled, bare, [group.getAttribute('role'), group.getAttribute('aria-label')]];
+    })).toEqual([['group', true], [null, null], ['group', 'Rendering'], [null, ''], ['group', 'Quality']]);
+    await expect(page.getByRole('group', { name: 'Quality' })).toBeVisible();
   });
 
   test('settings-group-02: the switch of a group hides the body, says Off, and controls the body', async ({ page }) => {
@@ -830,10 +894,14 @@ test.describe('settings: disclosure', () => {
   test('settings-disclosure-02: opening does not move the summary, and the content starts 8 pixels further in', async ({ page }) => {
     await openGallery(page, { component: 'disclosure', state: 'closed' });
     const left = (selector) => page.evaluate((selector) => window.__ui.element.querySelector(selector).getBoundingClientRect().left, selector);
-    const closed = await left('.helios-disclosure__summary');
+    // The line is what a `<summary>` was: the row with the box, the title and the mark. Its button starts 2 pixels in.
+    const closed = await left('.helios-disclosure__line');
+    const button = await left('.helios-disclosure__summary');
+    expect(button).toBe(closed + 2);
     await page.locator('.helios-disclosure__summary').click();
     await expect(page.locator('.helios-disclosure__content')).toBeVisible();
-    expect(await left('.helios-disclosure__summary')).toBe(closed);
+    expect(await left('.helios-disclosure__line')).toBe(closed);
+    expect(await left('.helios-disclosure__summary')).toBe(button);
     expect(await left('.helios-disclosure__content')).toBe(closed + 8);
     // `isOpen` says at once what is shown; `open` follows when the browser reports the press (its `toggle` event),
     // which Chrome 158 delivers later than Chromium 149 did.
@@ -844,10 +912,22 @@ test.describe('settings: disclosure', () => {
 
   test('settings-disclosure-03: a closed disclosure with a changed setting inside shows a mark that restores it', async ({ page }) => {
     await openGallery(page, { component: 'disclosure', state: 'changed' });
-    const mark = page.locator('.helios-disclosure__summary .helios-setting-mark');
+    const mark = page.locator('.helios-disclosure__line > .helios-setting-mark');
     await expect(page.locator('.helios-disclosure__content')).toBeHidden();
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAccessibleName('Material & targets: changed from the defaults');
+    // The mark is a sibling of the line's button, not inside it: the button is named by its title alone, says that
+    // the content is hidden and names it; no button stands in a button.
+    const button = page.locator('.helios-disclosure__summary');
+    await expect(button).toHaveAccessibleName('Material & targets');
+    expect(await button.evaluate((node) => [node.localName, node.getAttribute('aria-expanded'), node.getAttribute('aria-controls') === node.closest('.helios-disclosure').querySelector('.helios-disclosure__content').id,
+      node.querySelectorAll('button, [role="button"], [tabindex]').length, node.nextElementSibling.localName])).toEqual(['button', 'false', true, 0, 'helios-setting-mark']);
+    // The native summary of the details is not shown: the line stands for it.
+    expect(await page.evaluate(() => [...window.__ui.element.querySelectorAll('summary')].map((summary) => [summary.hidden, summary.getClientRects().length, summary.textContent]))).toEqual([[true, 0, '']]);
+    // Tab leads from the button to the mark.
+    await button.focus();
+    await page.keyboard.press('Tab');
+    await expect(mark).toBeFocused();
     await resetByMark(mark);
     expect(await store(page, 'demo.material.rim')).toBe(0.1);
     await expect(mark).toBeHidden();
@@ -887,20 +967,42 @@ test.describe('settings: disclosure', () => {
       window.__ui.scope.addEventListener('helios-toggle', (event) => window.toggles.push(event.detail.open));
     });
     const toggles = () => page.evaluate(() => window.toggles);
-    await page.locator('.helios-disclosure__summary').focus();
+    const button = page.locator('.helios-disclosure__summary');
+    await button.focus();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Enter');
     await expect(page.locator('.helios-disclosure__content')).toBeVisible();
+    // The button says at once that the content is shown.
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
     // The browser reports a toggle in a task of its own, and merges toggles that come faster.
     await expect.poll(toggles).toEqual([true]);
     await page.keyboard.press('Space');
     await expect(page.locator('.helios-disclosure__content')).toBeHidden();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect.poll(toggles).toEqual([true, false]);
+    // A press on the line beside the title is a press on the button, as it was on the row of a summary; the ring of
+    // the button is drawn around the line.
+    const ring = await page.evaluate(() => {
+      const line = window.__ui.element.lineElement;
+      const style = getComputedStyle(line);
+      return [document.activeElement === window.__ui.element.summaryElement, style.outlineStyle, style.outlineWidth, getComputedStyle(document.activeElement).outlineStyle];
+    });
+    expect(ring).toEqual([true, 'solid', '2px', 'none']);
+    const line = await page.locator('.helios-disclosure__line').boundingBox();
+    await page.mouse.click(line.x + line.width - 12, line.y + line.height / 2);
+    await expect(page.locator('.helios-disclosure__content')).toBeVisible();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(toggles).toEqual([true, false, true]);
+    await page.mouse.click(line.x + line.width - 12, line.y + line.height / 2);
+    await expect(page.locator('.helios-disclosure__content')).toBeHidden();
+    await expect.poll(toggles).toEqual([true, false, true, false]);
     await page.evaluate(async () => {
       window.__ui.element.open = true;
       await window.__ui.element.updateComplete;
     });
     await expect(page.locator('.helios-disclosure__content')).toBeVisible();
-    await expect.poll(toggles).toEqual([true, false, true]);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(toggles).toEqual([true, false, true, false, true]);
   });
 
   test('an update between a press and the browser\'s report of it does not undo the press; isOpen says what is shown', async ({ page }) => {

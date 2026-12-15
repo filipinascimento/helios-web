@@ -83,7 +83,7 @@ test('quick tool rows wrap inside the canvas and leave the empty corner availabl
   }
 
   // The links open under the corner, inside the page.
-  const logo = controls.getByRole('button', { name: 'Helios Web menu' });
+  const logo = controls.getByRole('button', { name: 'Helios Web links' });
   await logo.click();
   const menu = await page.getByRole('navigation', { name: 'Helios Web links' }).boundingBox();
   const anchor = await logo.boundingBox();

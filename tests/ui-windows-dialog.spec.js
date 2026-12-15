@@ -171,7 +171,9 @@ test.describe('windows: dialog', () => {
         radius: style.borderRadius,
         centred: Math.abs((rect.left + rect.right) / 2 - window.innerWidth / 2) < 1 && Math.abs((rect.top + rect.bottom) / 2 - window.innerHeight / 2) < 1,
         heading: heading.fontSize,
-        classes: [node.className, node.querySelector('header').className, node.querySelector('footer').className],
+        classes: [node.className, node.querySelector('.helios-dialog__title').className, node.querySelector('.helios-dialog__actions').className],
+        // The title bar and the button row are no landmarks of a page: neither a header nor a footer element.
+        bars: [node.querySelector('.helios-dialog__title').localName, node.querySelector('.helios-dialog__actions').localName, node.querySelectorAll('header, footer').length],
         inLayer: node.parentElement.parentElement.className,
         backdrop: getComputedStyle(node, '::backdrop').backgroundColor,
       };
@@ -184,6 +186,7 @@ test.describe('windows: dialog', () => {
       centred: true,
       heading: '17px',
       classes: ['helios-dialog__box helios-ui-dialog helios-surface', 'helios-dialog__title helios-ui-dialog__title', 'helios-dialog__actions helios-ui-dialog__actions'],
+      bars: ['div', 'div', 0],
       inLayer: 'helios-overlay-layer',
       backdrop: 'rgba(13, 18, 23, 0.56)',
     });

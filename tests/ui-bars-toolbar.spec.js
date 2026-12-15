@@ -529,5 +529,25 @@ test.describe('the toolbar and its tools', () => {
     await frames(page, 3);
     expect(await page.evaluate(() => window.__t.calls.splice(0))).toEqual(['Pointer']);
     expect(await page.evaluate(() => window.__narrow.toolElement('lab.5').getAttribute('aria-pressed'))).toBe('true');
+
+    // The track lays the items out and is nothing to a reader. It takes focus (and so stands in the accessibility
+    // tree, between the bar and its items) only while it is the element that scrolls: a browser would make that a
+    // tab stop of its own.
+    expect(await page.evaluate(async () => {
+      const says = (bar) => { const track = bar.querySelector('.helios-bar__track'); return [bar.overflow, track.getAttribute('role'), track.getAttribute('tabindex')]; };
+      const out = { plain: says(window.__plain), menu: says(window.__narrow) };
+      window.__plain.overflow = 'scroll';
+      await window.__plain.updateComplete;
+      out.scroll = says(window.__plain);
+      window.__plain.overflow = 'none';
+      await window.__plain.updateComplete;
+      out.none = says(window.__plain);
+      return out;
+    })).toEqual({
+      plain: ['wrap', 'presentation', null],
+      menu: ['menu', 'presentation', null],
+      scroll: ['scroll', 'presentation', '-1'],
+      none: ['none', 'presentation', null],
+    });
   });
 });

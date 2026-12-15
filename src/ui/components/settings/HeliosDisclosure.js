@@ -9,9 +9,14 @@ import { disclosureStyles } from './HeliosDisclosure.styles.js';
 export const DISCLOSURES_KEY = 'ui.disclosures';
 
 /**
- * A line that opens to show less-used settings, one level below a group. It
- * is built on a native `<details>` element, so the browser's find-in-page
- * opens it.
+ * A line that opens to show less-used settings, one level below a group. Its
+ * content stands in a native `<details>` element, so the browser's
+ * find-in-page opens it.
+ *
+ * The line is a button that says whether the content is shown
+ * (`aria-expanded`, `aria-controls`), and the mark stands beside it: a
+ * `<summary>` is itself a button, and a mark inside it would be a button in a
+ * button. The `<summary>` of the `<details>` is therefore not shown.
  *
  * @public
  * @fires helios-toggle - `{ open }` after it opened or closed
@@ -35,11 +40,12 @@ export class HeliosDisclosure extends HeliosElement {
      * entry `ui.disclosures`, the open state is remembered there.
      */
     name: { type: String, default: '' },
-    /** The keys or prefixes the summary's mark covers. Default: the keys of the settings inside. */
+    /** The keys or prefixes the line's mark covers. Default: the keys of the settings inside. */
     keys: { type: Array, attribute: 'keys', default: null },
   };
 
   #details;
+  #line;
   #summary;
   #title;
   #mark;
@@ -55,12 +61,16 @@ export class HeliosDisclosure extends HeliosElement {
     const own = [...this.childNodes];
     this.#title = this.el('span', { class: 'helios-disclosure__title' });
     this.#mark = this.el(HeliosSettingMark, { keys: [] });
-    this.#summary = this.el('summary', { class: 'helios-disclosure__summary' });
-    this.renderSummary(this.#summary, this.#title, this.#mark);
-    this.#content = this.el('div', { class: 'helios-disclosure__content' });
-    this.#details = this.el('details', { class: 'helios-disclosure__details' }, this.#summary, this.#content);
+    this.#content = this.el('div', { class: 'helios-disclosure__content', id: this.uid('content') });
+    this.#summary = this.el('button', { class: 'helios-disclosure__summary', type: 'button', 'aria-expanded': 'false', 'aria-controls': this.#content.id });
+    this.renderSummary(this.#summary, this.#title);
+    // The mark follows the button in the line, and in the Tab order, before the content. It cannot do so from
+    // outside the summary of a <details>: all that follows a summary there is hidden while the details is closed.
+    this.#line = this.el('div', { class: 'helios-disclosure__line' }, this.#summary, this.#mark);
+    // The details keeps the content, for the browser's find-in-page. Its own summary gives way to the line.
+    this.#details = this.el('details', { class: 'helios-disclosure__details' }, this.el('summary', { hidden: true }), this.#content);
     this.#mark.returnFocusTo = this.#summary;
-    this.append(this.#details);
+    this.append(this.#line, this.#details);
     this.#content.append(...own);
   }
 
@@ -72,6 +82,11 @@ export class HeliosDisclosure extends HeliosElement {
     ];
     this.#collect();
     this.listen(this.#content, 'helios-status', () => this.#keysChanged());
+    // A press anywhere on the line is a press on its button. The mark keeps its own presses.
+    this.listen(this.#line, 'click', () => {
+      this.#details.open = !this.#details.open;
+      this.#say();
+    });
     this.listen(this.#details, 'toggle', () => this.#toggled());
   }
 
@@ -95,6 +110,7 @@ export class HeliosDisclosure extends HeliosElement {
     // Written when `open` was set: the browser says a moment later that the user opened or closed the line, and
     // an update in between must not undo what they did.
     if (changed.has('open') && this.#details.open !== this.open) this.#details.open = this.open;
+    this.#say();
     if (this.#keysStale || changed.has('keys')) this.#cover();
   }
 
@@ -113,33 +129,47 @@ export class HeliosDisclosure extends HeliosElement {
     return this.#content;
   }
 
-  /** The line that opens and closes the disclosure. @returns {HTMLElement} */
+  /** The button of the line: it opens and closes the disclosure, and says which with `aria-expanded`. @returns {HTMLButtonElement} */
   get summaryElement() {
     this.prepare();
     return this.#summary;
   }
 
-  /** The mark in the summary. @returns {HeliosSettingMark} */
+  /** The line: the row that holds the button and, after it, the mark. A press anywhere on it opens and closes. @returns {HTMLElement} */
+  get lineElement() {
+    this.prepare();
+    return this.#line;
+  }
+
+  /** The mark of the line, beside its button. @returns {HeliosSettingMark} */
   get markElement() {
     this.prepare();
     return this.#mark;
   }
 
   /**
-   * Fills the summary. The default places the box, the title and the mark.
+   * Fills the button of the line. The default places the box and the title.
+   * What it holds is the name of the button: text and pictures, and nothing
+   * that can be pressed. The mark is not placed here: it follows the button
+   * in the line.
    * @protected
-   * @param {HTMLElement} summary
+   * @param {HTMLButtonElement} summary - The button of the line.
    * @param {HTMLElement} title - The element that holds the heading text.
-   * @param {HeliosSettingMark} mark
    */
-  renderSummary(summary, title, mark) {
-    summary.append(this.el('span', { class: 'helios-disclosure__box', 'aria-hidden': 'true' }), title, mark);
+  renderSummary(summary, title) {
+    summary.append(this.el('span', { class: 'helios-disclosure__box', 'aria-hidden': 'true' }), title);
+  }
+
+  // The button says whether the content is shown.
+  #say() {
+    const open = String(this.#details.open);
+    if (this.#summary.getAttribute('aria-expanded') !== open) this.#summary.setAttribute('aria-expanded', open);
   }
 
   #collect() {
     const moved = [];
     for (const node of [...this.childNodes]) {
-      if (node !== this.#details) moved.push(node);
+      if (node !== this.#details && node !== this.#line) moved.push(node);
     }
     if (moved.length) this.#content.append(...moved);
     this.#keysChanged();
@@ -163,6 +193,7 @@ export class HeliosDisclosure extends HeliosElement {
   // The browser opened or closed the details: by a press, the keyboard, or find-in-page.
   #toggled() {
     const open = this.#details.open;
+    this.#say();
     if (open !== this.open) {
       setInternal(this, 'open', open);
       const settings = this.#settings;

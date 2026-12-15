@@ -1,7 +1,7 @@
 import { activeElementOf } from '../../core/focus.js';
 import { icon, setIcon } from '../../core/icons.js';
 import { frameThrottle } from '../../core/timing.js';
-import { HeliosMenu } from '../windows/HeliosMenu.js';
+import { HeliosMenu, isLinkList } from '../windows/HeliosMenu.js';
 import { HeliosBar } from './HeliosBar.js';
 import { HeliosToolbar } from './HeliosToolbar.js';
 import { DEFAULT_ZOOM_FACTOR } from './builtinTools.js';
@@ -9,12 +9,13 @@ import { selectionCount } from './canvasActions.js';
 import { canvasToolbarStyles } from './HeliosCanvasToolbar.styles.js';
 
 /**
- * The corner of the canvas toolbar: a button that opens a menu.
+ * The corner of the canvas toolbar: a button that shows and hides a list of
+ * links. With an action among its items it is the button of a menu.
  * @typedef {object} CanvasToolbarCorner
- * @property {string} [label] - The name of the button. Default: "Helios Web menu".
+ * @property {string} [label] - The name of the button. Default: "Helios Web links".
  * @property {string} [icon] - An icon name. Default: `'helios'`, the Helios mark.
- * @property {string} [menuLabel] - The name of the menu. Default: "Helios Web links" for the default links, else the name of the button.
- * @property {import('../windows/HeliosMenu.js').MenuItemSpec[]} [items] - What the menu holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
+ * @property {string} [menuLabel] - The name of the list. Default: "Helios Web links" for the default links, else the name of the button.
+ * @property {import('../windows/HeliosMenu.js').MenuItemSpec[]} [items] - What the list holds: links (`{ label, href }`) and actions (`{ label, run }`). Default: `CANVAS_TOOLBAR_LINKS`.
  */
 
 /**
@@ -63,7 +64,7 @@ const ARROWS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
  * The toolbar over the graph: a row of tools and a column of tools that meet
  * in a corner at the top right of the canvas area. The row holds the edit
  * and select tools, the column the view tools, the corner a button that
- * opens a menu of links; under the row a chip says how much is selected and
+ * shows a list of links; under the row a chip says how much is selected and
  * opens the Inspector.
  *
  * The tools are those of the registry: registering a tool in a group the
@@ -86,7 +87,7 @@ const ARROWS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
  * </helios-scope>
  * @example
  * const toolbar = document.createElement('helios-canvas-toolbar');
- * toolbar.corner = { label: 'Lab menu', icon: 'lab-flask', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }] };
+ * toolbar.corner = { label: 'Lab links', icon: 'lab-flask', items: [{ label: 'Lab handbook', href: 'https://example.org/handbook' }] };
  * toolbar.columnTools = ['view', 'lab'];
  */
 export class HeliosCanvasToolbar extends HeliosBar {
@@ -352,12 +353,16 @@ export class HeliosCanvasToolbar extends HeliosBar {
     if (!this.#cornerButton) {
       this.#cornerIcon = icon(spec.icon, { icons, document: this.ownerDocument });
       this.#cornerButton = this.el('button', {
-        class: 'helios-canvas-toolbar__corner', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { barItem: '', itemId: 'corner' },
+        class: 'helios-canvas-toolbar__corner', type: 'button', 'aria-expanded': 'false', dataset: { barItem: '', itemId: 'corner' },
       }, this.#cornerIcon);
       this.listen(this.#cornerButton, 'click', () => this.#toggleMenu());
     } else {
       setIcon(this.#cornerIcon, spec.icon, { icons });
     }
+    // A list of links is shown and hidden by its button (`aria-expanded`; `aria-controls` while it is shown). Only
+    // items with an action among them are a menu, and only then does the button announce one.
+    if (isLinkList(spec.items)) this.#cornerButton.removeAttribute('aria-haspopup');
+    else this.#cornerButton.setAttribute('aria-haspopup', 'menu');
     if (this.#cornerButton.getAttribute('aria-label') !== spec.label) this.#cornerButton.setAttribute('aria-label', spec.label);
     if (!this.#cornerButton.isConnected) {
       this.#joint.append(this.#cornerButton);

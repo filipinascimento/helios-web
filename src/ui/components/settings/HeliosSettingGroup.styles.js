@@ -40,8 +40,12 @@ export const settingGroupStyles = css`
     --helios-ui-icon-button-size: 19px;
     --helios-ui-icon-button-icon: 14px;
   }
+  /* The heading itself: an h3 that takes the text of the bar. */
   .helios-setting-group__title {
     min-inline-size: 0;
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
     overflow-wrap: break-word;
   }
   /* The button keeps the bar at its height, also where it is a touch target. */

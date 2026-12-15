@@ -78,7 +78,8 @@ export class HeliosDrawer extends HeliosPopover {
   renderHeader() {
     this.#heading = this.el('h2', { class: 'helios-drawer__heading', id: this.uid('heading') });
     this.#close = this.el(HeliosIconButton, { class: 'helios-drawer__close', icon: 'close', label: this.t('action.close') });
-    return this.el('header', { class: 'helios-drawer__header' }, this.#heading, this.#close);
+    // A `div`: a `header` element here would be the banner of the page.
+    return this.el('div', { class: 'helios-drawer__header' }, this.#heading, this.#close);
   }
 
   renderBody() {

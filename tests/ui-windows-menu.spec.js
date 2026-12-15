@@ -328,6 +328,9 @@ test.describe('menu', () => {
     await expect(nav).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('menuitem')).toHaveCount(0);
+    // What opens a list of links promises no menu: it is a button that shows and hides what it controls.
+    const anchorSays = () => page.locator('#tool').evaluate((button) => [button.getAttribute('aria-haspopup'), button.getAttribute('aria-expanded'), button.getAttribute('aria-controls')]);
+    expect(await anchorSays()).toEqual([null, 'true', await nav.getAttribute('id')]);
     const links = await nav.locator('a').evaluateAll((list) => list.map((link) => [link.textContent.trim(), link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel'), link.getAttribute('role'), link.getAttribute('tabindex'), link.getAttribute('aria-disabled')]));
     expect(links).toEqual([
       ['Documentation', 'https://example.org/docs', '_blank', 'noopener', null, null, null],
@@ -345,6 +348,7 @@ test.describe('menu', () => {
     await nav.getByRole('link', { name: 'Source' }).click();
     await expect(nav).toHaveCount(0);
     expect(await log(page)).toEqual(['close:select', 'select::false']);
+    expect(await anchorSays()).toEqual([null, 'false', null]);
 
     // A mixed menu is a menu: its link is an item of it.
     await page.evaluate(() => {
@@ -354,12 +358,46 @@ test.describe('menu', () => {
     await frames(page);
     const menu = page.getByRole('menu', { name: 'Help' });
     await expect(menu.getByRole('menuitem')).toHaveCount(2);
+    // A menu, and its button says so. The word follows the items: with the action gone it is a list of links again,
+    // and with a word of its own the button keeps it.
+    expect((await anchorSays())[0]).toBe('menu');
+    expect(await page.evaluate(async () => {
+      const menu = window.__last;
+      const tool = document.getElementById('tool');
+      const mixed = menu.items;
+      menu.items = mixed.filter((item) => item.href);
+      await menu.updateComplete;
+      const links = [menu.getAttribute('role'), tool.getAttribute('aria-haspopup')];
+      menu.items = mixed;
+      await menu.updateComplete;
+      const back = [menu.getAttribute('role'), tool.getAttribute('aria-haspopup')];
+      return { links, back };
+    })).toEqual({ links: ['navigation', null], back: ['menu', 'menu'] });
+    await menu.getByRole('menuitem', { name: 'About' }).focus();
     expect(await menu.locator('a').evaluate((link) => [link.getAttribute('role'), link.tabIndex, link.parentNode.getAttribute('role')])).toEqual(['menuitem', -1, 'none']);
     // Space follows a link as Enter does.
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Space');
     await expect(menu).toHaveCount(0);
     expect(await log(page)).toEqual(['close:select', 'select:docs:false']);
+
+    // The word a menu left on its button does not outlive what the button opens: the same button then shows a list
+    // of links, and promises no menu. A button that says itself what it opens keeps its word, whatever opens.
+    expect(await page.evaluate(async () => {
+      const tool = document.getElementById('tool');
+      const left = tool.getAttribute('aria-haspopup');
+      const list = window.__menu('tool', [{ label: 'Documentation', href: 'https://example.org/docs' }], { label: 'More links', focusOnOpen: false });
+      await list.updateComplete;
+      const again = [list.getAttribute('role'), tool.getAttribute('aria-haspopup')];
+      list.close('api');
+      const next = document.getElementById('next');
+      next.setAttribute('aria-haspopup', 'true');
+      const other = window.__menu('next', [{ label: 'Documentation', href: 'https://example.org/docs' }], { label: 'More links', focusOnOpen: false });
+      await other.updateComplete;
+      const own = [other.getAttribute('role'), next.getAttribute('aria-haspopup')];
+      other.close('api');
+      return { left, again, own };
+    })).toEqual({ left: 'menu', again: ['navigation', null], own: ['navigation', 'true'] });
   });
 
   test('items written in the page, items that change while the menu is open, the pointer, and the measures', async ({ page }) => {
@@ -420,6 +458,27 @@ test.describe('menu', () => {
     expect(result.patched).toEqual([2, true, true, false, ['Alpha 2|item|menuitem|null', 'Zeta|checkbox|menuitemcheckbox|true']]);
     expect(result.icon).toEqual([1, 0]);
     expect(result.measures).toEqual({ minWidth: '165px', radius: '7px', padding: '4px', itemHeight: 26, itemPadding: '8px', itemRadius: '4px', gap: '8px', icon: 15, width: 165 });
+
+    // Nothing stands between the menu and its items for a reader: the element that lays the items out has no role,
+    // and when the items do not fit it is the menu that scrolls, not that element.
+    const long = await page.evaluate(async () => {
+      const menu = window.__menu('tool', Array.from({ length: 40 }, (unused, index) => ({ id: `item-${index}`, label: `Item ${index + 1}` })), { label: 'Long' });
+      await menu.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const list = menu.querySelector('.helios-menu__list');
+      const desk = window.__desk.getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      const scrolls = (element) => element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(element).overflowY);
+      menu.scrollTop = menu.scrollHeight;
+      const out = {
+        list: [list.getAttribute('role'), list.parentElement === menu, [...list.children].every((child) => child.localName === 'helios-menu-item'), scrolls(list), getComputedStyle(list).overflowY],
+        menu: [menu.getAttribute('role'), scrolls(menu), box.height <= desk.height - 16 + 0.5, menu.scrollTop > 0],
+      };
+      menu.close('api');
+      return out;
+    });
+    expect(long).toEqual({ list: ['none', true, true, false, 'visible'], menu: ['menu', true, true, true] });
+    await page.evaluate(() => { window.__log.length = 0; });
 
     // The item under the pointer has focus: one highlight for the pointer and the keyboard.
     await page.evaluate(() => { window.__document(); });

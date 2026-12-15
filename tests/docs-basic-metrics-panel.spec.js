@@ -36,8 +36,10 @@ async function showMethod(panel, label) {
 
 // The fold "Calculation settings" of the method shown (the 0.12 "Advanced").
 async function openAdvanced(panel) {
-  const fold = panel.locator('details').filter({ has: panel.page().locator('summary', { hasText: 'Calculation settings' }) }).first();
-  if (!(await fold.evaluate((details) => details.open))) await fold.locator('summary').first().click();
+  // The disclosure whose line says so; its content stands in a <details>.
+  const disclosure = panel.locator('.helios-disclosure').filter({ has: panel.page().locator('.helios-disclosure__summary', { hasText: 'Calculation settings' }) }).first();
+  const fold = disclosure.locator(':scope > details');
+  if (!(await fold.evaluate((details) => details.open))) await disclosure.locator(':scope > .helios-disclosure__line > .helios-disclosure__summary').click();
   await expect(fold).toHaveAttribute('open', '');
 }
 

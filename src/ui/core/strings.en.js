@@ -29,7 +29,7 @@ export const STRINGS_EN = Object.freeze({
   'toolbar.canvas': 'Canvas tools',
   'toolbar.canvas.row': 'Selection and editing',
   'toolbar.canvas.column': 'View',
-  'toolbar.corner': 'Helios Web menu',
+  'toolbar.corner': 'Helios Web links',
   'toolbar.links': 'Helios Web links',
   'links.website': 'Helios Web website',
   'links.app': 'Open the app',
