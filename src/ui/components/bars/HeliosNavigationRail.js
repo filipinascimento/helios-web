@@ -35,8 +35,6 @@ export const RAIL_ACTIONS = Object.freeze([
 const HOME = 'workspace';
 // The group of a panel that names none.
 const DEFAULT_GROUP = 'View';
-// What the status bar shows where there is no room for the facts.
-const SAVE_ONLY = Object.freeze(['save']);
 
 // Writes the text of an element into the text node it has: nothing is removed from under the pointer.
 function setText(element, text) {
@@ -141,7 +139,12 @@ export class HeliosNavigationRail extends HeliosBar {
     panelFilter: { type: Object, attribute: false, default: null },
     /** The actions under the panels (`RailAction[]`). Default: `RAIL_ACTIONS`. An empty list: none. */
     actions: { type: Array, attribute: false, default: null },
-    /** Whether the foot holds the status bar: the counts and the selection in the expanded rail, and the save state always. */
+    /**
+     * Whether the foot holds the status bar: the save state always, and the
+     * counts and the selection, which are drawn in the expanded rail and
+     * are in the page for a screen reader alone in the collapsed rail and in
+     * the strip.
+     */
     showStatus: { type: Boolean, attribute: 'show-status', default: true },
   };
 
@@ -589,9 +592,11 @@ export class HeliosNavigationRail extends HeliosBar {
       this.#status = this.el(HeliosStatusBar, { class: 'helios-navigation-rail__status' });
       this.#foot.append(this.#status);
     }
-    // The facts need the width of the expanded column. The save state is the last item of every rail.
+    // The facts need the width of the expanded column: elsewhere they are not drawn, and stay in the page as the
+    // live region, so that a change of the selection is said in every layout. The save state is the last item
+    // of every rail.
     this.#status.orientation = this.orientation;
-    this.#status.content = wide ? null : SAVE_ONLY;
+    this.#status.compact = !wide;
     this.#status.saveFace = wide ? 'beside' : 'stacked';
   }
 

@@ -328,7 +328,7 @@ Rules:
 | `saving` | a save is in progress | "Saving…"; "Saving workspace…" |
 | `error` | the last save failed | "Retry save"; "Save failed · Retry" |
 
-The button itself is the status part of the rail ([08, section 7](08_bars_and_tools.md)); its accessible name is always "Save workspace". The state is on it as `data-state`.
+The button itself is the status part of the rail ([08, section 7](08_bars_and_tools.md)); its accessible name is the word it shows and then the action, "Saved. Save workspace" or "Unsaved. Save workspace", so it always ends in "Save workspace". The state is on it as `data-state`.
 
 Rules:
 

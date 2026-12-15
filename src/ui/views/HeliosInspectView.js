@@ -25,6 +25,7 @@ const SAVED_KEY = `${SELECTION}savedSelectionAttribute`;
 const HOVER_FROM_HIGHLIGHT = `${HOVER}hoverStyleFromHighlight`;
 const LABEL_SOURCE = `${HOVER}hoverLabelSource`;
 const FILTER_RULES = `${FILTERS}rules`;
+const FILTER_ENABLED = `${FILTERS}enabled`;
 const BACKGROUND = 'behaviors.appearance.background';
 /** The engine's key of `helios.editing()`: the switch "Edit network". */
 const EDITING_KEY = 'editing.enabled';
@@ -112,9 +113,10 @@ const sameValue = (a, b) => (isNumber(a) && isNumber(b) ? Math.abs(a - b) < 1e-9
  * selecting look). The group `filters` opens as a panel of its own.
  *
  * Built once and patched in place: a change of the selection patches the
- * count, the buttons and the inspector's scope; a change of the filter rules
- * patches the list of rules; the Emphasis editor shows another style without
- * being drawn again. The settings are rows bound to the engine's state keys.
+ * count, the buttons and the inspector's scope; a change of the filter
+ * patches the list of rules and the status that says what the filter leaves;
+ * the Emphasis editor shows another style without being drawn again. The
+ * settings are rows bound to the engine's state keys.
  *
  * The mockup's panel id `explore` opens this panel: it is an alias of the
  * arrangement (`PANEL_ID_ALIASES`), as are the 0.12 names `selection` and
@@ -556,10 +558,12 @@ export class HeliosInspectView extends HeliosView {
 
   /**
    * The group `filters`, which is also the section that opens as a panel:
-   * Nodes or Edges and the Enabled switch, the active rules of that scope,
-   * a rule builder and "Add filter", and the fold "Filter scope &
-   * components". Each scope keeps its own builder state, under
-   * `filter.<scope>.rule`; the list follows the filter behavior's rules.
+   * Nodes or Edges and the Enabled switch, what the filter leaves ("Filter
+   * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status), the active
+   * rules of that scope, a rule builder and "Add filter", and the fold
+   * "Filter scope & components". Each scope keeps its own builder state,
+   * under `filter.<scope>.rule`; the list and the status follow the filter
+   * behavior.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -570,8 +574,25 @@ export class HeliosInspectView extends HeliosView {
     const settings = this.settings;
     const scopeOf = () => this.#scope(settings?.get?.(FILTER_SCOPE));
     const choice = ui.segment(FILTER_SCOPE, SCOPES.map((scope) => [scope, this.t(`view.inspect.scope.${scope}`)]), 'node');
-    const enabled = ui.setting(`${FILTERS}enabled`, { label: this.t('view.inspect.enabled'), layout: 'spread' });
+    const enabled = ui.setting(FILTER_ENABLED, { label: this.t('view.inspect.enabled'), layout: 'spread' });
     const top = this.el('div', { class: 'helios-inspect-view__filter-top' }, ui.row(this.t('view.inspect.filterScope'), choice, { layout: 'bare' }), enabled);
+    // What the filter leaves. A status: a screen reader hears the result of a switch or of a rule, not only
+    // the new state of the control that was pressed.
+    const result = this.el('p', { class: 'helios-inspect-view__filter-result', attrs: { role: 'status' } });
+    const syncResult = () => {
+      const text = this.#filterResult();
+      if (result.textContent !== text) result.textContent = text;
+      if (result.hidden !== (text === '')) result.hidden = text === '';
+    };
+    // The changes of one frame end in one text: a result is said once, when it has settled. It follows the
+    // switch, every change of the filter behavior (its rules, its scope, a filter set from code) and the network.
+    const resultSoon = frameThrottle(syncResult);
+    signal.addEventListener('abort', () => resultSoon.cancel(), { once: true });
+    const stopResult = this.#filters()?.on?.('change', resultSoon);
+    if (typeof stopResult === 'function') signal.addEventListener('abort', stopResult, { once: true });
+    this.watch([FILTER_ENABLED], resultSoon, signal);
+    this.#patch(['network', 'topology'], resultSoon, signal);
+    syncResult();
     const list = this.el('div', { class: 'helios-inspect-view__rules', attrs: { role: 'list' } });
     const builder = this.el(HeliosRuleBuilder, { class: 'helios-inspect-view__builder', scope: scopeOf(), keyPrefix: filterRuleKey(scopeOf()) });
     const add = ui.action(this.t('view.inspect.addFilter'), () => {
@@ -640,6 +661,7 @@ export class HeliosInspectView extends HeliosView {
     const minimum = ui.setting(`${FILTERS}minComponentSize`, { label: this.t('view.inspect.minComponent'), control: 'number', props: { min: 1, step: 1 } });
     return ui.part('filters', this.t('view.inspect.filters'),
       top,
+      result,
       list,
       builder,
       this.el('div', { class: 'helios-inspect-view__actions' }, add),
@@ -1110,6 +1132,20 @@ export class HeliosInspectView extends HeliosView {
   #count() {
     const state = this.#selection()?.state ?? null;
     return { nodes: state?.selectedNodes?.size ?? 0, edges: state?.selectedEdges?.size ?? 0 };
+  }
+
+  // What the filter leaves, in words. On or off is what the Enabled switch shows; the sizes are the ones the
+  // engine keeps with its filter (the graph it draws, and the whole network), so nothing is counted here. A
+  // filter that is on without a rule leaves everything, and the sizes say so. Empty without an engine that filters.
+  #filterResult() {
+    const state = this.helios?.getGraphFilter?.() ?? null;
+    if (!state || !this.#filters()) return '';
+    if (this.settings?.get?.(FILTER_ENABLED) !== true) return this.t('view.inspect.filterResult.off');
+    const part = (key, shown, total) => this.t(key, { count: total, shown: shown.toLocaleString(), number: total.toLocaleString() });
+    return this.t('view.inspect.filterResult.on', {
+      nodes: part('view.inspect.filterResult.nodes', state.nodeCount, state.baseNodeCount),
+      edges: part('view.inspect.filterResult.edges', state.edgeCount, state.baseEdgeCount),
+    });
   }
 
   // The rules of the filter behavior, as its state key holds them.

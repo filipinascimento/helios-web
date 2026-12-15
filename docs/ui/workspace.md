@@ -131,6 +131,7 @@ const ui = new HeliosUI({
 - Pressing a button dispatches `helios-rail-select` (`{ kind, id, tab, spec }`, cancelable) and then runs `panel.open` with `focus: true`, the action's command, or `arrange.open`. Cancel the event to show panels somewhere else.
 - Keyboard focus follows the panel: a panel opened from the rail takes it (its selected tab, which a screen reader says with the panel's name); a panel that is closed while it has focus gives it back to its button in the rail; a panel opened from inside another in its place (Enter on a row of the data table opens the Inspector) takes it.
 - The fold button writes the settings key `ui.rail.expanded`; the command `rail.toggle` does the same. `helios-rail-toggle` reports `{ expanded }`.
+- The status bar at the foot draws the counts and the selection in the expanded rail only. In the collapsed rail and in the phone strip they are not drawn and are still announced: the bar is `compact` there, which keeps them in the page as the same polite live region, so a screen reader hears "3 selected" once in every layout. The save item is drawn always; its accessible name is the word it shows and then the action ("Unsaved. Save workspace"), and its description has the time of the last save and the shortcut.
 - The workspace switch (see [Documents](documents.md#the-workspace-switch-list-and-manage-dialog)) stands in the rail while the workspace has documents.
 
 ## Docks and arrangements
@@ -198,6 +199,7 @@ const ui = new HeliosUI({
 - Without a `toolbar` option the interface follows the engine's `quickControls` option: `quickControls: false` means no toolbar, and its `autoFit`, `layout` and `zoom` parts remove those tools.
 - While the workspace shows its toolbar, the engine shows none of its own. With `toolbar: false` the engine keeps its own toolbar.
 - Pressing the chip dispatches `helios-inspect` (`{ nodes, edges }`, cancelable) and then opens the Inspector.
+- The toolbar is one stop in the Tab order. The arrow keys move along the row and the column and around the corner; Home and End go to the first and the last tool of the arm that has focus. From the corner, which joins the two arms, Home goes to the first tool of the row and End to the last of the column.
 - `ui.mountTools(element, { groups, ids, orientation, label, overflow, size, material, options })` places a `<helios-toolbar>` of the same tools in your page.
 
 Add a tool with `ui.tools.register(spec)` (see [Extending](extending.md#a-new-tool)). Replace the toolbar class with `ui.components.set('canvas-toolbar', MyToolbar)`.

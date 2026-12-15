@@ -196,7 +196,9 @@ test.describe('workspace view', () => {
       await expect(panel.getByRole('button', { name: 'Open network', exact: true })).toHaveCount(0);
       await expect(panel.getByRole('button', { name: 'Save network', exact: true })).toHaveCount(0);
     }
-    await expect(page.getByRole('button', { name: 'Save workspace', exact: true })).toHaveCount(1);
+    // The save item of the rail: its name is the state it shows and then the action ("Saved. Save workspace").
+    await expect(page.getByRole('button', { name: /^\S.*[.…] Save workspace$/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Save workspace' })).toHaveCount(1);
     watch.assertClean();
   });
 

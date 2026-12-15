@@ -69,6 +69,9 @@ const ARROWS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
  * The tools are those of the registry: registering a tool in a group the
  * row or the column shows adds a button. The whole toolbar is one stop in
  * the Tab order; the arrow keys move along each arm and around the corner.
+ * Home and End lead to the ends of the arm that has focus; from the corner,
+ * which ends the row and begins the column, Home leads to the first tool of
+ * the row and End to the last of the column.
  *
  * It places itself at the top of the positioned element it stands in, with
  * its corner at the right, beside the right dock of a workspace. Its own box
@@ -291,6 +294,10 @@ export class HeliosCanvasToolbar extends HeliosBar {
     if (item === corner) {
       if (key === 'ArrowLeft') return row.at(-1) ?? item;
       if (key === 'ArrowDown') return column[0] ?? item;
+      // The corner is the last stop of the row's line and the first of the column's: Home leads to where
+      // ArrowLeft ends, End to where ArrowDown ends. Without that arm the corner is the end itself.
+      if (key === 'Home') return row[0] ?? item;
+      if (key === 'End') return column.at(-1) ?? item;
       return item;
     }
     const inRow = row.indexOf(item);

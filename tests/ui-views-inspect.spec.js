@@ -314,6 +314,92 @@ test.describe('inspect view', () => {
     watch.assertClean();
   });
 
+  test('views-inspect-11: a status under the switch says what the filter leaves, once for each result, and that everything is shown when it is off', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openInspect(page, { open: { tab: 'filter' } });
+    const enabled = panel.getByRole('switch', { name: 'Enabled' });
+    const status = panel.locator('.helios-inspect-view__filter-result');
+    // A polite live region that is drawn: what it says can be read too.
+    expect(await status.evaluate((element) => [element.localName, element.getAttribute('role'), element.getAttribute('aria-live')])).toEqual(['p', 'status', null]);
+    await expect(status).toBeVisible();
+    await expect(status).toHaveText('Filter off: everything shown');
+    // Every text the status is given, in order.
+    await page.evaluate(() => {
+      const status = window.__shell.panel('inspect').querySelector('.helios-inspect-view__filter-result');
+      window.__status = status;
+      window.__said = [];
+      new MutationObserver(() => { window.__said.push(status.textContent); }).observe(status, { childList: true, characterData: true, subtree: true });
+    });
+    const said = async () => {
+      await frames(page);
+      return page.evaluate(() => window.__said.splice(0));
+    };
+
+    // The rule builder changes no result: nothing is said while a rule is written.
+    await picker(panel).selectOption({ label: 'Degree' });
+    await fillNumber(minimum(panel), 3);
+    expect(await said()).toEqual([]);
+    // "Add filter" turns the filter on and gives it a rule: one result, said once.
+    await panel.getByRole('button', { name: 'Add filter' }).click();
+    await expect(status).toHaveText('Filter on: 6 of 12 nodes and 3 of 12 edges shown');
+    expect(await said()).toEqual(['Filter on: 6 of 12 nodes and 3 of 12 edges shown']);
+    // The numbers are the filter behavior's: nothing is counted by the view.
+    expect(await page.evaluate(() => {
+      const { nodeCount, edgeCount, baseNodeCount, baseEdgeCount } = window.__ui.helios.behavior.filters.state;
+      return [nodeCount, baseNodeCount, edgeCount, baseEdgeCount];
+    })).toEqual([6, 12, 3, 12]);
+    // Another result, another line.
+    await fillNumber(minimum(panel), 4);
+    expect(await said()).toEqual([]);
+    await panel.getByRole('button', { name: 'Add filter' }).click();
+    await expect(status).toHaveText('Filter on: 3 of 12 nodes and 0 of 12 edges shown');
+    expect(await said()).toEqual(['Filter on: 3 of 12 nodes and 0 of 12 edges shown']);
+
+    // Rules set from code, many in one frame: the result they end in is said, once. A rule that changes
+    // nothing of the result says nothing.
+    await page.evaluate(() => {
+      const filters = window.__ui.helios.behavior.filters;
+      for (const min of [1, 2, 3, 4, 2]) filters.replaceRules({ nodeRules: [{ scope: 'node', attribute: 'Degree', id: 'node-Degree', type: 'numeric', min, max: 4 }] });
+    });
+    await expect(status).toHaveText('Filter on: 9 of 12 nodes and 6 of 12 edges shown');
+    expect(await said()).toEqual(['Filter on: 9 of 12 nodes and 6 of 12 edges shown']);
+    await page.evaluate(() => {
+      const filters = window.__ui.helios.behavior.filters;
+      filters.replaceRules({ nodeRules: [{ scope: 'node', attribute: 'Degree', id: 'node-Degree', type: 'numeric', min: 2, max: 9 }] });
+    });
+    expect(await said()).toEqual([]);
+
+    // The switch: off says that everything is shown; on without a rule leaves everything, and the numbers say so.
+    await enabled.click();
+    await expect(enabled).toHaveAttribute('aria-checked', 'false');
+    await expect(status).toHaveText('Filter off: everything shown');
+    expect(await said()).toEqual(['Filter off: everything shown']);
+    await enabled.click();
+    await expect(enabled).toHaveAttribute('aria-checked', 'true');
+    await expect(status).toHaveText('Filter on: 12 of 12 nodes and 12 of 12 edges shown');
+    expect(await said()).toEqual(['Filter on: 12 of 12 nodes and 12 of 12 edges shown']);
+    // The status is patched: the element of the start, in the group that was drawn once.
+    expect(await page.evaluate(() => window.__status === window.__shell.panel('inspect').querySelector('.helios-inspect-view__filter-result'))).toBe(true);
+
+    // One node, one edge: the nouns follow the size of the network.
+    expect(await page.evaluate(() => {
+      const view = window.__shell.panel('inspect').querySelector('helios-inspect-view');
+      return [
+        view.t('view.inspect.filterResult.nodes', { count: 1, shown: 0, number: 1 }),
+        view.t('view.inspect.filterResult.edges', { count: 1, shown: 1, number: 1 }),
+        view.t('view.inspect.filterResult.nodes', { count: 1200, shown: 3, number: (1200).toLocaleString() }),
+      ];
+    })).toEqual(['0 of 1 node', '1 of 1 edge', `3 of ${(1200).toLocaleString()} nodes`]);
+
+    // The section as a panel of its own has the same status, and follows the same filter.
+    await panel.getByRole('button', { name: 'Open Filters as a separate panel' }).click();
+    const detached = page.locator('.helios-panel').filter({ has: page.getByRole('heading', { name: 'Filters', exact: true }) }).last();
+    await expect(detached.getByRole('status').filter({ hasText: 'Filter on' })).toHaveText('Filter on: 12 of 12 nodes and 12 of 12 edges shown');
+    await detached.getByRole('switch', { name: 'Enabled' }).click();
+    await expect(detached.getByRole('status').filter({ hasText: 'Filter' })).toHaveText('Filter off: everything shown');
+    watch.assertClean();
+  });
+
   test('views-inspect-07: each of the ten styles reaches the engine, and Size 2 doubles the drawn radius of a selected node', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openInspect(page, { open: { tab: 'states' } });

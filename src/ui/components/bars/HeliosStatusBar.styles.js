@@ -31,6 +31,14 @@ export const statusBarStyles = css`
   .helios-status-bar__facts:where([data-empty]) {
     display: none;
   }
+  /* A compact bar does not draw the facts: they are in the page for a screen reader alone (the class of the
+     base sheet). Nothing the place around the bar sets for drawn facts reaches them, so they take no room. */
+  .helios-status-bar__facts:where(.helios-visually-hidden) {
+    flex: none;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+  }
   .helios-status-bar__item {
     display: flex;
     align-items: baseline;

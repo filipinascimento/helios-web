@@ -271,11 +271,16 @@ test.describe('export view', () => {
     await name.fill('karate club');
     await name.press('Enter');
     const button = panel.getByRole('button', { name: 'Export', exact: true });
+    const status = panel.locator('.helios-export-view__status');
     for (const [type, ending] of [['PNG', '.png'], ['SVG', '.svg']]) {
       await panel.getByRole('radio', { name: type }).click();
+      // Another type is another figure: what was said of the one before is gone.
+      await expect(status).toHaveText('');
       const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
       expect(download.suggestedFilename()).toBe(`karate club${ending}`);
       await expect(button).toBeEnabled();
+      // views-export-09: the status says the file that was written.
+      await expect(status).toHaveText(`Exported karate club${ending}`);
     }
     // Export is disabled while it runs; an error is the status.
     await page.evaluate(() => {
@@ -283,9 +288,59 @@ test.describe('export view', () => {
     });
     await button.click();
     await expect(button).toBeDisabled();
+    // While it runs the status says nothing: the file of the export before is not this one.
+    await expect(status).toHaveText('');
     await page.evaluate(() => window.__fail());
     await expect(panel.getByText('The renderer was lost.')).toBeVisible();
+    await expect(status).toHaveText('The renderer was lost.');
     await expect(button).toBeEnabled();
+    watch.assertClean();
+  });
+
+  test('views-export-09: a figure that was written is said in the status with its file name, and focus stays on "Export"', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openExport(page, { hostSave: true });
+    await setState(page, 'baseName', 'hubs');
+    const button = panel.getByRole('button', { name: 'Export', exact: true });
+    const status = panel.locator('.helios-export-view__status');
+    // A polite live region, the one a failure is shown in: not an alert, and nothing that takes the focus.
+    expect(await status.evaluate((element) => [element.localName, element.getAttribute('role'), element.getAttribute('aria-live'), element.tabIndex])).toEqual(['p', 'status', null, -1]);
+    await expect(status).toHaveText('');
+    // Every text the status is given, in order.
+    await page.evaluate(() => {
+      const status = window.__shell.panel('export').querySelector('.helios-export-view__status');
+      window.__status = status;
+      window.__said = [];
+      new MutationObserver(() => { window.__said.push(status.textContent); }).observe(status, { childList: true, characterData: true, subtree: true });
+    });
+    const said = () => page.evaluate(() => window.__said);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(status).toHaveText('Exported hubs.png');
+    await expect(status).toBeVisible();
+    await expect(button).toBeFocused();
+    expect(await page.evaluate(() => window.__saved.map(({ name }) => name))).toEqual(['hubs.png']);
+    expect(await said()).toEqual(['Exported hubs.png']);
+    // The line stays while the graph draws its frames: it is about the file, not about the scene.
+    await page.evaluate(() => { window.__ui.helios.scheduler.requestRender(); });
+    await frames(page, 6);
+    await expect(status).toHaveText('Exported hubs.png');
+
+    // The same file again is said again: the status is emptied while the export runs.
+    await page.keyboard.press('Enter');
+    await expect.poll(said).toEqual(['Exported hubs.png', '', 'Exported hubs.png']);
+    await expect(button).toBeFocused();
+    // The name is the one of the file: another type, another name. The status is the same element.
+    await setState(page, 'format', 'svg');
+    await expect(status).toHaveText('');
+    await page.keyboard.press('Enter');
+    await expect(status).toHaveText('Exported hubs.svg');
+    expect(await page.evaluate(() => window.__status === window.__shell.panel('export').querySelector('.helios-export-view__status'))).toBe(true);
+    // A failure takes its place, and a size the renderer cannot produce after it.
+    await page.evaluate(() => { window.__ui.helios.exportFigureBlob = async () => { throw new Error('The renderer was lost.'); }; });
+    await page.keyboard.press('Enter');
+    await expect(status).toHaveText('The renderer was lost.');
+    await expect(button).toBeFocused();
     watch.assertClean();
   });
 

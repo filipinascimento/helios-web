@@ -48,9 +48,12 @@ function setText(element, text) {
  * host's page inside a scope.
  *
  * The counts and the selection are one live region, written at most four
- * times a second. The save item is a button beside it: it shows the state of
- * the document (the context `documents`) and saves it. Without that context
- * there is no save item.
+ * times a second. With `compact` the region is not drawn and stays in the
+ * page, so that a screen reader still hears a change where there is room for
+ * the save item alone. The save item is a button beside it: it shows the
+ * state of the document (the context `documents`) and saves it, and its name
+ * begins with the word it shows ("Unsaved. Save workspace"). Without that
+ * context there is no save item.
  *
  * @public
  * @example
@@ -82,6 +85,13 @@ export class HeliosStatusBar extends HeliosBar {
     content: { type: Array, attribute: false, default: null },
     /** How the save item shows its word: `'beside'` its icon, or `'stacked'` under it, as in a narrow rail. */
     saveFace: { type: String, attribute: 'save-face', default: 'beside', values: ['beside', 'stacked'] },
+    /**
+     * Whether the facts are left out of the drawing, for a place with room
+     * for the save item alone, as the collapsed navigation rail. They stay in
+     * the page as the same live region: a change of the counts or of the
+     * selection is announced as in a bar that draws them.
+     */
+    compact: { type: Boolean, default: false },
   };
 
   #facts = null;
@@ -155,6 +165,8 @@ export class HeliosStatusBar extends HeliosBar {
 
   update(changed) {
     this.dataset.orientation = this.orientation;
+    // Not drawn, and still read: the class every text for a screen reader alone has.
+    this.#facts.classList.toggle('helios-visually-hidden', this.compact);
     this.#syncItems();
     this.#rewatch();
     super.update(changed);
@@ -412,7 +424,7 @@ export class HeliosStatusBar extends HeliosBar {
 
   // --- the save item ------------------------------------------------------------------
 
-  // The state of the document, on the button: its word, its tooltip, its icon and `data-state`.
+  // The state of the document, on the button: its word, its name, its tooltip, its icon and `data-state`.
   #readSave() {
     if (!this.rendered) return;
     const documents = this.context('documents') ?? null;
@@ -424,7 +436,9 @@ export class HeliosStatusBar extends HeliosBar {
     }
     if (!shown) return;
     const set = (name, value) => { if (this.#save.getAttribute(name) !== value) this.#save.setAttribute(name, value); };
-    set('aria-label', this.t('save.name'));
+    // The name begins with the word the button shows, and then says what a press does: a user who speaks the
+    // word they see reaches the button (WCAG 2.5.3).
+    set('aria-label', this.t(`save.${state}.name`));
     set('data-state', state);
     set('data-face', this.saveFace);
     if (state === 'saving') set('aria-busy', 'true');
@@ -440,7 +454,7 @@ export class HeliosStatusBar extends HeliosBar {
       this.#saveShape = shape;
     }
     // The tooltip says more than the name: the overlay layer of the scope shows it. It is the description too, so
-    // that a screen reader hears the state with the name ("Save workspace, button, Unsaved changes").
+    // that a screen reader hears what the name leaves out: when the workspace was saved, and the shortcut.
     const hint = this.#saveHint(state);
     set('data-helios-tooltip', hint);
     set('data-helios-tooltip-kind', 'hint');

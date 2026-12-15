@@ -400,7 +400,7 @@ Columns in a row dock: the settings, the preview, the folds. The exporter behavi
 | (`preview`) | (preview) | an image, at most 150 pixels high, with the alternative text "Export preview" | `helios.exportFigurePreviewBlob(options, { maxWidth: 320, maxHeight: 180 })` | | | | Bound |
 | (`preview`) | Output | read-only text "{width}×{height}" | `getResolvedOptions(options)` | | | | Bound |
 | (`preview`) | Export | primary button | `helios.exportFigure(options)` | | | | Bound |
-| (`preview`) | (errors) | a `status` text | | | | | Bound |
+| (`preview`) | (status) | a `status` text under "Export": a size the renderer cannot produce, the message of a failed export, or the file a figure was written to ("Exported figure.png") | | | | | Bound |
 | fold "Layers & background" (`layers`) | Labels | switch | `includeLabels` | `false` | | `figure.includeLabels` | Bound |
 | the same fold | Legends | switch | `includeLegends` | `true` | | `figure.includeLegends` | Bound |
 | the same fold | Legend scale | slider with number | `legendScale` | 1 | 0.01 to 4, step 0.1 | `figure.legendScale` | Bound |
@@ -415,7 +415,7 @@ Rules. **Mockup** line numbers are of `view-views.js`.
 1. **The preview follows the options.** Any change asks for a new preview; a newer request discards an older one's result; nothing is drawn after the view has left the page. The first preview is requested one frame after the tab is shown. Lines 412 and 428 to 451, 470.
 2. **Size too large.** When the resolved size exceeds what the renderer can produce, "Export" is disabled and the status reads "These dimensions exceed the renderer limit." Lines 439 to 441.
 3. **The SVG warning.** When the exporter reports an `svgWarning`, a warning mark with that text as its name and tooltip is shown beside "SVG content". Lines 435 to 438.
-4. **Export** is disabled while an export runs; a failure shows the error's message in the status. Lines 405 to 410.
+4. **Export** is disabled while an export runs; a failure shows the error's message in the status. Lines 405 to 410. A figure that was written is said there too, with the name of its file: "Exported {name}" ("Exported figure.png"). The status is a polite live region (role `status`), so a screen reader hears how the export ended; it is visible, where the failure is shown, and focus stays on "Export". The line is about one file: it is emptied when the next export starts (so the same file written again is said again) and when an option changes. **New:** the 0.12 panel and the mockup say nothing after a figure was written.
 5. **Show crop on graph** draws the export frame on the canvas while it is on. It is turned off when the panel closes. **New:** the mockup leaves it on.
 6. The engine also writes JPEG and WebP; the segmented control offers the entry's formats, which are PNG and SVG unless a host adds the others with `props`. **New**
 7. "Respect panel margins" exports the area that is not covered by docks, as the user sees it.
@@ -452,6 +452,7 @@ Rules: a file of a format the engine lists as `complete` (`helios.networkFileFor
 | views-export-06 | Closing the panel with "Show crop on graph" on removes the frame from the canvas. | Browser test |
 | views-export-07 | The figure options survive a save and reload. | Browser test, after C5 |
 | views-export-08 | `tests/figure-export.spec.js` and `tests/figure-export-availability.spec.js` of the library pass through the deprecated layer, after the locator-only port of [14, section 13](14_compatibility.md#13-the-librarys-own-tests). | Run them |
+| views-export-09 | After "Export" the status reads "Exported {file name}" with the name of the file that was written, is visible, and focus is still on "Export"; the same export again empties the status and writes the line again; an option change empties it; a failure replaces it. | Mutation record of the status; a host save hook |
 
 ---
 

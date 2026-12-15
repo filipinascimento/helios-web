@@ -218,7 +218,7 @@ Rules:
 | views-workspace-01 | Renaming the workspace updates the header, the document switch and the stored document; an empty name is restored. | Browser test |
 | views-workspace-02 | Typing a network name writes a String network attribute and marks the document unsaved. | Browser test |
 | views-workspace-03 | Adding a node updates "Nodes" and "Mean degree" without a redraw of the tab. | Element identity |
-| views-workspace-04 | The panel has no button named "Open network" or "Save network"; those are in the rail. There is exactly one "Save workspace" button on the page. | Port of `network-overview.mjs` lines 21 to 25 |
+| views-workspace-04 | The panel has no button named "Open network" or "Save network"; those are in the rail. There is exactly one button on the page whose name ends in "Save workspace" (the save item, "Saved. Save workspace"). | Port of `network-overview.mjs` lines 21 to 25 |
 | views-workspace-05 | Without the `files` capability the Import tab is absent; without `sessions`, the Workspace name and History are absent. | Unit test with a stub host |
 | views-workspace-06 | Pressing "Last explicit save", with unsaved changes, asks first; after it the document equals the saved one. | Browser test |
 | views-workspace-07 | `ui.open('debug')` shows the History tab with Diagnostics open. | panels-panel-06 |
@@ -363,6 +363,7 @@ One group, `filters`, which is also the section that opens as a panel. Columns i
 | Group (id) | Label | Control | State key or call | Default | Options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Filters (`filters`) | Nodes / Edges | segmented, in the group's heading | UI state `filter.scope` | Nodes | | `filter.scope` | Bound |
+| Filters | (result) | a `status` text under the heading: what the filter leaves, "Filter on: 6 of 12 nodes and 3 of 12 edges shown" or "Filter off: everything shown" | the sizes the engine keeps with its filter (`getGraphFilter()`: `nodeCount`, `edgeCount`, `baseNodeCount`, `baseEdgeCount`) | "Filter off: everything shown" | | | New |
 | Filters | (active rules) | one row per rule of the scope: its attribute or query, and "Remove" | `behaviors.filters.rules` | `[]` | | | Bound |
 | Filters | Attribute and its rows | [`HeliosRuleBuilder`](09_data_and_charts.md#9-heliosrulebuilder) | UI state under `filter.<scope>.rule` | | | `filter.<scope>.rule.*` | Bound |
 | Filters | Add filter | button | `replaceRules({ nodeRules, edgeRules, scope, minComponentSize })` | | | | Bound |
@@ -377,6 +378,7 @@ Rules:
 3. Adding the first rule turns `behaviors.filters.enabled` on. The switch lets the user compare with and without the filters, keeping the rules. **Current.** It is also what the canvas toolbar and the status bar read.
 4. Changing "Nodes / Edges" changes which rules are listed and which attributes the builder offers; each scope remembers its own builder state. **Mockup:** `selection-filters.mjs` lines 41 to 48.
 5. The view follows the filter behavior's change event, so rules set from code or from a legend click appear.
+6. **The result is said.** Under the heading a text with role `status` (a polite live region) says what the filter leaves: "Filter on: {shown} of {number} nodes and {shown} of {number} edges shown" while `behaviors.filters.enabled` is on, with the sizes of the graph that is drawn and of the whole network, and "Filter off: everything shown" while it is off. The nouns follow the size of the network ("1 of 1 node"), and the numbers use the locale's grouping. A filter that is on without a rule leaves everything, and the numbers say so ("12 of 12 nodes"). The numbers are the ones the engine keeps with its filter; the view counts nothing. The text is written when the switch is turned and when the result changes (a rule added, removed or set from code, the fold's two settings, another network), once for a result: the changes of one frame end in one write, a result that did not change is not written again, and writing a rule in the builder writes nothing, because the builder changes no result until "Add filter". So a screen reader hears the result of a switch, where the switch alone says only "on" or "off". **New.**
 
 ### Tab: Interaction styles (`states`)
 
@@ -443,6 +445,7 @@ Rules:
 | views-inspect-08 | With "Use highlight style" on, the Hover rows are read-only and the note is shown. | Browser test |
 | views-inspect-09 | "Save selection" creates a Boolean attribute; "Recall" restores the same elements after the selection was cleared. | Browser test |
 | views-inspect-10 | `tests/inspector.spec.js`, `tests/basic-selection-panel.spec.js` and `tests/controls-filter.spec.js` of the library pass through the deprecated layer, after the locator-only port of [14, section 13](14_compatibility.md#13-the-librarys-own-tests). | Run them |
+| views-inspect-11 | In Filters a `status` under the heading reads "Filter off: everything shown"; "Add filter" makes it "Filter on: 6 of 12 nodes and 3 of 12 edges shown", written once; several rule changes in one frame write the last result once and an unchanged result writes nothing; turning Enabled off writes "Filter off: everything shown", and on without a rule "Filter on: 12 of 12 nodes and 12 of 12 edges shown". The detached panel has the same status. | Mutation record of the status; the listener of `tests/ui-a11y-speech.js` |
 
 ---
 

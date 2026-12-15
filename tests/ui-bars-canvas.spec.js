@@ -215,7 +215,9 @@ test.describe('the canvas toolbar', () => {
     expect(await walk(['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'])).toEqual(['Add node', 'Add edge', 'Add node', 'Delete selection', 'Delete selection']);
     expect(await walk(['End', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home'])).toEqual(['Inspect 3', 'Pointer', 'Inspect 3', 'Pointer', 'Delete selection']);
     // Around the corner: the end of the row leads to it, and it leads back into the row and down the column.
-    expect(await walk(['End', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'Home', 'End'])).toEqual(['Inspect 3', 'Helios Web menu', 'Helios Web menu', 'Helios Web menu', 'Helios Web menu', 'Helios Web menu']);
+    expect(await walk(['End', 'ArrowRight', 'ArrowRight', 'ArrowUp'])).toEqual(['Inspect 3', 'Helios Web menu', 'Helios Web menu', 'Helios Web menu']);
+    // The corner is of both arms: Home leads from it to the first tool of the row, End to the last of the column.
+    expect(await walk(['Home', 'End', 'ArrowRight', 'End', 'ArrowUp', 'Home', 'ArrowUp'])).toEqual(['Delete selection', 'Inspect 3', 'Helios Web menu', 'Zoom out', 'Zoom in', 'Dimension: 2D', 'Helios Web menu']);
     expect(await walk(['ArrowLeft', 'ArrowRight', 'ArrowDown'])).toEqual(['Inspect 3', 'Helios Web menu', 'Dimension: 2D']);
     // Along the column; its first tool leads back to the corner.
     expect(await walk(['ArrowDown', 'End', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'ArrowUp'])).toEqual(['Fit network', 'Zoom out', 'Zoom out', 'Zoom out', 'Zoom out', 'Dimension: 2D', 'Helios Web menu']);
@@ -233,6 +235,48 @@ test.describe('the canvas toolbar', () => {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     expect(await page.evaluate(() => window.__c.calls)).toEqual(['demo.fit']);
+    watch.assertClean();
+  });
+
+  test('bars-canvas-14: from the corner Home leads to the first tool of the row and End to the last of the column; an arm without tools leaves the corner where it is', async ({ page }) => {
+    const watch = watchPage(page);
+    await mountCanvas(page);
+    const corner = () => page.evaluate(() => { window.__c.bar.cornerElement.focus(); });
+    const press = async (key) => {
+      await page.keyboard.press(key);
+      return focused(page);
+    };
+    await corner();
+    expect(await focused(page)).toBe('Helios Web menu');
+    expect(await press('Home')).toBe('Delete selection');
+    await corner();
+    expect(await press('End')).toBe('Zoom out');
+    // In an arm the two keys stay in the arm: the arrow that points at the corner reaches it.
+    expect(await press('Home')).toBe('Dimension: 2D');
+    expect(await press('ArrowUp')).toBe('Helios Web menu');
+    expect(await press('ArrowLeft')).toBe('Pointer');
+    expect(await press('Home')).toBe('Delete selection');
+    expect(await press('End')).toBe('Pointer');
+    expect(await press('ArrowRight')).toBe('Helios Web menu');
+    // Neither key opens the menu of the corner, and no tool was run.
+    expect(await page.evaluate(() => [window.__c.bar.cornerElement.getAttribute('aria-expanded'), document.querySelectorAll('helios-menu').length, window.__c.calls])).toEqual(['false', 0, []]);
+
+    // Without a column the corner is the last stop of the toolbar: End stays, Home still leads into the row.
+    const arms = (rowTools, columnTools) => page.evaluate(async ([rowTools, columnTools]) => {
+      const { bar } = window.__c;
+      Object.assign(bar, { rowTools, columnTools });
+      await bar.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, [rowTools, columnTools]);
+    await arms(null, []);
+    await corner();
+    expect(await press('End')).toBe('Helios Web menu');
+    expect(await press('Home')).toBe('Delete selection');
+    // Without a row it is the first stop: Home stays, End leads down the column.
+    await arms([], null);
+    await corner();
+    expect(await press('Home')).toBe('Helios Web menu');
+    expect(await press('End')).toBe('Zoom out');
     watch.assertClean();
   });
 

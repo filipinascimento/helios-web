@@ -89,6 +89,20 @@ async function openFromRail(say, name, { until } = {}) {
 // The lines of a step after the step heading.
 const linesOf = (say, from) => say.lines.slice(from);
 
+// The lines of the last step, read again until one of them is `target`: a live region that is written a moment
+// after its cause (the status bar writes at most four times a second) is said with the step that caused it.
+async function heardBy(say, target) {
+  const lastStep = () => say.lines.slice(say.lines.findLastIndex((line) => line.startsWith('> ')) + 1);
+  await expect.poll(async () => {
+    await say.read();
+    return lastStep().some((line) => matches(line, target));
+  }, { message: `the last step said ${target}` }).toBe(true);
+  return lastStep();
+}
+
+// What the live regions said, of some lines.
+const statusOf = (lines) => lines.filter((line) => /^(status|alert)\b/.test(line));
+
 test.describe('what a screen reader is given on the main flows', () => {
   test.describe.configure({ timeout: 120_000 });
 
@@ -199,8 +213,16 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(await say.press('ArrowDown')).toEqual(['enter region "Scrollable node rows"', 'enter table, 13 rows, 3 columns', 'button "0", row 2 of 13, column "ID"']);
     expect(await say.press('ArrowDown')).toEqual(['button "1", row 3 of 13, column "ID"']);
     // Enter selects the element and opens the Inspector, which takes focus in place of the panel that closed.
-    const inspect = await say.press('Enter', { until: 'tab "Inspector"' });
-    expect(inspect).toEqual(['enter region "Inspect & select"', 'enter tablist "Inspect & select"', 'tab "Inspector", selected, 1 of 4']);
+    await say.press('Enter', { until: 'tab "Inspector"' });
+    // The status bar says the selection, once. The rail is collapsed: the count is not drawn, and it is said.
+    const inspect = await heardBy(say, 'status: "1 selected"');
+    expect(inspect.filter((line) => !statusOf([line]).length)).toEqual(['enter region "Inspect & select"', 'enter tablist "Inspect & select"', 'tab "Inspector", selected, 1 of 4']);
+    expect(statusOf(inspect)).toEqual(['status: "1 selected"']);
+    expect(await page.evaluate(() => {
+      const bar = window.__shell.navigationRail.statusElement;
+      const facts = bar.querySelector('.helios-status-bar__facts').getBoundingClientRect();
+      return [window.__shell.navigationRail.expanded, bar.compact, facts.width, facts.height];
+    })).toEqual([false, true, 1, 1]);
     expect(await page.evaluate(() => [...window.__ui.helios.behavior.selection.state.selectedNodes])).toEqual([1]);
     expect(await say.press('Tab')).toEqual(['enter tabpanel "Inspector"', 'switch "Edit network", off, description "Whether the network can be edited: nodes and edges added, removed and changed."']);
     expect((await say.press('Space')).at(-1)).toMatch(/switch "Edit network", on/);
@@ -238,8 +260,9 @@ test.describe('what a screen reader is given on the main flows', () => {
     await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Inspect & select', { until: 'tab "Inspector"' });
     await say.press('ArrowRight');
-    // The tab panel arrives with its counts (a status that is new is not always read: see the records).
-    expect(await say.press('ArrowRight')).toEqual(['tab "Filters", selected, 3 of 4', 'status (new): "0 of 4 selected"']);
+    // The tab panel arrives with what the filter leaves and its counts (a status that is new is not always read:
+    // see the records).
+    expect(await say.press('ArrowRight')).toEqual(['tab "Filters", selected, 3 of 4', 'status (new): "Filter off: everything shown"', 'status (new): "0 of 4 selected"']);
     expect(await say.press('Tab')).toEqual(['enter tabpanel "Filters"', 'enter group "Filters"', 'button "Open Filters as a separate panel"']);
     expect(await say.press('Tab')).toEqual(['enter radiogroup "Filter elements"', 'radio "Nodes", checked, 1 of 2']);
     expect(await say.press('Tab')).toEqual(['switch "Enabled", off, description "Whether graph filters are active."']);
@@ -259,11 +282,17 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(await say.press('Enter')).toEqual(['status: "0 of 4 selected"']);
     await pressUntil(say, 'Tab', 'checkbox "west"');
     await say.press('Space');
-    // Applying: the switch says its new state; what the filter left is not said (see the records).
+    // Applying: the switch says its new state, and the status what that leaves. Without a rule, all of the network.
     await pressUntil(say, 'Shift+Tab', 'switch "Enabled"');
-    const applied = await say.press('Space');
-    expect(applied.at(-1)).toMatch(/switch "Enabled", on/);
+    expect(await say.press('Space', { until: 'status: "Filter on' })).toEqual(['now: switch "Enabled", on, description "Whether graph filters are active."', 'status: "Filter on: 12 of 12 nodes and 12 of 12 edges shown"']);
     expect(await page.evaluate(() => window.__ui.helios.states.get('behaviors.filters.enabled'))).toBe(true);
+    // "Add filter" gives the filter its rule, and the status says what is left, once. Focus stays on the button.
+    // Turning the switch off is not a step of this flow, which asserts that nothing warns: the engine warns then
+    // (the filter behavior clears its rules without naming the state keys it changes). The line of that step,
+    // "Filter off: everything shown", is asserted in the flows without the tree.
+    await pressUntil(say, 'Tab', 'button "Add filter"');
+    expect(await say.press('Enter', { until: 'status: "Filter on' })).toEqual(['status: "Filter on: 5 of 12 nodes and 1 of 12 edges shown"']);
+    expect(await page.evaluate(() => window.__ui.helios.behavior.filters.state.nodeCount)).toBe(5);
     expect(say.problems).toEqual([]);
     expectQuiet(watch);
   });
@@ -358,19 +387,28 @@ test.describe('what a screen reader is given on the main flows', () => {
     test.skip(browserName !== 'chromium', TREE);
     const watch = watchPage(page);
     await openStudio(page);
-    // The figure cannot be drawn: the export fails, which its status says.
-    await page.evaluate(() => {
-      window.__ui.helios.behavior.exporter.exportBlob = async () => { throw new Error('The figure could not be drawn.'); };
-    });
     const say = await listenTo(page);
     await pressUntil(say, 'Tab', 'button "Mapping & style", current');
     await openFromRail(say, 'Export', { until: 'tab "Figure"' });
     await pressUntil(say, 'Tab', 'button "Export"');
+    // The figure is written: the status says its file, once, and focus stays on the button.
+    const download = page.waitForEvent('download');
+    const written = await say.press('Enter', { until: 'status: "Exported figure.png"' });
+    expect((await download).suggestedFilename()).toBe('figure.png');
+    expect(statusOf(written)).toEqual(['status: "Exported figure.png"']);
+    expect(written.filter((line) => !statusOf([line]).length && !line.startsWith('now: button "Export"'))).toEqual([]);
+    await say.read();
+    expect(say.focusLine).toBe('button "Export"');
+    // The figure cannot be drawn: the export fails, which the same status says.
+    await page.evaluate(() => {
+      window.__ui.helios.behavior.exporter.exportBlob = async () => { throw new Error('The figure could not be drawn.'); };
+    });
     const exported = await say.press('Enter', { until: 'status: "The figure could not be drawn."' });
-    expect(exported).toEqual(expect.arrayContaining(['status: "The figure could not be drawn."']));
-    // Saving the workspace: a notice, and the save button tells its state.
-    await pressUntil(say, 'Shift+Tab', 'button "Save workspace"');
-    expect(say.focusLine).toMatch(/^button "Save workspace", description "(Workspace saved|Unsaved changes · Save workspace)/);
+    expect(statusOf(exported)).toEqual(['status: "The figure could not be drawn."']);
+    // Saving the workspace: a notice, and the save button tells its state. Its name begins with the word it
+    // shows: what is read on the button is what a screen reader says first.
+    await pressUntil(say, 'Shift+Tab', /^button "(Saved|Unsaved)\. Save workspace"/);
+    expect(say.focusLine).toMatch(/^button "(Saved\. Save workspace", description "Workspace saved|Unsaved\. Save workspace", description "Unsaved changes · Save workspace)/);
     const saved = await say.press('ControlOrMeta+s', { until: 'Saved workspace' });
     expect(saved).toEqual(expect.arrayContaining(['status: "Saved workspace"']));
     // A notice that stays has a Dismiss button with a name, and is a live region.
@@ -424,8 +462,8 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(await page.evaluate(async () => (await window.__shell.documents.list()).length)).toBe(2);
 
     // The save state: the button says it.
-    await pressUntil(say, 'Tab', 'button "Save workspace"');
-    expect(say.focusLine).toMatch(/^button "Save workspace", description "Workspace saved/);
+    await pressUntil(say, 'Tab', /^button "[^"]*Save workspace"/);
+    expect(say.focusLine).toMatch(/^button "Saved\. Save workspace", description "Workspace saved/);
     await pressUntil(say, 'Shift+Tab', 'button "Workspace", current');
 
     // "Generate network…" from the Workspace panel: a value out of range is invalid, described by its message.
@@ -466,6 +504,14 @@ test.describe('what a screen reader is given on the main flows', () => {
     expect(await say.press('Enter')).toEqual(['now: button "Lasso", pressed']);
     expect(await say.press('End')).toEqual(['button "Pointer", not pressed']);
     expect(await say.press('ArrowRight')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    // The corner is of both arms: Home leads from it to the first tool of the row, End to the last of the column.
+    // In an arm the two keys stay in the arm.
+    expect(await say.press('Home')).toEqual(['enter group "Selection and editing"', 'button "Lasso", pressed']);
+    expect(await say.press('End')).toEqual(['button "Pointer", not pressed']);
+    expect(await say.press('ArrowRight')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
+    expect(await say.press('End')).toEqual(['enter group "View"', 'button "Zoom out"']);
+    expect(await say.press('Home')).toEqual(['button "Dimension: 2D", collapsed, has popup menu']);
+    expect(await say.press('ArrowUp')).toEqual(['button "Helios Web menu", collapsed, has popup menu']);
     // The column of view tools under the corner, in a group of its own.
     expect(await say.press('ArrowDown')).toEqual(['enter group "View"', 'button "Dimension: 2D", collapsed, has popup menu']);
     const view = [];
@@ -560,6 +606,101 @@ test.describe('the flows without the tree', () => {
     await west.focus();
     await page.keyboard.press('Space');
     await expect.poll(async () => { await say.read(); return say.lines; }).toContain('status: "1 of 4 selected"');
+    watch.assertClean();
+  });
+
+  // What one step made the live regions say, after the time in which a second write of it would have come (the
+  // status bar writes at most every 250 milliseconds; a view writes with the next frame).
+  async function saidBy(page, say, label, action, expected) {
+    await say.read();
+    const from = say.lines.length;
+    await say.step(label, action, expected.length ? { until: expected.at(-1) } : {});
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await say.read();
+    return say.lines.slice(from).filter((line) => /^(status|alert)\b/.test(line));
+  }
+
+  test('the selection count is said once with the rail collapsed, expanded and as the strip of a phone', async ({ page }) => {
+    const watch = watchPage(page);
+    await openStudio(page);
+    let say = await listenTo(page, { cdp: false });
+    const select = (ids) => () => page.evaluate((ids) => {
+      const selection = window.__ui.helios.behavior.selection;
+      if (ids.length) selection.selectNodes(ids, { mode: 'replace' });
+      else selection.clearSelection();
+    }, ids);
+    const rail = () => page.evaluate(() => {
+      const { navigationRail } = window.__shell;
+      const facts = navigationRail.statusElement.querySelector('.helios-status-bar__facts');
+      const box = facts.getBoundingClientRect();
+      // Drawn: with room of its own, and not clipped away.
+      return { expanded: navigationRail.expanded, drawn: box.width > 1 && box.height > 1 && getComputedStyle(facts).clipPath === 'none', text: navigationRail.statusElement.itemElement('selection').textContent };
+    });
+    const expand = (expanded) => async () => {
+      await page.evaluate(async (expanded) => {
+        window.__shell.navigationRail.toggle(expanded);
+        await window.__shell.navigationRail.updateComplete;
+        await window.__shell.navigationRail.statusElement.updateComplete;
+      }, expanded);
+    };
+    // Collapsed: the count is not drawn. It is said, once.
+    expect(await rail()).toEqual({ expanded: false, drawn: false, text: '0 selected' });
+    expect(await saidBy(page, say, 'select three nodes', select([1, 2, 3]), ['status: "3 selected"'])).toEqual(['status: "3 selected"']);
+    expect(await rail()).toEqual({ expanded: false, drawn: false, text: '3 selected' });
+    // Expanding the rail draws the count that was there: nothing is said of it again.
+    expect(await saidBy(page, say, 'expand the rail', expand(true), [])).toEqual([]);
+    expect(await rail()).toEqual({ expanded: true, drawn: true, text: '3 selected' });
+    // Expanded: once, as before.
+    expect(await saidBy(page, say, 'select two nodes', select([4, 5]), ['status: "2 selected"'])).toEqual(['status: "2 selected"']);
+    expect(await saidBy(page, say, 'collapse the rail', expand(false), [])).toEqual([]);
+    expect(await rail()).toEqual({ expanded: false, drawn: false, text: '2 selected' });
+    expect(await saidBy(page, say, 'clear the selection', select([]), ['status: "0 selected"'])).toEqual(['status: "0 selected"']);
+    keep(say);
+
+    // The strip of a phone has room for the save item alone: the count is said there too, once.
+    await openStudio(page, { width: 390, height: 844 });
+    say = await listenTo(page, { cdp: false });
+    expect(await page.evaluate(() => window.__shell.navigationRail.statusElement.compact)).toBe(true);
+    expect((await rail()).drawn).toBe(false);
+    expect(await saidBy(page, say, 'select one node', select([7]), ['status: "1 selected"'])).toEqual(['status: "1 selected"']);
+    watch.assertClean();
+  });
+
+  test('a filter says what it leaves when it is applied and when it is turned off, and a figure that was written says its file; focus stays', async ({ page }) => {
+    const watch = watchPage(page);
+    await openStudio(page);
+    const say = await listenTo(page, { cdp: false });
+    await page.evaluate(async () => {
+      window.__shell.open('inspect', { tab: 'filter' });
+      await window.__shell.panel('inspect').updateComplete;
+    });
+    const panel = page.locator('helios-panel[panel-id="inspect"]');
+    await expect(panel.getByRole('status').filter({ hasText: 'Filter' })).toHaveText('Filter off: everything shown');
+    // The category "west" as the rule, and "Add filter" with the keyboard.
+    await panel.getByRole('checkbox', { name: 'west', exact: true }).focus();
+    await page.keyboard.press('Space');
+    await panel.getByRole('button', { name: 'Add filter' }).focus();
+    expect(await saidBy(page, say, 'Enter on "Add filter"', () => page.keyboard.press('Enter'), ['status: "Filter on: 5 of 12 nodes and 1 of 12 edges shown"']))
+      .toEqual(['status: "Filter on: 5 of 12 nodes and 1 of 12 edges shown"']);
+    await expect(panel.getByRole('button', { name: 'Add filter' })).toBeFocused();
+    // The switch turned off: everything is shown again, which is said once.
+    await panel.getByRole('switch', { name: 'Enabled' }).focus();
+    expect(await saidBy(page, say, 'Space on "Enabled"', () => page.keyboard.press('Space'), ['status: "Filter off: everything shown"'])).toEqual(['status: "Filter off: everything shown"']);
+    await expect(panel.getByRole('switch', { name: 'Enabled' })).toBeFocused();
+    expect(await page.evaluate(() => window.__ui.helios.behavior.filters.state.enabled)).toBe(false);
+
+    // Export: the status says the file that was written. Focus stays on "Export".
+    await page.evaluate(async () => {
+      window.__shell.open('export', { tab: 'figure' });
+      await window.__shell.panel('export').updateComplete;
+    });
+    const exportButton = page.locator('helios-panel[panel-id="export"]').getByRole('button', { name: 'Export', exact: true });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.focus();
+    const download = page.waitForEvent('download');
+    expect(await saidBy(page, say, 'Enter on "Export"', () => page.keyboard.press('Enter'), ['status: "Exported figure.png"'])).toEqual(['status: "Exported figure.png"']);
+    expect((await download).suggestedFilename()).toBe('figure.png');
+    await expect(exportButton).toBeFocused();
     watch.assertClean();
   });
 });

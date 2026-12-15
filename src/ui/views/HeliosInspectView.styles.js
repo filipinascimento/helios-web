@@ -51,6 +51,18 @@ export const inspectViewStyles = css`
     gap: 4px 12px;
     min-inline-size: 0;
   }
+  /* What the filter leaves, under the switch. */
+  .helios-inspect-view__filter-result {
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--helios-ui-muted);
+    font-size: var(--helios-ui-font-size-small);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .helios-inspect-view__filter-result:where([hidden]) {
+    display: none;
+  }
   .helios-inspect-view__rules {
     display: grid;
     gap: 4px;

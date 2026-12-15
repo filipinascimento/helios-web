@@ -301,7 +301,7 @@ All 27 scripts are ported. Each specification file has a "Tests to port" table t
 Rules for a port:
 
 1. **Every assertion survives.** A port is reviewed with the script beside it: each `assert` of the script is found in a test of the port, or is listed with the reason it no longer applies (for example an assertion about the mockup's own database).
-2. **Selectors change, meaning does not.** `#save[data-state="saved"]` becomes the button named "Save workspace" with `data-state="saved"`; `.module[data-key=workspace]` becomes `helios-panel[panel-id="workspace"]`.
+2. **Selectors change, meaning does not.** `#save[data-state="saved"]` becomes the button whose name ends in "Save workspace" ("Saved. Save workspace") with `data-state="saved"`; `.module[data-key=workspace]` becomes `helios-panel[panel-id="workspace"]`.
 3. **Three engines.** A script that ran in one engine by default runs in three after the port.
 4. **A port lands with the component it tests**, in the same pull request, so that the component is never merged with its mockup test still unported.
 5. The mockup's scripts keep running against the Studio page in `heliosweb-dev` until the app switches (master plan D5), so the reference stays verified.

@@ -164,7 +164,7 @@ The first argument is any element of the scope the popup belongs to. A window or
 | `<helios-tab-bar>` | `HeliosTabBar` | Tabs that turn into icons, then scroll, when they do not fit. | `tabs`, `value`, `display` (`auto`, `labels`, `icons`); `helios-change` |
 | `<helios-toolbar>` | `HeliosToolbar` | Buttons of registered tools, by group or id. | `tools` (groups, in order), `toolIds`, `content` (tool specs given directly), `size`, `material`, `options`; `helios-tool-run` |
 | `<helios-canvas-toolbar>` | `HeliosCanvasToolbar` | The toolbar over the graph. | `rowTools`, `columnTools`, `corner`, `chip`, `zoomFactor`, `reserveLegendSpace`; `helios-inspect` |
-| `<helios-status-bar>` | `HeliosStatusBar` | Counts, selection, layout state and the save button. | `content` (`counts`, `selection`, `save`, `layout`, or item specs), `saveFace` |
+| `<helios-status-bar>` | `HeliosStatusBar` | Counts, selection, layout state and the save button. The counts and the selection are one polite live region. | `content` (`counts`, `selection`, `save`, `layout`, or item specs), `saveFace`, `compact` (the facts are not drawn and are still announced: for a place with room for the save button alone) |
 | `<helios-navigation-rail>` | `HeliosNavigationRail` | The launcher of panels. | `expanded`, `brand`, `panelFilter`, `actions`, `showStatus`, `orientation`; `helios-rail-select`, `helios-rail-toggle` |
 
 ## Docks

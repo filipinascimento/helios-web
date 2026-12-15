@@ -2064,12 +2064,16 @@ declare namespace __core_strings_en {
         'status.selected.one': "{number} selected";
         'status.selected.other': "{number} selected";
         'status.layout.running': "Layout running";
-        'save.name': "Save workspace";
         'save.saved': "Saved";
         'save.dirty': "Unsaved";
         'save.draft': "Draft";
         'save.saving': "Saving…";
         'save.error': "Retry save";
+        'save.saved.name': "Saved. Save workspace";
+        'save.dirty.name': "Unsaved. Save workspace";
+        'save.draft.name': "Draft. Save workspace";
+        'save.saving.name': "Saving… Save workspace";
+        'save.error.name': "Retry save. Save workspace";
         'save.saved.hint': "Workspace saved";
         'save.saved.hint.at': "Workspace saved at {time}";
         'save.dirty.hint': "Unsaved changes · Save workspace";
@@ -2857,6 +2861,7 @@ declare namespace __core_strings_en {
         'view.export.figure.outputSize': "{width}×{height}";
         'view.export.figure.export': "Export";
         'view.export.figure.tooLarge': "These dimensions exceed the renderer limit.";
+        'view.export.figure.exported': "Exported {name}";
         'view.export.figure.layers': "Layers & background";
         'view.export.figure.labels': "Labels";
         'view.export.figure.legends': "Legends";
@@ -2920,6 +2925,12 @@ declare namespace __core_strings_en {
         'view.inspect.filters': "Filters";
         'view.inspect.filterScope': "Filter elements";
         'view.inspect.enabled': "Enabled";
+        'view.inspect.filterResult.off': "Filter off: everything shown";
+        'view.inspect.filterResult.on': "Filter on: {nodes} and {edges} shown";
+        'view.inspect.filterResult.nodes.one': "{shown} of {number} node";
+        'view.inspect.filterResult.nodes.other': "{shown} of {number} nodes";
+        'view.inspect.filterResult.edges.one': "{shown} of {number} edge";
+        'view.inspect.filterResult.edges.other': "{shown} of {number} edges";
         'view.inspect.addFilter': "Add filter";
         'view.inspect.remove': "Remove";
         'view.inspect.removeRule': "Removes the filter {rule}";
@@ -7826,9 +7837,10 @@ declare namespace __views_HeliosInspectView {
      * selecting look). The group `filters` opens as a panel of its own.
      *
      * Built once and patched in place: a change of the selection patches the
-     * count, the buttons and the inspector's scope; a change of the filter rules
-     * patches the list of rules; the Emphasis editor shows another style without
-     * being drawn again. The settings are rows bound to the engine's state keys.
+     * count, the buttons and the inspector's scope; a change of the filter
+     * patches the list of rules and the status that says what the filter leaves;
+     * the Emphasis editor shows another style without being drawn again. The
+     * settings are rows bound to the engine's state keys.
      *
      * The mockup's panel id `explore` opens this panel: it is an alias of the
      * arrangement (`PANEL_ID_ALIASES`), as are the 0.12 names `selection` and
@@ -8029,10 +8041,12 @@ declare namespace __views_HeliosInspectView {
         renderFilterTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
          * The group `filters`, which is also the section that opens as a panel:
-         * Nodes or Edges and the Enabled switch, the active rules of that scope,
-         * a rule builder and "Add filter", and the fold "Filter scope &
-         * components". Each scope keeps its own builder state, under
-         * `filter.<scope>.rule`; the list follows the filter behavior's rules.
+         * Nodes or Edges and the Enabled switch, what the filter leaves ("Filter
+         * on: 6 of 12 nodes and 3 of 12 edges shown", a polite status), the active
+         * rules of that scope, a rule builder and "Add filter", and the fold
+         * "Filter scope & components". Each scope keeps its own builder state,
+         * under `filter.<scope>.rule`; the list and the status follow the filter
+         * behavior.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8246,7 +8260,9 @@ declare namespace __views_HeliosExportView {
      * on the graph lasts, and one that was running when it began is discarded
      * (`createFigurePreviewSchedule`). The SVG warning is read again a quarter
      * of a second after such a frame. Previews and "Export" go through the
-     * exporter behavior (`exportPreviewBlob`, `exportBlob`).
+     * exporter behavior (`exportPreviewBlob`, `exportBlob`). The status under
+     * "Export" is a polite live region: it says a size the renderer cannot
+     * produce, a failed export, and the name of a figure that was written.
      * "Show crop on graph" draws the frame of the figure over the graph while
      * it is on, and is turned off when the panel closes.
      *
@@ -8343,8 +8359,8 @@ declare namespace __views_HeliosExportView {
         renderFigureGroup(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement;
         /**
          * The group `preview`: the preview image, the Output size, "Export" and
-         * the status, where a size the renderer cannot produce and a failed
-         * export are said.
+         * the status, where a size the renderer cannot produce, a failed export
+         * and a figure that was written ("Exported figure.png") are said.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -8368,8 +8384,10 @@ declare namespace __views_HeliosExportView {
          * Exports the figure with the options of the exporter: the exporter
          * behavior draws it (`exporter.exportBlob()`, which calls
          * `helios.exportFigureBlob`) and the file service of the scope saves
-         * it under the exporter's file name. "Export" is disabled meanwhile, and a
-         * failure is said in the status.
+         * it under the exporter's file name. "Export" is disabled meanwhile. The
+         * status says how it ended, to a screen reader too: the file's name after
+         * it was written ("Exported figure.png"), or the message of a failure.
+         * Focus stays where it is.
          * @returns {Promise<boolean>} Whether the file was given to the file service.
          */
         exportFigure(): Promise<boolean>;
@@ -9401,6 +9419,9 @@ declare namespace __components_bars_HeliosCanvasToolbar {
      * The tools are those of the registry: registering a tool in a group the
      * row or the column shows adds a button. The whole toolbar is one stop in
      * the Tab order; the arrow keys move along each arm and around the corner.
+     * Home and End lead to the ends of the arm that has focus; from the corner,
+     * which ends the row and begins the column, Home leads to the first tool of
+     * the row and End to the last of the column.
      *
      * It places itself at the top of the positioned element it stands in, with
      * its corner at the right, beside the right dock of a workspace. Its own box
@@ -9531,9 +9552,12 @@ declare namespace __components_bars_HeliosStatusBar {
      * host's page inside a scope.
      *
      * The counts and the selection are one live region, written at most four
-     * times a second. The save item is a button beside it: it shows the state of
-     * the document (the context `documents`) and saves it. Without that context
-     * there is no save item.
+     * times a second. With `compact` the region is not drawn and stays in the
+     * page, so that a screen reader still hears a change where there is room for
+     * the save item alone. The save item is a button beside it: it shows the
+     * state of the document (the context `documents`) and saves it, and its name
+     * begins with the word it shows ("Unsaved. Save workspace"). Without that
+     * context there is no save item.
      *
      * @public
      * @example
@@ -9560,6 +9584,13 @@ declare namespace __components_bars_HeliosStatusBar {
         content: unknown[] | null;
         /** How the save item shows its word: `'beside'` its icon, or `'stacked'` under it, as in a narrow rail. */
         saveFace: "beside" | "stacked";
+        /**
+         * Whether the facts are left out of the drawing, for a place with room
+         * for the save item alone, as the collapsed navigation rail. They stay in
+         * the page as the same live region: a change of the counts or of the
+         * selection is announced as in a bar that draws them.
+         */
+        compact: boolean;
         /**
          * Builds the items of the bar. Called once, by `render()`.
          * @protected
@@ -9693,7 +9724,12 @@ declare namespace __components_bars_HeliosNavigationRail {
         panelFilter: unknown;
         /** The actions under the panels (`RailAction[]`). Default: `RAIL_ACTIONS`. An empty list: none. */
         actions: unknown[] | null;
-        /** Whether the foot holds the status bar: the counts and the selection in the expanded rail, and the save state always. */
+        /**
+         * Whether the foot holds the status bar: the save state always, and the
+         * counts and the selection, which are drawn in the expanded rail and
+         * are in the page for a screen reader alone in the collapsed rail and in
+         * the strip.
+         */
         showStatus: boolean;
         /**
          * Builds the items of the bar. Called once, by `render()`.

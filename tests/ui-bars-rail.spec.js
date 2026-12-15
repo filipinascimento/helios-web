@@ -191,25 +191,37 @@ test.describe('navigation rail', () => {
     });
     await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
     await expect(page.getByRole('toolbar', { name: 'Workspace tools' }).getByRole('button')).toHaveCount(10);
-    // Collapsed: no room for the counts. The save state is the last item of the rail, the word under the icon.
+    // Collapsed: no room for the counts. They are not drawn and stay in the page as the live region (the class
+    // of a text for a screen reader alone). The save state is the last item of the rail, the word under the icon.
     const status = () => page.evaluate(() => {
       const bar = window.__r.rail.statusElement;
+      const facts = bar.querySelector('.helios-status-bar__facts');
+      const rect = facts.getBoundingClientRect();
       return {
         orientation: bar.orientation,
-        facts: [...bar.querySelectorAll('.helios-status-bar__item')].filter((item) => item.getClientRects().length).map((item) => item.dataset.itemId),
+        facts: [...facts.querySelectorAll('.helios-status-bar__item')].filter((item) => !item.hidden).map((item) => item.dataset.itemId),
+        drawn: !facts.classList.contains('helios-visually-hidden') && rect.width > 1 && rect.height > 1 && getComputedStyle(facts).clipPath === 'none',
+        live: [facts.getAttribute('role'), facts.getAttribute('aria-live')],
         face: bar.saveElement.dataset.face,
         word: bar.saveElement.textContent,
         last: bar.saveElement.getBoundingClientRect().bottom >= window.__r.rail.arrangeElement.getBoundingClientRect().bottom,
       };
     });
-    expect(await status()).toEqual({ orientation: 'vertical', facts: [], face: 'stacked', word: 'Saved', last: true });
+    expect(await status()).toEqual({ orientation: 'vertical', facts: ['counts', 'selection'], drawn: false, live: ['status', 'polite'], face: 'stacked', word: 'Saved', last: true });
+    // The bar is as tall as its save item: the facts that are not drawn take no room.
+    expect(await page.evaluate(() => {
+      const bar = window.__r.rail.statusElement;
+      const facts = bar.querySelector('.helios-status-bar__facts').getBoundingClientRect();
+      return [bar.compact, bar.getBoundingClientRect().height === bar.saveElement.getBoundingClientRect().height, [facts.width, facts.height]];
+    })).toEqual([true, true, [1, 1]]);
     expect(await box(page, '.helios-status-bar__save')).toMatchObject({ width: 61, height: 43 });
     // The foot stands at the bottom of the column.
     expect((await box(page, '.helios-navigation-rail__foot')).bottom).toBe(900 + (await box(page, ':rail')).top - 5);
 
     await page.evaluate(async () => { window.__r.rail.toggle(true); await window.__r.rail.updateComplete; });
     await settle(page);
-    expect(await status()).toEqual({ orientation: 'vertical', facts: ['counts', 'selection'], face: 'beside', word: 'Saved', last: true });
+    expect(await status()).toEqual({ orientation: 'vertical', facts: ['counts', 'selection'], drawn: true, live: ['status', 'polite'], face: 'beside', word: 'Saved', last: true });
+    expect(await page.evaluate(() => window.__r.rail.statusElement.compact)).toBe(false);
     expect(await page.evaluate(() => window.__r.rail.statusElement.itemElement('counts').textContent)).toBe('Network77 nodes · 254 edges');
     expect(await box(page, '.helios-status-bar__save')).toMatchObject({ width: 156, height: 32 });
     expect(await page.evaluate(() => {
@@ -557,7 +569,7 @@ test.describe('navigation rail', () => {
       const { rail } = window.__r;
       return [...rail.querySelectorAll('button')].filter((button) => button.tabIndex === 0 && !button.disabled && button.getClientRects().length)
         .map((button) => button.getAttribute('aria-label'));
-    })).toEqual(['Expand navigation', 'Network data', 'Arrange workspace', 'Save workspace']);
+    })).toEqual(['Expand navigation', 'Network data', 'Arrange workspace', 'Saved. Save workspace']);
     await page.getByRole('button', { name: 'Network data' }).focus();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('button', { name: 'Inspect & select' })).toBeFocused();
@@ -610,11 +622,13 @@ test.describe('navigation rail', () => {
         scrolls: [scroll.scrollWidth > scroll.clientWidth, getComputedStyle(scroll).overflowX, rail.trackElement.scrollWidth <= rail.trackElement.clientWidth],
         line: getComputedStyle(rail).borderTopWidth,
         face: rail.statusElement.saveElement.dataset.face,
-        facts: rail.statusElement.querySelectorAll('.helios-status-bar__item').length,
+        // The facts are in the strip for a screen reader alone: one pixel that is clipped away.
+        facts: [rail.statusElement.compact, rail.statusElement.querySelectorAll('.helios-status-bar__item').length,
+          ...['width', 'height'].map((side) => rail.statusElement.querySelector('.helios-status-bar__facts').getBoundingClientRect()[side])],
         labels: [rail.panelButton('mapping').textContent, rail.arrangeElement.textContent],
       };
     })).toEqual({
-      brand: false, separators: 0, orientation: 'horizontal', first: true, scrolls: [true, 'auto', true], line: '1px', face: 'stacked', facts: 0, labels: ['Style', 'Arrange'],
+      brand: false, separators: 0, orientation: 'horizontal', first: true, scrolls: [true, 'auto', true], line: '1px', face: 'stacked', facts: [true, 2, 1, 1], labels: ['Style', 'Arrange'],
     });
     // Arrange and the save state end the strip, each at least 48 by 46.
     const arrange = await box(page, '.helios-navigation-rail__arrange');

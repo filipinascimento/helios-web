@@ -141,7 +141,9 @@ const messageOf = (error) => (error?.message ? String(error.message) : String(er
  * on the graph lasts, and one that was running when it began is discarded
  * (`createFigurePreviewSchedule`). The SVG warning is read again a quarter
  * of a second after such a frame. Previews and "Export" go through the
- * exporter behavior (`exportPreviewBlob`, `exportBlob`).
+ * exporter behavior (`exportPreviewBlob`, `exportBlob`). The status under
+ * "Export" is a polite live region: it says a size the renderer cannot
+ * produce, a failed export, and the name of a figure that was written.
  * "Show crop on graph" draws the frame of the figure over the graph while
  * it is on, and is turned off when the panel closes.
  *
@@ -341,8 +343,8 @@ export class HeliosExportView extends HeliosView {
 
   /**
    * The group `preview`: the preview image, the Output size, "Export" and
-   * the status, where a size the renderer cannot produce and a failed
-   * export are said.
+   * the status, where a size the renderer cannot produce, a failed export
+   * and a figure that was written ("Exported figure.png") are said.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -406,8 +408,10 @@ export class HeliosExportView extends HeliosView {
    * Exports the figure with the options of the exporter: the exporter
    * behavior draws it (`exporter.exportBlob()`, which calls
    * `helios.exportFigureBlob`) and the file service of the scope saves
-   * it under the exporter's file name. "Export" is disabled meanwhile, and a
-   * failure is said in the status.
+   * it under the exporter's file name. "Export" is disabled meanwhile. The
+   * status says how it ended, to a screen reader too: the file's name after
+   * it was written ("Exported figure.png"), or the message of a failure.
+   * Focus stays where it is.
    * @returns {Promise<boolean>} Whether the file was given to the file service.
    */
   async exportFigure() {
@@ -421,12 +425,14 @@ export class HeliosExportView extends HeliosView {
     if (figure) {
       figure.running = true;
       figure.error = '';
+      figure.done = '';
       this.#syncStatus(figure);
     }
     try {
       if (!files) throw new Error(this.t('view.export.noFiles'));
       const blob = await exporter.exportBlob();
       await files.save(blob, resolved.filename, { purpose: 'figure' });
+      if (figure) figure.done = this.t('view.export.figure.exported', { name: resolved.filename });
       return true;
     } catch (error) {
       if (figure) figure.error = messageOf(error);
@@ -624,6 +630,8 @@ export class HeliosExportView extends HeliosView {
       running: false,
       fits: true,
       error: '',
+      // What the status says after a figure was written, until the options change or the next export starts.
+      done: '',
       size: null,
       stops: [],
       // The scene's previews: the schedule, the frames of the graph counted since the tab was drawn, the count the
@@ -776,6 +784,7 @@ export class HeliosExportView extends HeliosView {
     this.#syncWarning(figure, resolved.format === 'svg' ? String(resolved.svgWarning ?? '') : '');
     figure.fits = resolved.fitsCapability === true;
     figure.error = '';
+    figure.done = '';
     this.#syncStatus(figure);
     this.#syncFrame(figure, resolved);
     if (preview && figure.fits) this.#requestPreview(figure);
@@ -802,7 +811,8 @@ export class HeliosExportView extends HeliosView {
     }
   }
 
-  // "Export" is there to press when the size fits and no export runs; the status says why it is not, or what failed.
+  // "Export" is there to press when the size fits and no export runs; the status says why it is not, what failed,
+  // or which file was written.
   #syncStatus(figure) {
     const { button, status } = figure;
     if (button) {
@@ -811,7 +821,7 @@ export class HeliosExportView extends HeliosView {
       if (button.busy !== figure.running) button.busy = figure.running;
     }
     if (status) {
-      const text = figure.error || (figure.fits ? '' : this.t('view.export.figure.tooLarge'));
+      const text = figure.error || (figure.fits ? figure.done : this.t('view.export.figure.tooLarge'));
       if (status.textContent !== text) status.textContent = text;
     }
   }

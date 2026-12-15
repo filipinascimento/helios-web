@@ -364,7 +364,7 @@ A small button under the edit row: "Inspect 12". It is shown while nodes or edge
 
 ### 5.7 Accessibility and keyboard
 
-Role `toolbar`, name "Canvas tools". The whole L is one tab stop. ArrowLeft and ArrowRight move along the row; ArrowUp and ArrowDown along the column; from the corner, ArrowLeft enters the row and ArrowDown the column. Home goes to the first item of the current arm, End to the last. **New:** the mockup's buttons are separate tab stops.
+Role `toolbar`, name "Canvas tools". The whole L is one tab stop. ArrowLeft and ArrowRight move along the row; ArrowUp and ArrowDown along the column; from the corner, ArrowLeft enters the row and ArrowDown the column. Home goes to the first item of the current arm, End to the last. The corner belongs to both arms, as the last stop after the row and the first before the column: from it Home goes to the first item of the row and End to the last item of the column, the two ends of the L. Where that arm has no item, the corner is the end and the key leaves focus on it. **New:** the mockup's buttons are separate tab stops.
 
 ### 5.8 Checks
 
@@ -383,6 +383,7 @@ Role `toolbar`, name "Canvas tools". The whole L is one tab stop. ArrowLeft and 
 | bars-canvas-11 | In a window 400 pixels high the column scrolls and its last tool can be reached. | Browser test |
 | bars-canvas-12 | Appearance matches `component-canvas-toolbar` in the dark theme and is legible in the light and high contrast themes. | Screenshot comparison; contrast check of the pressed state |
 | bars-canvas-13 | The toolbar follows the scope's theme when it changes. | Port of `tests/quick-controls.test.js` lines 395 to 423 |
+| bars-canvas-14 | From the corner, Home moves focus to the first item of the row and End to the last item of the column; in an arm both keys stay in the arm; with `rowTools: []` Home, and with `columnTools: []` End, leaves focus on the corner. Neither key opens the corner's menu. | Browser test with the keyboard |
 
 ---
 
@@ -416,7 +417,7 @@ The launcher of panels at the left edge of the workspace. On a phone it is a str
  │ ⇩    │              │ ⇩ Save network        │
  │      │              │                       │
  │ ▤    │  arrange     │ ▤ Arrange             │   foot
- │      │              │ NETWORK               │   status bar (expanded only)
+ │      │              │ NETWORK               │   counts (drawn when expanded)
  │      │              │ 77 nodes · 254 edges  │
  │      │              │ 0 selected            │
  │ ✓    │  save        │ ✓ Saved               │   save state
@@ -430,7 +431,7 @@ The launcher of panels at the left edge of the workspace. On a phone it is a str
 | switch | `__switch` | slot `switch`: the workspace switch of [13](13_shell_and_documents.md). Absent when the host has no documents. |
 | panels | `__panels` | one button per registered panel, grouped by `group` |
 | actions | `__actions` | one button per rail action (6.4) |
-| foot | `__foot` | the Arrange button, the status bar (section 7), the save state |
+| foot | `__foot` | the Arrange button and the status bar (section 7): its counts, drawn in the expanded rail only, and its save state |
 
 Measured values (**Mockup**, `reference/metrics.json`):
 
@@ -476,7 +477,7 @@ A host adds one with `ui.rail.actions.add({ id, command, icon, label, shortLabel
 
 1. **Fold.** The button in the brand row toggles the settings key `ui.rail.expanded` ([architecture 7.4](01_architecture.md#74-interface-state)). Its name is "Expand navigation" or "Collapse navigation", with `aria-expanded`; its face is a chevron that points the way the rail will move. **Mockup:** `setNavExpanded`.
 2. **Arrange.** A button named "Arrange workspace" (face "Arrange" when expanded) that runs the command `arrange.open` ([07, section 9](07_docks_and_arrangement.md#9-named-arrangements)).
-3. **Status bar.** Shown only when the rail is expanded (section 7).
+3. **Status bar.** Its counts and the selection are drawn only when the rail is expanded. In the collapsed rail and in the strip there is no room for them, so the rail sets the bar's `compact` (section 7): the facts are not drawn, take no room, and stay in the page as the same polite live region, so a change of the selection or of the counts is announced once in every layout. They are hidden with the class of a text for a screen reader alone (`helios-visually-hidden`, of the base sheet `theme/base.styles.js`), not with `hidden` or `display: none`, which would take them from a screen reader too.
 4. **Save state.** The save item of the status bar is shown in both states, as the last item of the rail.
 
 ### 6.6 Layout modes
@@ -484,7 +485,7 @@ A host adds one with `ui.rail.actions.add({ id, command, icon, label, shortLabel
 | Mode | Rail |
 | --- | --- |
 | `desktop` | a column at the left edge, over the full height, beside the docks. It scrolls as a whole when the window is short, with scroll hints in a layer over the workspace. |
-| `phone` | a strip along the bottom edge, under the sheet's resting place. It shows, from the start: the workspace switch as a 50 pixel button with the caption "Library"; the panel buttons and the rail actions, which scroll sideways with hints, the first button staying in view; the Arrange button; the save state. The brand, the fold button, the group separators and the counts of the status bar are not shown. |
+| `phone` | a strip along the bottom edge, under the sheet's resting place. It shows, from the start: the workspace switch as a 50 pixel button with the caption "Library"; the panel buttons and the rail actions, which scroll sideways with hints, the first button staying in view; the Arrange button; the save state. The brand, the fold button and the group separators are not shown. The counts of the status bar are not drawn; they are announced as in the collapsed rail (6.5, rule 3). |
 | `phone`, shallow landscape | the same strip; its items are at least 43 pixels high |
 
 **Mockup:** `studio.css` 613 to 620, `workspace.css` 73 to 79 and 123 to 125, `instruments.css` 80 and 129 to 136. The file actions are in the strip, after the panel buttons, as in the picture `shell-phone-closed`; they are reached from the Workspace panel too.
@@ -497,7 +498,7 @@ A host adds one with `ui.rail.actions.add({ id, command, icon, label, shortLabel
 | `brand` | | `{ icon, label }` or `false` | the Helios mark and "Helios" | a host's own mark, or none |
 | `panelFilter` | | `(spec) => boolean` | all | which panels get a button |
 | `actions` | | action[] | section 6.4 | |
-| `showStatus` | `show-status` | boolean | `true` | |
+| `showStatus` | `show-status` | boolean | `true` | Whether the foot has the status bar: the save state always, and the counts and the selection, drawn in the expanded rail and announced in every layout. |
 | `orientation` | | | `'vertical'`; `'horizontal'` in the phone layout, set by the workspace | A host can set it to place a strip in its own layout. |
 
 ### 6.8 Accessibility and keyboard
@@ -553,7 +554,7 @@ Numbers use tabular figures and the locale's grouping. With no network: "0 nodes
 | `saving` | Saving… | "Saving workspace…" | a disk | text colour |
 | `error` | Retry save | "Save failed · Retry" | a disk | `--helios-ui-status-error` (the mockup's `#ef9e9e`) |
 
-Pressing it runs the command `workspace.save`. Its accessible name is "Save workspace"; the word is its visible text and the state is also given as `data-state`. The tooltip is also its description (`aria-description`), so a screen reader says the state with the name. The tooltip shows the shortcut. The states map from the current library's sync states as [14_compatibility.md](14_compatibility.md) lists.
+Pressing it runs the command `workspace.save`. Its accessible name begins with the word it shows and then says the action: "Saved. Save workspace", "Unsaved. Save workspace", "Draft. Save workspace", "Saving… Save workspace", "Retry save. Save workspace" (strings `save.<state>.name`). So the name contains the visible text, at its start (WCAG 2.5.3, Label in Name): what a sighted user reads on the button is what a screen reader says first, and what a voice command can say to press it. The state is also given as `data-state`. The tooltip is also its description (`aria-description`): it says what the name does not, the time of the last save and the shortcut. The states map from the current library's sync states as [14_compatibility.md](14_compatibility.md) lists.
 
 ### Properties
 
@@ -561,6 +562,7 @@ Pressing it runs the command `workspace.save`. Its accessible name is "Save work
 | --- | --- | --- | --- |
 | `content` | (string or `StatusItemSpec`)[] | `['counts', 'selection', 'save']` | which items, in order |
 | `orientation` | | `'vertical'` in the rail; `'horizontal'` alone | |
+| `compact` | boolean (attribute `compact`) | `false`; set by the rail when it is collapsed or a strip | Whether the facts are left out of the drawing, for a place with room for the save item alone. They stay in the page as the same live region (rule 3). |
 
 ```ts
 interface StatusItemSpec {
@@ -574,6 +576,7 @@ interface StatusItemSpec {
 
 1. The bar has role `status` and `aria-live="polite"` for the counts and the selection, with `aria-atomic="false"`. Updates are coalesced to once per 250 milliseconds, so a drag selection does not flood a screen reader. The save item is a button and is outside the live region; a change to `error` is announced through an error notice.
 2. A status bar works alone in a host's page: `<helios-status-bar>` inside a scope.
+3. **Compact.** With `compact` the facts are not drawn and take no room: the bar is as large as its save item. The live region is the same element with the same texts, hidden with the class `helios-visually-hidden`, so what rule 1 says holds: a change is announced once, as in a bar that draws the facts. Setting `compact` builds nothing again and says nothing by itself.
 
 ### Checks
 
@@ -585,6 +588,8 @@ interface StatusItemSpec {
 | bars-status-04 | A setting change moves the save state from `saved` to `dirty` or `draft`. | Port of `dimension-tool.mjs` lines 61 to 68 |
 | bars-status-05 | A drag selection over 500 nodes updates the live region at most four times per second. | Mutation count |
 | bars-status-06 | A host item with `watch` is redrawn when its key changes. | Unit test |
+| bars-status-07 | In each state the accessible name of the save item is its visible word and then "Save workspace" ("Unsaved. Save workspace"); the shortcut and the time are in the description, not in the name. | Role and name queries per state |
+| bars-status-08 | With `compact` the facts are one pixel that is clipped away, the bar is as tall as its save item, the live region keeps its role and texts, and a change of the selection is written to it; without `compact` the same elements are drawn again. In the workspace a selection is announced once with the rail collapsed, expanded and as the phone strip. | Bounding boxes; the listener of `tests/ui-a11y-speech.js` |
 
 ---
 

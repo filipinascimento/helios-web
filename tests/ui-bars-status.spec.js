@@ -115,10 +115,10 @@ test.describe('status bar', () => {
     expect(await read(page)).toEqual({
       items: [['counts', '77 nodes · 254 edges'], ['selection', '0 selected']],
       heading: 'Network',
-      save: { word: 'Saved', state: 'saved', name: 'Save workspace', icon: 'check', busy: null },
+      save: { word: 'Saved', state: 'saved', name: 'Saved. Save workspace', icon: 'check', busy: null },
     });
     await expect(page.getByRole('status')).toContainText('77 nodes · 254 edges');
-    await expect(page.getByRole('button', { name: 'Save workspace' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Saved. Save workspace', exact: true })).toBeVisible();
 
     // One of each, and numbers as the reader's language groups them.
     await page.evaluate(() => { window.__s.count(1, 1); });
@@ -152,6 +152,7 @@ test.describe('status bar', () => {
   test('bars-status-03: each save state gives its word, its tooltip and data-state; the icon is a check only when saved', async ({ page }) => {
     const watch = watchPage(page);
     await mountStatus(page);
+    // The name ends in the action in every state: it is found by that part.
     const save = page.getByRole('button', { name: 'Save workspace' });
     const tip = async () => {
       await page.mouse.move(2, 2);
@@ -164,15 +165,15 @@ test.describe('status bar', () => {
     const stamp = Date.UTC(2026, 0, 12, 14, 30, 5);
     const at = await page.evaluate((time) => new Date(time).toLocaleTimeString(), stamp);
     const table = [
-      ['saved', 'Saved', 'Workspace saved', 'check', null],
-      ['dirty', 'Unsaved', 'Unsaved changes · Save workspace', 'save', null],
-      ['draft', 'Draft', 'Local recovery draft kept · Save workspace', 'save', null],
-      ['saving', 'Saving…', 'Saving workspace…', 'save', 'true'],
-      ['error', 'Retry save', 'Save failed · Retry', 'save', null],
+      ['saved', 'Saved', 'Saved. Save workspace', 'Workspace saved', 'check', null],
+      ['dirty', 'Unsaved', 'Unsaved. Save workspace', 'Unsaved changes · Save workspace', 'save', null],
+      ['draft', 'Draft', 'Draft. Save workspace', 'Local recovery draft kept · Save workspace', 'save', null],
+      ['saving', 'Saving…', 'Saving… Save workspace', 'Saving workspace…', 'save', 'true'],
+      ['error', 'Retry save', 'Retry save. Save workspace', 'Save failed · Retry', 'save', null],
     ];
-    for (const [state, word, hint, icon, busy] of table) {
+    for (const [state, word, name, hint, icon, busy] of table) {
       await page.evaluate((next) => { window.__s.setState(next); }, state);
-      expect((await read(page)).save).toEqual({ word, state, name: 'Save workspace', icon, busy });
+      expect((await read(page)).save).toEqual({ word, state, name, icon, busy });
       await expect(save).toHaveText(word);
       // The state reaches a screen reader as the description of the button.
       await expect(save).toHaveAccessibleDescription(hint);
@@ -216,7 +217,7 @@ test.describe('status bar', () => {
     await save.click();
     await expect.poll(() => page.evaluate(() => window.__s.calls)).toEqual([['workspace.save', 'helios-status-bar']]);
     // The shortcut is no part of the name.
-    await expect(save).toHaveAttribute('aria-label', 'Save workspace');
+    await expect(save).toHaveAttribute('aria-label', 'Unsaved. Save workspace');
     // bars-commands-05: on a platform of Apple the tooltip shows the key as its keyboards do.
     await page.mouse.move(600, 500);
     await page.evaluate(async () => {
@@ -324,6 +325,90 @@ test.describe('status bar', () => {
       const { bar, kept, drawn, signals } = window.__s;
       return [drawn.includes('sample'), signals.at(-1).aborted, bar.itemElement('lab.sample'), bar.itemElement('counts') === kept[0], bar.itemElement('lab.moved') === kept[2]];
     })).toEqual([false, true, null, true, true]);
+    watch.assertClean();
+  });
+
+  test('bars-status-07: the name of the save item is the word it shows and then "Save workspace", in each state', async ({ page }) => {
+    const watch = watchPage(page);
+    await mountStatus(page, { documents: 'dirty', commands: true });
+    const names = [
+      ['saved', 'Saved', 'Saved. Save workspace'],
+      ['dirty', 'Unsaved', 'Unsaved. Save workspace'],
+      ['draft', 'Draft', 'Draft. Save workspace'],
+      ['saving', 'Saving…', 'Saving… Save workspace'],
+      ['error', 'Retry save', 'Retry save. Save workspace'],
+    ];
+    for (const [state, word, name] of names) {
+      await page.evaluate((next) => { window.__s.setState(next); }, state);
+      const save = page.getByRole('button', { name, exact: true });
+      await expect(save).toHaveCount(1);
+      // What is read on the button is the start of what a screen reader and a voice command are given.
+      await expect(save).toHaveText(word);
+      expect(name.startsWith(word)).toBe(true);
+      // The name is the label alone: the time and the shortcut are in the description.
+      await expect(save).toHaveAttribute('aria-label', name);
+      await expect(save).toHaveAccessibleDescription(/\(Ctrl\+S\)$/);
+    }
+    // Still one button, found by the action in every state.
+    await expect(page.getByRole('button', { name: 'Save workspace' })).toHaveCount(1);
+    watch.assertClean();
+  });
+
+  test('bars-status-08: a compact bar does not draw the facts and keeps them as the live region; the save item is all it takes room for', async ({ page }) => {
+    const watch = watchPage(page);
+    await mountStatus(page, { props: { orientation: 'vertical', saveFace: 'stacked' }, width: 157 });
+    const measure = () => page.evaluate(() => {
+      const { bar } = window.__s;
+      const facts = bar.querySelector('.helios-status-bar__facts');
+      const box = (element) => { const rect = element.getBoundingClientRect(); return { width: rect.width, height: rect.height }; };
+      return {
+        compact: bar.hasAttribute('compact'),
+        hidden: facts.classList.contains('helios-visually-hidden'),
+        live: [facts.getAttribute('role'), facts.getAttribute('aria-live'), facts.getAttribute('aria-atomic')],
+        facts: box(facts),
+        bar: box(bar),
+        save: box(bar.saveElement),
+        // In the page for a screen reader: not `hidden`, not `display: none`, not `aria-hidden`.
+        read: facts.checkVisibility({ visibilityProperty: true }) && !facts.closest('[aria-hidden="true"], [hidden]'),
+        text: [...facts.children].filter((item) => !item.hidden).map((item) => item.querySelector('.helios-status-bar__value').textContent),
+        scroll: [document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollHeight <= innerHeight],
+      };
+    });
+    const drawn = await measure();
+    expect(drawn).toMatchObject({ compact: false, hidden: false, live: ['status', 'polite', 'false'], read: true, text: ['77 nodes · 254 edges', '0 selected'] });
+    expect(drawn.facts.height).toBeGreaterThan(20);
+    expect(drawn.bar.height).toBeGreaterThan(drawn.save.height + 20);
+
+    await page.evaluate(async () => {
+      const { bar } = window.__s;
+      window.__s.kept = [bar.querySelector('.helios-status-bar__facts'), bar.itemElement('selection'), bar.saveElement];
+      bar.compact = true;
+      await bar.updateComplete;
+    });
+    await frames(page);
+    const compact = await measure();
+    // The same region with the same texts, one pixel that is clipped away; the bar is as tall as its save item.
+    expect(compact).toMatchObject({ compact: true, hidden: true, live: ['status', 'polite', 'false'], read: true, text: ['77 nodes · 254 edges', '0 selected'], scroll: [true, true] });
+    expect(compact.facts).toEqual({ width: 1, height: 1 });
+    expect(Math.abs(compact.bar.height - compact.save.height)).toBeLessThanOrEqual(1);
+    expect(compact.save).toEqual(drawn.save);
+
+    // A change is written to the region that is not drawn, as to one that is.
+    await page.evaluate(() => { window.__s.select(3, 2); });
+    await settled(page, [['counts', '77 nodes · 254 edges'], ['selection', '5 selected']]);
+    await expect(page.getByRole('status')).toContainText('5 selected');
+    expect((await measure()).bar).toEqual(compact.bar);
+
+    // Drawn again: the same elements.
+    expect(await page.evaluate(async () => {
+      const { bar, kept } = window.__s;
+      bar.compact = false;
+      await bar.updateComplete;
+      const facts = bar.querySelector('.helios-status-bar__facts');
+      return [facts === kept[0], bar.itemElement('selection') === kept[1], bar.saveElement === kept[2], facts.classList.contains('helios-visually-hidden')];
+    })).toEqual([true, true, true, false]);
+    await frames(page);
+    expect((await measure()).facts).toEqual(drawn.facts);
     watch.assertClean();
   });
 
