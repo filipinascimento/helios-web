@@ -22807,7 +22807,7 @@ declare namespace __theme_tokens {
 
 declare namespace __theme_dark {
     /**
-     * The dark theme: the values of the Studio workspace mockup.
+     * The dark theme: Studio surfaces with the Helios 0.12 blue accent.
      * Specification: docs/ui/spec/02_themes_and_tokens.md, sections 3 to 5.
      */
     export const darkTheme: Readonly<{
@@ -22829,19 +22829,19 @@ declare namespace __theme_dark {
             border: "#303b48";
             'border-strong': "#425365";
             'control-border': "#374452";
-            accent: "#a7baff";
+            accent: "#38bdf8";
             'accent-contrast': "#0b1020";
-            active: "#7de6dc";
-            'active-contrast': "#04211e";
+            active: "#38bdf8";
+            'active-contrast': "#0b1020";
             'focus-ring': "var(--helios-ui-active)";
-            'selected-bg': "#30434f";
-            'selected-fg': "#effcfa";
-            'selected-border': "#607d87";
+            'selected-bg': "#19394d";
+            'selected-fg': "#eff9ff";
+            'selected-border': "#3986ac";
             'control-bg': "#101720";
             'control-bg-hover': "#16202b";
             'control-fg': "#edf5fb";
-            track: "#364451";
-            fill: "#83eee1";
+            track: "#22262b";
+            fill: "#38bdf8";
             'disabled-opacity': "0.45";
             mark: "#c3d2db";
             danger: "#ff7b72";
@@ -22917,7 +22917,7 @@ declare namespace __theme_dark {
         components: Readonly<{
             'switch-bg': "#252d30";
             'switch-border': "#5a6769";
-            'rail-current-bg': "#202c38";
+            'rail-current-bg': "#142c3d";
             'scroll-hint-scrim': "rgb(12 14 18 / 0.62)";
             'scroll-hint-chip': "#0d1116";
             'scroll-hint-ink': "#c9d8e3";
@@ -22995,7 +22995,7 @@ declare namespace __theme_light {
             'control-border': "#768090";
             accent: "#3f5fa8";
             'accent-contrast': "#ffffff";
-            active: "#0d6b64";
+            active: "#3f5fa8";
             'active-contrast': "#ffffff";
             'focus-ring': "var(--helios-ui-accent)";
             'selected-bg': "#dfe6f3";
@@ -23004,8 +23004,8 @@ declare namespace __theme_light {
             'control-bg': "#ffffff";
             'control-bg-hover': "#f1f3f6";
             'control-fg': "#1f2328";
-            track: "#c4cad4";
-            fill: "#3f5fa8";
+            track: "#e3e6eb";
+            fill: "#5e7cb9";
             'disabled-opacity': "0.45";
             mark: "#5b6471";
             danger: "#b42318";

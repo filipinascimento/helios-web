@@ -533,20 +533,20 @@ The track and thumb alone. Most settings use `HeliosValueControl` (section 10), 
 
 ```
    ●━━━━━━━━━━━━━━━━◉────────────────      host height 30px (the pointer target)
-   └──── fill ─────┘thumb└── track ──┘     track 3px high, radius 2px
-                                            thumb 15px circle, border 1px (22px in touch mode)
+   └──── fill ─────┘thumb└── track ──┘     track 6px high, round ends
+                                            thumb 16px circle, border 1px (22px in touch mode)
 ```
 
 | Part | Class | Value |
 | --- | --- | --- |
-| track | `.helios-slider__track` | `--helios-ui-slider-track` (`#364451`) |
-| fill | `.helios-slider__fill` | `--helios-ui-slider-fill` (`#83eee1`), from the start to the thumb |
-| thumb | `.helios-slider__thumb` | fill `#27484d`, border `#a5c8ca` |
+| track | `.helios-slider__track` | `--helios-ui-slider-track` (`#22262b`) |
+| fill | `.helios-slider__fill` | `--helios-ui-slider-fill` (`#38bdf8`), from the start to the thumb |
+| thumb | `.helios-slider__thumb` | 14% slider fill on the solid surface, with a 1px outline tinted by the fill |
 | input | `.helios-slider__input` | a native `<input type="range">` that fills the host, transparent |
 
 ### Decision
 
-The control is built on a native range input, as the mockup is. The native element supplies pointer capture, keyboard steps and the slider role in every engine. The visible track, fill and thumb are styled through the input's pseudo-elements, with the fill position passed as the private property `--h-position`.
+The control is built on a native range input, as the mockup is. The native element supplies pointer capture, keyboard steps and the slider role in every engine. The visible track, fill and thumb sit behind the transparent input. The private property `--h-position` sets the fill and thumb position.
 
 ### Properties
 
@@ -766,7 +766,7 @@ Two values that bound a range: a filter between a minimum and a maximum, or the 
 ```
 ┌───────┬──────────────────────────────┬───────┐
 │  2.0  │  ────◉━━━━━━━━━━━━━◉──────   │  12.0 │   grid: minmax(34px, 4em) minmax(20px, 1fr) minmax(34px, 4em)
-└───────┴──────────────────────────────┴───────┘   gap 5px · track 30px high, line 3px, inset 5px each side
+└───────┴──────────────────────────────┴───────┘   gap 5px · track 30px high, line 6px, inset half a thumb at each end
  __min    __track (two thumbs, fill between)  __max
 ```
 

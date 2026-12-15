@@ -1,4 +1,5 @@
 import { css } from '../../core/styles.js';
+import { intervalThumbSize } from '../controls/sliderParts.styles.js';
 
 export const ruleBuilderStyles = css`
   .helios-rule-builder {
@@ -30,7 +31,7 @@ export const ruleBuilderStyles = css`
     grid-row: 1;
     box-sizing: border-box;
     min-inline-size: 0;
-    padding-inline: calc(clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px) / 2);
+    padding-inline: calc(${intervalThumbSize} / 2);
     opacity: 0.38;
     pointer-events: none;
   }

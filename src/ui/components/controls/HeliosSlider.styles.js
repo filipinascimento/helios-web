@@ -1,8 +1,9 @@
 import { css } from '../../core/styles.js';
+import { sliderTrack, sliderThumb, sliderThumbSize } from './sliderParts.styles.js';
 
 export const sliderStyles = css`
   .helios-slider {
-    --h-thumb: clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px);
+    --h-thumb: ${sliderThumbSize};
     position: relative;
     display: block;
     min-inline-size: 0;
@@ -14,13 +15,8 @@ export const sliderStyles = css`
     block-size: 120px;
   }
   .helios-slider__track {
-    position: absolute;
+    ${sliderTrack}
     inset-inline: 0;
-    inset-block-start: calc(50% - var(--helios-ui-slider-track-h, 3px) / 2);
-    block-size: var(--helios-ui-slider-track-h, 3px);
-    border-radius: 2px;
-    background: var(--helios-ui-slider-track, var(--helios-ui-track));
-    pointer-events: none;
   }
   .helios-slider__fill {
     position: absolute;
@@ -31,21 +27,14 @@ export const sliderStyles = css`
     background: var(--helios-ui-slider-fill, var(--helios-ui-fill));
   }
   .helios-slider__thumb {
-    box-sizing: border-box;
-    position: absolute;
-    inset-block-start: calc(50% - var(--h-thumb) / 2);
+    ${sliderThumb}
     inset-inline-start: calc((100% - var(--h-thumb)) * var(--h-position, 0));
-    inline-size: var(--h-thumb);
-    block-size: var(--h-thumb);
-    border: 1px solid color-mix(in srgb, var(--helios-ui-fill) 62%, var(--helios-ui-fg));
-    border-radius: 50%;
-    background: var(--helios-ui-slider-thumb, color-mix(in srgb, var(--helios-ui-fill) 24%, var(--helios-ui-bg-solid)));
     pointer-events: none;
   }
   :where(.helios-slider[data-orientation="vertical"]) .helios-slider__track {
-    inset-inline: calc(50% - var(--helios-ui-slider-track-h, 3px) / 2) auto;
+    inset-inline: calc(50% - var(--helios-ui-slider-track-h, 6px) / 2) auto;
     inset-block: 0;
-    inline-size: var(--helios-ui-slider-track-h, 3px);
+    inline-size: var(--helios-ui-slider-track-h, 6px);
     block-size: auto;
   }
   :where(.helios-slider[data-orientation="vertical"]) .helios-slider__fill {

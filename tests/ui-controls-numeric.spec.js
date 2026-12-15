@@ -60,6 +60,24 @@ test.describe('controls: slider', () => {
   test.beforeEach(({ page }) => { watch = watchPage(page); });
   test.afterEach(() => watch.assertClean());
 
+  test('single and interval sliders share track thickness and thumb sizes across input modes', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el('div', {},
+      el(lib.HeliosSlider, { label: 'Size', value: 0.5 }),
+      el(lib.HeliosSlider, { label: 'Opacity', orientation: 'vertical', value: 0.5 }),
+      el(lib.HeliosInterval, { label: 'Range', value: [0.25, 0.75] })), { width: 280 });
+    for (const [touch, size] of [[false, 16], [true, 22]]) {
+      await page.evaluate((touch) => window.__ui.scope.toggleAttribute('data-touch', touch), touch);
+      expect((await rect(page, '.helios-slider__track')).height).toBe(6);
+      expect((await rect(page, '.helios-slider__track', 1)).width).toBe(6);
+      expect((await rect(page, '.helios-interval__line')).height).toBe(6);
+      for (const selector of ['.helios-slider__thumb', '.helios-interval__thumb']) {
+        for (const index of [0, 1]) {
+          expect(await rect(page, selector, index)).toMatchObject({ width: size, height: size });
+        }
+      }
+    }
+  });
+
   test('controls-slider-02: a drag dispatches input while moving and one change on release', async ({ page }) => {
     await openGallery(page, { component: 'slider', state: 'default' });
     await record(page);

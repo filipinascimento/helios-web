@@ -53,7 +53,7 @@ test('theme-02: each text pair meets its ratio in each built-in theme', () => {
   }
   // The measured table of the specification, for the dark theme on glass.
   assert.equal(ratio('dark', 'muted', 'surface', { material: 'glass', canvas: '#101619' }).toFixed(1), '8.9');
-  assert.equal(ratio('dark', 'accent-contrast', 'accent').toFixed(1), '10.0');
+  assert.equal(ratio('dark', 'accent-contrast', 'accent').toFixed(1), '8.8');
   assert.equal(ratio('dark', 'muted', 'surface').toFixed(1), '8.1');
 });
 
@@ -74,6 +74,15 @@ test('theme: the arrow of a scroll hint is read on its chip in each theme, and t
   assert.deepEqual([light.chip, light.ink], [light.chrome, light.fg]);
   assert.notEqual(light.scrim, dark.scrim);
   assert.match(light.scrim, /--helios-ui-bg-solid/);
+});
+
+test('the blue slider fills stand out from the unfilled tracks in both standard themes', () => {
+  const dark = resolveTheme('dark').tokens;
+  assert.equal(dark.accent, '#38bdf8');
+  assert.equal(dark.active, dark.accent);
+  assert.equal(dark.fill, dark.accent);
+  assert.equal(resolveTheme('light').tokens.fill, '#5e7cb9');
+  for (const name of ['dark', 'light']) assert.ok(ratio(name, 'fill', 'track') >= 3, name);
 });
 
 test('theme-03: high contrast reaches 3 to 1 for control outlines and 7 to 1 for text', () => {

@@ -1,5 +1,5 @@
 /**
- * The dark theme: the values of the Studio workspace mockup.
+ * The dark theme: Studio surfaces with the Helios 0.12 blue accent.
  * Specification: docs/ui/spec/02_themes_and_tokens.md, sections 3 to 5.
  */
 export const darkTheme = Object.freeze({
@@ -21,19 +21,19 @@ export const darkTheme = Object.freeze({
     border: '#303b48',
     'border-strong': '#425365',
     'control-border': '#374452',
-    accent: '#a7baff',
+    accent: '#38bdf8',
     'accent-contrast': '#0b1020',
-    active: '#7de6dc',
-    'active-contrast': '#04211e',
+    active: '#38bdf8',
+    'active-contrast': '#0b1020',
     'focus-ring': 'var(--helios-ui-active)',
-    'selected-bg': '#30434f',
-    'selected-fg': '#effcfa',
-    'selected-border': '#607d87',
+    'selected-bg': '#19394d',
+    'selected-fg': '#eff9ff',
+    'selected-border': '#3986ac',
     'control-bg': '#101720',
     'control-bg-hover': '#16202b',
     'control-fg': '#edf5fb',
-    track: '#364451',
-    fill: '#83eee1',
+    track: '#22262b',
+    fill: '#38bdf8',
     'disabled-opacity': '0.45',
     mark: '#c3d2db',
     danger: '#ff7b72',
@@ -110,7 +110,7 @@ export const darkTheme = Object.freeze({
   components: Object.freeze({
     'switch-bg': '#252d30',
     'switch-border': '#5a6769',
-    'rail-current-bg': '#202c38',
+    'rail-current-bg': '#142c3d',
     // Over glass, as the mockup: the scrim is the glass colour, the chip the solid surface darkened.
     'scroll-hint-scrim': 'rgb(12 14 18 / 0.62)',
     'scroll-hint-chip': '#0d1116',

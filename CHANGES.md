@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Restored the blue accent of Helios 0.12 to the dark theme and the original blue slider fill in light mode. Sliders and ranges share rounded 6 px tracks and 16 px thumbs, with 22 px thumbs on touch screens.
+
 - Mapping & style keeps the two lists side by side down to 200 px. Hover, focus or tap a shortened name to read it in full. The eye beside search reveals Index and compatible internal attributes. With the eye off, connected rows stay visible until their last cable is removed. The Source row now includes a Disconnect icon. Standalone editors accept `internal`, and `listSources` accepts `{ internal: true }` as its fourth argument.
 - Scroll arrows for closed sections no longer cover controls or extend the panel. The mapping board fits seven rows at its automatic height. Scrolling at the end of a mapping, palette or category list continues in its panel.
 - Settings groups and expanded sections use tighter spacing and theme colours. Narrow interval controls and palette previews get a full row. Numeric channel values, exponents, category limits and maximum label lines now have sliders beside their fields.

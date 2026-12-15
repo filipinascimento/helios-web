@@ -123,22 +123,22 @@ Rules:
 
 ### 3.4 Emphasis
 
-The mockup uses two emphasis colours with different jobs. The library keeps both.
+The standard themes use the same blue for actions and active controls. Separate tokens let a custom theme distinguish them.
 
 | Token | Meaning | Dark | Light | High contrast | Mockup source |
 | --- | --- | --- | --- | --- | --- |
-| `--helios-ui-accent` | things the user can choose: links, the primary button, the slider thumb | `#a7baff` | `#3f5fa8` | `#9db4ff` | `--accent`, `instruments.css` 4 |
+| `--helios-ui-accent` | things the user can choose: links, the primary button, the slider thumb | `#38bdf8` | `#3f5fa8` | `#9db4ff` | `--accent`, `instruments.css` 4 |
 | `--helios-ui-accent-contrast` | text on the accent | `#0b1020` | `#ffffff` | `#000000` | new for dark; see note |
 | `--helios-ui-accent-hover`, `-active`, `-soft` | derived | | | | section 2 |
-| `--helios-ui-active` | things that are on now: selected tab, current panel, a switch that is on, the focus ring, a running layout | `#7de6dc` | `#0d6b64` | `#7df9ec` | `--cyan` |
-| `--helios-ui-active-contrast` | text on the active colour | `#04211e` | `#ffffff` | `#000000` | new |
+| `--helios-ui-active` | things that are on now: selected tab, current panel, a switch that is on, the focus ring, a running layout | `#38bdf8` | `#3f5fa8` | `#7df9ec` | `--cyan` |
+| `--helios-ui-active-contrast` | text on the active colour | `#0b1020` | `#ffffff` | `#000000` | new |
 | `--helios-ui-active-soft` | derived: halo of the mark, a drop target fill | | | | `controls.css` 203 |
 | `--helios-ui-focus-ring` | colour of the focus outline | `var(--helios-ui-active)` | `var(--helios-ui-accent)` | `#ffffff` | `studio.css` 36 |
-| `--helios-ui-selected-bg` | fill of a selected tab or segment | `#30434f` | `#dfe6f3` | `#ffffff` | measured, selected tab |
-| `--helios-ui-selected-fg` | text of a selected tab or segment | `#effcfa` | `#16233f` | `#000000` | measured |
-| `--helios-ui-selected-border` | outline of a selected tab or segment | `#607d87` | `#3f5fa8` | `#ffffff` | measured |
+| `--helios-ui-selected-bg` | fill of a selected tab or segment | `#19394d` | `#dfe6f3` | `#ffffff` | measured, selected tab |
+| `--helios-ui-selected-fg` | text of a selected tab or segment | `#eff9ff` | `#16233f` | `#000000` | measured |
+| `--helios-ui-selected-border` | outline of a selected tab or segment | `#3986ac` | `#3f5fa8` | `#ffffff` | measured |
 
-Note on `accent-contrast`: the current dark theme sets it to white, which was readable on the old accent `#38bdf8` only for large text. On the mockup's lighter accent `#a7baff` white has a ratio of 1.9. The dark value therefore becomes a dark ink (ratio 10.0).
+The dark theme pairs the Helios 0.12 blue with dark text for a contrast ratio of 8.8 to 1.
 
 ### 3.5 Controls
 
@@ -147,8 +147,8 @@ Note on `accent-contrast`: the current dark theme sets it to white, which was re
 | `--helios-ui-control-bg` | fill of a field, select or segmented control | `#101720` | `#ffffff` | `#000000` | measured, number field |
 | `--helios-ui-control-bg-hover` | the same, hovered | `#16202b` | `#f1f3f6` | `#1a1a1a` | derived from the mockup's hover |
 | `--helios-ui-control-fg` | text inside a field | `#edf5fb` | `#1f2328` | `#ffffff` | measured |
-| `--helios-ui-track` | empty part of a slider or switch track | `#364451` | `#c4cad4` | `#8b949e` | `--slider-track`, `instruments.css` |
-| `--helios-ui-fill` | filled part of a slider | `#83eee1` | `#3f5fa8` | `#7df9ec` | `--slider-fill`, `instruments.css` |
+| `--helios-ui-track` | empty part of a slider or switch track | `#22262b` | `#e3e6eb` | `#8b949e` | `--slider-track`, `instruments.css` |
+| `--helios-ui-fill` | filled part of a slider | `#38bdf8` | `#5e7cb9` | `#7df9ec` | `--slider-fill`, `instruments.css` |
 | `--helios-ui-hover`, `--helios-ui-pressed` | derived: wash over a transparent button | | | | `studio.css` 43 to 45 (`#ffffff0b`) |
 | `--helios-ui-disabled-opacity` | opacity of a disabled control | `0.45` | `0.45` | `0.6` | `studio.css` 46 to 48 |
 
@@ -286,8 +286,8 @@ Each component's specification lists its own tokens under "Tokens". This table i
 | --- | --- | --- | --- |
 | `--helios-ui-slider-track` | `--helios-ui-track` | slider, value control, interval | [03](03_controls.md) |
 | `--helios-ui-slider-fill` | `--helios-ui-fill` | same | 03 |
-| `--helios-ui-slider-thumb` | `--helios-ui-fg-strong` | same | 03 |
-| `--helios-ui-slider-track-h` | `4px` | same | 03 |
+| `--helios-ui-slider-thumb` | 14% fill mixed into the solid surface | same | 03 |
+| `--helios-ui-slider-track-h` | `6px` | same | 03 |
 | `--helios-ui-range2-thumb`, `--helios-ui-range2-marker-w` | kept as aliases of the interval's tokens | interval | 03 |
 | `--helios-ui-switch-width`, `--helios-ui-switch-height` | `35px`, `20px` | switch | 03 |
 | `--helios-ui-switch-bg` | `#252d30` in dark; `--helios-ui-track` elsewhere | switch | 03 |
@@ -310,7 +310,7 @@ Each component's specification lists its own tokens under "Tokens". This table i
 | `--helios-ui-dock-fill` | `--helios-ui-bg-solid` (current token, kept) | dock | [07](07_docks_and_arrangement.md) |
 | `--helios-ui-left-dock-width`, `--helios-ui-right-dock-width` | set by the dock as it is resized (current tokens, kept) | dock | 07 |
 | `--helios-ui-guide-border`, `--helios-ui-guide-fill` | `--helios-ui-active`, `--helios-ui-active-soft` | dock guide | 07 |
-| `--helios-ui-rail-current-bg` | `#202c38` in dark; `--helios-ui-selected-bg` elsewhere | navigation rail | [08](08_bars_and_tools.md) |
+| `--helios-ui-rail-current-bg` | `#142c3d` in dark; `--helios-ui-selected-bg` elsewhere | navigation rail | [08](08_bars_and_tools.md) |
 | `--helios-ui-rail-font-size` | `10px` | navigation rail | 08 |
 | `--helios-ui-table-row-height`, `--helios-ui-table-head-height` | `28px`, `31px` (`data-table.js` 5 to 6; the virtual scroll reads these two as numbers) | data table | 09 |
 | `--helios-ui-table-head-bg`, `--helios-ui-table-selected-bg`, `--helios-ui-table-hover` | `--helios-ui-header-bg`, `--helios-ui-selected-bg`, `--helios-ui-hover` | data table | 09 |
@@ -343,11 +343,11 @@ Forced colours: under `(forced-colors: active)` the base sheet maps borders and 
 
 | Token | Current light | New light | Reason |
 | --- | --- | --- | --- |
-| `accent` | `#5e7cb9` (3.9 to 1 on the surface) | `#3f5fa8` (5.7 to 1) | The accent is used for link text and thin slider fills |
+| `accent` | `#5e7cb9` (3.9 to 1 on the surface) | `#3f5fa8` (5.7 to 1) | Link text uses the darker blue. Slider fills retain the original blue. |
 | `muted` | `#6b7280` (4.5 to 1) | `#5b6471` (5.6 to 1) | Margin over the 4.5 limit on glass |
 | `control-border` | `#d8dce3` (1.3 to 1) | `#768090` (3.7 to 1) | An input must be visible as an input |
 | `border` | `#e6e6ea` | `#d5d9e0` | Dock seams were hard to see |
-| `active` | none | `#0d6b64` | New token |
+| `active` | none | `#3f5fa8` | New token |
 | `status-success`, `status-running`, `status-info` | `#22c55e`, `#f59e0b`, `#06b6d4` (2.2, 2.0 and 2.3 to 1) | `#116d33`, `#9a4607`, `#0b6a85` | The current values are shared with the dark theme and are too pale for text on a light surface |
 | `bg` | `rgba(247, 247, 249, 0.94)` | unchanged | A light surface loses contrast quickly over a dark graph, so the light glass stays nearly opaque |
 
@@ -360,22 +360,22 @@ Ratios follow the WCAG definition. "Dark, glass" is the glass surface over the d
 | `fg` on surface | 15.6 | 14.1 | 12.4 | 14.8 | 13.0 | 21.0 | 4.5; 7 in high contrast |
 | `label` on surface | 12.0 | 10.9 | 9.5 | 11.4 | 10.1 | 21.0 | 4.5 |
 | `muted` on surface | 8.9 | 8.1 | 7.1 | 5.6 | 4.9 | 14.5 | 4.5 |
-| `accent` on surface | 10.1 | 9.2 | 8.0 | 5.7 | 5.1 | 10.4 | 4.5 |
-| `active` on surface | 12.9 | 11.7 | 10.3 | 5.9 | 5.2 | 16.6 | 4.5 |
+| `accent` on surface | 8.9 | 8.1 | 7.1 | 5.7 | 5.1 | 10.4 | 4.5 |
+| `active` on surface | 8.9 | 8.1 | 7.1 | 5.7 | 5.1 | 16.6 | 4.5 |
 | `danger` on surface | 7.6 | 6.9 | 6.0 | 6.1 | 5.4 | 9.2 | 4.5 |
 | `status-success` on surface | 9.5 | 8.6 | 7.5 | 6.0 | 5.3 | 13.6 | 4.5 |
 | `status-running` on surface | 9.9 | 9.0 | 7.9 | 6.0 | 5.3 | 14.8 | 4.5 |
 | `status-info` on surface | 8.7 | 7.9 | 6.9 | 5.7 | 5.1 | 13.7 | 4.5 |
 | `control-fg` on `control-bg` | 16.3 | 16.3 | 16.3 | 15.8 | 15.8 | 21.0 | 4.5 |
-| `selected-fg` on `selected-bg` | 9.8 | 9.8 | 9.8 | 12.4 | 12.4 | 21.0 | 4.5 |
-| `accent-contrast` on `accent` | 10.0 | 10.0 | 10.0 | 6.2 | 6.2 | 10.4 | 4.5 |
-| `active-contrast` on `active` | 11.5 | 11.5 | 11.5 | 5.9 | 5.9 | 16.6 | 4.5 |
+| `selected-fg` on `selected-bg` | 11.3 | 11.3 | 11.3 | 12.4 | 12.4 | 21.0 | 4.5 |
+| `accent-contrast` on `accent` | 8.8 | 8.8 | 8.8 | 6.2 | 6.2 | 10.4 | 4.5 |
+| `active-contrast` on `active` | 8.8 | 8.8 | 8.8 | 6.2 | 6.2 | 16.6 | 4.5 |
 | `mark` on surface | 12.3 | 11.2 | | 5.6 | 4.9 | 21.0 | 3 |
 | `control-border` on surface | 1.9 | 1.7 | | 3.7 | 3.3 | 13.6 | 3 (see section 15, question 1) |
 | `border-strong` on surface | 2.4 | 2.2 | | 1.8 | | 13.6 | 3 in high contrast only |
 | `border` on surface | 1.7 | 1.5 | | 1.3 | | 6.8 | none: a separator is decoration |
 
-Without rule 9 the dark glass at its normal opacity of 0.72 over a white canvas gives 3.7 for `muted`, 4.2 for `accent` and 3.1 for `danger`. That combination is common: a user in the dark theme who sets a white background to prepare a figure.
+Without rule 9 the dark glass at its normal opacity of 0.72 over a white canvas gives 3.7 for `muted`, 3.7 for `accent` and 3.1 for `danger`. That combination is common: a user in the dark theme who sets a white background to prepare a figure.
 
 ### 6.3 Forced colours
 

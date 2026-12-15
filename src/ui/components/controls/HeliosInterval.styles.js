@@ -1,9 +1,10 @@
 import { css } from '../../core/styles.js';
+import { sliderTrack, sliderThumb, intervalThumbSize } from './sliderParts.styles.js';
 
 export const intervalStyles = css`
   .helios-interval {
     /* The 0.12 token --helios-ui-range2-thumb, a thumb size, is read first (deprecated, removed in 1.0). */
-    --h-thumb: var(--helios-ui-range2-thumb, clamp(15px, calc(var(--helios-ui-target-min) * 0.62), 22px));
+    --h-thumb: ${intervalThumbSize};
     display: grid;
     grid-template-columns: minmax(34px, var(--h-interval-field, 4em)) minmax(20px, 1fr) minmax(34px, var(--h-interval-field, 4em));
     align-items: center;
@@ -30,13 +31,8 @@ export const intervalStyles = css`
     cursor: default;
   }
   .helios-interval__line {
-    position: absolute;
+    ${sliderTrack}
     inset-inline: calc(var(--h-thumb) / 2);
-    inset-block-start: calc(50% - var(--helios-ui-slider-track-h, 3px) / 2);
-    block-size: var(--helios-ui-slider-track-h, 3px);
-    border-radius: 2px;
-    background: var(--helios-ui-slider-track, var(--helios-ui-track));
-    pointer-events: none;
   }
   .helios-interval__fill {
     position: absolute;
@@ -47,15 +43,8 @@ export const intervalStyles = css`
     background: var(--helios-ui-slider-fill, var(--helios-ui-fill));
   }
   .helios-interval__thumb {
-    box-sizing: border-box;
-    position: absolute;
-    inset-block-start: calc(50% - var(--h-thumb) / 2);
+    ${sliderThumb}
     inset-inline-start: calc((100% - var(--h-thumb)) * var(--h-at, 0));
-    inline-size: var(--h-thumb);
-    block-size: var(--h-thumb);
-    border: 1px solid color-mix(in srgb, var(--helios-ui-fill) 62%, var(--helios-ui-fg));
-    border-radius: 50%;
-    background: var(--helios-ui-slider-thumb, color-mix(in srgb, var(--helios-ui-fill) 24%, var(--helios-ui-bg-solid)));
   }
   .helios-interval__thumb:where(:focus-visible) {
     outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
