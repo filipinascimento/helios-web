@@ -398,7 +398,7 @@ Role `switch`. `aria-checked` is `true` for the second option. The accessible na
 
 `<helios-segmented>` · extends `HeliosControl` · `HeliosSegmented.js`
 
-A row of exclusive choices, all visible. For two to five short options.
+A row of exclusive choices, all visible. For two to five short options. Where the options do not fit in one row (a narrow panel, a page zoomed to 200 %) they take more rows; a word is not broken to make them fit.
 
 ### Reference
 
@@ -457,6 +457,7 @@ Role `radiogroup` on the host; role `radio` and `aria-checked` on each segment. 
 | controls-segmented-02 | `getByRole('radiogroup', { name })` finds it and exactly one radio is checked. | Port of the query in `heliosweb-dev/tests/mapping-layers.mjs` line 26 |
 | controls-segmented-03 | In a container 120 pixels wide with three long options, the control is no wider than 120 pixels. | Bounding box |
 | controls-segmented-04 | After a view re-renders its tab in response to the choice, focus is on the selected segment. | Browser test in the Mapping view |
+| controls-segmented-05 | In a container too narrow for the options in one row ("Off", "Auto", "Selected only" in 125 pixels), the options take more rows, each row as wide as the control, with a line between rows, and no word is broken. A word is broken only where one option alone is wider than the control. | Rectangles of each word |
 
 ---
 

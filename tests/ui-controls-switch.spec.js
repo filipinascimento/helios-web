@@ -284,6 +284,40 @@ test.describe('controls: HeliosControl and HeliosSwitch', () => {
     expect(result).toEqual({ busy: 'true', heldValue: true, done: [false, true, true], error: 'The view cannot change.', restored: [false, true, true] });
   });
 
+  test('a store that refuses the way back as well: one failure is reported and no rejection is left unhandled', async ({ page }) => {
+    await openGallery(page);
+    const result = await page.evaluate(async () => {
+      const { lib, stage } = window.__ui;
+      const settings = new lib.MemorySettings({ 'demo.dimension': { type: 'boolean', default: false, ui: { label: '3D' } } });
+      const writes = [];
+      // Every write fails a moment later, the one that goes back too.
+      settings.set = (key, value, options) => {
+        writes.push([value, options?.reason ?? null]);
+        return new Promise((resolve, reject) => { setTimeout(() => reject(new Error('The view cannot change.')), 20); });
+      };
+      const unhandled = [];
+      window.addEventListener('unhandledrejection', (event) => unhandled.push(String(event.reason?.message ?? event.reason)));
+      const scope = Object.assign(new lib.HeliosScope(), { settings });
+      const element = Object.assign(new lib.HeliosSwitch(), { key: 'demo.dimension' });
+      const failures = [];
+      element.addEventListener('helios-error', (event) => failures.push(event.detail.error.message));
+      scope.append(element);
+      stage.append(scope);
+      await element.updateComplete;
+      // The caller ignores the promise, as a press does.
+      element.commit(true);
+      await new Promise((resolve) => { setTimeout(resolve, 120); });
+      await element.updateComplete;
+      return { writes, failures, unhandled, shown: [element.hasAttribute('aria-busy'), element.value, settings.get('demo.dimension')] };
+    });
+    expect(result).toEqual({
+      writes: [[true, null], [false, 'rollback']],
+      failures: ['The view cannot change.'],
+      unhandled: [],
+      shown: [false, false, false],
+    });
+  });
+
   test('controls-switch-04: under reduced motion the thumb has no transition', async ({ page }) => {
     await openGallery(page, { component: 'switch', state: 'on' });
     const duration = () => page.evaluate(() => getComputedStyle(window.__ui.element.querySelector('.helios-switch__thumb')).transitionDuration);

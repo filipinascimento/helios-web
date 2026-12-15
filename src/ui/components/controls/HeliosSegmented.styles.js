@@ -4,11 +4,17 @@ export const segmentedStyles = css`
   .helios-segmented {
     box-sizing: border-box;
     display: inline-flex;
+    /* Options that do not fit in one row take more rows; a word is broken only where one option alone is wider
+       than the control. The lines between options are their outlines, which lie in the gaps, so a row that wraps
+       has its lines too; the control cuts them at its own rounded border. */
+    flex-wrap: wrap;
+    gap: var(--helios-ui-border-width);
     align-items: stretch;
     max-inline-size: 100%;
     min-inline-size: 0;
     border: var(--helios-ui-border-width) solid var(--helios-ui-border);
     border-radius: 5px;
+    overflow: clip;
     background: var(--helios-ui-control-bg);
     vertical-align: middle;
   }
@@ -27,22 +33,16 @@ export const segmentedStyles = css`
     font-size: var(--helios-ui-segmented-font-size, var(--helios-ui-font-size-small));
     line-height: 1.15;
     text-align: center;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    outline: var(--helios-ui-border-width) solid var(--helios-ui-border);
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     --helios-ui-icon-size: 14px;
   }
-  .helios-segmented__option:where(:not(:first-child)) {
-    border-inline-start: var(--helios-ui-border-width) solid var(--helios-ui-border);
-  }
-  .helios-segmented__option:where(:first-child) {
-    border-start-start-radius: 4px;
-    border-end-start-radius: 4px;
-  }
-  .helios-segmented__option:where(:last-child) {
-    border-start-end-radius: 4px;
-    border-end-end-radius: 4px;
+  /* The one case in which a word is broken: an option that is alone in its row and still wider than the control. */
+  .helios-segmented__label {
+    min-inline-size: 0;
   }
   .helios-segmented__option:where(:hover) {
     color: var(--helios-ui-fg);

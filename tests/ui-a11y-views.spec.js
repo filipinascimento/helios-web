@@ -206,7 +206,7 @@ test.describe('accessibility of the built-in views', () => {
     // 1280 by 720 at 200%: the page lays out in 640 by 360 CSS pixels, drawn at a scale of 2.
     test.use({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 2 });
 
-    test('no panel scrolls sideways, and no control is clipped by the panel or overlaps another', async ({ page }) => {
+    test('no panel scrolls sideways, and no control is clipped by the panel, overlaps another or breaks a short word', async ({ page }) => {
       const watch = watchPage(page);
       const views = await openStudio(page, { width: 640, height: 360 });
       const findings = [];
@@ -264,6 +264,25 @@ test.describe('accessibility of the built-in views', () => {
               });
               if (cut && !clipped) clipped = `text cut in ${label(cut)}: "${cut.textContent.trim().slice(0, 40)}"`;
               if (clipped) out.push(`${where} | ${label(element)} | clipped at 200%${clipped.startsWith('text') ? ' (text cut)' : ''}`), details.push(clipped);
+            }
+            // A short word of a control drawn in pieces: the control was squeezed until its text broke inside a word.
+            // (A long token, such as the name of an attribute, may be broken: nothing else makes it fit.)
+            for (const element of controls) {
+              const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+              const broken = [];
+              for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+                const holder = text.parentElement;
+                if (!rendered(holder) || holder.closest('.helios-visually-hidden')) continue;
+                const held = holder.getBoundingClientRect();
+                if (held.width <= 2 || held.height <= 2) continue;
+                for (const match of text.data.matchAll(/(?<![\p{L}\p{N}_])\p{L}{2,12}(?![\p{L}\p{N}_])/gu)) {
+                  const range = document.createRange();
+                  range.setStart(text, match.index);
+                  range.setEnd(text, match.index + match[0].length);
+                  if (new Set([...range.getClientRects()].map((piece) => Math.round(piece.top))).size > 1) broken.push(match[0]);
+                }
+              }
+              if (broken.length) out.push(`${where} | ${label(element)} | a word is broken at 200%`), details.push(broken.join(', '));
             }
             // What shows of a control: its box cut by every box between it and the panel that clips its overflow,
             // except the panel's own scrolling content, which every control can be scrolled into.

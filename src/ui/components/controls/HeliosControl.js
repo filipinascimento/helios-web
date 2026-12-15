@@ -581,7 +581,10 @@ export class HeliosControl extends HeliosElement {
       this.#awaiting -= 1;
       this.#syncBusy();
       if (this.bound) {
-        this.#binding.set(cloneSettingValue(previous), { source: 'ui', reason: 'rollback' });
+        // The store that refused the change may refuse the way back as well. The failure that is reported is the
+        // first one: this one is not left as an unhandled rejection, and the control shows what the store holds.
+        const back = this.#binding.set(cloneSettingValue(previous), { source: 'ui', reason: 'rollback' });
+        if (typeof back?.then === 'function') back.catch(() => {});
         this.#syncFromStore();
       } else {
         setInternal(this, 'value', previous);

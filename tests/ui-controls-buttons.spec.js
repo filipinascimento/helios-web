@@ -434,6 +434,47 @@ test.describe('controls: segmented and select', () => {
     expect(await page.evaluate(() => window.__ui.element.scrollWidth <= window.__ui.element.clientWidth + 1)).toBe(true);
   });
 
+  test('controls-segmented-05: options that do not fit in one row take more rows and no word is broken; a word wider than the control is', async ({ page }) => {
+    // Where each option is, and in how many pieces each of its words is drawn.
+    const read = () => page.evaluate(() => {
+      const control = window.__ui.element.querySelector('.helios-segmented__option').parentElement;
+      const box = control.getBoundingClientRect();
+      const options = [...control.querySelectorAll('.helios-segmented__option')].map((option) => {
+        const rect = option.getBoundingClientRect();
+        const text = option.querySelector('.helios-segmented__label').firstChild;
+        const pieces = [];
+        for (const match of text.data.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(text, match.index);
+          range.setEnd(text, match.index + match[0].length);
+          pieces.push(new Set([...range.getClientRects()].map((piece) => Math.round(piece.top))).size);
+        }
+        return { top: Math.round(rect.top), left: rect.left, right: rect.right, pieces, cut: option.scrollWidth > option.clientWidth + 1 };
+      });
+      return { left: box.left, right: box.right, width: box.width, options };
+    });
+    await mountCustom(page, ({ lib, el }) => el('div', { style: { inlineSize: '125px' } },
+      el(lib.HeliosSegmented, { label: 'Visibility', options: ['Off', 'Auto', 'Selected only'], value: 'Auto' })));
+    await expect(page.getByRole('radio', { name: 'Selected only' })).toBeVisible();
+    let state = await read();
+    expect(state.width).toBeLessThanOrEqual(125);
+    // Two rows: the two short options, then the long one, which is as wide as the control inside its border.
+    expect(state.options.map((option) => option.top)).toEqual([state.options[0].top, state.options[0].top, state.options[2].top]);
+    expect(state.options[2].top).toBeGreaterThan(state.options[0].top);
+    expect(Math.abs(state.options[2].left - state.left - 1)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(state.right - state.options[2].right - 1)).toBeLessThanOrEqual(0.5);
+    expect(state.options.flatMap((option) => option.pieces)).toEqual([1, 1, 1, 1]);
+    expect(state.options.some((option) => option.cut)).toBe(false);
+    // One word that is wider than the control: it is broken, and nothing of it is cut off.
+    await mountCustom(page, ({ lib, el }) => el('div', { style: { inlineSize: '90px' } },
+      el(lib.HeliosSegmented, { label: 'Visibility', options: ['Supercalifragilistic', 'B'], value: 'B' })));
+    await expect(page.getByRole('radio', { name: 'Supercalifragilistic' })).toBeVisible();
+    state = await read();
+    expect(state.width).toBeLessThanOrEqual(90);
+    expect(state.options[0].pieces[0]).toBeGreaterThan(1);
+    expect(state.options.some((option) => option.cut)).toBe(false);
+  });
+
   test('controls-select-01: 26 pixels high with a pointer, 34 in touch mode', async ({ page }) => {
     await openGallery(page, { component: 'select', state: 'default' });
     expect((await box(page, '.helios-select__input')).height).toBe(26);
