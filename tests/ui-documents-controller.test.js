@@ -363,7 +363,14 @@ const SAMPLES = {
     not: [{ key: 'demo.size', source: 'api' }, { key: 'demo.user', source: 'ui' }, { key: 'demo.session', source: 'ui' }, { key: 'ui.arrangement', source: 'ui' }, { key: 'unknown', source: 'ui' }],
   },
   'network topology:changed': { edit: [{ kind: 'nodes', op: 'added' }], not: [] },
-  'network attribute:changed': { edit: [{ scope: 'node', name: 'weight' }], not: [{ scope: 'node', name: '_helios_visuals_position' }] },
+  'network attribute:changed': {
+    edit: [{ scope: 'node', name: 'weight' }, { scope: 'network', name: '_helios_attribute_descriptions' }],
+    not: [{ scope: 'node', name: '_helios_visuals_position' }, { scope: 'network', name: '_helios_visualization_state' }],
+  },
+  'network attribute:removed': {
+    edit: [{ scope: 'network', name: '_helios_attribute_descriptions' }],
+    not: [{ scope: 'network', name: '_helios_visualization_state' }],
+  },
   'helios selection:changed': {
     edit: ['node-selection', 'edge-selection', 'node-selection-set', 'edge-selection-set', 'clear', 'selector-rules', 'restore-attribute', 'options', 'binding'].map((reason) => ({ reason })),
     not: ['restore', 'area-tool', 'save', 'attributes', 'network-replaced', 'ui-binding', 'detach'].map((reason) => ({ reason })),

@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Network data shows vector dimensions in the Type column. Select an attribute to read its description inline or write one with network editing enabled. Notes travel with the network and are included in workspace drafts.
+
 - Single settings appear directly in Selection, Layout and Camera. Layout and Analyze only group advanced options when several are available. Switching to 3D from Camera opens the orbit controls. Direction globes show their labels once.
 
 - The Inspector aligns Edit network with the table and places Deselect beside the selection count. Panel actions now align with their fields or the right edge, and Workspace import buttons fill the row.

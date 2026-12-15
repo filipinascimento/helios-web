@@ -9,6 +9,7 @@
  * save state, studio.js lines 156 to 210 and 599 to 612.
  */
 import { resolveString } from '../../core/strings.js';
+import { isDescriptionStore } from '../../components/data/attributes.js';
 import { ARRANGEMENT_KEY } from '../../components/docks/arrangementStorage.js';
 import { isDocumentCatalog, newDocumentId, summaryOf } from './DocumentCatalog.js';
 import { readStudioWorkspace, STUDIO_WORKSPACE_EXTENSION } from './studioWorkspace.js';
@@ -81,8 +82,9 @@ export const DOCUMENT_EDIT_EVENTS = Object.freeze([
   Object.freeze({ source: 'network', type: 'topology:changed', reason: 'topology', accepts: () => true }),
   Object.freeze({
     source: 'network', type: 'attribute:changed', reason: 'attribute',
-    accepts: (detail) => !(typeof detail?.name === 'string' && detail.name.startsWith('_helios_')),
+    accepts: (detail) => isDescriptionStore(detail) || !(typeof detail?.name === 'string' && detail.name.startsWith('_helios_')),
   }),
+  Object.freeze({ source: 'network', type: 'attribute:removed', reason: 'attribute', accepts: isDescriptionStore }),
   Object.freeze({
     source: 'helios', type: 'selection:changed', reason: 'selection',
     accepts: (detail) => SELECTION_EDITS.includes(detail?.reason),

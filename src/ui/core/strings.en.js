@@ -436,6 +436,8 @@ export const STRINGS_EN = Object.freeze({
   'value.missing': '—',
   'attributePicker.empty': 'No attributes',
   'attributes.label': 'Attributes',
+  'attributes.description': 'Description',
+  'attributes.description.label': 'Description of {name}',
   'attributes.column.attribute': 'Attribute',
   'attributes.column.scope': 'Scope',
   'attributes.column.type': 'Type',

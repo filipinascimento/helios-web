@@ -131,6 +131,58 @@ test.describe('data view', () => {
     watch.assertClean();
   });
 
+  test('Attributes expands a single optional description beneath the chosen row and respects editing', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page, { open: { tab: 'fields' } });
+    await page.evaluate(() => {
+      const { helios, AttributeType } = window.__ui;
+      helios.network.defineEdgeAttribute('score', AttributeType.Integer, 2);
+      helios.network.defineNodeAttribute('coords', AttributeType.Float, 3);
+    });
+    const table = panel.getByRole('table', { name: 'Attributes', exact: true });
+    const node = table.locator('tr[data-key="node.score"]');
+    const edge = table.locator('tr[data-key="edge.score"]');
+    await expect(node.locator('td').last()).toHaveText('Float');
+    await expect(edge.locator('td').last()).toHaveText('2D Integer');
+    await expect(table.locator('tr[data-key="node.coords"] td').last()).toHaveText('3D Float');
+    await expect(table.locator('tr[data-key="node.group"] td').last()).toHaveText('Category');
+    await expect(panel.locator('.helios-attribute-list__details, .helios-attribute-list__sample')).toHaveCount(0);
+    await expect(table.locator('[aria-expanded="true"]')).toHaveCount(0);
+    await node.getByRole('button').press('Enter');
+    const editor = table.getByRole('textbox', { name: 'Description of score' });
+    await expect(editor).toBeHidden();
+    await expect(node.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    const editing = (value) => page.evaluate((value) => { window.__ui.helios.editing(value); }, value);
+    await editing(true);
+    await expect(editor).toHaveValue('');
+    await expect(panel.getByRole('button', { name: 'Map to node color' })).toHaveAttribute('aria-disabled', 'false');
+    const note = 'Unit: µg\n<x> and "y"';
+    await editor.fill(note);
+    await expect(table).not.toContainText('_helios_attribute_descriptions');
+    await edge.click();
+    await expect(editor).toHaveValue('');
+    await editor.fill('Source and target');
+    await expect(table.locator('.helios-attribute-list__annotation')).toHaveCount(1);
+    await editing(false);
+    await expect(editor).toBeHidden();
+    await expect(table.locator('tr[data-key="edge.score"] + tr')).toContainText('Source and target');
+    await node.click();
+    const description = table.locator('tr[data-key="node.score"] + tr .helios-attribute-list__description');
+    await expect(description).toHaveText(note);
+    await expect(description.locator('x')).toHaveCount(0);
+    await node.click();
+    await expect(table.locator('.helios-attribute-list__annotation')).toHaveCount(0);
+    await page.evaluate(() => window.__shell.inspectField('node', 'score'));
+    await expect(description).toHaveText(note);
+    await editing(true);
+    await editor.fill('');
+    await edge.click();
+    await expect(editor).toHaveValue('Source and target');
+    await editor.fill('');
+    expect(await page.evaluate(() => window.__ui.helios.network.hasNetworkAttribute('_helios_attribute_descriptions'))).toBe(false);
+    watch.assertClean();
+  });
+
   test('views-data-06: "Map to node color" on a Category attribute sets the node colour channel and opens Mapping & style', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openData(page, { open: { tab: 'fields' } });

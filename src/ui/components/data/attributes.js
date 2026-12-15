@@ -276,3 +276,54 @@ export function writeNetworkName(network, text) {
   network.networkAttribute(attribute.name, String(text ?? ''), { type: 'string' });
   return attribute.name;
 }
+
+// A single optional String travels with the network. Keys use the Attributes
+// tab's scope.name identifiers. Names may themselves contain dots.
+const DESCRIPTIONS = '_helios_attribute_descriptions';
+
+export function isDescriptionStore(attribute) {
+  return attribute?.scope === 'network' && attribute.name === DESCRIPTIONS;
+}
+
+// Never overwrite an existing attribute of another type or an unknown format.
+function readDescriptions(network) {
+  if (!network.hasNetworkAttribute(DESCRIPTIONS)) return {};
+  const info = network.getNetworkAttributeInfo(DESCRIPTIONS);
+  if (info.type !== AttributeType.String || info.dimension !== 1) return null;
+  const raw = network.getNetworkStringAttribute(DESCRIPTIONS);
+  if (!raw) return {};
+  try {
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' && !Array.isArray(data)
+      && Object.values(data).every((value) => typeof value === 'string') ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The inline note, an empty string for no note or null for unavailable metadata. */
+export function readAttributeDescription(network, attribute) {
+  if (isDescriptionStore(attribute)) return null;
+  const data = readDescriptions(network);
+  return data ? data[`${attribute.scope}.${attribute.name}`] ?? '' : null;
+}
+
+/** Write one note while editing. The network allocates when its String changes. */
+export function writeAttributeDescription(helios, attribute, text) {
+  if (!helios.editing() || isDescriptionStore(attribute)) return;
+  const { network } = helios;
+  const data = readDescriptions(network);
+  if (!data) return;
+  const key = `${attribute.scope}.${attribute.name}`;
+  const value = text.trim() ? text : '';
+  if ((data[key] ?? '') === value) return;
+  if (value) data[key] = value;
+  else delete data[key];
+  if (Object.keys(data).length) {
+    network.networkAttribute(DESCRIPTIONS, JSON.stringify(data), { type: 'string' });
+  } else {
+    network.removeNetworkAttribute(DESCRIPTIONS);
+  }
+  // Browser storage ignores internal engine attributes. This one is user data.
+  helios.storage?.markNetworkDirty?.('network-edited');
+}

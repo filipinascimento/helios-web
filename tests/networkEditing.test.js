@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import HeliosNetwork, { AttributeType } from 'helios-network';
+import { readAttributeDescription, writeAttributeDescription } from '../src/ui/components/data/attributes.js';
 import { inspectSelectedNodes, writeSelectedNodeAttribute } from '../src/editing/networkElements.js';
 import { Helios } from '../src/Helios.js';
 import { VisualAttributes } from '../src/pipeline/VisualAttributes.js';
@@ -256,4 +257,55 @@ test('selected node inspection compares multi-category entries and their weights
   assert.deepEqual(mixed(), [false]);
   network.setNodeMultiCategoryEntry('tags', 3, ['A', 'B'], [1, 0.25]);
   assert.deepEqual(mixed(), [true]);
+});
+
+test('attribute descriptions are optional scoped metadata and round-trip with the graph', async t => {
+  const { view, network } = await makeView(t);
+  const store = '_helios_attribute_descriptions';
+  const node = { scope: 'node', name: 'a.b' };
+  const edge = { scope: 'edge', name: 'a.b' };
+  const graph = { scope: 'network', name: 'title' };
+  network.addEdges([[0, 1]]);
+  network.defineNodeAttribute(node.name, AttributeType.Float);
+  network.defineEdgeAttribute(edge.name, AttributeType.Integer, 2);
+  network.networkAttribute('title', 'Example');
+  await Promise.resolve();
+  let dirty = 0;
+  view.storage = { markNetworkDirty() { dirty++; } };
+  writeAttributeDescription(view, node, 'Read only');
+  view.editing(true);
+  writeAttributeDescription(view, edge, ' ');
+  assert.equal(network.hasNetworkAttribute(store), false);
+  const note = 'Weight in µg.\nIncludes “other” and <sample> values.';
+  writeAttributeDescription(view, node, note);
+  writeAttributeDescription(view, edge, 'Pair');
+  writeAttributeDescription(view, graph, 'Network name');
+  assert.equal(dirty, 3);
+  assert.equal(network.getNetworkStringAttribute('title'), 'Example');
+  for (const [format, load] of [['bxnet', 'fromBXNet'], ['zxnet', 'fromZXNet'], ['xnet', 'fromXNet']]) {
+    const saved = await view.saveNetwork(format, { output: 'blob' });
+    const restored = await HeliosNetwork[load](await saved.arrayBuffer());
+    t.after(() => restored.dispose());
+    assert.equal(readAttributeDescription(restored, node), note, format);
+    assert.equal(readAttributeDescription(restored, edge), 'Pair', format);
+    assert.equal(readAttributeDescription(restored, graph), 'Network name', format);
+  }
+  writeAttributeDescription(view, node, '');
+  assert.equal(readAttributeDescription(network, edge), 'Pair');
+  writeAttributeDescription(view, graph, '');
+  const before = dirty;
+  writeAttributeDescription(view, edge, '');
+  assert.equal(dirty, before + 1);
+  assert.equal(network.hasNetworkAttribute(store), false);
+});
+
+test('attribute descriptions preserve an unrecognised network metadata field', async t => {
+  const { view, network } = await makeView(t);
+  const store = '_helios_attribute_descriptions';
+  const attribute = { scope: 'node', name: 'name' };
+  view.editing(true);
+  network.networkAttribute(store, 'unrelated text');
+  assert.equal(readAttributeDescription(network, attribute), null);
+  writeAttributeDescription(view, attribute, 'test');
+  assert.equal(network.getNetworkStringAttribute(store), 'unrelated text');
 });

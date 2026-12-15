@@ -279,8 +279,8 @@ The table spans the panel in every dock. The eye button beside Scope toggles int
 | Group (id) | Label | Control | State key | Default | Options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Attributes (`attributes`) | Scope | select | UI state `data.fields.scope` | All | All, Node, Edge, Network | `data.fields.scope` | Bound |
-| Attributes | (list) | [`HeliosAttributeList`](09_data_and_charts.md#7-heliosattributelist) | UI state `data.fields.active` | the first | | `data.fields.active` | Bound |
-| {name} (`field`) | Scope, Type, Dimensions, the sample | part of the list | | | | | Bound |
+| Attributes | (list) | [`HeliosAttributeList`](09_data_and_charts.md#7-heliosattributelist) | UI state `data.fields.active` | none | | `data.fields.active` | Bound |
+| Selected row | Description | text while reading, textarea while editing | network metadata | empty | | | Bound |
 | {name} | Map to node color (or edge) | button | | | | | Bound |
 | Attributes (`internal`) | Show internal attributes | eye toggle | UI state `data.fields.hidden` | `false` | | `data.fields.hidden` | Bound |
 
@@ -289,10 +289,11 @@ Rules:
 1. "Map to {scope} color" connects the attribute to the colour channel of that scope through the [channel model](10_editors.md#3-the-channel-model) (`connectDraft` and `setChannelConfig`) and opens Mapping & style at that scope's tab with the colour channel selected. It is disabled, with the reason as its tooltip, when the attribute cannot drive a colour. **Mockup:** lines 140 to 148, which only set the mockup's own keys.
 2. `ui.inspectField(scope, name)` (from a table heading, from the Inspector, from the mapping editor's "View attribute data") opens this tab with that attribute chosen and "All" in the Scope select. It is a method of the workspace, and the same call is on the render context. **Mockup:** `inspectField`, [`studio.js` 613 to 619](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/studio.js#L613-L619).
 3. The list follows `attribute:defined` and `attribute:removed` by itself.
+4. Descriptions are plain text in the optional network String attribute `_helios_attribute_descriptions`. It contains a JSON object keyed by scope and exact name, for example `{"node.weight":"Mass in grams","edge.weight":"Distance in metres"}`. Dots in names are preserved. Editing writes through immediately. Clearing the last note removes the metadata attribute. An incompatible existing field is left untouched.
 
 ### Group ids
 
-`summary`, `metrics` (Network); `attributes`, `field`, `internal` (Attributes). The table tabs have no groups; a contribution to them is placed in the table's `actions` slot.
+`summary` and `metrics` belong to Network. The `attributes` group contains the scope and visibility controls and the inline list. The table tabs have no groups; a contribution to them is placed in the table's `actions` slot.
 
 ### Checks
 

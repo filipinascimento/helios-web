@@ -73,6 +73,45 @@ export const attributeListStyles = css`
     padding: 4px 6px;
     color: var(--helios-ui-muted);
   }
+  .helios-attribute-list__heading:where(:nth-child(2):not(:last-child)) {
+    inline-size: 26%;
+  }
+  .helios-attribute-list__heading:where(:nth-child(3)) {
+    inline-size: 35%;
+  }
+  .helios-attribute-list__annotation {
+    padding: 7px 6px;
+    border-block-end: 1px solid var(--helios-ui-border);
+    background: var(--helios-ui-table-hover, var(--helios-ui-hover));
+  }
+  .helios-attribute-list__description {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .helios-attribute-list__editor {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 3.8em;
+    max-block-size: 12em;
+    field-sizing: content;
+    resize: vertical;
+    vertical-align: top;
+    padding: 5px 7px;
+    background: var(--helios-ui-control-bg);
+    border: var(--helios-ui-border-width) solid var(--helios-ui-control-border);
+    border-radius: var(--helios-ui-radius-control);
+    font: inherit;
+    color: var(--helios-ui-control-fg);
+  }
+  .helios-attribute-list__editor:where(:focus) {
+    outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
+    outline-offset: 1px;
+  }
+  .helios-attribute-list__description,
+  .helios-attribute-list__editor {
+    margin-block-end: 6px;
+  }
   .helios-attribute-list__fact {
     overflow-wrap: anywhere;
   }

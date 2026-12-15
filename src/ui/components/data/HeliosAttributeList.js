@@ -17,7 +17,9 @@ import { followReasons } from '../../core/reasons.js';
 import { frameThrottle } from '../../core/timing.js';
 import { HeliosSettingGroup } from '../settings/HeliosSettingGroup.js';
 import { HeliosSettingRow } from '../settings/HeliosSettingRow.js';
-import { ATTRIBUTE_SCOPES, attributeTypeLabel, listAttributes, markField } from './attributes.js';
+import {
+  ATTRIBUTE_SCOPES, attributeTypeLabel, isDescriptionStore, listAttributes, markField, readAttributeDescription, writeAttributeDescription,
+} from './attributes.js';
 import { categoryLabels, cellReader } from './cellText.js';
 import { elementIds } from './elementIds.js';
 import { fieldStyles } from './field.styles.js';
@@ -32,7 +34,9 @@ const keyOf = (attribute) => `${attribute.scope}.${attribute.name}`;
  * The attributes of the network of the Helios instance of its scope, as a
  * plain table (Attribute, Scope, Type), and below it the details of the
  * chosen one: its scope, type and dimensions, a sample of its first values,
- * and the actions of the host.
+ * and the actions of the host. With `inlineDescriptions`, choosing a row
+ * opens its description and actions directly below it instead. The editor
+ * follows `helios.editing()`. Choosing the open row again closes it.
  *
  * The attribute's name is a toggle button with the attribute's field mark; a
  * click anywhere on its row chooses it. The list follows the network: rows
@@ -44,7 +48,7 @@ const keyOf = (attribute) => `${attribute.scope}.${attribute.name}`;
  * decide whether it is enabled.
  *
  * @public
- * @fires helios-attribute-change - `{ scope, name }` when the user chose an attribute.
+ * @fires helios-attribute-change - `{ scope, name }` on selection, or `null` when the user closes the inline row.
  * @example
  * <helios-scope id="app">
  *   <helios-attribute-list key="data.fields.active">
@@ -68,8 +72,10 @@ export class HeliosAttributeList extends HeliosElement {
     scope: { type: String, default: 'all', values: ['all', 'node', 'edge', 'network'] },
     /** Also lists the attributes whose name starts with an underscore. */
     internal: { type: Boolean, default: false },
-    /** The chosen attribute, as `scope.name` (`node.degree`). Empty, or a name the network does not have, chooses the first attribute. */
+    /** The chosen attribute, as `scope.name` (`node.degree`). An absent choice opens no inline row. In sample mode it chooses the first attribute. */
     active: { type: String, default: '' },
+    /** Show the selected attribute's optional description and actions inside the table instead of sample values. */
+    inlineDescriptions: { type: Boolean, attribute: 'inline-descriptions', default: false },
     /** How many elements the sample shows. */
     sampleSize: { type: Number, attribute: 'sample-size', default: 4 },
     /** A state key in the nearest settings store that holds `active`: the list reads it, follows it, and writes the attribute the user chose. */
@@ -88,6 +94,7 @@ export class HeliosAttributeList extends HeliosElement {
   #sampleRows = null;
   #noValues = null;
   #actions = null;
+  #annotation = null;
 
   #drawn = new Map();        // key of an attribute to its row
   #attributes = [];          // the attributes listed now
@@ -100,43 +107,62 @@ export class HeliosAttributeList extends HeliosElement {
   #boundKey = '';
   #settings = null;
   #schedule = frameThrottle(() => this.#draw());
+  #refreshNote = frameThrottle(() => {
+    const network = this.#network();
+    if (this.inlineDescriptions && network && this.#chosen && network === this.#annotation?.network) {
+      this.#drawAnnotation(network, this.#chosen);
+    }
+  });
 
   render() {
-    const heading = (key) => this.el('th', { class: 'helios-attribute-list__heading', attrs: { scope: 'col' }, dataset: { key } });
-    this.#headings = ['attribute', 'scope', 'type'].map(heading);
+    this.#headings = ['attribute', 'scope', 'type'].map((key) => this.#heading(key));
     this.#rows = this.el('tbody');
     this.#table = this.el('table', { class: 'helios-attribute-list__table' },
       this.el('thead', null, this.el('tr', null, ...this.#headings)), this.#rows);
     this.#empty = this.el('p', { class: 'helios-attribute-list__empty' });
 
+    this.#actions = this.el('div', { class: 'helios-attribute-list__actions' });
+    const given = [...this.children];
+    this.append(this.#table, this.#empty);
+    for (const node of given) {
+      if (node.getAttribute('slot') === 'actions') this.#actions.append(node);
+    }
+  }
+
+  #heading(key) {
+    return this.el('th', { class: 'helios-attribute-list__heading', attrs: { scope: 'col' }, dataset: { key } });
+  }
+
+  #prepareSample() {
+    if (this.#field) return;
     const fact = (key) => {
       const value = this.el('span', { class: 'helios-attribute-list__fact' });
       const row = this.el(HeliosSettingRow, { class: 'helios-attribute-list__fact-row', dataset: { key } }, value);
       return { row, value };
     };
     this.#facts = { scope: fact('scope'), type: fact('type'), dimensions: fact('dimensions') };
-    this.#sampleHeadings = ['element', 'value'].map(heading);
+    this.#sampleHeadings = ['element', 'value'].map((key) => this.#heading(key));
     this.#sampleRows = this.el('tbody');
     this.#sampleTable = this.el('table', { class: 'helios-attribute-list__table helios-attribute-list__sample' },
       this.el('thead', null, this.el('tr', null, ...this.#sampleHeadings)), this.#sampleRows);
     this.#noValues = this.el('p', { class: 'helios-attribute-list__empty' });
-    this.#actions = this.el('div', { class: 'helios-attribute-list__actions' });
     this.#details = this.el(HeliosSettingGroup, { class: 'helios-attribute-list__details', groupId: 'field' },
-      this.#facts.scope.row, this.#facts.type.row, this.#facts.dimensions.row, this.#sampleTable, this.#noValues, this.#actions);
+      this.#facts.scope.row, this.#facts.type.row, this.#facts.dimensions.row, this.#sampleTable, this.#noValues);
 
     this.#field = this.el('div', { class: 'helios-attribute-list__field' }, this.#details);
-
-    const given = [...this.children];
-    this.append(this.#table, this.#empty, this.#field);
-    for (const node of given) {
-      if (node.getAttribute('slot') === 'actions') this.#actions.append(node);
-    }
   }
 
   connected() {
     this.listen(this.#rows, 'click', (event) => {
       const row = event.target.closest?.('.helios-attribute-list__row');
       if (row && this.#rows.contains(row)) this.#choose(row.dataset.key);
+    });
+    this.listen(this.#rows, 'input', (event) => {
+      const current = this.#annotation;
+      const helios = this.context('helios');
+      if (!current || event.target !== current.editor || current.editor.hidden || !this.#chosen
+        || current.network !== helios?.network || this.active !== keyOf(this.#chosen)) return;
+      writeAttributeDescription(helios, this.#chosen, current.editor.value);
     });
     this.#stopChildren = watchChildren(this, () => this.#adopt());
     this.#follow();
@@ -145,11 +171,13 @@ export class HeliosAttributeList extends HeliosElement {
 
   disconnected() {
     this.#schedule.cancel();
+    this.#refreshNote.cancel();
     this.#stopChildren?.();
     this.#stopChildren = null;
     this.#stopFollowing?.();
     this.#stopFollowing = null;
     this.#followed = null;
+    if (this.#annotation) this.#annotation.network = null;
     this.#stopNetworkValues();
     this.#unbindKey();
   }
@@ -176,7 +204,7 @@ export class HeliosAttributeList extends HeliosElement {
 
   /**
    * The chosen attribute: the one `active` names, or the first when it names
-   * none. A host reads it to decide what its actions may do, for example
+   * none and the list is in sample mode. A host reads it to decide what its actions may do, for example
    * `isMappable(list.activeAttribute)`.
    * @returns {import('./attributes.js').AttributeDescription | null} `null` when no attribute is listed.
    */
@@ -193,6 +221,7 @@ export class HeliosAttributeList extends HeliosElement {
   /** The group of the details of the chosen attribute. @returns {HeliosSettingGroup} */
   get detailsElement() {
     this.prepare();
+    this.#prepareSample();
     return this.#details;
   }
 
@@ -221,18 +250,27 @@ export class HeliosAttributeList extends HeliosElement {
     if (!helios) return;
     this.#stopFollowing = followReasons(helios, (reason) => {
       if (reason === 'network') this.#followNetworkValues();
-      if (reason === 'network' || reason === 'attributes' || reason === 'topology') this.#schedule();
+      if (reason === 'network' || reason === 'attributes'
+        || reason === (this.inlineDescriptions ? 'editing' : 'topology')) this.#schedule();
     }, this.signal);
   }
 
-  // The changes of values, which the reasons leave out: only those of the chosen attribute draw the sample again.
+  // Sample mode follows changes to the chosen attribute. Inline mode follows
+  // the description store, including removal when the last note is cleared.
   #followNetworkValues() {
     this.#stopNetworkValues();
     const network = this.#network();
     if (typeof network?.on !== 'function') return;
-    for (const type of ['attribute:changed', 'category:changed']) {
+    for (const type of ['attribute:changed', 'category:changed', 'attribute:removed']) {
       const stop = network.on(type, (event) => {
         const detail = event?.detail ?? event ?? {};
+        if (this.inlineDescriptions) {
+          if (!isDescriptionStore(detail)) return;
+          // Editing a note does not require enumerating every field on each keystroke.
+          if (this.internal && (type === 'attribute:removed' || !this.#attributes.some(isDescriptionStore))) this.#schedule();
+          else this.#refreshNote();
+          return;
+        }
         const chosen = this.#chosen;
         if (chosen && detail.scope === chosen.scope && detail.name === chosen.name) this.#schedule();
       });
@@ -275,10 +313,13 @@ export class HeliosAttributeList extends HeliosElement {
 
   #choose(key) {
     const attribute = this.#attributes.find((entry) => keyOf(entry) === key);
-    if (!attribute || (attribute === this.#chosen && this.active === key)) return;
-    if (this.#settings) this.#settings.set(this.#boundKey, key, { source: 'ui' });
-    else this.active = key;
-    this.emit('helios-attribute-change', { scope: attribute.scope, name: attribute.name });
+    if (!attribute) return;
+    const close = this.active === key;
+    if (close && !this.inlineDescriptions) return;
+    const next = close ? '' : key;
+    if (this.#settings) this.#settings.set(this.#boundKey, next, { source: 'ui' });
+    else this.active = next;
+    this.emit('helios-attribute-change', close ? null : { scope: attribute.scope, name: attribute.name });
   }
 
   // Children given to the list after it was built: those with slot="actions" go to the details.
@@ -297,17 +338,30 @@ export class HeliosAttributeList extends HeliosElement {
     const scopes = this.scope === 'all' ? ATTRIBUTE_SCOPES : [this.scope];
     const attributes = scopes.flatMap((scope) => listAttributes(network, scope, { internal: this.internal }));
     this.#attributes = attributes;
-    const chosen = attributes.find((attribute) => keyOf(attribute) === this.active) ?? attributes[0] ?? null;
+    const chosen = attributes.find((attribute) => keyOf(attribute) === this.active)
+      ?? (this.inlineDescriptions ? null : attributes[0] ?? null);
+    if (this.#annotation && (!this.inlineDescriptions || !chosen || keyOf(chosen) !== this.#annotation.key)) {
+      this.#annotation.row.remove();
+      this.#annotation.network = null;
+    }
     this.#chosen = chosen;
 
     ['attribute', 'scope', 'type'].forEach((key, index) => setText(this.#headings[index], this.t(`attributes.column.${key}`)));
     this.#table.setAttribute('aria-label', this.t('attributes.label'));
+    if (this.inlineDescriptions) {
+      this.#field?.remove();
+      if (chosen) this.#drawAnnotation(network, chosen);
+    } else {
+      this.#prepareSample();
+      if (this.#field.parentNode !== this) this.append(this.#field);
+      if (this.#actions.parentNode !== this.#details.contentRoot) this.#details.contentRoot.append(this.#actions);
+      this.#field.hidden = !chosen;
+      if (chosen) this.#drawDetails(network, chosen);
+    }
     this.#drawRows(attributes, chosen);
     this.#table.hidden = !attributes.length;
     this.#empty.hidden = attributes.length > 0;
     setText(this.#empty, this.t('attributes.empty'));
-    this.#field.hidden = !chosen;
-    if (chosen) this.#drawDetails(network, chosen);
   }
 
   // Rows by key: a row of an attribute that stays is kept, and only what changed in it is written.
@@ -322,6 +376,7 @@ export class HeliosAttributeList extends HeliosElement {
       if (!entry) {
         const button = markField(this.el('button', { class: 'helios-attribute-list__name', attrs: { type: 'button' } }), attribute.name);
         const cells = [0, 1, 2].map(() => this.el('td', { class: 'helios-attribute-list__cell' }));
+        button.title = attribute.name;
         cells[0].append(button);
         const row = this.el('tr', { class: 'helios-attribute-list__row', dataset: { key } }, ...cells);
         entry = { row, button, scope: cells[1], type: cells[2] };
@@ -329,18 +384,54 @@ export class HeliosAttributeList extends HeliosElement {
       }
       setText(entry.button, attribute.name);
       setText(entry.scope, this.t(`attributes.scope.${attribute.scope}`));
-      setText(entry.type, attributeTypeLabel(attribute.type));
+      const label = attributeTypeLabel(attribute.type);
+      const type = attribute.dimension > 1 ? `${attribute.dimension}D ${label}` : label;
+      setText(entry.type, type);
+      entry.type.title = type;
       const active = attribute === chosen;
-      entry.button.setAttribute('aria-pressed', String(active));
+      if (this.inlineDescriptions) {
+        entry.button.removeAttribute('aria-pressed');
+        entry.button.setAttribute('aria-expanded', String(active));
+      } else {
+        entry.button.removeAttribute('aria-expanded');
+        entry.button.setAttribute('aria-pressed', String(active));
+      }
       entry.row.toggleAttribute('data-active', active);
       if (entry.row !== anchor) body.insertBefore(entry.row, anchor);
       anchor = entry.row.nextSibling;
+      if (active && this.inlineDescriptions) {
+        const { row } = this.#annotation;
+        if (anchor !== row) body.insertBefore(row, anchor);
+        anchor = row.nextSibling;
+      }
     }
     for (const [key, entry] of this.#drawn) {
       if (keep.has(key)) continue;
       entry.row.remove();
       this.#drawn.delete(key);
     }
+  }
+
+  #drawAnnotation(network, attribute) {
+    if (!this.#annotation) {
+      const editor = this.el('textarea', { class: 'helios-attribute-list__editor', rows: 2 });
+      const text = this.el('p', { class: 'helios-attribute-list__description' });
+      const cell = this.el('td', { class: 'helios-attribute-list__annotation', colSpan: 3 }, editor, text);
+      const row = this.el('tr', null, cell);
+      this.#annotation = { row, cell, text, editor, key: null, network: null };
+    }
+    const { cell, text, editor } = this.#annotation;
+    if (this.#actions.parentNode !== cell) cell.append(this.#actions);
+    this.#annotation.key = keyOf(attribute);
+    this.#annotation.network = network;
+    const value = readAttributeDescription(network, attribute);
+    const editable = value !== null && this.context('helios')?.editing?.() === true;
+    editor.hidden = !editable;
+    editor.placeholder = this.t('attributes.description');
+    editor.setAttribute('aria-label', this.t('attributes.description.label', { name: attribute.name }));
+    if (editor.value !== (value ?? '')) editor.value = value ?? '';
+    text.hidden = editable || !value;
+    setText(text, value ?? '');
   }
 
   #drawDetails(network, attribute) {

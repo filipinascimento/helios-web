@@ -110,6 +110,12 @@ The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappin
 share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.
 
+In **Network data → Attributes**, select a row to read its description or
+write one while **Editable network** is on. Select it again to close it.
+Descriptions are optional and saved in the network. Standalone
+[`HeliosAttributeList`](docs/ui/spec/09_data_and_charts.md#7-heliosattributelist)
+instances can opt in with `inlineDescriptions: true`.
+
 The [Inspector grid](docs/ui/spec/09_data_and_charts.md#8-heliosinspectorgrid)
 accepts controls with `slot="actions"` beside the selection heading. The
 built-in Inspector uses this space for Select and Deselect.

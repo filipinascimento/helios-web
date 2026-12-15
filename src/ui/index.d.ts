@@ -2454,6 +2454,8 @@ declare namespace __core_strings_en {
         'value.missing': "—";
         'attributePicker.empty': "No attributes";
         'attributes.label': "Attributes";
+        'attributes.description': "Description";
+        'attributes.description.label': "Description of {name}";
         'attributes.column.attribute': "Attribute";
         'attributes.column.scope': "Scope";
         'attributes.column.type': "Type";
@@ -7727,7 +7729,7 @@ declare namespace __views_HeliosDataView {
      * "Editable network" switch on one line, then the metrics: the mean degree
      * and every metric calculated on the network), `nodes` and `edges` (a data
      * table each, which fills the panel), and `fields` (the attributes, with
-     * the details of one and "Map to node color").
+     * inline descriptions and "Map to node color").
      *
      * The counts and the metrics follow the network and its analysis book in
      * place: a metric whose result no longer matches the network says so and
@@ -7740,8 +7742,7 @@ declare namespace __views_HeliosDataView {
      * (what `HeliosUI.inspectField(scope, name)` does), the view chooses that
      * attribute and shows every scope.
      *
-     * Group ids: `summary`, `metrics` (Network); `attributes`,
-     * `field` (drawn by the attribute list), `internal` (Attributes). Each is
+     * Group ids: `summary`, `metrics` (Network), `attributes` (Attributes). Each is
      * drawn by a method of its own, `render<Group>Group(ui, context)`; the
      * tables by `renderTable(ui, scope, context)`.
      *
@@ -7865,9 +7866,8 @@ declare namespace __views_HeliosDataView {
          */
         renderFieldsTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
-         * The group `attributes`: Scope, the visibility button and the list, whose
-         * details (the group `field`) end with "Map to node color" or "Map to edge
-         * color".
+         * The group `attributes`: Scope, the visibility button and the list with
+         * the description and mapping action beneath the selected row.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -12887,6 +12887,11 @@ declare namespace __components_data_attributes {
      * @returns {string | null} The name of the attribute written, or `null` when the network has no attribute a name can be written to.
      */
     export function writeNetworkName(network: object, text: string): string | null;
+    export function isDescriptionStore(attribute: any): boolean;
+    /** The inline note, an empty string for no note or null for unavailable metadata. */
+    export function readAttributeDescription(network: any, attribute: any): any;
+    /** Write one note while editing. The network allocates when its String changes. */
+    export function writeAttributeDescription(helios: any, attribute: any, text: any): void;
     /** The three scopes of an attribute, in the order the interface lists them. */
     export const ATTRIBUTE_SCOPES: readonly string[];
     /** How many colours an attribute's name can have: the tokens `--helios-ui-field-1` to `-7`. */
@@ -13394,7 +13399,9 @@ declare namespace __components_data_HeliosAttributeList {
      * The attributes of the network of the Helios instance of its scope, as a
      * plain table (Attribute, Scope, Type), and below it the details of the
      * chosen one: its scope, type and dimensions, a sample of its first values,
-     * and the actions of the host.
+     * and the actions of the host. With `inlineDescriptions`, choosing a row
+     * opens its description and actions directly below it instead. The editor
+     * follows `helios.editing()`. Choosing the open row again closes it.
      *
      * The attribute's name is a toggle button with the attribute's field mark; a
      * click anywhere on its row chooses it. The list follows the network: rows
@@ -13406,7 +13413,7 @@ declare namespace __components_data_HeliosAttributeList {
      * decide whether it is enabled.
      *
      * @public
-     * @fires helios-attribute-change - `{ scope, name }` when the user chose an attribute.
+     * @fires helios-attribute-change - `{ scope, name }` on selection, or `null` when the user closes the inline row.
      * @example
      * <helios-scope id="app">
      *   <helios-attribute-list key="data.fields.active">
@@ -13426,8 +13433,10 @@ declare namespace __components_data_HeliosAttributeList {
         scope: "all" | "node" | "edge" | "network";
         /** Also lists the attributes whose name starts with an underscore. */
         internal: boolean;
-        /** The chosen attribute, as `scope.name` (`node.degree`). Empty, or a name the network does not have, chooses the first attribute. */
+        /** The chosen attribute, as `scope.name` (`node.degree`). An absent choice opens no inline row. In sample mode it chooses the first attribute. */
         active: string;
+        /** Show the selected attribute's optional description and actions inside the table instead of sample values. */
+        inlineDescriptions: boolean;
         /** How many elements the sample shows. */
         sampleSize: number;
         /** A state key in the nearest settings store that holds `active`: the list reads it, follows it, and writes the attribute the user chose. */
@@ -13438,7 +13447,7 @@ declare namespace __components_data_HeliosAttributeList {
         get listed(): __components_data_attributes.AttributeDescription[];
         /**
          * The chosen attribute: the one `active` names, or the first when it names
-         * none. A host reads it to decide what its actions may do, for example
+         * none and the list is in sample mode. A host reads it to decide what its actions may do, for example
          * `isMappable(list.activeAttribute)`.
          * @returns {import('./attributes.js').AttributeDescription | null} `null` when no attribute is listed.
          */

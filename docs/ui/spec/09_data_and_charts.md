@@ -384,8 +384,9 @@ The attributes of the network, with the details of one.
 
 ### Anatomy
 
-1. A plain table with the columns Attribute, Scope and Type. The attribute's name is a toggle button with the field mark; the row of the chosen attribute is filled.
-2. Below it, a group headed with the chosen attribute's name: rows for Scope, Type and Dimensions; a sample table (Element, Value); and the slot `actions`.
+1. The table shows Attribute, Scope and Type. Scalar types use their names alone. Vectors include the dimension, for example `2D Integer` or `3D Float`.
+2. Network data uses inline descriptions. The selected row expands to show its optional description and the `actions` slot. With network editing on, the description is a multiline text field. Selecting the row again closes it.
+3. Standalone lists default to a separate details group with scope, type, dimensions, sample values and actions.
 
 ### Properties
 
@@ -393,15 +394,16 @@ The attributes of the network, with the details of one.
 | --- | --- | --- | --- |
 | `scope` | `'all'`, `'node'`, `'edge'`, `'network'` | `'all'` | which attributes are listed |
 | `internal` | boolean | `false` | |
-| `active` | string | the first attribute | `scope.name` of the chosen attribute, for example `node.degree`. Bound by the view to `data.fields.active`. |
+| `active` | string | `''` | `scope.name` of the chosen attribute, for example `node.degree`. An empty key selects the first row in sample mode and no row in inline mode. |
+| `inlineDescriptions` | boolean | `false` | Show a description and actions inside the table. |
 | `sampleSize` | number | 4 | |
 
-Events: `helios-attribute-change` `{ scope, name }`.
+The `helios-attribute-change` event carries `{ scope, name }` on selection and `null` when an inline row closes.
 
 ### Behaviour
 
 1. **The sample** shows the first four active elements of the scope ("Node 0", "Edge 12"; "Graph" for a network attribute), and for each up to four components of the value followed by an ellipsis when there are more. A category shows its label. A JavaScript or Data value shows its kind (`[object Object]`). A missing value shows the string `value.missing`. With no elements: "No values". **Mockup:** lines 35 to 90 and 155.
-2. **Choosing** is by the name button or by a click anywhere on the row. The button has `aria-pressed`. **Mockup:** lines 127 to 139.
+2. **Choosing** is by the name button or by a click anywhere on the row. Inline buttons use `aria-expanded` and sample mode uses `aria-pressed`. **Mockup:** lines 127 to 139.
 3. With no attributes in the scope: "No attributes in this scope."
 4. The Network data view puts "Map to node color" (or "edge") in the `actions` slot. It is disabled, with the reason as its tooltip, when `isMappable` is false: "Color mapping requires a compatible node or edge attribute". **Mockup:** lines 140 to 148.
 
