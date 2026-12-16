@@ -102,9 +102,10 @@ export function drawModel(canvas, { nodes, edges }, id) {
   const ctx = canvas.getContext('2d');
   ctx.scale(ratio, ratio);
   const style = view.getComputedStyle(canvas);
-  const w = Math.min(width - 24, (height - 20) * (id === 'small-world' ? 1.3 : 2));
-  const x = (p) => width / 2 + (p.x - 0.5) * w;
-  const y = (p) => 10 + p.y * (height - 20);
+  // A model unit has the same length along either axis, including during resize.
+  const side = Math.max(0, Math.min(width, height) - 20);
+  const x = (p) => width / 2 + (p.x - 0.5) * side;
+  const y = (p) => height / 2 + (p.y - 0.5) * side;
   ctx.strokeStyle = style.getPropertyValue('--helios-ui-muted');
   ctx.lineWidth = 0.8;
   ctx.globalAlpha = Math.min(0.58, 7 / Math.sqrt(edges.length + 1));

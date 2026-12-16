@@ -122,7 +122,7 @@ test.describe('the dialogs that create a network', () => {
     const select = dialog.getByRole('combobox', { name: 'Model' });
     await expect(select.locator('option')).toHaveCount(6);
     await expect(select.getByRole('option', { name: 'Configuration model' })).toHaveCount(0);
-    await select.selectOption({ label: 'Stochastic block' });
+    await select.selectOption({ label: 'Small world' });
     const canvas = dialog.locator('canvas');
     const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
     for (const width of [1100, 390, 740]) {
@@ -130,6 +130,29 @@ test.describe('the dialogs that create a network', () => {
       await expect.poll(() => canvas.evaluate((el) => el.width === Math.round(el.clientWidth * devicePixelRatio))).toBe(true);
       const graph = await canvas.boundingBox();
       const field = await nodes.boundingBox();
+      const modelLabel = await dialog.getByText('Model', { exact: true }).boundingBox();
+      const modelField = await select.boundingBox();
+      const center = (rect) => rect.y + rect.height / 2;
+      expect(Math.abs(center(modelLabel) - center(modelField))).toBeLessThan(3);
+      expect(Math.abs(graph.width - graph.height)).toBeLessThan(1);
+      // Check the drawn ring too. A square canvas alone cannot prevent stretched coordinates.
+      const diameters = await canvas.evaluate((el) => {
+        const { width, height } = el;
+        const { data } = el.getContext('2d').getImageData(0, 0, width, height);
+        let left = width, right = 0, top = height, bottom = 0;
+        for (let i = 0; i < width * height; i += 1) {
+          if (!data[i * 4 + 3]) continue;
+          const x = i % width;
+          const y = Math.floor(i / width);
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+        return [right - left, bottom - top];
+      });
+      expect(diameters[0]).toBeGreaterThan(0);
+      expect(Math.abs(diameters[0] - diameters[1])).toBeLessThanOrEqual(1);
       if (width === 390) {
         expect(graph.y + graph.height).toBeLessThan(field.y);
       } else {
