@@ -134,6 +134,9 @@ export class HeliosSheet extends HeliosSurface {
       move: ({ dy }) => this.#dragBy(dy),
       end: ({ cancelled }) => this.#endDrag(cancelled),
     });
+    this.listen(this, 'helios-collapse-change', (event) => {
+      if (event.target === this.#shown) this.requestUpdate();
+    });
     // The size button of the panel header.
     this.listen(this, 'helios-sheet-size-request', (event) => {
       if (event.target === this.#shown) this.#byUser(() => this.cycle());
@@ -175,6 +178,7 @@ export class HeliosSheet extends HeliosSurface {
     const beside = this.beside;
     const size = this.#effectiveSize();
     this.toggleAttribute('data-beside', beside);
+    this.toggleAttribute('data-collapsed', Boolean(this.#shown?.collapsed));
     this.#grip.hidden = beside;
     // Beside the content the sheet has the height of its container: the sizes wait until it lies below again.
     if (beside) this.removeAttribute('data-size');
@@ -249,6 +253,7 @@ export class HeliosSheet extends HeliosSurface {
 
   // A custom size without a height is the fitted sheet.
   #effectiveSize() {
+    if (this.#shown?.collapsed) return 'peek';
     return this.size === 'custom' && !(this.height > 0) ? 'half' : this.size;
   }
 
@@ -294,6 +299,7 @@ export class HeliosSheet extends HeliosSurface {
     for (const panel of panels) panel.toggleAttribute('data-away', panel !== shown);
     const previous = this.#shown;
     this.#shown = shown;
+    if (previous !== shown) this.requestUpdate();
     if (shown !== this.panel) {
       // The panel that was asked for is closed or gone: the sheet chooses from here on.
       clearExplicit(this, 'panel');
@@ -326,6 +332,10 @@ export class HeliosSheet extends HeliosSurface {
   // Runs a change the user made, and announces it when the size is another one.
   #byUser(change) {
     const before = `${this.#effectiveSize()}|${this.height}`;
+    if (this.#shown?.collapsed) {
+      this.#shown.collapsed = false;
+      this.size = 'peek';
+    }
     change();
     const size = this.#effectiveSize();
     if (`${size}|${this.height}` === before) return;
@@ -365,7 +375,7 @@ export class HeliosSheet extends HeliosSurface {
       least,
       most,
       height: null,
-      before: { size: this.size, height: this.height },
+      before: { size: this.size, height: this.height, collapsed: this.#shown.collapsed },
     };
     this.#grip.setAttribute('data-dragging', '');
     return true;
@@ -374,6 +384,7 @@ export class HeliosSheet extends HeliosSurface {
   #dragBy(dy) {
     const drag = this.#drag;
     if (!drag) return;
+    if (this.#shown?.collapsed) this.#shown.collapsed = false;
     drag.height = clamp(drag.first - dy, drag.least, drag.most);
     // The sheet follows the pointer; nothing is announced before the release.
     setInternal(this, 'height', drag.height);
@@ -387,13 +398,14 @@ export class HeliosSheet extends HeliosSurface {
     if (!drag || drag.height === null) return;
     const { before } = drag;
     if (cancelled) {
+      if (before.collapsed && this.#shown) this.#shown.collapsed = true;
       setInternal(this, 'height', before.height);
       setInternal(this, 'size', before.size);
       return;
     }
     const mark = `${before.size === 'custom' && !(before.height > 0) ? 'half' : before.size}|${before.height}`;
     // A short pull up from the title row opens the fitted sheet.
-    if (before.size === 'peek' && drag.height - drag.first > REOPEN_PULL && drag.height < this.#contentFloor(drag.least)) this.size = 'half';
+    if ((before.collapsed || before.size === 'peek') && drag.height - drag.first > REOPEN_PULL && drag.height < this.#contentFloor(drag.least)) this.size = 'half';
     else this.#settle(drag.height);
     const size = this.#effectiveSize();
     if (`${size}|${this.height}` !== mark) this.emit('helios-sheet-resize', { size, height: size === 'custom' ? this.height : null });

@@ -13,6 +13,75 @@ test.describe('the arrangement in the page', () => {
   });
   test.afterEach(() => watch.assertClean());
 
+  for (const place of ['right', 'top', 'bottom', 'float', 'sheet']) {
+    test(`minimizing a ${place} panel leaves the header and restores the same view and size`, async ({ page }) => {
+      await mountWorkspace(page, place === 'sheet' ? { width: 390, height: 760, props: { layoutMode: 'phone' } } : {});
+      await page.evaluate((place) => {
+        const ws = window.__ws;
+        const scene = ws.open('scene', { place: place === 'sheet' ? 'right' : place, tab: 'camera', pin: true });
+        if (place === 'float') window.__model.resizeWindow('scene', { height: 360 });
+        if (place === 'top' || place === 'bottom') window.__model.resizeRow(place, 250);
+        if (place === 'sheet') ws.frame.sheet.setSize('tall');
+        window.__sceneBody = scene.bodyElement;
+      }, place);
+      await frames(page, 5);
+      const panel = panelOf(page, 'scene');
+      await expect(panel).toHaveAttribute('data-dock', place);
+      const toggle = panel.locator('[data-action-id="collapse"]');
+      await expect(toggle).toHaveAccessibleName('Collapse Scene & effects');
+      const sizes = () => panel.evaluate((el) => {
+        const outer = el.closest('helios-window, helios-dock-row, helios-sheet, helios-dock');
+        return [el.headerElement.offsetHeight, el.offsetHeight, outer.offsetHeight];
+      });
+      const before = await sizes();
+      expect(before[1]).toBeGreaterThan(150);
+      await toggle.click();
+      await expect(toggle).toHaveAccessibleName('Expand Scene & effects');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel.locator('.block')).toBeHidden();
+      await expect(panel.getByRole('tab')).toHaveCount(0);
+      await frames(page);
+      const [header, inner, outer] = await sizes();
+      near(inner, header, 2);
+      near(outer, header, 3);
+      expect(await page.evaluate(() => window.__model.panel('scene'))).toMatchObject({ collapsed: true, pinned: true, tab: 'camera' });
+      await toggle.press('Enter');
+      await expect(panel.getByRole('tab', { name: 'Camera' })).toHaveAttribute('aria-selected', 'true');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await frames(page);
+      expect(await sizes()).toEqual(before);
+      expect(await page.evaluate(() => window.__ws.panel('scene').bodyElement === window.__sceneBody)).toBe(true);
+      if (place === 'sheet') {
+        await page.evaluate(() => window.__ws.frame.sheet.setSize('peek'));
+        await expect(toggle).toHaveAccessibleName('Expand Scene & effects');
+        await toggle.click();
+        await expect(panel.locator('.block')).toBeVisible();
+      }
+    });
+  }
+
+  test('a scrolled stack releases empty space when a panel is minimized', async ({ page }) => {
+    await mountWorkspace(page, { height: 540 });
+    await page.evaluate(() => {
+      window.__ws.open('layout', { pin: true });
+      window.__ws.open('scene', { pin: true });
+    });
+    await frames(page);
+    const column = page.locator('#box helios-dock[data-side="right"] .helios-dock__column');
+    await column.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await frames(page);
+    expect(await column.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await panelOf(page, 'scene').getByRole('button', { name: 'Collapse Scene & effects' }).click();
+    await frames(page);
+    expect(await column.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+    const area = await boxes(page);
+    near(area.panels.layout.bottom, area.panels.scene.top);
+    near(area.right.bottom, area.panels.scene.bottom);
+    await page.evaluate(() => window.__ws.commands.run('panel.open', { id: 'scene', focus: true }));
+    await expect(panelOf(page, 'scene').locator('.block')).toBeVisible();
+    expect(await page.evaluate(() => window.__model.panel('scene').collapsed ?? false)).toBe(false);
+  });
+
   test('a panel is one element: it opens in a dock, follows the model, and what the user does is written to the model', async ({ page }) => {
     await mountWorkspace(page);
     const out = await page.evaluate(async () => {

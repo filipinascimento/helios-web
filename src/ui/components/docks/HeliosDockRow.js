@@ -12,7 +12,7 @@ const DEFAULT_FRACTION = 0.5;
 /**
  * A row of panels above or below the graph. The panels share the width
  * equally, and the row scrolls sideways when they do not fit at 235 pixels
- * each. All panels have one height: `height` when one was chosen, else the
+ * each. Expanded panels have one height: `height` when one was chosen, else the
  * height the content had when the first panel came into the row. Switching a
  * tab does not change it. The row is at most a share of the height of the
  * workspace: the custom property `--helios-ui-dock-row-fraction`, 0.5 by default.
@@ -115,7 +115,7 @@ export class HeliosDockRow extends HeliosDockContainer {
   #measure() {
     if (this.#measured || !this.#members.size || !this.isConnected) return;
     // A panel whose content was not drawn yet says nothing about the height it needs.
-    const drawn = [...this.#members].some((panel) => panel.bodyElement?.hasChildNodes());
+    const drawn = [...this.#members].some((panel) => !panel.collapsed && panel.bodyElement?.hasChildNodes());
     if (!drawn) return;
     // A panel that came from a window or a side dock has the header it had there until its next fit:
     // with its tabs on a line of their own it would make the row taller than it will be.

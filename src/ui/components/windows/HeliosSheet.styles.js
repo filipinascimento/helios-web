@@ -41,6 +41,9 @@ export const sheetStyles = css`
     border-block-start: 0;
     border-inline-start: var(--helios-ui-border-width) solid var(--helios-ui-window-border, var(--helios-ui-border-strong));
   }
+  .helios-sheet:where([data-beside][data-collapsed]) {
+    align-self: start;
+  }
   /* The panel fills the sheet, and what the sheet adds goes to the content. */
   .helios-sheet__panel {
     flex: 1 1 auto;

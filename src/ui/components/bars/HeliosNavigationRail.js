@@ -535,7 +535,10 @@ export class HeliosNavigationRail extends HeliosBar {
   #openPanel(id) {
     const spec = this.#panels.get(id)?.spec ?? null;
     if (!spec) return;
-    const tab = typeof spec.openTab === 'string' && spec.openTab ? spec.openTab : null;
+    const arrangement = this.context('arrangement');
+    const current = arrangement?.isOpen?.(id) && arrangement.panel?.(id);
+    const requested = current?.collapsed ? current.tab : spec.openTab;
+    const tab = typeof requested === 'string' && requested ? requested : null;
     // Keyboard focus follows into the panel, which a screen reader then names.
     this.#select({ kind: 'panel', id, tab, spec, command: 'panel.open', argument: tab ? { id, tab, focus: true } : { id, focus: true } });
   }

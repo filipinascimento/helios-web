@@ -172,6 +172,8 @@ export function workspaceCommands(workspace, strings = contextOf(workspace, 'str
         // `keep: true` is what a link in a panel passes: the other panels stay open, and the panel the link
         // leads to is marked for a moment where it stands (docked where it was saved, or where it is open).
         const panel = workspace.open(id, options.keep === true ? { highlight: true, ...options } : options);
+        // A rail press or a link asks to see the panel's controls.
+        if (panel?.collapsed) panel.collapsed = false;
         // `focus`: keyboard focus moves into the panel, as when the user pressed its button in the rail.
         if (focus !== true || !panel) return undefined;
         // Once the panel and its tab bar are drawn, so that the selected tab takes it.

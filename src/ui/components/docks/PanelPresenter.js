@@ -592,7 +592,7 @@ export class PanelPresenter {
   #element(key, state) {
     let panel = this.#panels.get(key);
     if (!panel) {
-      panel = this.#create?.(key) ?? createElement(this.#host.ownerDocument, this.#panelClass, { view: key, panelId: key });
+      panel = this.#create?.(key) ?? createElement(this.#host.ownerDocument, this.#panelClass, { view: key, panelId: key, collapsible: true });
       this.#panels.set(key, panel);
       if (!this.#own.has(panel)) {
         this.#own.set(panel, { closable: panel.closable, pinnable: panel.pinnable, arrangeable: panel.arrangeable });

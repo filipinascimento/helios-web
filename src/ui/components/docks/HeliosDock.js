@@ -59,6 +59,13 @@ export class HeliosDock extends HeliosDockContainer {
       this.toggleAttribute('data-scrolled', top > 0);
     };
     this.listen(column, 'scroll', remember, { passive: true });
+    // A deliberate collapse releases the space held for a shorter tab.
+    this.listen(column, 'helios-collapse-change', (event) => {
+      if (!event.detail?.collapsed || event.target.parentElement !== column) return;
+      this.removeAttribute('data-scrolled');
+      column.style.removeProperty('--h-dock-scrolled');
+      remember();
+    });
     remember();
   }
 

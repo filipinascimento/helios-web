@@ -49,10 +49,18 @@ export const dockRowStyles = css`
   .helios-dock-row__track::-webkit-scrollbar {
     display: none;
   }
-  /* All panels of a row have one height: the chosen one, else the one the row had when its first panel came. */
+  /* Expanded panels of a row have one height: the chosen one, else the one the row had when its first panel came. */
   .helios-dock-row__panel {
     inline-size: auto;
     block-size: var(--helios-ui-dock-row-height, var(--helios-ui-dock-row-initial-height, auto));
     max-block-size: var(--helios-ui-dock-row-limit);
+  }
+  /* Keep the header against its edge even beside an expanded neighbour. */
+  .helios-dock-row__panel:where([data-collapsed]) {
+    block-size: auto;
+    align-self: start;
+  }
+  .helios-dock-row__panel:where([data-dock="bottom"][data-collapsed]) {
+    align-self: end;
   }
 `;

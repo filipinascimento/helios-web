@@ -6416,7 +6416,7 @@ declare namespace __components_surfaces_HeliosPanelHeader {
         tab: string;
         /** The element the tabs control, or its id. */
         controls: unknown;
-        /** The action buttons at the end: `{ id, icon, label, hint?, pressed?, disabled?, hidden? }`. */
+        /** The action buttons at the end: `{ id, icon, label, hint?, pressed?, expanded?, disabled?, hidden? }`. */
         actions: unknown[] | null;
         /** Whether the one-line layout may be used. The panel sets it in a top or bottom dock on a desktop layout. */
         inlineAllowed: boolean;
@@ -6492,6 +6492,10 @@ declare namespace __components_surfaces_HeliosPanelHeader {
          * - The tooltip, when it differs from the name: "Close".
          */
         hint?: string | undefined;
+        /**
+         * - Whether the content of a disclosure button is visible.
+         */
+        expanded?: boolean | null | undefined;
         /**
          * - `true` or `false` makes the button a toggle.
          */
@@ -6780,7 +6784,7 @@ declare namespace __components_surfaces_HeliosPanel {
         #private;
     }
     /**
-     * A button of the panel header. `icon`, `label`, `hint`, `pressed` and
+     * A button of the panel header. `icon`, `label`, `hint`, `pressed`, `expanded` and
      * `shown` are values, or functions of the panel that are read again each time
      * the panel updates.
      */
@@ -6798,6 +6802,10 @@ declare namespace __components_surfaces_HeliosPanel {
          * - The tooltip, when it differs from the name.
          */
         hint?: string | ((panel: HeliosPanel) => string) | undefined;
+        /**
+         * - Whether the content of a disclosure button is visible.
+         */
+        expanded?: boolean | ((panel: HeliosPanel) => boolean | null) | null | undefined;
         /**
          * - `true` or `false` makes the button a toggle.
          */
@@ -16241,7 +16249,7 @@ declare namespace __components_docks_HeliosDockRow {
     /**
      * A row of panels above or below the graph. The panels share the width
      * equally, and the row scrolls sideways when they do not fit at 235 pixels
-     * each. All panels have one height: `height` when one was chosen, else the
+     * each. Expanded panels have one height: `height` when one was chosen, else the
      * height the content had when the first panel came into the row. Switching a
      * tab does not change it. The row is at most a share of the height of the
      * workspace: the custom property `--helios-ui-dock-row-fraction`, 0.5 by default.

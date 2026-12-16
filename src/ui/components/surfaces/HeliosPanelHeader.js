@@ -11,6 +11,7 @@ import { panelHeaderStyles } from './HeliosPanelHeader.styles.js';
  * @property {string} icon - An icon name.
  * @property {string} label - The accessible name: "Close Scene & effects".
  * @property {string} [hint] - The tooltip, when it differs from the name: "Close".
+ * @property {boolean | null} [expanded] - Whether the content of a disclosure button is visible.
  * @property {boolean | null} [pressed] - `true` or `false` makes the button a toggle.
  * @property {boolean} [disabled]
  * @property {boolean} [hidden]
@@ -66,7 +67,7 @@ export class HeliosPanelHeader extends HeliosElement {
     tab: { type: String, default: '' },
     /** The element the tabs control, or its id. */
     controls: { type: Object, attribute: false, default: null },
-    /** The action buttons at the end: `{ id, icon, label, hint?, pressed?, disabled?, hidden? }`. */
+    /** The action buttons at the end: `{ id, icon, label, hint?, pressed?, expanded?, disabled?, hidden? }`. */
     actions: { type: Array, attribute: false, default: null },
     /** Whether the one-line layout may be used. The panel sets it in a top or bottom dock on a desktop layout. */
     inlineAllowed: { type: Boolean, attribute: 'inline-allowed', default: false },
@@ -298,6 +299,7 @@ export class HeliosPanelHeader extends HeliosElement {
       button.label = action.label ?? '';
       button.hint = action.hint ?? '';
       button.pressed = action.pressed ?? null;
+      button.expanded = action.expanded ?? null;
       button.disabled = Boolean(action.disabled);
       const expected = cursor ? cursor.nextElementSibling : this.#actions.firstElementChild;
       if (expected !== button) {

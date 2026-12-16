@@ -355,7 +355,8 @@ export class HeliosWindow extends HeliosSurface {
       x: this.x,
       y: this.y,
       width: this.width > 0 ? this.width : (panel?.width > 0 ? panel.width : PANEL_DEFAULT_WIDTH),
-      height: this.height,
+      // Fit the header without changing the user's saved window height.
+      height: panel?.collapsed ? null : this.height,
       cascade: this.#manager.cascadeOffset(this),
     }, this.#manager.bounds);
     this.#write(frame);

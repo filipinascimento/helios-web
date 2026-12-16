@@ -127,6 +127,11 @@ test.describe('navigation rail', () => {
     expect(await read(page)).toMatchObject({ current: ['data'], open: ['layout', 'scene'] });
     await page.evaluate(() => { window.__r.calls.length = 0; window.__r.events.length = 0; });
 
+    // Restoring a minimized panel keeps the tab the user was on.
+    await page.evaluate(() => { window.__r.arrangement.panel = (id) => id === 'data' ? { collapsed: true, tab: 'network' } : undefined; });
+    await page.getByRole('button', { name: 'Network data' }).click();
+    expect(await page.evaluate(() => [window.__r.events.splice(0), window.__r.calls.splice(0)])).toEqual([[['panel', 'data', 'network']], [['panel.open', { id: 'data', tab: 'network', focus: true }]]]);
+
     // A host that keeps its panels elsewhere cancels the event: no command runs.
     await page.evaluate(() => { window.__r.cancel = true; });
     await page.getByRole('button', { name: 'Scene' }).click();

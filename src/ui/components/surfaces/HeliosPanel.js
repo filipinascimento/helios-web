@@ -18,13 +18,14 @@ import { HeliosSurface } from './HeliosSurface.js';
 
 /**
  * @typedef {object} PanelAction
- * A button of the panel header. `icon`, `label`, `hint`, `pressed` and
+ * A button of the panel header. `icon`, `label`, `hint`, `pressed`, `expanded` and
  * `shown` are values, or functions of the panel that are read again each time
  * the panel updates.
  * @property {string} id
  * @property {string | ((panel: HeliosPanel) => string)} icon - An icon name.
  * @property {string | ((panel: HeliosPanel) => string)} label - The accessible name: "Close Scene & effects".
  * @property {string | ((panel: HeliosPanel) => string)} [hint] - The tooltip, when it differs from the name.
+ * @property {boolean | null | ((panel: HeliosPanel) => boolean | null)} [expanded] - Whether the content of a disclosure button is visible.
  * @property {boolean | null | ((panel: HeliosPanel) => boolean | null)} [pressed] - `true` or `false` makes the button a toggle.
  * @property {boolean | ((panel: HeliosPanel) => boolean)} [shown] - Default: shown.
  * @property {(panel: HeliosPanel, context: { anchor: HTMLElement | null }) => void} run - Called when the button is pressed.
@@ -51,6 +52,7 @@ const FLASH_MS = 1100;
 
 const read = (value, panel) => (typeof value === 'function' ? value(panel) : value);
 
+const foldedPanel = (panel) => panel.collapsed || (panel.dock === 'sheet' && panel.sheetSize === 'peek');
 const nameOf = (panel) => panel.heading || panel.t('panel.untitled');
 
 /**
@@ -166,10 +168,14 @@ export class HeliosPanel extends HeliosSurface {
     },
     {
       id: 'collapse',
-      icon: (panel) => (panel.collapsed ? 'plus' : 'minus'),
+      icon: (panel) => (foldedPanel(panel) ? 'plus' : 'minus'),
       shown: (panel) => panel.collapsible,
-      label: (panel) => panel.t(panel.collapsed ? 'panel.expand' : 'panel.collapse', { name: nameOf(panel) }),
-      run: (panel) => panel.toggleCollapsed(),
+      expanded: (panel) => !foldedPanel(panel),
+      label: (panel) => panel.t(foldedPanel(panel) ? 'panel.expand' : 'panel.collapse', { name: nameOf(panel) }),
+      run: (panel) => {
+        if (!panel.collapsed && foldedPanel(panel)) panel.emit('helios-sheet-size-request', { panelId: panel.panelId });
+        else panel.toggleCollapsed();
+      },
     },
     {
       id: 'close',
@@ -904,7 +910,7 @@ export class HeliosPanel extends HeliosSurface {
     const row = this.dock === 'top' || this.dock === 'bottom';
     const inSheet = this.dock === 'sheet';
     // The lowest size of a phone sheet shows the title row only, as a collapsed panel does.
-    const folded = this.collapsed || (inSheet && this.sheetSize === 'peek');
+    const folded = foldedPanel(this);
     this.#content.toggleAttribute('data-row', row);
     // In a side dock the panel is as tall as its content and the column of the dock scrolls: a wheel over the panel must reach it.
     this.#content.chain = this.dock === 'left' || this.dock === 'right';
@@ -950,6 +956,7 @@ export class HeliosPanel extends HeliosSurface {
         icon: read(action.icon, this) ?? '',
         label: read(action.label, this) ?? '',
         hint: read(action.hint, this) ?? '',
+        expanded: read(action.expanded, this) ?? null,
         pressed: typeof pressed === 'boolean' ? pressed : null,
       });
     }

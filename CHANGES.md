@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Workspace panels can be minimized to just the header. Use the minus button beside Close and the plus button to restore the panel with its tab, size and pin intact.
+
 - Edges lists compatible node attributes alongside edge attributes. Use Separate edge ends beside the eye to edit color, width and opacity independently at the start and end. The compact view keeps both mappings.
 
 - Side docks keep stacked panels in place as tabs shrink. Opening a palette keeps its trigger aligned below the label.

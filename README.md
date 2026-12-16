@@ -104,6 +104,9 @@ await helios.ready;
 helios.ui.open('mapping', { tab: 'nodes' });
 ```
 
+Click **−** beside the close button to minimize a panel to its header.
+Click **+** or select the panel in the navigation rail to restore it. Its tab, size and pin stay as you left them.
+
 In Mapping & style, the eye beside search reveals Index and hidden attributes.
 With the eye off, each connected attribute stays visible until its last cable is removed.
 The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappingboard)

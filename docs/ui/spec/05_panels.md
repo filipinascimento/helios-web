@@ -171,7 +171,7 @@ Read-only: `spec` (the resolved `PanelSpec`), `viewInstance` (the `HeliosView`, 
 4. **Focus.** A pointer press or keyboard focus inside the panel sets `data-focus` and dispatches `helios-panel-focus`. The workspace removes `data-focus` from the others and marks the panel's button in the navigation rail as current. **Mockup:** `focus`, lines 250 to 259.
 5. **Errors.** An error thrown by the view is caught. The body shows the message, the view's name and a "Try again" button that calls `show()`. Other panels are not affected ([architecture 15](01_architecture.md#15-errors-and-lifetimes)). **New**
 6. **Network replaced.** The panel calls `refresh('network')`. A view that cannot update in place is shown again with the same tab; scroll position is kept when the content height allows it.
-7. **Collapse.** A collapsed panel shows its header only. The tab bar is hidden; the view stays alive and its lifetime is not aborted. **Current** behaviour, kept. The mockup has no collapse: on a phone the sheet's smallest size plays that part ([06](06_windows_and_overlays.md)). Collapse is offered (`collapsible`) in the `panels` preset and for panels a host mounts itself, and not in the `studio` preset.
+7. **Collapse.** Workspace panels in Studio and Panels have a minus button beside Close. It hides the tabs and body and leaves the current view alive. The plus button restores the same tab, size and pin state. The arrangement remembers the collapsed state. In a phone sheet the plus button also opens a sheet dragged down to its title row.
 8. **Size.** In a side dock the panel takes the dock's width; panels of one column share one width ([07](07_docks_and_arrangement.md)). In a window the panel is as tall as its content up to the window's limit, or `height` when set. The panel is at least `--helios-ui-panel-min-height` high.
 9. **Borders.** A docked panel has no border, radius or shadow of its own: the dock draws the seams. Only a window has a complete frame, and the window draws it: a panel inside a window (`data-dock="float"`) has no background, border or shadow ([06](06_windows_and_overlays.md#1-helioswindow)). **Mockup:** [`dock-surfaces.css` 1 to 12](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/dock-surfaces.css#L1-L12).
 
@@ -221,7 +221,7 @@ panel.setContent(myElement);
 | `renderHeader()` | method | a different header, or more actions ([recipe 8](15_extending_and_reuse.md#8-recipe-a-variation-of-a-built-in-component)) |
 | `renderError(error)` | method | a different error display |
 | `createContext(tab, signal)` | method | add services to the render context |
-| `static actions` | array | header action specs: `{ id, icon, label, pressed?, run }`. The default list is `sheet`, `pin`, `arrange`, `collapse`, `close`. |
+| `static actions` | array | header action specs: `{ id, icon, label, pressed?, expanded?, run }`. The default list is `sheet`, `pin`, `arrange`, `collapse`, `close`. |
 
 ### Checks
 
