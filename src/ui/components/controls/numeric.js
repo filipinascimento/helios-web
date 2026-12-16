@@ -90,6 +90,7 @@ export function canUseLog(range) {
 export function axisValue(value, scale) {
   if (scale === 'log') return Math.log10(value);
   if (scale === 'sqrt') return Math.sign(value) * Math.sqrt(Math.abs(value));
+  if (scale === 'square') return value * Math.abs(value);
   if (scale === 'symlog') return Math.sign(value) * Math.log1p(Math.abs(value));
   return value;
 }
@@ -98,7 +99,7 @@ export function axisValue(value, scale) {
  * The position of a value on a track, from 0 to 1.
  * @param {number} value
  * @param {{ min: number, max: number }} range - The ends of the track.
- * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
+ * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} [scale='linear']
  * @returns {number}
  */
 export function toPosition(value, range, scale = 'linear') {
@@ -117,7 +118,7 @@ export function toPosition(value, range, scale = 'linear') {
  * The value at a position of a track.
  * @param {number} fraction - From 0 to 1.
  * @param {{ min: number, max: number }} range
- * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
+ * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} [scale='linear']
  * @returns {number}
  */
 export function fromPosition(fraction, range, scale = 'linear') {
@@ -129,10 +130,12 @@ export function fromPosition(fraction, range, scale = 'linear') {
     const start = axisValue(min, scale);
     return 10 ** (start + (axisValue(max, scale) - start) * at);
   }
-  if (scale === 'sqrt' || scale === 'symlog') {
+  if (scale === 'sqrt' || scale === 'square' || scale === 'symlog') {
     const start = axisValue(min, scale);
     const t = start + (axisValue(max, scale) - start) * at;
-    return Math.sign(t) * (scale === 'sqrt' ? t * t : Math.expm1(Math.abs(t)));
+    if (scale === 'square') return axisValue(t, 'sqrt');
+    if (scale === 'sqrt') return axisValue(t, 'square');
+    return Math.sign(t) * Math.expm1(Math.abs(t));
   }
   return min + (max - min) * at;
 }
@@ -177,7 +180,7 @@ export function clean(value) {
  * @param {1 | -1} sign
  * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range - The hard range, and the soft range a logarithmic step is measured on.
  * @param {number} step
- * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
+ * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale
  * @param {boolean} integer
  * @returns {number}
  */
@@ -198,7 +201,7 @@ export function fineStep(value, sign, range, step, scale, integer) {
  * @param {number} count - Signed number of steps.
  * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range
  * @param {number} step
- * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
+ * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale
  * @returns {number}
  */
 export function coarseStep(value, count, range, step, scale) {

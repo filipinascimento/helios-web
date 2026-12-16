@@ -51,7 +51,7 @@ export class HeliosHistogram extends HeliosElement {
     /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
     compact: { type: Boolean, default: false },
     /** The value axis on which the bins were counted. Log needs a positive extent. Heights show probability density per original data unit. */
-    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'symlog'] },
+    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'square', 'symlog'] },
   };
 
   #figure = null;

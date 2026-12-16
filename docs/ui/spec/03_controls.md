@@ -791,7 +791,7 @@ Two values that bound a range: a filter between a minimum and a maximum, or the 
 | Property | Attribute | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `value` | `value` (JSON) | `[number, number]` | `[min, max]` | |
-| `min`, `max`, `softMin`, `softMax`, `step`, `scale`, `unit`, `digits` | | | | As in the value control, for both ends. The interval also accepts signed square root (`sqrt`) and symmetric log (`symlog`) scales. |
+| `min`, `max`, `softMin`, `softMax`, `step`, `scale`, `unit`, `digits` | | | | As in the value control, for both ends. The interval also accepts signed square root (`sqrt`), signed square (`square`) and symmetric log (`symlog`) scales. |
 | `histogram` | property only | `HeliosHistogram` | `null` | A compact chart with bins in the interval's scale. The chart occupies the portion of the track corresponding to its data extent. |
 | `allowReverse` | `allow-reverse` | boolean | `false` | Lets the first value exceed the second. Needed for an inverted output range, such as large values drawn small. **Mockup** line 149. |
 | `rangeDrag` | `range-drag` | boolean | `true` | Dragging the fill between the thumbs moves both. **Current** (`allowRangeDrag`). |

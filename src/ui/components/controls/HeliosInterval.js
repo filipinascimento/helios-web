@@ -40,8 +40,8 @@ export class HeliosInterval extends HeliosControl {
     softMax: { type: Number, attribute: 'soft-max' },
     /** The amount an arrow key changes an end. Default: a two-hundredth of the track. */
     step: { type: Number },
-    /** Axis scale. Square root and symmetric log accept negative values and zero. */
-    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'symlog'] },
+    /** Axis scale. Square, square root and symmetric log preserve the sign of negative values. */
+    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'square', 'symlog'] },
     /** A compact histogram with bins in the same scale. Drag across its bars to choose an interval. */
     histogram: { type: Object, attribute: false, default: null },
     /** Shown after the number in each field. */
@@ -440,7 +440,7 @@ export class HeliosInterval extends HeliosControl {
     if (event.key === 'ArrowUp' || event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) sign = 1;
     else if (event.key === 'ArrowDown' || event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) sign = -1;
     let next;
-    const axisStep = (scale === 'symlog' || scale === 'sqrt') && !integer && !this.step;
+    const axisStep = (scale === 'symlog' || scale === 'sqrt' || scale === 'square') && !integer && !this.step;
     if (axisStep && (sign || event.key === 'PageUp' || event.key === 'PageDown')) {
       const count = sign || (event.key === 'PageUp' ? 10 : -10);
       next = fromPosition(toPosition(value, track, scale) + count / (event.shiftKey ? 2000 : 200), track, scale);

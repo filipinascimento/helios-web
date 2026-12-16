@@ -87,7 +87,7 @@ export function createBins(count, min, max, options = {}) {
  * Equal steps on the axis can span unequal amounts of the original
  * variable. Use its units for density and keep sample counts for tooltips.
  * @param {Distribution} summary - The counts and extent of the sample.
- * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale - The axis used for counting.
+ * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale - The axis used for counting.
  * @returns {{from: number, to: number, density: number}[]} Bin edges and densities in data units.
  */
 export function histogramBars(summary, scale) {

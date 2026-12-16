@@ -44,6 +44,8 @@ test('controls-numeric-01: fromPosition is the inverse of toPosition across axis
     [{ min: 0, max: 1 }, 'linear'],
     [{ min: -250, max: 4000 }, 'linear'],
     [{ min: -25, max: 100 }, 'sqrt'],
+    [{ min: -25, max: 100 }, 'square'],
+    [{ min: 0, max: 1 }, 'square'],
     [{ min: -100, max: 25 }, 'symlog'],
     [{ min: 0.01, max: 100 }, 'log'],
     [{ min: 1e-6, max: 1e6 }, 'log'],

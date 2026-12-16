@@ -462,6 +462,7 @@ export const STRINGS_EN = Object.freeze({
   'chart.histogram.axis': 'Value scale',
   'chart.histogram.linear': 'Linear',
   'chart.histogram.sqrt': 'Square root',
+  'chart.histogram.square': 'Square (x²)',
   'chart.histogram.log': 'Log',
   'chart.histogram.symlog': 'Symmetric log',
   'chart.histogram.caption': 'Node distribution',

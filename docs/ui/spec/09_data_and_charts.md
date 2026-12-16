@@ -601,7 +601,7 @@ Members: `rules` and `read()` (the complete rules, in the order of the cards), `
 
 Properties: `summary` (the object above), `caption` (default "Node distribution"), `unit` (default "nodes", for the tooltips), `compact` (only the bars fill the axis) and `scale` (the axis used to bin the values).
 
-Histogram options offer Automatic or 8, 16, 32 or 64 bins. A constant attribute always has one bin. The linear, log (positive ranges only), signed square root and symmetric log (`sign(x) × log1p(abs(x))`) choices control both the bin edges and the slider positions. The displayed bounds and stored rules stay in the original units.
+Histogram options offer Automatic or 8, 16, 32 or 64 bins. A constant attribute always has one bin. The linear, log (positive ranges only), signed square root, Square (x²) (`x × abs(x)`) and symmetric log (`sign(x) × log1p(abs(x))`) choices control both the bin edges and the slider positions. The displayed bounds and stored rules stay in the original units.
 
 Bins span equal steps on the chosen axis. Bar heights show probability density in the original units, calculated as the bin count divided by the sample count and by the distance between the inverse-transformed edges. For example, the bin from 10 to 100 is ten times wider in data units than the bin from 1 to 10. With the same number of samples, its bar is one tenth as tall. A constant sample draws one full-height bar. Tooltips retain the counts.
 

@@ -137,7 +137,9 @@ Numeric filters, selection rules and mapping domains share an
 [interactive histogram](docs/ui/spec/03_controls.md#11-heliosinterval).
 Drag across the bars to set a range, drag either boundary to adjust it, or
 slide the highlighted rail to move both ends. Histogram options change bin
-count and axis scale while keeping the original data values. Choose Log for
+count and axis scale while keeping the original data values. **Square (x²)**
+expands the spacing between large magnitudes and preserves the sign of
+negative values. Choose Log for
 a positive range or Symmetric log for ranges that include zero. Bar heights
 show probability density per original data unit.
 

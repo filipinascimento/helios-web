@@ -32,7 +32,7 @@ export function rangeHistogram(owner, options, reread) {
       ...[8, 16, 32, 64].map((count) => choice('count', count, String(count))),
       { type: 'separator' },
       { type: 'heading', label: owner.t('chart.histogram.axis') },
-      ...['linear', 'sqrt', ...(positive ? ['log'] : []), 'symlog'].map((scale) => choice('scale', scale, owner.t(`chart.histogram.${scale}`))),
+      ...['linear', 'sqrt', 'square', ...(positive ? ['log'] : []), 'symlog'].map((scale) => choice('scale', scale, owner.t(`chart.histogram.${scale}`))),
     ];
     menu = button.context('menus').open(button, items, { label: button.label, placement: 'bottom-end' });
     menu.addEventListener('helios-close', () => { menu = null; }, { once: true });

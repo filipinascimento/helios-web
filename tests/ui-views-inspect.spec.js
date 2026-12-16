@@ -255,6 +255,16 @@ test.describe('inspect view', () => {
       expect(Math.abs(thumb.x + thumb.width / 2 - x - fraction * width)).toBeLessThan(1);
     }
     await options.click();
+    await menu.getByText('Square (x²)', { exact: true }).click();
+    await frames(page);
+    expect(await bounds()).toEqual([a, b]);
+    await expect(plot.locator('helios-histogram')).toHaveJSProperty('scale', 'square');
+    for (const [index, value] of [a, b].entries()) {
+      const thumb = await item.locator('.helios-interval__thumb').nth(index).boundingBox();
+      const fraction = (value ** 2 - min ** 2) / (max ** 2 - min ** 2);
+      expect(Math.abs(thumb.x + thumb.width / 2 - x - fraction * width)).toBeLessThan(1);
+    }
+    await options.click();
     await menu.getByText('Log', { exact: true }).click();
     await frames(page);
     expect(await bounds()).toEqual([a, b]);

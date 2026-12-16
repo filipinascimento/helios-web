@@ -2480,6 +2480,7 @@ declare namespace __core_strings_en {
         'chart.histogram.axis': "Value scale";
         'chart.histogram.linear': "Linear";
         'chart.histogram.sqrt': "Square root";
+        'chart.histogram.square': "Square (x²)";
         'chart.histogram.log': "Log";
         'chart.histogram.symlog': "Symmetric log";
         'chart.histogram.caption': "Node distribution";
@@ -4426,8 +4427,8 @@ declare namespace __components_controls_HeliosInterval {
         softMax: number | undefined;
         /** The amount an arrow key changes an end. Default: a two-hundredth of the track. */
         step: number | undefined;
-        /** Axis scale. Square root and symmetric log accept negative values and zero. */
-        scale: "linear" | "log" | "sqrt" | "symlog";
+        /** Axis scale. Square, square root and symmetric log preserve the sign of negative values. */
+        scale: "linear" | "log" | "sqrt" | "square" | "symlog";
         /** A compact histogram with bins in the same scale. Drag across its bars to choose an interval. */
         histogram: unknown;
         /** Shown after the number in each field. */
@@ -4901,24 +4902,24 @@ declare namespace __components_controls_numeric {
      * The position of a value on a track, from 0 to 1.
      * @param {number} value
      * @param {{ min: number, max: number }} range - The ends of the track.
-     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
+     * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} [scale='linear']
      * @returns {number}
      */
     export function toPosition(value: number, range: {
         min: number;
         max: number;
-    }, scale?: "linear" | "log" | "sqrt" | "symlog"): number;
+    }, scale?: "linear" | "log" | "sqrt" | "square" | "symlog"): number;
     /**
      * The value at a position of a track.
      * @param {number} fraction - From 0 to 1.
      * @param {{ min: number, max: number }} range
-     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} [scale='linear']
+     * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} [scale='linear']
      * @returns {number}
      */
     export function fromPosition(fraction: number, range: {
         min: number;
         max: number;
-    }, scale?: "linear" | "log" | "sqrt" | "symlog"): number;
+    }, scale?: "linear" | "log" | "sqrt" | "square" | "symlog"): number;
     /**
      * Rounds to the nearest multiple of `step` for an integer control.
      * @param {number} value
@@ -4948,7 +4949,7 @@ declare namespace __components_controls_numeric {
      * @param {1 | -1} sign
      * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range - The hard range, and the soft range a logarithmic step is measured on.
      * @param {number} step
-     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
+     * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale
      * @param {boolean} integer
      * @returns {number}
      */
@@ -4957,7 +4958,7 @@ declare namespace __components_controls_numeric {
         max?: number;
         softMin?: number;
         softMax?: number;
-    }, step: number, scale: "linear" | "log" | "sqrt" | "symlog", integer: boolean): number;
+    }, step: number, scale: "linear" | "log" | "sqrt" | "square" | "symlog", integer: boolean): number;
     /**
      * The value one step away: what an arrow key gives, or ten steps with
      * `count` 10 (PageUp and PageDown).
@@ -4965,7 +4966,7 @@ declare namespace __components_controls_numeric {
      * @param {number} count - Signed number of steps.
      * @param {{ min?: number, max?: number, softMin?: number, softMax?: number }} range
      * @param {number} step
-     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale
+     * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale
      * @returns {number}
      */
     export function coarseStep(value: number, count: number, range: {
@@ -4973,7 +4974,7 @@ declare namespace __components_controls_numeric {
         max?: number;
         softMin?: number;
         softMax?: number;
-    }, step: number, scale: "linear" | "log" | "sqrt" | "symlog"): number;
+    }, step: number, scale: "linear" | "log" | "sqrt" | "square" | "symlog"): number;
     /**
      * Shows a number with a number of significant digits and no trailing zeros.
      * @param {number} value
@@ -12222,10 +12223,10 @@ declare namespace __components_charts_distribution {
      * Equal steps on the axis can span unequal amounts of the original
      * variable. Use its units for density and keep sample counts for tooltips.
      * @param {Distribution} summary - The counts and extent of the sample.
-     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale - The axis used for counting.
+     * @param {'linear' | 'log' | 'sqrt' | 'square' | 'symlog'} scale - The axis used for counting.
      * @returns {{from: number, to: number, density: number}[]} Bin edges and densities in data units.
      */
-    export function histogramBars(summary: Distribution, scale: "linear" | "log" | "sqrt" | "symlog"): {
+    export function histogramBars(summary: Distribution, scale: "linear" | "log" | "sqrt" | "square" | "symlog"): {
         from: number;
         to: number;
         density: number;
@@ -12420,7 +12421,7 @@ declare namespace __components_charts_HeliosHistogram {
         /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
         compact: boolean;
         /** The value axis on which the bins were counted. Log needs a positive extent. Heights show probability density per original data unit. */
-        scale: "linear" | "log" | "sqrt" | "symlog";
+        scale: "linear" | "log" | "sqrt" | "square" | "symlog";
         contextChanged(key: any): void;
         /** The bar elements, one per bin, in order. A copy of the list. @returns {SVGRectElement[]} */
         get bars(): SVGRectElement[];

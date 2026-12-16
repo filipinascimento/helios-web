@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Histogram options now include Square (x²) for filters, selection rules and mapping domains. Negative values keep their sign so the scale stays ordered.
+
 - Move nodes uses an arrow over the background and an open hand over nodes. Set `interactionCursors.hoverMoveNode` to customize the hand or `interactionCursors: false` to disable graph cursor changes.
 - The attribute list uses Helios tooltips and narrow edge mappings can wrap node labels.
 - The selection count button below Pointer is now opt-in. Sliders and their numeric fields keep their widths when the value switches to scientific notation.
