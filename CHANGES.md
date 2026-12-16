@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- The Attributes tab now opens just the description. Selecting the same row or clicking elsewhere clears the selection. Read-only rows without notes stay compact.
+
 - Network data shows vector dimensions in the Type column. Select an attribute to read its description inline or write one with network editing enabled. Notes travel with the network and are included in workspace drafts.
 
 - Single settings appear directly in Selection, Layout and Camera. Layout and Analyze only group advanced options when several are available. Switching to 3D from Camera opens the orbit controls. Direction globes show their labels once.

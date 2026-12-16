@@ -2608,10 +2608,6 @@ declare namespace __core_strings_en {
         'view.data.scope.edge': "Edge";
         'view.data.scope.network': "Network";
         'view.data.internal': "Show internal attributes";
-        'view.data.mapNode': "Map to node color";
-        'view.data.mapEdge': "Map to edge color";
-        'view.data.map.network': "Network attributes cannot drive a color.";
-        'view.data.map.incompatible': "Color mapping needs a numeric, text or category attribute of nodes or edges.";
         'rule.add': "Add rule…";
         'rule.none': "No rules.";
         'rule.remove': "Remove the rule on {name}";
@@ -7439,9 +7435,8 @@ declare namespace __views_HeliosMappingView {
      * The mapping part of a tab is a mapping board and, below it, the channel
      * editor of the channel chosen on the board: both work on the engine by
      * themselves; the view keeps them showing the same channel, which is kept
-     * under `mapping.<scope>.channel`. Opened with `params: { channel }` (what
-     * "Map to node color" of the Network data view does), the tab shows that
-     * channel.
+     * under `mapping.<scope>.channel`. Opened with `params: { channel }`, the
+     * tab shows that channel.
      *
      * Options: `defaultNodeChannel` and `defaultEdgeChannel` name the channel the
      * Nodes and the Edges tab show until one is chosen (default: `'color'`).
@@ -7729,7 +7724,7 @@ declare namespace __views_HeliosDataView {
      * "Editable network" switch on one line, then the metrics: the mean degree
      * and every metric calculated on the network), `nodes` and `edges` (a data
      * table each, which fills the panel), and `fields` (the attributes, with
-     * inline descriptions and "Map to node color").
+     * inline descriptions).
      *
      * The counts and the metrics follow the network and its analysis book in
      * place: a metric whose result no longer matches the network says so and
@@ -7867,7 +7862,7 @@ declare namespace __views_HeliosDataView {
         renderFieldsTab(ui: __components_settings_SettingsBuilder.SettingsBuilder, context: object): HTMLElement[];
         /**
          * The group `attributes`: Scope, the visibility button and the list with
-         * the description and mapping action beneath the selected row.
+         * the optional description beneath the selected row.
          * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
          * @param {object} context
          * @returns {HTMLElement}
@@ -13401,29 +13396,22 @@ declare namespace __components_data_HeliosAttributeList {
      * chosen one: its scope, type and dimensions, a sample of its first values,
      * and the actions of the host. With `inlineDescriptions`, choosing a row
      * opens its description and actions directly below it instead. The editor
-     * follows `helios.editing()`. Choosing the open row again closes it.
+     * follows `helios.editing()`. Choosing the row again or clicking outside
+     * the list's rows clears the selection.
      *
      * The attribute's name is a toggle button with the attribute's field mark; a
      * click anywhere on its row chooses it. The list follows the network: rows
      * of attributes that stay are kept, rows of new attributes are added, and
      * the sample follows the values of the chosen attribute.
      *
-     * A child with `slot="actions"` stands at the end of the details: "Map to
-     * node color" in the Network data view, which reads `activeAttribute` to
-     * decide whether it is enabled.
+     * A host may supply controls at the end of the details with `slot="actions"`.
      *
      * @public
      * @fires helios-attribute-change - `{ scope, name }` on selection, or `null` when the user closes the inline row.
      * @example
      * <helios-scope id="app">
-     *   <helios-attribute-list key="data.fields.active">
-     *     <helios-button slot="actions" label="Map to node color"></helios-button>
-     *   </helios-attribute-list>
+     *   <helios-attribute-list key="data.fields.active" inline-descriptions></helios-attribute-list>
      * </helios-scope>
-     * @example
-     * list.addEventListener('helios-attribute-change', () => {
-     *   mapButton.disabled = !isMappable(list.activeAttribute);
-     * });
      */
     export class HeliosAttributeList extends HeliosElement {
         static tag: string;

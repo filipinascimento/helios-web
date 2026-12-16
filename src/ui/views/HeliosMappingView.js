@@ -101,9 +101,8 @@ const sameColor = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length >= 
  * The mapping part of a tab is a mapping board and, below it, the channel
  * editor of the channel chosen on the board: both work on the engine by
  * themselves; the view keeps them showing the same channel, which is kept
- * under `mapping.<scope>.channel`. Opened with `params: { channel }` (what
- * "Map to node color" of the Network data view does), the tab shows that
- * channel.
+ * under `mapping.<scope>.channel`. Opened with `params: { channel }`, the
+ * tab shows that channel.
  *
  * Options: `defaultNodeChannel` and `defaultEdgeChannel` name the channel the
  * Nodes and the Edges tab show until one is chosen (default: `'color'`).

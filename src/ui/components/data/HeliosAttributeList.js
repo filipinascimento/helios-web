@@ -36,29 +36,22 @@ const keyOf = (attribute) => `${attribute.scope}.${attribute.name}`;
  * chosen one: its scope, type and dimensions, a sample of its first values,
  * and the actions of the host. With `inlineDescriptions`, choosing a row
  * opens its description and actions directly below it instead. The editor
- * follows `helios.editing()`. Choosing the open row again closes it.
+ * follows `helios.editing()`. Choosing the row again or clicking outside
+ * the list's rows clears the selection.
  *
  * The attribute's name is a toggle button with the attribute's field mark; a
  * click anywhere on its row chooses it. The list follows the network: rows
  * of attributes that stay are kept, rows of new attributes are added, and
  * the sample follows the values of the chosen attribute.
  *
- * A child with `slot="actions"` stands at the end of the details: "Map to
- * node color" in the Network data view, which reads `activeAttribute` to
- * decide whether it is enabled.
+ * A host may supply controls at the end of the details with `slot="actions"`.
  *
  * @public
  * @fires helios-attribute-change - `{ scope, name }` on selection, or `null` when the user closes the inline row.
  * @example
  * <helios-scope id="app">
- *   <helios-attribute-list key="data.fields.active">
- *     <helios-button slot="actions" label="Map to node color"></helios-button>
- *   </helios-attribute-list>
+ *   <helios-attribute-list key="data.fields.active" inline-descriptions></helios-attribute-list>
  * </helios-scope>
- * @example
- * list.addEventListener('helios-attribute-change', () => {
- *   mapButton.disabled = !isMappable(list.activeAttribute);
- * });
  */
 export class HeliosAttributeList extends HeliosElement {
   static tag = 'helios-attribute-list';
@@ -153,6 +146,13 @@ export class HeliosAttributeList extends HeliosElement {
   }
 
   connected() {
+    // Touch presses on plain surfaces may have no click. Keyboard activation
+    // has no pointerdown. Leave presses on a row or its note to the table.
+    const clearOutside = (event) => {
+      if (this.inlineDescriptions && this.active && !event.composedPath().includes(this.#rows)) this.#select(null);
+    };
+    this.listen(this.ownerDocument, 'pointerdown', clearOutside, { capture: true });
+    this.listen(this.ownerDocument, 'click', clearOutside, { capture: true });
     this.listen(this.#rows, 'click', (event) => {
       const row = event.target.closest?.('.helios-attribute-list__row');
       if (row && this.#rows.contains(row)) this.#choose(row.dataset.key);
@@ -160,7 +160,7 @@ export class HeliosAttributeList extends HeliosElement {
     this.listen(this.#rows, 'input', (event) => {
       const current = this.#annotation;
       const helios = this.context('helios');
-      if (!current || event.target !== current.editor || current.editor.hidden || !this.#chosen
+      if (!current || event.target !== current.editor || !this.#chosen
         || current.network !== helios?.network || this.active !== keyOf(this.#chosen)) return;
       writeAttributeDescription(helios, this.#chosen, current.editor.value);
     });
@@ -314,19 +314,23 @@ export class HeliosAttributeList extends HeliosElement {
   #choose(key) {
     const attribute = this.#attributes.find((entry) => keyOf(entry) === key);
     if (!attribute) return;
-    const close = this.active === key;
-    if (close && !this.inlineDescriptions) return;
-    const next = close ? '' : key;
+    if (this.active === key && !this.inlineDescriptions) return;
+    this.#select(this.active === key ? null : attribute);
+  }
+
+  #select(attribute) {
+    const next = attribute ? keyOf(attribute) : '';
     if (this.#settings) this.#settings.set(this.#boundKey, next, { source: 'ui' });
     else this.active = next;
-    this.emit('helios-attribute-change', close ? null : { scope: attribute.scope, name: attribute.name });
+    this.emit('helios-attribute-change', attribute ? { scope: attribute.scope, name: attribute.name } : null);
   }
 
   // Children given to the list after it was built: those with slot="actions" go to the details.
   #adopt() {
     for (const node of [...this.children]) {
-      if (node === this.#table || node === this.#empty || node === this.#field) continue;
-      if (node.getAttribute('slot') === 'actions') this.#actions.append(node);
+      if (node.getAttribute('slot') !== 'actions') continue;
+      this.#actions.append(node);
+      if (this.inlineDescriptions && this.#annotation) this.#annotation.row.hidden = false;
     }
   }
 
@@ -416,22 +420,26 @@ export class HeliosAttributeList extends HeliosElement {
     if (!this.#annotation) {
       const editor = this.el('textarea', { class: 'helios-attribute-list__editor', rows: 2 });
       const text = this.el('p', { class: 'helios-attribute-list__description' });
-      const cell = this.el('td', { class: 'helios-attribute-list__annotation', colSpan: 3 }, editor, text);
+      const cell = this.el('td', { class: 'helios-attribute-list__annotation', colSpan: 3 });
       const row = this.el('tr', null, cell);
       this.#annotation = { row, cell, text, editor, key: null, network: null };
     }
-    const { cell, text, editor } = this.#annotation;
-    if (this.#actions.parentNode !== cell) cell.append(this.#actions);
+    const { row, cell, text, editor } = this.#annotation;
     this.#annotation.key = keyOf(attribute);
     this.#annotation.network = network;
     const value = readAttributeDescription(network, attribute);
     const editable = value !== null && this.context('helios')?.editing?.() === true;
-    editor.hidden = !editable;
-    editor.placeholder = this.t('attributes.description');
-    editor.setAttribute('aria-label', this.t('attributes.description.label', { name: attribute.name }));
-    if (editor.value !== (value ?? '')) editor.value = value ?? '';
-    text.hidden = editable || !value;
-    setText(text, value ?? '');
+    const content = editable ? editor : text;
+    if (cell.firstChild !== content) cell.replaceChildren(content, this.#actions);
+    row.hidden = !editable && !value && !this.#actions.childElementCount;
+    if (editable) {
+      editor.placeholder = this.t('attributes.description');
+      editor.setAttribute('aria-label', this.t('attributes.description.label', { name: attribute.name }));
+      if (editor.value !== value) editor.value = value;
+    } else {
+      setText(text, value ?? '');
+      text.hidden = !value;
+    }
   }
 
   #drawDetails(network, attribute) {

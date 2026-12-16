@@ -96,7 +96,7 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     watch.assertClean();
   });
 
-  test('views-mapping-09: opening with params selects that channel, once per request; "Map to node color" of the data view shows Color', async ({ page }) => {
+  test('views-mapping-09: opening with params selects that channel, once per request; the data view’s mapToColor method shows Color', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openMapping(page, { open: { tab: 'nodes', params: { channel: 'size' } } });
     await expect.poll(() => shown(page)).toEqual({ board: 'size', inspected: null, editor: 'size', attribute: null, scope: 'node' });
@@ -107,7 +107,7 @@ test.describe('mapping view: the mapping part, Nodes and Edges', () => {
     await frames(page, 4);
     expect((await shown(page)).editor).toBe('shape');
 
-    // The request of the Network data view's "Map to node color".
+    // The channel requested by mapToColor.
     await page.evaluate(() => window.__shell.open('mapping', { tab: 'nodes', params: { channel: 'color' } }));
     await expect.poll(() => shown(page)).toEqual({ board: 'color', inspected: null, editor: 'color', attribute: null, scope: 'node' });
     await expect(panel.getByText('Color mapping', { exact: true })).toBeVisible();

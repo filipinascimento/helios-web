@@ -173,9 +173,6 @@ export const dataViewStyles = css`
   .helios-data-view__metric-action:where([hidden]) {
     display: none;
   }
-  .helios-data-view__map {
-    margin-inline-start: auto;
-  }
   .helios-data-view__open-analyze {
     display: flex;
     margin-inline-start: auto;

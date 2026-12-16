@@ -16,7 +16,6 @@ import { HeliosStatList } from '../components/charts/HeliosStatList.js';
 import { HeliosButton } from '../components/controls/HeliosButton.js';
 import { HeliosIconButton } from '../components/controls/HeliosIconButton.js';
 import { reportState, runAnalysis } from '../components/data/analysis/runner.js';
-import { describeAttribute, isMappable } from '../components/data/attributes.js';
 import { HeliosAttributeList } from '../components/data/HeliosAttributeList.js';
 import { HeliosDataTable } from '../components/data/HeliosDataTable.js';
 import { dataTableStyles } from '../components/data/HeliosDataTable.styles.js';
@@ -72,7 +71,7 @@ const UI_STATE = Object.freeze({
  * "Editable network" switch on one line, then the metrics: the mean degree
  * and every metric calculated on the network), `nodes` and `edges` (a data
  * table each, which fills the panel), and `fields` (the attributes, with
- * inline descriptions and "Map to node color").
+ * inline descriptions).
  *
  * The counts and the metrics follow the network and its analysis book in
  * place: a metric whose result no longer matches the network says so and
@@ -127,7 +126,7 @@ export class HeliosDataView extends HeliosView {
   static keys = ['data', EDITING_KEY];
 
   // What the tab that is shown patches in place, and ends with its draw.
-  #shown = { summary: null, mean: null, metrics: null, inspect: [], list: null, map: null };
+  #shown = { summary: null, mean: null, metrics: null, inspect: [] };
   // The params whose attribute was chosen: an address is followed once, not at every draw.
   #addressed = null;
   #wanted = null;
@@ -152,9 +151,7 @@ export class HeliosDataView extends HeliosView {
    * Patches the counts and the mean degree when nodes or edges were added or
    * removed or another network is shown, the metrics when nodes, edges or
    * attributes changed (another network shows the metrics of its own book),
-   * the "Inspect selection" buttons when the selection changed, and the "Map
-   * to … color" button when attributes changed. Every other reason is left to
-   * `HeliosView`.
+   * and the "Inspect selection" buttons when the selection changes.
    * @param {string} [reason]
    * @param {unknown} [detail]
    */
@@ -163,10 +160,6 @@ export class HeliosDataView extends HeliosView {
     if (reason === 'network') this.#bindMetrics();
     else if (reason === 'topology' || reason === 'attributes') this.#syncMetrics();
     if (reason === 'selection' || reason === 'network') this.#syncInspect();
-    if ((reason === 'attributes' || reason === 'network') && this.#shown.list?.isConnected) {
-      this.#shown.list.refresh();
-      this.#syncMap();
-    }
     super.refresh(reason, detail);
   }
 
@@ -362,7 +355,7 @@ export class HeliosDataView extends HeliosView {
 
   /**
    * The group `attributes`: Scope, the visibility button and the list with
-   * the description and mapping action beneath the selected row.
+   * the optional description beneath the selected row.
    * @param {import('../components/settings/SettingsBuilder.js').SettingsBuilder} ui
    * @param {object} context
    * @returns {HTMLElement}
@@ -375,35 +368,18 @@ export class HeliosDataView extends HeliosView {
       control: 'select',
       props: { options: FIELD_SCOPES.map((value) => ({ value, label: this.t(`view.data.scope.${value}`) })) },
     });
-    const map = this.el(HeliosButton, { class: 'helios-data-view__map', label: this.t('view.data.mapNode'), attrs: { slot: 'actions' } });
     const list = this.el(HeliosAttributeList, {
       key: FIELDS_ACTIVE,
       inlineDescriptions: true,
       scope: this.#fieldScope(settings?.get?.(FIELDS_SCOPE)),
       internal: settings?.get?.(FIELDS_HIDDEN) === true,
-    }, map);
-    this.#shown.list = list;
-    this.#shown.map = map;
-    signal.addEventListener('abort', () => {
-      if (this.#shown.list === list) {
-        this.#shown.list = null;
-        this.#shown.map = null;
-      }
-    }, { once: true });
-    // The reason a button cannot map is its tooltip.
-    const release = this.context('tooltips')?.attach?.(map, { text: () => map.getAttribute('aria-description') ?? '', kind: 'hint', attributes: ['aria-description'] });
-    if (typeof release === 'function') signal.addEventListener('abort', release, { once: true });
-    this.watch([FIELDS_SCOPE, FIELDS_HIDDEN, FIELDS_ACTIVE], (get) => {
+    });
+    this.watch([FIELDS_SCOPE, FIELDS_HIDDEN], (get) => {
       const shown = this.#fieldScope(get(FIELDS_SCOPE));
       const internal = get(FIELDS_HIDDEN) === true;
       if (list.scope !== shown) list.scope = shown;
       if (list.internal !== internal) list.internal = internal;
-      this.#syncMap();
     }, signal);
-    this.listen(map, 'click', () => {
-      const attribute = list.activeAttribute;
-      if (!map.blocked && attribute) this.mapToColor(attribute);
-    }, { signal });
     const tools = this.el('div', { class: 'helios-data-view__field-tools' }, scope, this.renderInternalGroup(ui, context));
     return ui.group({ id: 'attributes', title: '' }, tools, list);
   }
@@ -461,7 +437,7 @@ export class HeliosDataView extends HeliosView {
 
   // A draw starts: what the tab before patched is forgotten.
   #begin({ signal }) {
-    const shown = { summary: null, mean: null, metrics: null, inspect: [], list: null, map: null };
+    const shown = { summary: null, mean: null, metrics: null, inspect: [] };
     this.#shown = shown;
     signal.addEventListener('abort', () => {
       shown.inspect = [];
@@ -690,24 +666,6 @@ export class HeliosDataView extends HeliosView {
     for (const button of buttons) {
       if (button.disabled !== empty) button.disabled = empty;
     }
-  }
-
-  // "Map to node color" names the scope of the chosen attribute, and says why it cannot map one.
-  #syncMap() {
-    const { map } = this.#shown;
-    if (!map) return;
-    // A restored selection may precede the list's first connected render.
-    // Read the bound key directly, splitting only the scope from the name.
-    const key = this.settings?.get?.(FIELDS_ACTIVE) ?? '';
-    const dot = key.indexOf('.');
-    const attribute = dot < 0 ? null : describeAttribute(this.helios?.network, key.slice(0, dot), key.slice(dot + 1));
-    map.label = this.t(attribute?.scope === 'edge' ? 'view.data.mapEdge' : 'view.data.mapNode');
-    const reason = !attribute ? 'view.data.map.incompatible'
-      : attribute.scope === 'network' ? 'view.data.map.network'
-        : (isMappable(attribute) ? '' : 'view.data.map.incompatible');
-    map.disabled = Boolean(reason);
-    if (reason) map.setAttribute('aria-description', this.t(reason));
-    else map.removeAttribute('aria-description');
   }
 
   // A row was activated: its element is the selection, and the Inspector shows it.

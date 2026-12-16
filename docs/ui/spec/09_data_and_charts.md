@@ -385,7 +385,7 @@ The attributes of the network, with the details of one.
 ### Anatomy
 
 1. The table shows Attribute, Scope and Type. Scalar types use their names alone. Vectors include the dimension, for example `2D Integer` or `3D Float`.
-2. Network data uses inline descriptions. The selected row expands to show its optional description and the `actions` slot. With network editing on, the description is a multiline text field. Selecting the row again closes it.
+2. Network data uses inline descriptions. The selected row shows only its optional description. With network editing on, the description is a multiline text field. Selecting the row again or clicking outside the rows clears the selection. Clicking in the description keeps the row selected.
 3. Standalone lists default to a separate details group with scope, type, dimensions, sample values and actions.
 
 ### Properties
@@ -405,7 +405,7 @@ The `helios-attribute-change` event carries `{ scope, name }` on selection and `
 1. **The sample** shows the first four active elements of the scope ("Node 0", "Edge 12"; "Graph" for a network attribute), and for each up to four components of the value followed by an ellipsis when there are more. A category shows its label. A JavaScript or Data value shows its kind (`[object Object]`). A missing value shows the string `value.missing`. With no elements: "No values". **Mockup:** lines 35 to 90 and 155.
 2. **Choosing** is by the name button or by a click anywhere on the row. Inline buttons use `aria-expanded` and sample mode uses `aria-pressed`. **Mockup:** lines 127 to 139.
 3. With no attributes in the scope: "No attributes in this scope."
-4. The Network data view puts "Map to node color" (or "edge") in the `actions` slot. It is disabled, with the reason as its tooltip, when `isMappable` is false: "Color mapping requires a compatible node or edge attribute". **Mockup:** lines 140 to 148.
+4. Read-only rows display saved notes as plain text. An empty note takes no space. A standalone host can add controls through the `actions` slot.
 
 ### Checks
 
@@ -414,7 +414,7 @@ The `helios-attribute-change` event carries `{ scope, name }` on selection and `
 | data-list-01 | The list shows every visible attribute of the three scopes with its caption; "Internal attributes" adds those that start with `_`. | Browser test |
 | data-list-02 | An unsigned integer attribute shows "U. Integer" in the list's Type column and in the Type row of its details. A vector of dimension 2 shows Dimensions 2 and both components in the sample. | Port of `attribute-types.mjs` lines 68 to 80; the vector is a new case |
 | data-list-03 | The chosen attribute survives a redraw and a reload (through the bound key). | Browser test |
-| data-list-04 | For a network attribute the map action is disabled and has the tooltip. | Browser test |
+| data-list-04 | Clicking elsewhere clears the selection and preserves the note. | Browser test |
 
 ---
 

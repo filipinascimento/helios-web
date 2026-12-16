@@ -111,7 +111,7 @@ share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.
 
 In **Network data → Attributes**, select a row to read its description or
-write one while **Editable network** is on. Select it again to close it.
+write one while **Editable network** is on. Select it again or click elsewhere to clear the selection.
 Descriptions are optional and saved in the network. Standalone
 [`HeliosAttributeList`](docs/ui/spec/09_data_and_charts.md#7-heliosattributelist)
 instances can opt in with `inlineDescriptions: true`.

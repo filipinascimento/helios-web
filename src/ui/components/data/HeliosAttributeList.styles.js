@@ -108,9 +108,8 @@ export const attributeListStyles = css`
     outline: var(--helios-ui-focus-width) solid var(--helios-ui-focus-ring);
     outline-offset: 1px;
   }
-  .helios-attribute-list__description,
-  .helios-attribute-list__editor {
-    margin-block-end: 6px;
+  .helios-attribute-list__actions:where(.helios-attribute-list__annotation > :not(:empty)) {
+    margin-block-start: 6px;
   }
   .helios-attribute-list__fact {
     overflow-wrap: anywhere;

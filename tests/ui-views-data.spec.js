@@ -150,16 +150,28 @@ test.describe('data view', () => {
     await expect(table.locator('[aria-expanded="true"]')).toHaveCount(0);
     await node.getByRole('button').press('Enter');
     const editor = table.getByRole('textbox', { name: 'Description of score' });
-    await expect(editor).toBeHidden();
-    await expect(node.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    const map = panel.getByRole('button', { name: /^Map to (node|edge) color$/ });
+    await expect(map).toHaveCount(0);
+    await expect(table.locator('textarea')).toHaveCount(0);
+    await expect(table.locator('.helios-attribute-list__annotation')).toBeHidden();
+    await expect(node).toHaveAttribute('data-active', '');
     const editing = (value) => page.evaluate((value) => { window.__ui.helios.editing(value); }, value);
     await editing(true);
     await expect(editor).toHaveValue('');
-    await expect(panel.getByRole('button', { name: 'Map to node color' })).toHaveAttribute('aria-disabled', 'false');
+    await expect(map).toHaveCount(0);
+    await editor.click();
+    await expect(node).toHaveAttribute('data-active', '');
     const note = 'Unit: µg\n<x> and "y"';
     await editor.fill(note);
     await expect(table).not.toContainText('_helios_attribute_descriptions');
+    await table.getByRole('columnheader', { name: 'Type' }).click();
+    await expect(editor).toBeHidden();
+    await expect(table.locator('[data-active]')).toHaveCount(0);
+    expect(await state(page, 'data.fields.active')).toBe('');
+    await node.click();
+    await expect(editor).toHaveValue(note);
     await edge.click();
+    await expect(map).toHaveCount(0);
     await expect(editor).toHaveValue('');
     await editor.fill('Source and target');
     await expect(table.locator('.helios-attribute-list__annotation')).toHaveCount(1);
@@ -170,7 +182,14 @@ test.describe('data view', () => {
     const description = table.locator('tr[data-key="node.score"] + tr .helios-attribute-list__description');
     await expect(description).toHaveText(note);
     await expect(description.locator('x')).toHaveCount(0);
+    await description.click();
+    await expect(description).toBeVisible();
+    await panel.getByRole('heading', { name: 'Network data' }).click();
+    await expect(table.locator('[data-active]')).toHaveCount(0);
     await node.click();
+    await expect(description).toBeVisible();
+    await node.click();
+    expect(await state(page, 'data.fields.active')).toBe('');
     await expect(table.locator('.helios-attribute-list__annotation')).toHaveCount(0);
     await page.evaluate(() => window.__shell.inspectField('node', 'score'));
     await expect(description).toHaveText(note);
@@ -183,31 +202,10 @@ test.describe('data view', () => {
     watch.assertClean();
   });
 
-  test('views-data-06: "Map to node color" on a Category attribute sets the node colour channel and opens Mapping & style', async ({ page }) => {
+  test('views-data-06: the programmatic mapToColor method maps a Category and opens Mapping & style', async ({ page }) => {
     const watch = watchPage(page);
-    const panel = await openData(page, { open: { tab: 'fields' } });
-    const map = panel.getByRole('button', { name: /^Map to (node|edge) color$/ });
-    const list = panel.locator('.helios-attribute-list');
-    const choose = async (name) => {
-      await list.getByRole('button', { name, exact: true }).click();
-      await frames(page, 2);
-    };
-    // A network attribute and an attribute of objects cannot drive a colour: the button says why.
-    await choose('version');
-    await expect(map).toHaveAttribute('aria-disabled', 'true');
-    await expect(map).toHaveAttribute('aria-description', 'Network attributes cannot drive a color.');
-    await choose('object');
-    await expect(map).toHaveAttribute('aria-disabled', 'true');
-    await expect(map).toHaveAttribute('aria-description', 'Color mapping needs a numeric, text or category attribute of nodes or edges.');
-    await choose('weight');
-    await expect(map).toHaveText('Map to edge color');
-    await expect(map).toHaveAttribute('aria-disabled', 'false');
-    await expect(map).not.toHaveAttribute('aria-description', /./);
-    await choose('group');
-    await expect(map).toHaveText('Map to node color');
-    await expect(map).toHaveAttribute('aria-disabled', 'false');
-    expect(await page.evaluate(() => window.__ui.helios.behavior.mappers.getChannelConfig('node', 'color')?.attribute ?? null)).not.toBe('group');
-    await map.click();
+    await openData(page, { open: { tab: 'fields' } });
+    expect(await page.evaluate(() => window.__shell.panel('data').viewInstance.mapToColor({ scope: 'node', name: 'group' }))).toBe(true);
     await expect.poll(() => page.evaluate(() => window.__shell.isOpen('mapping'))).toBe(true);
     const config = await page.evaluate(() => JSON.parse(JSON.stringify(window.__ui.helios.behavior.mappers.getSerializedChannelConfig?.('node', 'color') ?? window.__ui.helios.behavior.mappers.getChannelConfig('node', 'color'))));
     expect(JSON.stringify(config)).toContain('group');
@@ -376,6 +374,25 @@ test.describe('data view', () => {
     await phone.getByRole('switch', { name: 'Editable network' }).click();
     await expect(phone.locator('.helios-data-view__editing .helios-setting-mark')).toBeVisible();
     expect(await state(page, 'editing.enabled')).toBe(true);
+    watch.assertClean();
+  });
+});
+
+test.describe('Attributes on touch screens', () => {
+  test.use({ hasTouch: true });
+
+  test('tapping a plain table heading clears the selection, tapping the editor keeps it', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page, { open: { tab: 'fields' } });
+    await page.evaluate(() => { window.__ui.helios.editing(true); });
+    const table = panel.getByRole('table', { name: 'Attributes', exact: true });
+    await table.locator('tr[data-key="node.score"]').tap();
+    const editor = table.getByRole('textbox', { name: 'Description of score' });
+    await editor.tap();
+    await expect(editor).toBeVisible();
+    await table.getByRole('columnheader', { name: 'Type' }).tap();
+    await expect(editor).toBeHidden();
+    await expect(table.locator('[data-active]')).toHaveCount(0);
     watch.assertClean();
   });
 });

@@ -281,12 +281,11 @@ The table spans the panel in every dock. The eye button beside Scope toggles int
 | Attributes (`attributes`) | Scope | select | UI state `data.fields.scope` | All | All, Node, Edge, Network | `data.fields.scope` | Bound |
 | Attributes | (list) | [`HeliosAttributeList`](09_data_and_charts.md#7-heliosattributelist) | UI state `data.fields.active` | none | | `data.fields.active` | Bound |
 | Selected row | Description | text while reading, textarea while editing | network metadata | empty | | | Bound |
-| {name} | Map to node color (or edge) | button | | | | | Bound |
 | Attributes (`internal`) | Show internal attributes | eye toggle | UI state `data.fields.hidden` | `false` | | `data.fields.hidden` | Bound |
 
 Rules:
 
-1. "Map to {scope} color" connects the attribute to the colour channel of that scope through the [channel model](10_editors.md#3-the-channel-model) (`connectDraft` and `setChannelConfig`) and opens Mapping & style at that scope's tab with the colour channel selected. It is disabled, with the reason as its tooltip, when the attribute cannot drive a colour. **Mockup:** lines 140 to 148, which only set the mockup's own keys.
+1. A click on a row opens its description. A second click on that row or a click outside the rows clears the selection. Clicking another attribute switches directly to it.
 2. `ui.inspectField(scope, name)` (from a table heading, from the Inspector, from the mapping editor's "View attribute data") opens this tab with that attribute chosen and "All" in the Scope select. It is a method of the workspace, and the same call is on the render context. **Mockup:** `inspectField`, [`studio.js` 613 to 619](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/studio.js#L613-L619).
 3. The list follows `attribute:defined` and `attribute:removed` by itself.
 4. Descriptions are plain text in the optional network String attribute `_helios_attribute_descriptions`. It contains a JSON object keyed by scope and exact name, for example `{"node.weight":"Mass in grams","edge.weight":"Distance in metres"}`. Dots in names are preserved. Editing writes through immediately. Clearing the last note removes the metadata attribute. An incompatible existing field is left untouched.
@@ -304,7 +303,7 @@ Rules:
 | views-data-03 | "Editable network" (in the summary group) off by default; on, the "Add node" tool appears; off again, it goes. | Port of lines 49 to 53 and 75 to 76 |
 | views-data-04 | A double click on a node row opens the Inspector with an editable field for that node; the Inspector has no editing switch; turning editing off removes the field; editing survives a save and reload. | Port of lines 54 to 74 |
 | views-data-05 | The Network tab does not scroll sideways at 1440, 390 and 320 pixels. | Port of line 38 |
-| views-data-06 | "Map to node color" on a Category attribute sets the node colour channel to that attribute in the engine and opens Mapping & style. | Browser test with `getChannelConfig` |
+| views-data-06 | Calling `mapToColor` programmatically on a Category attribute sets the node colour channel to that attribute in the engine and opens Mapping & style. | Browser test with `getChannelConfig` |
 | views-data-07 | A table heading opens the Attributes tab with that attribute chosen. | data-table-05 |
 | views-data-08 | The search text of the Nodes tab is still there after visiting another tab. | Browser test |
 | views-data-09 | The Metrics group lists "Mean degree"; after Calculate in the Analyze panel it lists Degree with its attribute and "Mean 2 · max 2", without a Recalculate button; the attribute's button shows it in the Attributes tab. | Browser test |
