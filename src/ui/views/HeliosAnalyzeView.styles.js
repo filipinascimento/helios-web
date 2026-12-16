@@ -3,12 +3,12 @@ import { css } from '../core/styles.js';
 export const analyzeViewStyles = css`
   .helios-analyze-view__method {
     margin: 0;
-    padding-block: 2px;
+    padding-block: 0;
     border-block-end: 1px solid var(--helios-ui-border);
   }
   .helios-disclosure__line:where(.helios-analyze-view__method > *) {
-    min-block-size: max(32px, var(--helios-ui-target-min));
-    padding-inline: 6px 2px;
+    min-block-size: max(28px, var(--helios-ui-target-min));
+    padding-inline: 3px 0;
     color: var(--helios-ui-fg);
     font-size: var(--helios-ui-font-size);
   }
@@ -17,6 +17,8 @@ export const analyzeViewStyles = css`
     color: var(--helios-ui-fg-strong);
   }
   .helios-analyze-view__quick {
+    --helios-ui-icon-button-size: 26px;
+    --helios-ui-icon-button-icon: 16px;
     margin-inline-start: auto;
   }
   .helios-analyze-view__quick:where([data-state="current"]) {
@@ -40,6 +42,14 @@ export const analyzeViewStyles = css`
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
+  .helios-analyze-view__message {
+    display: block;
+    color: var(--helios-ui-muted);
+    font-size: var(--helios-ui-font-size-small);
+    overflow-wrap: anywhere;
+  }
+  .helios-analyze-view__message:where(:empty),
+  :where(.helios-analyze-view__method:has(> .helios-disclosure__details[open])) > .helios-analyze-view__message,
   .helios-analyze-view__feedback:where(:empty) {
     display: none;
   }
@@ -54,13 +64,22 @@ export const analyzeViewStyles = css`
   }
   .helios-analyze-view__result {
     display: grid;
-    gap: 6px;
+    gap: 0;
     min-inline-size: 0;
   }
   .helios-analyze-view__result:where(:empty) {
     display: none;
   }
+  .helios-histogram__caption:where(.helios-analyze-view__result *) {
+    display: none;
+  }
+  .helios-analyze-view__maps {
+    display: flex;
+    margin-inline-start: auto;
+  }
   .helios-analyze-view__result-title {
+    display: flex;
+    align-items: center;
     margin: 0;
     color: var(--helios-ui-fg);
     font-size: var(--helios-ui-font-size);
@@ -73,22 +92,22 @@ export const analyzeViewStyles = css`
   }
   .helios-analyze-view__recent {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 4px;
   }
-  /* A result that is not shown, or a method that runs: one line of a list, the name at the start and the state at the end. */
+  /* Wrap other results in compact buttons, showing progress for active runs. */
   .helios-analyze-view__recent-item {
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    inline-size: 100%;
-    min-block-size: max(32px, var(--helios-ui-target-min));
-    padding: 6px 3px;
+    max-inline-size: 100%;
+    min-block-size: max(23px, var(--helios-ui-target-min));
+    padding: 2px 6px;
     border: var(--helios-ui-border-width) solid transparent;
-    border-block-end-color: var(--helios-ui-border);
-    border-radius: 0;
-    background: transparent;
+    border-radius: var(--helios-ui-radius-control);
+    background: var(--helios-ui-control-bg);
     color: var(--helios-ui-fg);
     font: inherit;
     font-size: var(--helios-ui-font-size-small);

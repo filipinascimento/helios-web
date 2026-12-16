@@ -173,7 +173,7 @@ A column of panels at one side of the canvas area.
 
 ### Behaviour
 
-1. **Each panel takes the height it needs, and the column scrolls as one.** No panel in a side dock scrolls on its own; when the panels together are taller than the dock, the dock scrolls, with scroll hints over the column. Each panel is at least `--helios-ui-panel-min-height` (86 pixels). **Mockup:** the comment at `dock-surfaces.css` 79 to 80; `dock-stability.mjs` lines 48 to 67 and 101 to 133. The scrollbar is hidden; the hints and the wheel do the work.
+1. **Each panel takes the height it needs, and the column scrolls as one.** No panel in a side dock scrolls on its own; when the panels together are taller than the dock, the dock scrolls, with scroll hints over the column. Each panel is at least `--helios-ui-panel-min-height` (86 pixels). **Mockup:** the comment at `dock-surfaces.css` 79 to 80; `dock-stability.mjs` lines 48 to 67 and 101 to 133. The scrollbar is hidden. Hints and the wheel scroll the column. When a shorter tab replaces a taller one, the column preserves the current scroll offset up to the last panel header. Scrolling back up releases the extra space.
 2. **Width.** The dock is as wide as `sideWidths[side]`, never more than 42% of the canvas area, and never more than 29% of the viewport in a window 801 to 1180 pixels wide. **Mockup:** `studio.css` 581 and 646 to 648.
 3. **Extent.** The dock spans the canvas area's height. When a row has given up its corner (section 6), the dock extends over the row's height too.
 4. **Bringing a panel into view** is the rule of [05, section 8.3](05_panels.md#83-opening).

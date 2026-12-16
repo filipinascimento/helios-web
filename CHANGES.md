@@ -2,6 +2,10 @@
 
 ## 0.13.0
 
+- Side docks keep stacked panels in place as tabs shrink. Opening a palette keeps its trigger aligned below the label.
+- Analyze runs a metric directly from its row without changing the open editor. Compact results keep the chart visible and put statistics and timing under the metric name.
+- Histogram bars are shorter and more subdued. Bar height shows density per original data unit, with logarithmic bins available on positive ranges.
+
 - The Attributes tab now opens just the description. Selecting the same row or clicking elsewhere clears the selection. Read-only rows without notes stay compact.
 
 - Network data shows vector dimensions in the Type column. Select an attribute to read its description inline or write one with network editing enabled. Notes travel with the network and are included in workspace drafts.

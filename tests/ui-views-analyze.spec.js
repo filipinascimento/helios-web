@@ -121,6 +121,12 @@ test.describe('analyze view', () => {
     const current = button('Recalculate Degree · Up to date');
     const stale = button('Update Degree · Out of sync');
     await expect(current).toBeVisible();
+    await expect(button('Degree')).toHaveAttribute('aria-expanded', 'false');
+    const stats = panel.locator('helios-stat-list');
+    await expect(stats).toBeHidden();
+    await button('Statistics for Degree').click();
+    await expect(stats).toBeVisible();
+    await button('Degree').click();
     const direction = panel.getByRole('combobox', { name: 'Direction' });
     await direction.selectOption({ label: 'Incoming' });
     await expect(stale).toBeVisible();
@@ -128,7 +134,9 @@ test.describe('analyze view', () => {
     await expect(current).toBeVisible();
     await button('Run Strength').click();
     await expect(button('Recalculate Strength · Up to date')).toBeVisible();
-    await expect(button('Degree')).toHaveAttribute('aria-expanded', 'false');
+    await expect(button('Degree')).toHaveAttribute('aria-expanded', 'true');
+    await expect(button('Strength')).toHaveAttribute('aria-expanded', 'false');
+    expect(await metric(page)).toBe('degree');
     await page.evaluate(() => { window.__ui.helios.network.addNodes(1); });
     await expect(stale).toBeVisible();
     await stale.click();

@@ -82,12 +82,13 @@ export function canUseLog(range) {
 }
 
 /**
- * Both transforms are monotone on the entire real line, including zero.
+ * Log needs a positive range. The signed transforms accept zero and negative values.
  * @param {number} value
  * @param {string} [scale]
  * @returns {number}
  */
 export function axisValue(value, scale) {
+  if (scale === 'log') return Math.log10(value);
   if (scale === 'sqrt') return Math.sign(value) * Math.sqrt(Math.abs(value));
   if (scale === 'symlog') return Math.sign(value) * Math.log1p(Math.abs(value));
   return value;
@@ -103,13 +104,12 @@ export function axisValue(value, scale) {
 export function toPosition(value, range, scale = 'linear') {
   const { min, max } = range;
   if (!(max > min) || !finite(value)) return 0;
-  let fraction;
-  if (scale === 'log' && canUseLog(range)) {
-    fraction = Math.log(Math.max(value, min) / min) / Math.log(max / min);
-  } else {
-    const start = axisValue(min, scale);
-    fraction = (axisValue(value, scale) - start) / (axisValue(max, scale) - start);
-  }
+  if (value <= min) return 0;
+  if (value >= max) return 1;
+  const axis = scale === 'log' && !canUseLog(range) ? 'linear' : scale;
+  const start = axisValue(min, axis);
+  const span = axisValue(max, axis) - start;
+  const fraction = span ? (axisValue(value, axis) - start) / span : (value - min) / (max - min);
   return Math.min(1, Math.max(0, fraction));
 }
 
@@ -125,7 +125,10 @@ export function fromPosition(fraction, range, scale = 'linear') {
   const at = Math.min(1, Math.max(0, fraction));
   if (at === 0) return min;
   if (at === 1) return max;
-  if (scale === 'log' && canUseLog(range)) return min * (max / min) ** at;
+  if (scale === 'log' && canUseLog(range)) {
+    const start = axisValue(min, scale);
+    return 10 ** (start + (axisValue(max, scale) - start) * at);
+  }
   if (scale === 'sqrt' || scale === 'symlog') {
     const start = axisValue(min, scale);
     const t = start + (axisValue(max, scale) - start) * at;

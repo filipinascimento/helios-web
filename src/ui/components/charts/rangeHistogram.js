@@ -1,3 +1,4 @@
+import { canUseLog } from '../controls/numeric.js';
 import { HeliosIconButton } from '../controls/HeliosIconButton.js';
 import { HeliosHistogram } from './HeliosHistogram.js';
 
@@ -10,6 +11,7 @@ export function rangeHistogram(owner, options, reread) {
     label: owner.t('chart.histogram.options'), 'aria-haspopup': 'menu',
   });
   let menu = null;
+  let positive = false;
   button.addEventListener('click', (event) => event.stopPropagation());
   button.addEventListener('helios-press', () => {
     if (menu) {
@@ -30,13 +32,23 @@ export function rangeHistogram(owner, options, reread) {
       ...[8, 16, 32, 64].map((count) => choice('count', count, String(count))),
       { type: 'separator' },
       { type: 'heading', label: owner.t('chart.histogram.axis') },
-      ...['linear', 'sqrt', 'symlog'].map((scale) => choice('scale', scale, owner.t(`chart.histogram.${scale}`))),
+      ...['linear', 'sqrt', ...(positive ? ['log'] : []), 'symlog'].map((scale) => choice('scale', scale, owner.t(`chart.histogram.${scale}`))),
     ];
     menu = button.context('menus').open(button, items, { label: button.label, placement: 'bottom-end' });
     menu.addEventListener('helios-close', () => { menu = null; }, { once: true });
   });
   function show(interval, summary) {
     const visible = summary?.count > 0;
+    positive = visible && canUseLog(summary) && canUseLog(interval.trackRange);
+    if (visible && options.scale === 'log' && !positive) {
+      // A new source or a wider domain can introduce zero. Recount any
+      // positive sample that was still binned logarithmically.
+      options.scale = 'linear';
+      if (canUseLog(summary)) {
+        reread();
+        return;
+      }
+    }
     button.hidden = !visible;
     if (chart.summary !== summary) {
       chart.summary = summary;

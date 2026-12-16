@@ -45,6 +45,23 @@ export class HeliosDock extends HeliosDockContainer {
     width: { type: Number, default: 0, convert: (value) => (value > 0 ? clampPanelWidth(value) : 0) },
   };
 
+  connected() {
+    super.connected();
+    const column = this.scroller;
+    // A shorter tab must not clamp the scroll position and push its own
+    // header down. Keep just the distance already scrolled, giving it
+    // back as the user scrolls up. Never add room to scroll farther down.
+    const remember = () => {
+      // Never preserve a position past the last panel's header.
+      const last = column.lastElementChild;
+      const top = Math.max(0, Math.min(column.scrollTop, last?.offsetTop ?? 0));
+      column.style.setProperty('--h-dock-scrolled', `${top}px`);
+      this.toggleAttribute('data-scrolled', top > 0);
+    };
+    this.listen(column, 'scroll', remember, { passive: true });
+    remember();
+  }
+
   update(changed) {
     super.update(changed);
     this.setAttribute('aria-label', this.t(`dock.${this.side}`));
@@ -58,6 +75,7 @@ export class HeliosDock extends HeliosDockContainer {
   }
 
   panelsChanged() {
+    this.removeAttribute('data-scrolled');
     this.#applyWidth();
   }
 

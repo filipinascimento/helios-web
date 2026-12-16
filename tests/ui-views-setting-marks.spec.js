@@ -95,7 +95,7 @@ test.describe('metrics.lastOutput and its mark', () => {
 
     await expect(group).toBeVisible();
     await expect(group.getByRole('heading', { name: 'Result' })).toBeVisible();
-    const mark = group.locator('helios-setting-mark');
+    const mark = group.locator('.helios-setting-group__heading > helios-setting-mark');
     await expect(mark).toHaveAttribute('data-state', 'changed');
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('aria-label', 'Result: changed from the defaults');

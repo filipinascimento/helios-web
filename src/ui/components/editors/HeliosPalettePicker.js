@@ -365,7 +365,9 @@ export class HeliosPalettePicker extends HeliosControl {
     const shift = rtl ? outer.right - own.right : own.left - outer.left;
     style.setProperty('--h-palette-shift', `${-shift}px`);
     style.setProperty('--h-palette-width', `${outer.width}px`);
-    if (opening) this.style.setProperty('--h-palette-top', `${Math.max(0, own.top - outer.top)}px`);
+    // A stacked label stays above the picker. Only compensate for vertical
+    // centering when the label and the picker share a line.
+    if (opening) this.style.setProperty('--h-palette-top', `${shift > 0 ? Math.max(0, own.top - outer.top) : 0}px`);
   }
 
   #watchSize() {

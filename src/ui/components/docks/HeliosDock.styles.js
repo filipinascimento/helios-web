@@ -41,15 +41,30 @@ export const dockStyles = css`
     --helios-ui-panel-dim: brightness(0.65);
   }
   /* The column scrolls as one: no panel in it scrolls on its own. The hints and the wheel do the work of the scrollbar. */
+  .helios-dock:where([data-scrolled]) {
+    block-size: 100%;
+  }
   .helios-dock__column {
     display: flex;
-    flex: 0 1 auto;
+    position: relative;
+    flex: 1 1 auto;
+    overflow-anchor: none;
     flex-direction: column;
     min-inline-size: 0;
     min-block-size: 0;
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+  }
+  /* The lower edge of the visible area before content shrinks. This
+     overlaps the panels and never contributes to their natural size. */
+  :where(.helios-dock[data-scrolled]) > .helios-dock__column::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 100%;
+    block-size: var(--h-dock-scrolled);
+    inline-size: 1px;
+    pointer-events: none;
   }
   .helios-dock__column::-webkit-scrollbar {
     display: none;

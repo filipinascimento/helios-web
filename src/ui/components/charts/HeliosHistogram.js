@@ -4,14 +4,14 @@
  * Specification: docs/ui/spec/09_data_and_charts.md, sections 10.1 and 10.2.
  */
 import { HeliosElement } from '../../core/HeliosElement.js';
-import { fromPosition } from '../controls/numeric.js';
+import { histogramBars } from './distribution.js';
 import { histogramStyles } from './HeliosHistogram.styles.js';
 import { formatNumber, formatTick } from './numbers.js';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-/** The geometry of a histogram in its view box of 280 by 106. */
-const PLOT = Object.freeze({ left: 7, width: 266, base: 78, height: 70, axis: 79, labels: 98 });
+/** The geometry of a histogram in its view box of 280 by 68. */
+const PLOT = Object.freeze({ left: 7, width: 266, base: 43, height: 40, axis: 44, labels: 61 });
 
 /**
  * The bins of a distribution as vertical bars, with the least and the
@@ -50,8 +50,8 @@ export class HeliosHistogram extends HeliosElement {
     unit: { type: String, default: '' },
     /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
     compact: { type: Boolean, default: false },
-    /** The value axis on which the bins were counted. */
-    scale: { type: String, default: 'linear', values: ['linear', 'sqrt', 'symlog'] },
+    /** The value axis on which the bins were counted. Log needs a positive extent. Heights show probability density per original data unit. */
+    scale: { type: String, default: 'linear', values: ['linear', 'log', 'sqrt', 'symlog'] },
   };
 
   #figure = null;
@@ -75,7 +75,7 @@ export class HeliosHistogram extends HeliosElement {
     this.#axis = make('line', { class: 'helios-histogram__axis', x1: 6, x2: 274, y1: PLOT.axis, y2: PLOT.axis, 'vector-effect': 'non-scaling-stroke' });
     this.#low = make('text', { class: 'helios-histogram__label', y: PLOT.labels });
     this.#high = make('text', { class: 'helios-histogram__label', x: 274, y: PLOT.labels, 'text-anchor': 'end' });
-    this.#plot = make('svg', { class: 'helios-histogram__plot', viewBox: '0 0 280 106', role: 'img' });
+    this.#plot = make('svg', { class: 'helios-histogram__plot', viewBox: '0 0 280 68', role: 'img' });
     this.#plot.append(this.#bars, this.#axis, this.#low, this.#high);
     this.#caption = this.el('figcaption', { class: 'helios-histogram__caption' });
     this.#figure = this.el('figure', { class: 'helios-histogram__figure' }, this.#caption, this.#plot);
@@ -113,7 +113,7 @@ export class HeliosHistogram extends HeliosElement {
     this.#caption.hidden = this.compact;
     this.#plot.setAttribute('aria-label', caption);
     // Compact plots use the entire shared axis. No caption or label gutters.
-    this.#plot.setAttribute('viewBox', this.compact ? '7 6 266 72' : '0 0 280 106');
+    this.#plot.setAttribute('viewBox', this.compact ? '7 2 266 41' : '0 0 280 68');
     this.#axis.style.display = this.compact ? 'none' : '';
     if (this.compact) this.#plot.setAttribute('preserveAspectRatio', 'none');
     else this.#plot.removeAttribute('preserveAspectRatio');
@@ -139,25 +139,24 @@ export class HeliosHistogram extends HeliosElement {
   }
 
   #drawBars(summary, bins) {
-    const { min, max } = summary;
+    const geometry = histogramBars(summary, this.scale);
     const gap = this.compact ? Math.min(2, PLOT.width / bins.length / 5) : 2;
     const width = PLOT.width / bins.length;
     let peak = 0;
-    for (const n of bins) if (n > peak) peak = n;
+    for (const { density } of geometry) if (density > peak) peak = density;
     const unit = this.unit || this.t('chart.histogram.unit');
     this.#resize(bins.length);
     const bars = this.#bars.children;
     bins.forEach((n, index) => {
       const bar = bars[index];
-      const height = peak > 0 ? (PLOT.height * n) / peak : 0;
+      const { from, to, density } = geometry[index];
+      const height = peak > 0 ? PLOT.height * (density / peak) : 0;
       const left = this.compact && index > 0 ? gap / 2 : 0;
       const right = this.compact ? (index === bins.length - 1 ? 0 : gap / 2) : gap;
       bar.setAttribute('x', String(PLOT.left + index * width + left));
       bar.setAttribute('y', String(PLOT.base - height));
       bar.setAttribute('width', String(Math.max(1, width - left - right)));
       bar.setAttribute('height', String(height));
-      const from = fromPosition(index / bins.length, { min, max }, this.scale);
-      const to = fromPosition((index + 1) / bins.length, { min, max }, this.scale);
       bar.setAttribute('data-helios-tooltip', from === to
         ? this.t('chart.histogram.binSingle', { value: formatNumber(from), count: n, unit })
         : this.t('chart.histogram.bin', { from: formatNumber(from), to: formatNumber(to), count: n, unit }));

@@ -41,11 +41,11 @@ test.describe('charts', () => {
     expect(result.caption).toBe('Node distribution');
     expect(result.role).toBe('img');
     expect(result.label).toBe('Node distribution');
-    expect(result.viewBox).toBe('0 0 280 106');
+    expect(result.viewBox).toBe('0 0 280 68');
     expect(Math.abs(result.width - result.frame)).toBeLessThan(1);
-    expect(result.height).toBeLessThanOrEqual(138.5);
+    expect(result.height).toBeLessThanOrEqual(84.5);
     expect(result.bars).toBe(10);
-    expect(Math.max(...result.heights)).toBeCloseTo(70, 5);
+    expect(Math.max(...result.heights)).toBeCloseTo(40, 5);
     expect(result.tip).toMatch(/^0 to 3\.6 · \d+ nodes$/);
     expect(result.texts).toEqual(['0', '36']);
     expect(result.dl).toBe(true);
@@ -81,7 +81,7 @@ test.describe('charts', () => {
     });
     expect(result.same).toBe(true);
     expect(result.sameSvg).toBe(true);
-    expect(result.heights).toEqual([8.75, 17.5, 26.25, 70]);
+    expect(result.heights).toEqual([5, 10, 15, 40]);
     expect(result.fewer).toEqual(['0', '1']);
     expect(result.caption).toBe('Degree');
     expect(result.tip).toBe('2 to 4 · 5 papers');

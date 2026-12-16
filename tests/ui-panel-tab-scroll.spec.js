@@ -42,3 +42,45 @@ test('a tab chosen in a docked panel does not move the panel: the scrolled dock 
   expect(Math.abs(after.top - Math.min(before.top, after.room))).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => window.__least)).toBeGreaterThanOrEqual(Math.min(before.top, after.room) - 1);
 });
+
+test('a stacked mapper keeps its palette trigger and header anchored when the tab becomes shorter', async ({ page }) => {
+  await page.setViewportSize({ width: 1430, height: 890 });
+  await page.goto('/?interface=studio&renderer=webgl&mode=2d&nodes=120&startup=0');
+  await page.waitForFunction(() => window.__heliosUI?.documents?.current?.() != null);
+  await page.evaluate(async () => {
+    const ui = window.__heliosUI;
+    await ui.ready;
+    window.__helios.stopLayout('test');
+    ui.open('analyze', { pin: true, place: 'right' });
+    ui.open('mapping', { keep: true, place: 'right', tab: 'nodes' });
+  });
+  const panel = page.locator('helios-panel[panel-id="mapping"]');
+  const trigger = panel.locator('.helios-palette-picker__trigger').first();
+  await expect(trigger).toBeVisible();
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  await settle();
+  await panel.evaluate((p) => { p.parentElement.scrollTop = p.parentElement.scrollHeight; });
+  await settle();
+  const y = async (item) => (await item.boundingBox()).y;
+  const top = await y(panel);
+  const position = await y(trigger);
+  expect(await panel.evaluate((p) => p.parentElement.scrollTop)).toBeGreaterThan(50);
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await settle();
+  expect(await y(trigger)).toBeCloseTo(position, 0);
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await settle();
+  expect(await y(trigger)).toBeCloseTo(position, 0);
+  for (const name of ['Edges', 'Nodes', 'Edges']) {
+    await panel.getByRole('tab', { name }).click();
+    await settle();
+    expect(await y(panel)).toBeCloseTo(top, 0);
+  }
+  await panel.evaluate((p) => { p.parentElement.scrollTop = 0; });
+  await settle();
+  const column = await panel.evaluate((p) => [p.parentElement.scrollTop, p.parentElement.scrollHeight, p.offsetTop + p.offsetHeight]);
+  expect(column[0]).toBe(0);
+  expect(column[1]).toBeLessThanOrEqual(column[2] + 1);
+});

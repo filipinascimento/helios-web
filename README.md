@@ -124,7 +124,13 @@ Numeric filters, selection rules and mapping domains share an
 [interactive histogram](docs/ui/spec/03_controls.md#11-heliosinterval).
 Drag across the bars to set a range, drag either boundary to adjust it, or
 slide the highlighted rail to move both ends. Histogram options change bin
-count and axis scale while keeping the original data values.
+count and axis scale while keeping the original data values. Choose Log for
+a positive range or Symmetric log for ranges that include zero. Bar heights
+show probability density per original data unit.
+
+In Analyze, press the action at the right of a metric to run or stop it
+without opening its options. Select the metric name under Result to see the
+statistics and timing.
 
 The package has two entries. `helios-web` is the engine; it also re-exports
 `HeliosUI` and the other interface names 0.12 exported. `helios-web/ui` is the

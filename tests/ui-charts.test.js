@@ -5,7 +5,7 @@ import test from 'node:test';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import HeliosNetwork, { AttributeType } from 'helios-network';
-import { distribution, DISTRIBUTION_MAX_BINS } from '../src/ui/components/charts/distribution.js';
+import { distribution, DISTRIBUTION_MAX_BINS, histogramBars, summarizeBins } from '../src/ui/components/charts/distribution.js';
 import { summarizeDimension } from '../src/ui/components/charts/dimension.js';
 import { summarizeCommunities, COMMUNITY_TOP } from '../src/ui/components/charts/communities.js';
 import { formatNumber, formatTick } from '../src/ui/components/charts/numbers.js';
@@ -179,4 +179,22 @@ test('summarizeCommunities: the communities of Leiden, as category codes', async
   } finally {
     network.dispose?.();
   }
+});
+
+test('equal axis steps use probability per original unit and preserve the counts', () => {
+  const log = summarizeBins([1, 9, 10, 99, 100, 1000], { count: 3, scale: 'log' });
+  assert.deepEqual(log.bins, [2, 2, 2]);
+  const bars = histogramBars(log, 'log');
+  assert.deepEqual(bars.map(({ from, to }) => [from, to]), [[1, 10], [10, 100], [100, 1000]]);
+  assert.ok(Math.abs(bars[0].density / bars[1].density - 10) < 1e-10);
+  for (const scale of ['linear', 'sqrt', 'symlog', 'log']) {
+    const summary = summarizeBins([1, 1, 2, 7, 9, 16, 61, 65], { count: 4, scale });
+    const areas = histogramBars(summary, scale).map(({ from, to, density }) => (to - from) * density);
+    assert.ok(Math.abs(sum(areas) - 1) < 1e-10);
+    areas.forEach((area, index) => assert.ok(Math.abs(area - summary.bins[index] / summary.count) < 1e-10));
+  }
+  const flat = summarizeBins([0, 1, 2, 4], { count: 2, scale: 'sqrt' });
+  assert.deepEqual(flat.bins, [1, 3]);
+  assert.deepEqual(histogramBars(flat, 'sqrt').map((bar) => bar.density), [0.25, 0.25]);
+  assert.equal(histogramBars(distribution([2, 2]), 'log')[0].density, 1);
 });

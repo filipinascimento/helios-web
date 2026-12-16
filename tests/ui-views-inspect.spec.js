@@ -254,6 +254,18 @@ test.describe('inspect view', () => {
       const fraction = (Math.sqrt(value) - Math.sqrt(min)) / (Math.sqrt(max) - Math.sqrt(min));
       expect(Math.abs(thumb.x + thumb.width / 2 - x - fraction * width)).toBeLessThan(1);
     }
+    await options.click();
+    await menu.getByText('Log', { exact: true }).click();
+    await frames(page);
+    expect(await bounds()).toEqual([a, b]);
+    const chart = await plot.locator('helios-histogram').evaluate((h) => ({
+      scale: h.scale, counts: h.summary.bins, heights: h.bars.map((bar) => Number(bar.getAttribute('height'))),
+    }));
+    expect(chart.scale).toBe('log');
+    expect(chart.counts).toHaveLength(32);
+    const ratio = (max / min) ** (1 / 32);
+    const densities = chart.counts.map((n, i) => n / ratio ** i);
+    densities.forEach((d, i) => expect(chart.heights[i] / Math.max(...chart.heights)).toBeCloseTo(d / Math.max(...densities), 5));
     watch.assertClean();
   });
 

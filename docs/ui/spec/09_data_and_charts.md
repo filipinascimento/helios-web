@@ -601,9 +601,11 @@ Members: `rules` and `read()` (the complete rules, in the order of the cards), `
 
 Properties: `summary` (the object above), `caption` (default "Node distribution"), `unit` (default "nodes", for the tooltips), `compact` (only the bars fill the axis) and `scale` (the axis used to bin the values).
 
-Histogram options offer Automatic or 8, 16, 32 or 64 bins. A constant attribute always has one bin. The linear, signed square root and symmetric log (`sign(x) × log1p(abs(x))`) choices control both the bin edges and the slider positions. The displayed bounds and stored rules stay in the original units.
+Histogram options offer Automatic or 8, 16, 32 or 64 bins. A constant attribute always has one bin. The linear, log (positive ranges only), signed square root and symmetric log (`sign(x) × log1p(abs(x))`) choices control both the bin edges and the slider positions. The displayed bounds and stored rules stay in the original units.
 
-Drawing: bars from x 7 over a width of 266, each `266 / bins` wide less a 2 pixel gap, heights relative to the fullest bin over 70 pixels, standing on an axis at y 79. Below the axis the least value at the left and the greatest at the right; one centred value when they are equal. Each bar has a tooltip "{from} to {to} · {n} nodes". With `count` 0: the text "No finite values" and no chart.
+Bins span equal steps on the chosen axis. Bar heights show probability density in the original units, calculated as the bin count divided by the sample count and by the distance between the inverse-transformed edges. For example, the bin from 10 to 100 is ten times wider in data units than the bin from 1 to 10. With the same number of samples, its bar is one tenth as tall. A constant sample draws one full-height bar. Tooltips retain the counts.
+
+Standalone charts use a 280 × 68 view box with 40 units for the bars. The tallest bar reaches the top of the plot. Range charts use a 32 px plot. Below the axis the least value at the left and the greatest at the right; one centred value when they are equal. Each bar has a tooltip "{from} to {to} · {n} nodes". With `count` 0: the text "No finite values" and no chart.
 
 ### 10.3 `HeliosProfileChart`
 

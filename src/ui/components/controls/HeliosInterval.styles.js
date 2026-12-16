@@ -101,7 +101,7 @@ export const intervalStyles = css`
     row-gap: 2px;
   }
   :where(.helios-interval[data-histogram]) > .helios-interval__track {
-    block-size: calc(48px + var(--h-marker) + 4px);
+    block-size: calc(32px + var(--h-marker) + 4px);
   }
   .helios-interval__plot {
     position: absolute;

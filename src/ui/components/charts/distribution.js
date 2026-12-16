@@ -4,7 +4,7 @@
  * Specification: docs/ui/spec/09_data_and_charts.md, section 10.2.
  */
 
-import { axisValue } from '../controls/numeric.js';
+import { axisValue, canUseLog, fromPosition } from '../controls/numeric.js';
 
 /** The most bins an automatic distribution has. */
 export const DISTRIBUTION_MAX_BINS = 16;
@@ -73,13 +73,34 @@ export function createBins(count, min, max, options = {}) {
     ? Math.min(64, options.count) : Math.min(DISTRIBUTION_MAX_BINS, Math.ceil(Math.sqrt(count)));
   const size = min === max ? 1 : bins;
   const counts = new Array(size).fill(0);
-  const start = axisValue(min, options.scale);
-  const span = axisValue(max, options.scale) - start;
+  const axis = options.scale === 'log' && !canUseLog({ min, max }) ? 'linear' : options.scale;
+  const start = axisValue(min, axis);
+  const span = axisValue(max, axis) - start;
   const add = (value) => {
-    const index = span ? Math.floor(((axisValue(value, options.scale) - start) / span) * size) : 0;
+    const index = span ? Math.floor(((axisValue(value, axis) - start) / span) * size) : 0;
     counts[Math.max(0, Math.min(size - 1, index))] += 1;
   };
   return { counts, add };
+}
+
+/**
+ * Equal steps on the axis can span unequal amounts of the original
+ * variable. Use its units for density and keep sample counts for tooltips.
+ * @param {Distribution} summary - The counts and extent of the sample.
+ * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale - The axis used for counting.
+ * @returns {{from: number, to: number, density: number}[]} Bin edges and densities in data units.
+ */
+export function histogramBars(summary, scale) {
+  const { bins, count, min, max } = summary;
+  let edge = min;
+  return bins.map((n, index) => {
+    const from = edge;
+    const to = fromPosition((index + 1) / bins.length, summary, scale);
+    edge = to;
+    const mass = n / count;
+    const density = to > from ? mass / (to - from) : mass;
+    return { from, to, density };
+  });
 }
 
 /**

@@ -319,8 +319,11 @@ export class HeliosAnalyzeView extends HeliosView {
    * @returns {Promise<object | null>} The result, or `null` when nothing was recorded.
    */
   async calculate() {
+    return this.#calculate(this.#shown?.method);
+  }
+
+  async #calculate(method) {
     const shown = this.#shown;
-    const method = shown?.method;
     const helios = this.helios;
     if (!shown?.book || !method || helios?.network !== shown.network) return null;
     const run = shown.book.run(method.id);
@@ -328,13 +331,15 @@ export class HeliosAnalyzeView extends HeliosView {
       run.controller.abort();
       return null;
     }
-    const params = this.#values();
-    // The fields are checked before a run: a number that is not one says which.
-    for (const { param, row, control } of shown.fields.values()) {
-      if (row.hidden || param.type !== NUMBER || Number.isFinite(params[param.key])) continue;
+    // Quick runs use the same settings and validation without mounting
+    // the editor or changing the selected method.
+    const params = this.#values(method);
+    for (const param of method.parameters) {
+      if (param.type !== NUMBER || (typeof param.when === 'function' && !param.when(params))) continue;
+      if (Number.isFinite(params[param.key])) continue;
       run.message = this.t('view.analyze.invalidNumber', { label: this.#text(param.labelKey, param.label) });
       shown.book.notify();
-      control.focus?.();
+      if (method === shown.method) shown.fields.get(param.key)?.control.focus?.();
       return null;
     }
     return runAnalysis({
@@ -422,8 +427,7 @@ export class HeliosAnalyzeView extends HeliosView {
       action.addEventListener('click', (event) => event.stopPropagation());
       action.addEventListener('helios-press', () => {
         if (shown.signal.aborted) return;
-        this.#selectMethod(id);
-        this.calculate();
+        this.#calculate(method);
       });
       // Switch editors during the press. The native toggle arrives later and
       // also covers a disclosure opened by find-in-page.
@@ -432,7 +436,9 @@ export class HeliosAnalyzeView extends HeliosView {
       };
       fold.addEventListener('click', show);
       fold.addEventListener('helios-toggle', show);
-      shown.rows.set(id, { fold, action, method });
+      const message = this.el('output', { class: 'helios-analyze-view__message', 'aria-live': 'polite' });
+      fold.lineElement.after(message);
+      shown.rows.set(id, { fold, action, method, message });
       groups.get(group).append(fold);
     }
     shown.list.replaceChildren(...groups.values());
@@ -440,7 +446,6 @@ export class HeliosAnalyzeView extends HeliosView {
 
   #selectMethod(id) {
     if (this.settings?.get?.(METRIC_KEY) !== id) this.settings.set(METRIC_KEY, id, { source: 'ui' });
-    // A quick run needs the selected method's fields even before the store notifies.
     this.#showMethod();
   }
 
@@ -448,7 +453,7 @@ export class HeliosAnalyzeView extends HeliosView {
     const shown = this.#shown;
     if (!shown) return;
     const icons = { idle: 'play', current: 'check', stale: 'refresh', running: 'close' };
-    for (const [id, { action, method }] of shown.rows) {
+    for (const [id, { action, method, message }] of shown.rows) {
       const run = shown.book?.runs.get(id);
       let state = 'idle';
       if (run?.controller) state = 'running';
@@ -459,6 +464,9 @@ export class HeliosAnalyzeView extends HeliosView {
           (typeof when === 'function' && !when(params)) || Object.is(report.params[key], params[key]));
         state = matches && reportState(this.helios, report) === 'current' ? 'current' : 'stale';
       }
+      const feedback = run?.message ?? '';
+      const error = feedback && !run.controller && ![...run.reports.values()].some((r) => r.message === feedback) ? feedback : '';
+      if (message.textContent !== error) message.textContent = error;
       if (action.dataset.state === state) continue;
       action.dataset.state = state;
       action.icon = icons[state];
@@ -672,6 +680,7 @@ export class HeliosAnalyzeView extends HeliosView {
     if (report !== shown.report) {
       shown.report = report;
       shown.note = null;
+      shown.details = null;
       shown.maps = [];
       if (!report) {
         shown.result.replaceChildren();
@@ -687,6 +696,10 @@ export class HeliosAnalyzeView extends HeliosView {
     const note = state === 'current' ? report.message
       : state === 'network' ? this.t('view.analyze.networkChanged') : this.t('view.analyze.attributeChanged');
     if (shown.note && shown.note.textContent !== note) shown.note.textContent = note;
+    if (shown.note && shown.details) {
+      const parent = state === 'current' ? shown.details.contentRoot : shown.result;
+      if (shown.note.parentNode !== parent) parent.append(shown.note);
+    }
     for (const map of shown.maps) {
       const disabled = state !== 'current';
       if (map.disabled !== disabled) map.disabled = disabled;
@@ -725,13 +738,23 @@ export class HeliosAnalyzeView extends HeliosView {
       .map((node) => (typeof node === 'string' ? this.ownerDocument.createTextNode(node) : node));
     const note = this.el('small', { class: 'helios-analyze-view__note' });
     shown.note = note;
-    const parts = [this.el('h3', { class: 'helios-analyze-view__result-title', text: this.#methodLabel(method) }), ...nodes, note];
+    // Keep the chart visible. The numbers and timing are available on
+    // demand. Custom result renderers keep their own content intact.
+    const stats = nodes.find((node) => node.localName === 'helios-stat-list');
+    const label = this.#methodLabel(method);
+    const details = stats ? shown.ui.more(label, stats, note) : null;
+    shown.details = details;
+    const header = details ?? this.el('div', { class: 'helios-analyze-view__result-title', text: label });
+    if (details) details.summaryElement.setAttribute('aria-label', this.t('view.analyze.statistics', { method: label }));
+    const parts = [header, ...nodes.filter((node) => node !== stats)];
+    if (!details) parts.push(note);
     if (params.output) {
-      const actions = this.el('div', { class: 'helios-view__actions' });
+      const actions = this.el('div', { class: 'helios-analyze-view__maps' });
+      actions.addEventListener('click', (event) => event.stopPropagation());
       for (const channel of method.channels ?? ['color', 'size']) {
         const key = channel === 'color' ? 'view.analyze.mapColor' : channel === 'size' ? 'view.analyze.mapSize' : '';
         if (!key) continue;
-        const map = this.el(HeliosButton, { label: this.t(key) });
+        const map = this.el(HeliosIconButton, { icon: `channel-${channel}`, label: this.t(key) });
         map.dataset.channel = channel;
         this.listen(map, 'click', () => {
           if (!map.blocked) this.mapResult(channel);
@@ -739,7 +762,7 @@ export class HeliosAnalyzeView extends HeliosView {
         shown.maps.push(map);
         actions.append(map);
       }
-      parts.push(actions);
+      (details?.lineElement ?? header).append(actions);
     }
     region.replaceChildren(...parts);
   }
@@ -766,6 +789,7 @@ export class HeliosAnalyzeView extends HeliosView {
       item.open = open;
       if (item.name.textContent !== label) item.name.textContent = label;
       if (item.state.textContent !== status) item.state.textContent = status;
+      item.state.hidden = status === this.t('view.analyze.resultStatus');
       const accessible = this.t('view.analyze.recentName', { label, status });
       if (item.button.getAttribute('aria-label') !== accessible) item.button.setAttribute('aria-label', accessible);
       // In the order they are listed now.

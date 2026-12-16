@@ -40,7 +40,7 @@ export const histogramStyles = css`
     display: block;
     inline-size: 100%;
     block-size: auto;
-    max-block-size: 138px;
+    max-block-size: 84px;
     overflow: visible;
   }
   .helios-histogram__plot:where([compact] *) {
@@ -48,7 +48,7 @@ export const histogramStyles = css`
     max-block-size: none;
   }
   .helios-histogram__bar {
-    fill: var(--helios-ui-chart-ink, var(--helios-ui-status-info));
+    fill: var(--helios-ui-chart-ink, color-mix(in srgb, var(--helios-ui-status-info) 66%, var(--helios-ui-bg-solid)));
   }
   .helios-histogram__axis {
     stroke: var(--helios-ui-chart-grid, var(--helios-ui-border));

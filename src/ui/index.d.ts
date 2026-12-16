@@ -2480,6 +2480,7 @@ declare namespace __core_strings_en {
         'chart.histogram.axis': "Value scale";
         'chart.histogram.linear': "Linear";
         'chart.histogram.sqrt': "Square root";
+        'chart.histogram.log': "Log";
         'chart.histogram.symlog': "Symmetric log";
         'chart.histogram.caption': "Node distribution";
         'chart.histogram.unit': "nodes";
@@ -2664,6 +2665,7 @@ declare namespace __core_strings_en {
         'view.analyze.replaceHint': "Recalculate and overwrite {attribute}";
         'view.analyze.cancel': "Cancel";
         'view.analyze.progress': "Analysis progress";
+        'view.analyze.statistics': "Statistics for {method}";
         'view.analyze.result': "Analysis result";
         'view.analyze.resultHeading': "Result";
         'view.analyze.lastOutput': "Last output: {attributes}";
@@ -4880,7 +4882,7 @@ declare namespace __components_controls_numeric {
         max: number;
     }): boolean;
     /**
-     * Both transforms are monotone on the entire real line, including zero.
+     * Log needs a positive range. The signed transforms accept zero and negative values.
      * @param {number} value
      * @param {string} [scale]
      * @returns {number}
@@ -12178,6 +12180,18 @@ declare namespace __components_charts_distribution {
         add: (value: number) => void;
     };
     /**
+     * Equal steps on the axis can span unequal amounts of the original
+     * variable. Use its units for density and keep sample counts for tooltips.
+     * @param {Distribution} summary - The counts and extent of the sample.
+     * @param {'linear' | 'log' | 'sqrt' | 'symlog'} scale - The axis used for counting.
+     * @returns {{from: number, to: number, density: number}[]} Bin edges and densities in data units.
+     */
+    export function histogramBars(summary: Distribution, scale: "linear" | "log" | "sqrt" | "symlog"): {
+        from: number;
+        to: number;
+        density: number;
+    }[];
+    /**
      * @param {Iterable<number> | (() => Iterable<number>)} values
      * @param {{count?: number, scale?: string}} [options]
      * @returns {Distribution}
@@ -12366,8 +12380,8 @@ declare namespace __components_charts_HeliosHistogram {
         unit: string;
         /** No caption and no axis text, and the chart fills its container: the plot above an interval. */
         compact: boolean;
-        /** The value axis on which the bins were counted. */
-        scale: "linear" | "sqrt" | "symlog";
+        /** The value axis on which the bins were counted. Log needs a positive extent. Heights show probability density per original data unit. */
+        scale: "linear" | "log" | "sqrt" | "symlog";
         contextChanged(key: any): void;
         /** The bar elements, one per bin, in order. A copy of the list. @returns {SVGRectElement[]} */
         get bars(): SVGRectElement[];
