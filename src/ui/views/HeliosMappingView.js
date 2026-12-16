@@ -7,7 +7,7 @@
  * Specification: docs/ui/spec/12_views_appearance_and_output.md, section 2.
  */
 import { readColor, writeColor } from '../components/controls/color.js';
-import { channelInfo } from '../components/editors/channels.js';
+import { channelInfo, edgeEnd } from '../components/editors/channels.js';
 import { HeliosChannelEditor } from '../components/editors/HeliosChannelEditor.js';
 import { HeliosMappingBoard } from '../components/editors/HeliosMappingBoard.js';
 import { HeliosView } from './HeliosView.js';
@@ -323,7 +323,15 @@ export class HeliosMappingView extends HeliosView {
     const wanted = this.#wanted;
     if (wanted) {
       this.#wanted = null;
-      if (channelInfo(scope, wanted)) this.#write(key, wanted);
+      if (channelInfo(scope, wanted)) {
+        if (scope === 'edge' && wanted !== 'decoration') {
+          const split = Boolean(edgeEnd(wanted).end);
+          if (split || this.settings?.get?.('mapping.edge.board.splitEnds')) {
+            this.settings?.set?.('mapping.edge.board.splitEnds', split, { source: 'ui' });
+          }
+        }
+        this.#write(key, wanted);
+      }
     }
     const shown = () => {
       const value = this.settings?.get?.(key);

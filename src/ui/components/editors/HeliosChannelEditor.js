@@ -30,8 +30,8 @@ import { HeliosSettingRow } from '../settings/HeliosSettingRow.js';
 import { DEFAULT_CATEGORY_CAP, orderCategoricalEntries, spreadOver } from './assignments.js';
 import { HeliosAssignmentTable } from './HeliosAssignmentTable.js';
 import { channelEditorStyles } from './HeliosChannelEditor.styles.js';
-import { channelInfo, listChannels, NODE_VISUAL_SOURCES, SHAPE_CYCLE } from './channels.js';
-import { boardSourceId, listSources, parseSource, sourceAttribute, sourceOf } from './channelSources.js';
+import { boardChannels, channelInfo, edgeEnd, readChannel, NODE_VISUAL_SOURCES, SHAPE_CYCLE } from './channels.js';
+import { boardSourceId, listSources, nodeMethods, parseSource, sourceAttribute, sourceOf } from './channelSources.js';
 import {
   CATEGORY_ORDERS,
   CATEGORY_STRING_LIMIT,
@@ -375,7 +375,7 @@ export class HeliosChannelEditor extends HeliosElement {
     if (this.attribute) this.#drawDetails();
     const { mode, channel } = detail ?? {};
     if (mode && mode !== this.scope) return;
-    if (channel && channel !== this.channel) return;
+    if (channel && channel !== edgeEnd(this.channel).base) return;
     if (this.#dirty) return;
     this.#read();
   }
@@ -469,7 +469,7 @@ export class HeliosChannelEditor extends HeliosElement {
       this.#replace(given);
       return;
     }
-    const config = this.#mappers?.getChannelConfig?.(scope, channel) ?? null;
+    const config = readChannel(this.#mappers, scope, channel);
     let draft = draftOfConfig(this.#collection(), { helios: this.#helios, scope, channel }, config);
     if (draft && this.#missingSource(draft)) draft = disconnectDraft(scope, channel, draft);
     this.#draft = draft;
@@ -528,6 +528,7 @@ export class HeliosChannelEditor extends HeliosElement {
   #validate() {
     const draft = this.#draft;
     if (!draft) return 'channel';
+    if (draft.source === 'separate') return 'custom';
     const engine = engineDraftOf(this.#collection(), this.#helios, draft);
     if (engine.error) return engine.error;
     return configFromDraft(this.#helios, engine.draft).error ?? null;
@@ -594,7 +595,7 @@ export class HeliosChannelEditor extends HeliosElement {
       this.#build(draft);
     }
     this.#section?.patch(draft);
-    this.#disconnect.hidden = !['attribute', 'index', 'visual', 'node'].includes(parseSource(draft.source).kind);
+    this.#disconnect.hidden = !['attribute', 'index', 'visual', 'node', 'separate'].includes(parseSource(draft.source).kind);
     this.#syncButtons();
     this.#showValidity();
     this.#loadData(draft);
@@ -623,7 +624,7 @@ export class HeliosChannelEditor extends HeliosElement {
 
   #sourceLabel(source) {
     const { kind, name } = parseSource(source.id);
-    if (kind === 'node') return this.t('channel.source.node', { name });
+    if (kind === 'node') return this.t('channel.source.node', { name: name === '$index' ? this.t('channel.source.index') : name });
     if (kind === 'attribute' || kind === 'visual') return name;
     return hasString(this.context('strings'), `channel.source.${source.id}`) ? this.t(`channel.source.${source.id}`) : source.id;
   }
@@ -635,9 +636,15 @@ export class HeliosChannelEditor extends HeliosElement {
 
   #methodsOf(draft) {
     const { kind } = parseSource(draft.source);
-    if (!['attribute', 'visual', 'index'].includes(kind)) return [];
+    if (!['attribute', 'visual', 'index', 'node'].includes(kind)) return [];
     const attribute = kind === 'index' ? 'index' : this.#attributeOf(draft);
-    return applicableChannelMethods(this.#collection(), this.scope, this.channel, attribute);
+    return this.#sourceMethods(this.channel, draft.source, attribute);
+  }
+
+  #sourceMethods(channel, source, attribute) {
+    const available = applicableChannelMethods(this.#collection(), this.scope, channel, attribute);
+    if (parseSource(source).kind !== 'node') return available;
+    return nodeMethods(channel, attribute).map((id) => available.find((method) => method.id === id)).filter(Boolean);
   }
 
   #methodSpec(id) {
@@ -647,7 +654,7 @@ export class HeliosChannelEditor extends HeliosElement {
   #layoutOf(draft) {
     const { kind } = parseSource(draft.source);
     const group = ['attribute', 'visual', 'index'].includes(kind) ? 'attribute' : kind;
-    const attribute = group === 'attribute' ? this.#attributeOf(draft) : null;
+    const attribute = group === 'attribute' || kind === 'node' ? this.#attributeOf(draft) : null;
     const methods = this.#methodsOf(draft).map((method) => method.id);
     const spec = draft.method ? this.#methodSpec(draft.method) : null;
     return JSON.stringify([
@@ -667,8 +674,10 @@ export class HeliosChannelEditor extends HeliosElement {
     const patch = (fn) => patches.push(fn);
     const { kind } = parseSource(draft.source);
     if (kind === 'fixed') this.#buildFixed(draft, add, patch, faults);
-    else if (kind === 'node') this.#buildEndpoints(add, patch);
-    else if (kind === 'custom') this.#buildCustom(add, patch);
+    else if (kind === 'node') {
+      if (!edgeEnd(this.channel).end) this.#buildEndpoints(add, patch);
+      if (draft.method !== 'passthrough' || this.#methodsOf(draft).length > 1) this.#buildMethod(draft, add, patch, faults, releases);
+    } else if (kind === 'custom') this.#buildCustom(add, patch);
     else if (['attribute', 'visual', 'index'].includes(kind)) this.#buildMethod(draft, add, patch, faults, releases);
     this.#rows.replaceChildren(...nodes);
     this.#section = {
@@ -752,7 +761,7 @@ export class HeliosChannelEditor extends HeliosElement {
     else if (info.kind === 'position') control = this.el(HeliosVectorField, { size: 3, value: Array.isArray(value) ? value : [0, 0, 0] });
     else control = this.el(HeliosValueControl, {
       value: Number.isFinite(value) ? value : info.fallback,
-      softMin: 0, softMax: info.range[1], step: this.channel === 'opacity' ? 0.01 : 0.05,
+      softMin: 0, softMax: info.range[1], step: edgeEnd(this.channel).base === 'opacity' ? 0.01 : 0.05,
     });
     return this.#wire(control, (next, final) => onChange(next, final), { live: info.kind === 'color' || info.kind === 'number' });
   }
@@ -1244,9 +1253,9 @@ export class HeliosChannelEditor extends HeliosElement {
   async #categorize() {
     const draft = this.#draft;
     const network = this.#helios?.network ?? null;
-    const { name } = parseSource(draft?.source);
+    const { name, kind } = parseSource(draft?.source);
     if (!network || !name) return;
-    const api = this.scope === 'edge' ? 'Edge' : 'Node';
+    const api = this.scope === 'edge' && kind !== 'node' ? 'Edge' : 'Node';
     network[`categorize${api}Attribute`]?.(name, { sortOrder: 'frequency' });
     this.#dropData();
     this.#remembered.delete(`${this.scope}.${this.channel}.${draft.source}`);
@@ -1279,7 +1288,7 @@ export class HeliosChannelEditor extends HeliosElement {
     }
     if (kind === 'custom' || kind === 'unknown') return;
     const attribute = sourceAttribute(this.#helios?.network ?? null, scope, id);
-    const methods = applicableChannelMethods(this.#collection(), scope, channel, attribute);
+    const methods = this.#sourceMethods(channel, id, attribute);
     if (!methods.length) return;
     const next = await this.#create(methods[0], id, draft);
     if (next) this.#replace(next);
@@ -1341,7 +1350,7 @@ export class HeliosChannelEditor extends HeliosElement {
     if (!network) return;
     const key = this.#dataKey(draft);
     const { kind } = parseSource(draft.source);
-    if (!['attribute', 'visual', 'index'].includes(kind)) return;
+    if (!['attribute', 'visual', 'index', 'node'].includes(kind)) return;
     const method = draft.method;
     // The histogram is read only for a scale, and only while the distributions are drawn.
     const bins = method !== 'ranges' && this.distributions !== false;
@@ -1396,9 +1405,9 @@ export class HeliosChannelEditor extends HeliosElement {
   // Read active ids for Index and scalar values for numeric attributes.
   async #histogram(network, source, signal) {
     const { kind, name } = parseSource(source);
-    const elements = this.scope === 'edge' ? 'edge' : 'node';
+    const elements = this.scope === 'edge' && kind !== 'node' ? 'edge' : 'node';
     let internal = null;
-    if (kind !== 'index') {
+    if (kind !== 'index' && name !== '$index') {
       const attribute = sourceAttribute(network, this.scope, source);
       if (!attribute || attribute.dimension !== 1 || !isNumericType(attribute.type)) return null;
       internal = elements === 'node' && NODE_VISUAL_SOURCES[name] ? NODE_VISUAL_SOURCES[name].internal : name;
@@ -1414,8 +1423,8 @@ export class HeliosChannelEditor extends HeliosElement {
    * one buffer session each. The dictionary, which allocates, is read first.
    */
   async #readCategories(network, source, signal) {
-    const { name } = parseSource(source);
-    const elements = this.scope === 'edge' ? 'edge' : 'node';
+    const { kind, name } = parseSource(source);
+    const elements = this.scope === 'edge' && kind !== 'node' ? 'edge' : 'node';
     const attribute = describeAttribute(network, elements, name);
     if (!attribute || (attribute.type !== 'Category' && attribute.type !== 'String')) return null;
     const api = elements === 'edge' ? 'Edge' : 'Node';
@@ -1493,21 +1502,20 @@ export class HeliosChannelEditor extends HeliosElement {
     const name = this.attribute;
     if (!name || !this.rendered) return;
     const network = this.#helios?.network ?? null;
-    const elements = this.scope === 'edge' ? 'edge' : 'node';
     const source = boardSourceId(name);
     const attribute = sourceAttribute(network, this.scope, source);
-    const described = source === 'index' ? attribute : describeAttribute(network, elements, name);
-    this.#details.heading = this.t('channelEditor.attributeHeading', { name });
+    this.#details.heading = this.t('channelEditor.attributeHeading', { name: this.#sourceLabel({ id: source }) });
     this.#typeRow.label = this.t('channelEditor.dataType');
     this.#typeRow.hint = this.t('channelEditor.hint.dataType');
-    const type = described ? attributeTypeLabel(described.type, described.dimension) : '';
+    const type = attribute ? attributeTypeLabel(attribute.type, attribute.dimension) : '';
     if (this.#typeText.textContent !== type) this.#typeText.textContent = type;
     const used = [];
     const free = [];
-    for (const channel of listChannels(this.scope)) {
-      const config = this.#mappers?.getChannelConfig?.(this.scope, channel.id) ?? null;
-      if (sourceOf(config, this.scope, channel.id) === source) used.push(channel);
-      else if (applicableChannelMethods(this.#collection(), this.scope, channel.id, attribute).length) free.push(channel);
+    for (const channel of boardChannels(this.scope, edgeEnd(this.channel).end || this.context('settings')?.get('mapping.edge.board.splitEnds'))) {
+      const config = readChannel(this.#mappers, this.scope, channel.id);
+      const configs = config?.type === 'edgeEndpoints' ? Object.values(config.value) : [config];
+      if (configs.some((part) => sourceOf(part, this.scope, channel.id) === source)) used.push(channel);
+      else if (this.#sourceMethods(channel.id, source, attribute).length) free.push(channel);
     }
     this.#usedRow.label = this.t('channelEditor.usedBy');
     this.#usedRow.hint = this.t('channelEditor.hint.usedBy');
@@ -1535,7 +1543,7 @@ export class HeliosChannelEditor extends HeliosElement {
     if (!same(this.#connectSelect.options, options)) this.#connectSelect.options = options;
     this.#show(this.#connectSelect, '');
     this.#viewButton.label = this.t('channelEditor.viewData');
-    this.#viewBar.hidden = source === 'index' || name.startsWith('_');
+    this.#viewBar.hidden = Boolean(attribute?.index || attribute?.internal || attribute?.name?.startsWith('_'));
     this.#viewButton.disabled = !this.#commands();
   }
 
@@ -1549,8 +1557,9 @@ export class HeliosChannelEditor extends HeliosElement {
     const name = this.attribute;
     const commands = this.#commands();
     if (!name || !commands) return;
-    const scope = this.scope === 'edge' ? 'edge' : 'node';
-    Promise.resolve(commands.run('panel.open', { id: 'data', tab: 'fields', keep: true, params: { attribute: { scope, name } } })).catch(() => {});
+    const source = parseSource(boardSourceId(name));
+    const scope = this.scope === 'edge' && source.kind !== 'node' ? 'edge' : 'node';
+    Promise.resolve(commands.run('panel.open', { id: 'data', tab: 'fields', keep: true, params: { attribute: { scope, name: source.name ?? name } } })).catch(() => {});
   }
 
   // "Connect to": the attribute drives the channel by its first method, written at once, and the channel is chosen.
@@ -1560,9 +1569,9 @@ export class HeliosChannelEditor extends HeliosElement {
     if (!name || !helios) return;
     const source = boardSourceId(name);
     const attribute = sourceAttribute(helios.network ?? null, this.scope, source);
-    const method = applicableChannelMethods(this.#collection(), this.scope, channel, attribute)[0];
+    const method = this.#sourceMethods(channel, source, attribute)[0];
     if (!method) return;
-    const before = draftOfConfig(this.#collection(), { helios, scope: this.scope, channel }, this.#mappers?.getChannelConfig?.(this.scope, channel) ?? null);
+    const before = draftOfConfig(this.#collection(), { helios, scope: this.scope, channel }, readChannel(this.#mappers, this.scope, channel));
     const info = channelInfo(this.scope, channel);
     const colors = info?.kind === 'color' ? this.#paletteValues(DEFAULT_CATEGORY_PALETTE, CATEGORY_STRING_LIMIT) : undefined;
     const controller = new AbortController();

@@ -480,7 +480,34 @@ function buildNodeToEdgeValue(inputs) {
   return { source: inputs, target: inputs };
 }
 
+// An independent pair writes a single existing edge visual. Evaluate each
+// end on its own row, including the appropriate half of paired edge data.
+function endpointValue(channel, part, end, item, context) {
+  const node = part.nodeAttribute;
+  const side = part.endpoints === 'source' ? 'source' : part.endpoints === 'destination' ? 'target' : end;
+  const row = node ? item[side] : item;
+  const value = part.type === 'nodeAttribute' || part.type === 'nodeToEdge'
+    ? row.attributes[node]
+    : computeChannelValue(part, row, node ? { index: row.index } : context, node ? 'node' : 'edge');
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    if (channel === 'color' && value.length === 8) {
+      const offset = end === 'source' ? 0 : 4;
+      return Array.isArray(value) ? value.slice(offset, offset + 4) : value.subarray(offset, offset + 4);
+    }
+    if (channel !== 'color' && value.length === 2) return value[end === 'source' ? 0 : 1];
+  }
+  if (value && typeof value === 'object' && end in value) return value[end];
+  return value;
+}
+
 function computeChannelValue(config, item, context, mode) {
+  if (config.type === 'edgeEndpoints') {
+    const { both, source, target } = config.value;
+    return {
+      source: endpointValue(config.name, both ?? source, 'source', item, context),
+      target: endpointValue(config.name, both ?? target, 'target', item, context),
+    };
+  }
   const inputs = collectInputs(config.attributes, item, context);
   if (config.type === 'constant') {
     return config.value;
@@ -569,6 +596,25 @@ function normalizeChannelConfig(name, config) {
     rules: (config.rules ?? []).map((rule) => ({ ...rule })),
   };
 
+  if (normalized.type === 'edgeEndpoints') {
+    const parts = config.value;
+    if (!['color', 'width', 'opacity'].includes(name) || !(parts?.both || (parts?.source && parts?.target))) {
+      throw new TypeError('Expected a shared mapping or a source and target mapping for an edge channel.');
+    }
+    normalized.value = {};
+    for (const key of parts.both ? ['both'] : ['source', 'target']) {
+      const part = parts[key];
+      if ((part.type ?? part.mode) === 'edgeEndpoints') throw new TypeError('An endpoint cannot contain another pair.');
+      const child = normalizeChannelConfig(name, part);
+      const attr = normalizeAttributes(child.attributes)[0];
+      if (child.type === 'nodeToEdge' || child.type === 'nodeAttribute' || (child.type === 'passthrough' && /^@nodes?\./.test(attr))) {
+        child.nodeAttribute ??= attr?.replace(/^@nodes?\./, '') ?? (name === 'color' ? 'color' : 'size');
+        if (child.type === 'passthrough') child.type = 'nodeAttribute';
+      }
+      normalized.value[key] = child;
+    }
+  }
+
   if (normalized.type === 'threshold' && !validThresholdRanges(normalized.domain, normalized.range)) {
     throw new RangeError('Range boundaries must be finite and strictly increasing, with one more output than boundary.');
   }
@@ -645,8 +691,8 @@ function isConstantChannel(config) {
 }
 
 /**
- * Resolve the sparse node attribute read by an edge shader. A mapper that
- * would need a JS pass over endpoint values cannot run as an edge visual.
+ * Resolve a shared direct node input for the edge shader. Independent
+ * endpoint mappings instead write the edge channel's own buffer.
  * @internal
  */
 export function resolveEdgeNodeAttribute(name, config) {
@@ -889,6 +935,14 @@ export class Mapper {
       }
     }
     const normalized = normalizeChannelConfig(name, config ?? {});
+    if (normalized.type === 'edgeEndpoints') {
+      if (this.mode !== 'edge') throw new TypeError('Endpoint mappings require an edge channel.');
+      for (const part of Object.values(normalized.value)) {
+        if (part.nodeAttribute && isPercentileTransformType(part.transformType)) {
+          part.__percentileLookup = resolvePercentileLookup({ network: this.network, mode: 'node' }, part);
+        } else this.ensurePercentileLookup(part);
+      }
+    }
     this.ensurePercentileLookup(normalized);
     this.ensureBuffersForChannel(normalized);
     this.channels.set(name, normalized);

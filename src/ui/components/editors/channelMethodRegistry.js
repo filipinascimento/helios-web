@@ -67,9 +67,9 @@ async function createBuiltinDraft({ helios = null, scope, channel, source, from,
   if (!info || !source) return null;
   const keep = from?.fixed ? { fixed: structuredClone(from.fixed) } : {};
   const kind = parseSource(source).kind;
-  // The model builds the first method of a source, and every draft of a node attribute or of categories.
-  if (kind === 'node' || method === 'categories') return connectDraft(helios, scope, channel, source, { signal, from, colors });
+  if (method === 'categories') return connectDraft(helios, scope, channel, source, { signal, from, colors });
   const draft = { scope, channel, source, method, ...keep };
+  if (kind === 'node') draft.endpoints = from?.source === source ? from.endpoints : 'both';
   if (method === 'passthrough') return draft;
   const extent = await attributeExtent(network, scope, source, { signal });
   if (signal?.aborted) return null;

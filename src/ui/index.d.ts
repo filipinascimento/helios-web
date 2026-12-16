@@ -2527,6 +2527,14 @@ declare namespace __core_strings_en {
         'channel.node.outline': "Outline width";
         'channel.node.outlineColor': "Outline color";
         'channel.node.position': "Position";
+        'channel.edge.colorFrom': "Color from";
+        'channel.edge.colorTo': "Color to";
+        'channel.edge.widthFrom': "Width from";
+        'channel.edge.widthTo': "Width to";
+        'channel.edge.opacityFrom': "Opacity from";
+        'channel.edge.opacityTo': "Opacity to";
+        'channel.source.separate': "Separate ends";
+        'board.splitEnds': "Separate edge ends";
         'channel.edge.color': "Color";
         'channel.edge.width': "Width";
         'channel.edge.opacity': "Opacity";
@@ -3347,6 +3355,7 @@ declare namespace __core_icons {
         more: "M6 12a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0m7 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0";
         reset: "M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5";
         refresh: "M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5";
+        'split-ends': "M8 12h8M5 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM19 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM9 4H3v3M15 20h6v-3";
         eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0";
         search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20";
         plus: "M12 5v14M5 12h14";
@@ -10802,6 +10811,8 @@ declare namespace __components_editors_HeliosMappingBoard {
      * Hover, focus or tap a shortened name to read it in full. On a network
      * board the eye beside search reveals the index and mappable underscore
      * attributes. The choice is stored in `mapping.<scope>.board.showHidden`.
+     * In Edges the adjacent control switches between shared and per-end rows
+     * (`mapping.edge.board.splitEnds`) without rewriting the mappings.
      *
      * A board narrower than 200 pixels (a panel in a page zoomed to 200%, a
      * narrow dock) stacks the two lists, the attributes above the visuals, each
@@ -11391,6 +11402,25 @@ declare namespace __components_editors_channels {
      * @returns {ChannelDescription | null} `null` when the scope has no such channel.
      */
     export function channelInfo(scope: "node" | "edge" | "label", channel: string): ChannelDescription | null;
+    export function boardChannels(scope: any, split: any): {
+        range?: any;
+        colorToken: string;
+        fallback: any;
+        choices?: any;
+        scope: string;
+        id: any;
+        label: any;
+        labelKey: string;
+        kind: any;
+    }[] | readonly ChannelDescription[];
+    export function edgeEnd(channel: any): {
+        base: string;
+        end: string;
+    } | {
+        base: any;
+        end: null;
+    };
+    export function readChannel(mappers: any, scope: any, channel: any): any;
     /**
      * The source a channel falls back to when its cable is removed: "Label
      * settings" for a label channel, "Layout" for the node position, a fixed
@@ -11539,6 +11569,7 @@ declare namespace __components_editors_channelSources {
      * @returns {string} The source id for a channel draft.
      */
     export function boardSourceId(name: string): string;
+    export function nodeMethods(channel: any, attribute: any): string[];
     /**
      * Splits a source id.
      *
@@ -11581,7 +11612,7 @@ declare namespace __components_editors_channelSources {
      * (style-views.js lines 224 to 245): "Layout" for position, "Label settings"
      * for labels, then "Fixed value", the index and the attributes (with the
      * node visuals, for node channels) that have a method, "Edge state flags",
-     * "Node color" and "Contrast with text", and last the Float node attributes
+     * "Node color" and "Contrast with text", and last the node attributes
      * an edge channel can read at its ends.
      *
      * @public
@@ -11709,7 +11740,7 @@ declare namespace __components_editors_channelDraft {
      * @property {'node' | 'edge' | 'label'} scope - The channel's scope.
      * @property {string} channel - The channel's id.
      * @property {string} source - The source id (see `channelSources.js`).
-     * @property {'scale' | 'color-scale' | 'categories' | 'ranges' | 'passthrough'} [method] - How an attribute drives the channel. A `node:` source has `passthrough`.
+     * @property {'scale' | 'color-scale' | 'categories' | 'ranges' | 'passthrough'} [method] - How an attribute drives the channel.
      * @property {{ value?: unknown, split?: { source: unknown, target: unknown }, cycle?: boolean }} [fixed] - The fixed value. `split` gives the two ends of an edge their own value; `cycle` cycles the node shapes by id.
      * @property {ScaleDraft} [scale] - A scale or colour scale.
      * @property {CategoriesDraft} [categories] - A category list.
@@ -11956,7 +11987,7 @@ declare namespace __components_editors_channelDraft {
          */
         source: string;
         /**
-         * - How an attribute drives the channel. A `node:` source has `passthrough`.
+         * - How an attribute drives the channel.
          */
         method?: "passthrough" | "categories" | "ranges" | "scale" | "color-scale" | undefined;
         /**

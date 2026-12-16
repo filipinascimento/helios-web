@@ -32,8 +32,16 @@ export function observeNetwork(helios, network, seedBounds) {
     const config = network.__heliosVisualConfig;
     let cache = mapperSources[owner];
     if (!cache || cache.collection !== collection || cache.version !== collection.revision || cache.config !== config) {
-      const sources = { node: new Set(), edge: new Set() };
+      const sources = { node: new Set(), edge: new Set(), paired: new Set() };
       for (const mapper of collection.mappers.values()) {
+        if (owner === 'edge') {
+          for (const channel of mapper.channels.values()) {
+            if (channel.type !== 'edgeEndpoints') continue;
+            for (const part of Object.values(channel.value)) {
+              if (part.nodeAttribute) sources.paired.add(helios.visuals.normalizeLookupName(part.nodeAttribute));
+            }
+          }
+        }
         const inputs = helios.visuals.collectAttributeNames(mapper, owner);
         for (const group of ['node', 'edge']) {
           for (const name of inputs[group]) sources[group].add(helios.visuals.normalizeLookupName(name));
@@ -52,9 +60,12 @@ export function observeNetwork(helios, network, seedBounds) {
     // Rendering and layout write their own columns and already request frames.
     const internal = detail.name?.startsWith('_helios_');
     if (detail.name === '_helios_visuals_position') helios.scheduler?.requestRender?.();
+    // A paired edge buffer depends on the incident nodes. The direct shader
+    // path below still needs only the original node upload.
+    if (internal && (detail.scope === 'network' || isWritingMapperOutputs(network) || helios.mappersDirty)) return;
+    const paired = detail.scope === 'node' && mapped('edge', detail.name, 'paired');
     if (internal) {
-      if (detail.scope === 'network' || isWritingMapperOutputs(network) || helios.mappersDirty) return;
-      if (!mapped(detail.scope, detail.name)) {
+      if (!paired && !mapped(detail.scope, detail.name)) {
         // An endpoint map reads the node column directly on the GPU. Schedule its
         // upload without ever evaluating the edge mapper for a node edit.
         if (detail.scope === 'node' && mapped('edge', detail.name, 'node')) {
@@ -65,6 +76,7 @@ export function observeNetwork(helios, network, seedBounds) {
       }
     }
     const changes = batch();
+    if (paired) markRows(changes, 'edge', null);
     changes.persist ||= !internal;
     if (detail.scope === 'network') return;
     changes.attributes = true;
@@ -109,8 +121,16 @@ export function observeNetwork(helios, network, seedBounds) {
         const check = scope === 'node' ? 'hasNodeIndex' : 'hasEdgeIndex';
         const rows = changes[scope] && Array.from(changes[scope]).filter(id => network[check](id));
         if (rows?.length === 0) continue;
-        if (scope === 'node') helios.visuals.applyNodeMapper(node, config, rows);
-        else helios.visuals.applyEdgeMapper(helios.edgeMapper.toCombinedMapper({ nodeMapper: node }), config, false, rows);
+        if (scope === 'node') {
+          helios.visuals.applyNodeMapper(node, config, rows);
+          // A child can read the result of a node mapper, e.g. Node · color.
+          for (const name of node.channels.keys()) {
+            if (mapped('edge', helios.visuals.normalizeLookupName(name), 'paired')) {
+              markRows(changes, 'edge', null);
+              break;
+            }
+          }
+        } else helios.visuals.applyEdgeMapper(helios.edgeMapper.toCombinedMapper({ nodeMapper: node }), config, false, rows);
       }
     }
     if (changes.dictionary) helios._legendContentVersion += 1;

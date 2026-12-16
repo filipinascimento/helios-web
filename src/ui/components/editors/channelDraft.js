@@ -15,11 +15,10 @@
  * (which allocates) is read before. Nothing of the network is kept.
  */
 import { elementIds } from '../data/elementIds.js';
-import { channelInfo, EDGE_STATE_ATTRIBUTE, LABEL_AUTO_CONTRAST, NODE_VISUAL_SOURCES, SHAPE_CYCLE, unassignedSource } from './channels.js';
+import { edgeEnd, readChannel, channelInfo, EDGE_STATE_ATTRIBUTE, LABEL_AUTO_CONTRAST, NODE_VISUAL_SOURCES, SHAPE_CYCLE, unassignedSource } from './channels.js';
 import {
   channelMethods,
-  isEditableConfig,
-  nodeAttributeOf,
+  nodeMethods,
   parseSource,
   sourceAttribute,
   sourceAttributeName,
@@ -98,7 +97,7 @@ const DIRECTIONS = Object.freeze({ asc: 'ascending', desc: 'descending' });
  * @property {'node' | 'edge' | 'label'} scope - The channel's scope.
  * @property {string} channel - The channel's id.
  * @property {string} source - The source id (see `channelSources.js`).
- * @property {'scale' | 'color-scale' | 'categories' | 'ranges' | 'passthrough'} [method] - How an attribute drives the channel. A `node:` source has `passthrough`.
+ * @property {'scale' | 'color-scale' | 'categories' | 'ranges' | 'passthrough'} [method] - How an attribute drives the channel.
  * @property {{ value?: unknown, split?: { source: unknown, target: unknown }, cycle?: boolean }} [fixed] - The fixed value. `split` gives the two ends of an edge their own value; `cycle` cycles the node shapes by id.
  * @property {ScaleDraft} [scale] - A scale or colour scale.
  * @property {CategoriesDraft} [categories] - A category list.
@@ -121,6 +120,10 @@ const DIRECTIONS = Object.freeze({ asc: 'ascending', desc: 'descending' });
 export function draftFromConfig(helios, scope, channel, config) {
   const info = channelInfo(scope, channel);
   if (!info) return null;
+  if (config?.type === 'edgeEndpoints') {
+    const child = config.value.both ?? config.value[edgeEnd(channel).end];
+    if (child) return draftFromConfig(helios, scope, channel, child);
+  }
   const base = { scope, channel };
   if (!config) {
     if (scope === 'node' && channel === 'shape') return fixedDraft(base, helios?.nodeShape?.() ?? info.fallback);
@@ -142,11 +145,14 @@ export function draftFromConfig(helios, scope, channel, config) {
   }
   if (source === 'fixed') return fixedDraft(base, clone(config.value));
   const { kind } = parseSource(source);
-  if (kind === 'node') return { ...base, source, method: 'passthrough', endpoints: endpointsOf(config.endpoints) };
-  if (!['attribute', 'visual', 'index'].includes(kind) || source === 'state-flags') return { ...base, source };
+  if (kind === 'node' && ['nodeAttribute', 'nodeToEdge', 'passthrough'].includes(config.type ?? config.mode)) {
+    return { ...base, source, method: 'passthrough', endpoints: endpointsOf(config.endpoints) };
+  }
+  if (!['attribute', 'visual', 'index', 'node'].includes(kind) || source === 'state-flags') return { ...base, source };
   const method = METHOD_OF_TYPE[config.type ?? config.mode];
   const meta = config.meta && typeof config.meta === 'object' ? clone(config.meta) : undefined;
   const draft = { ...base, source, method };
+  if (kind === 'node') draft.endpoints = endpointsOf(config.endpoints);
   if (method === 'scale' || method === 'color-scale') {
     const color = method === 'color-scale';
     const clamp = config.clamp;
@@ -229,7 +235,7 @@ export function configFromDraft(helios, draft) {
   if (kind === 'contrast') return { config: { type: 'constant', value: LABEL_AUTO_CONTRAST } };
   if (kind === 'node-color') return { config: { type: 'passthrough', attributes: 'color' } };
   if (kind === 'state-flags') return { config: { type: 'passthrough', attributes: EDGE_STATE_ATTRIBUTE } };
-  if (kind === 'node') {
+  if (kind === 'node' && (!draft.method || draft.method === 'passthrough')) {
     return { config: { type: 'nodeAttribute', nodeAttribute: name, endpoints: endpointsOf(draft.endpoints), attributes: [`@node.${name}`] } };
   }
   if (kind === 'fixed') {
@@ -240,15 +246,16 @@ export function configFromDraft(helios, draft) {
     if (info.choices && !(channel === 'shape' && value === SHAPE_CYCLE) && !hasChoice(info, value)) return { error: 'value' };
     return { config: { type: 'constant', value } };
   }
-  const attribute = sourceAttributeName(source);
+  const attribute = kind === 'node' ? name : sourceAttributeName(source);
   const described = helios?.network ? sourceAttribute(helios.network, scope, source) : null;
   const method = draft.method;
   if (!TYPE_OF_METHOD[method]) return { error: 'method' };
-  if (described && !channelMethods(scope, channel, described).includes(method)) return { error: 'method' };
+  if (described && !(kind === 'node' ? nodeMethods(channel, described) : channelMethods(scope, channel, described)).includes(method)) return { error: 'method' };
   if (described?.type === 'String' && scope !== 'label') return { error: 'categorize' };
   const extra = draft.extra ?? {};
   const meta = extra.meta ? clone(extra.meta) : undefined;
   const config = { type: TYPE_OF_METHOD[method], attributes: attribute };
+  if (kind === 'node') Object.assign(config, { nodeAttribute: name, endpoints: endpointsOf(draft.endpoints) });
   if (method === 'scale' || method === 'color-scale') {
     const scale = draft.scale ?? {};
     if (!finitePair(scale.domain)) return { error: 'domain' };
@@ -311,7 +318,11 @@ export function configFromDraft(helios, draft) {
   } else if (meta) {
     config.meta = meta;
   }
-  return { config: compact(config) };
+  const child = compact(config);
+  if (kind === 'node' && !edgeEnd(channel).end) {
+    return { config: { type: 'edgeEndpoints', value: { both: child } } };
+  }
+  return { config: child };
 }
 
 /**
@@ -340,8 +351,17 @@ export function applyDraft(helios, draft) {
   const mappers = helios?.behavior?.mappers ?? helios?.useBehavior?.('mappers') ?? null;
   if (typeof mappers?.setChannelConfig !== 'function') return { applied: false };
   const config = result.config;
-  if (config.rules) config.rules = config.rules.map((rule) => ({ ...rule, when: rulePredicate(rule.__ui) }));
-  const applied = mappers.setChannelConfig(scope, channel, config) === true;
+  const mapped = config.type === 'edgeEndpoints' ? config.value.both : config;
+  if (mapped.rules) mapped.rules = mapped.rules.map((rule) => ({ ...rule, when: rulePredicate(rule.__ui) }));
+  const { base, end } = edgeEnd(channel);
+  let write = config;
+  if (end) {
+    const other = end === 'source' ? 'target' : 'source';
+    const previous = readChannel(mappers, scope, base + (other === 'source' ? 'From' : 'To'))
+      ?? { type: 'constant', value: channelInfo(scope, base).fallback };
+    write = { type: 'edgeEndpoints', value: { [end]: config, [other]: previous } };
+  }
+  const applied = mappers.setChannelConfig(scope, base, write) === true;
   if (!applied) return { applied };
   if (scope !== 'label') helios?.scheduler?.requestGeometry?.();
   helios?.scheduler?.requestRender?.();
@@ -409,16 +429,12 @@ export async function connectDraft(helios, scope, channel, source, { signal, fro
   const network = helios?.network ?? null;
   const keep = from?.fixed ? { fixed: clone(from.fixed) } : {};
   const { kind, name } = parseSource(id);
-  if (kind === 'node') {
-    const attribute = sourceAttribute(network, scope, id);
-    const wanted = info.kind === 'color' ? 4 : 1;
-    if (scope !== 'edge' || channel === 'decoration' || attribute?.type !== 'Float' || attribute.dimension !== wanted) return null;
-    return { scope, channel, source: id, method: 'passthrough', endpoints: 'both', ...keep };
-  }
+  if (kind === 'node' && scope !== 'edge') return null;
   const attribute = sourceAttribute(network, scope, id);
-  const method = channelMethods(scope, channel, attribute)[0];
+  const method = (kind === 'node' ? nodeMethods(channel, attribute) : channelMethods(scope, channel, attribute))[0];
   if (!method) return null;
   const draft = { scope, channel, source: id, method, ...keep };
+  if (kind === 'node') draft.endpoints = 'both';
   if (method === 'scale' || method === 'color-scale') {
     const extent = await attributeExtent(network, scope, id, { signal });
     if (signal?.aborted) return null;
@@ -435,7 +451,7 @@ export async function connectDraft(helios, scope, channel, source, { signal, fro
     const values = info.choices.slice(0, 2).map((choice) => choice.value);
     draft.ranges = { bounds: [rounded > low && rounded < high ? rounded : midpoint], values, missing: info.fallback };
   } else if (method === 'categories') {
-    const found = await attributeCategories(network, scope === 'label' ? 'node' : scope, name, attribute.type, { signal });
+    const found = await attributeCategories(network, kind === 'node' || scope === 'label' ? 'node' : scope, name, attribute.type, { signal });
     if (signal?.aborted || !found) return null;
     const isColor = info.kind === 'color';
     const other = isColor ? DEFAULT_CATEGORY_COLOR : clone(info.fallback);
@@ -495,7 +511,7 @@ export async function attributeExtent(network, scope, source, { signal } = {}) {
   if (!network) return null;
   const { kind, name } = parseSource(source);
   const elements = kind === 'node' || scope !== 'edge' ? 'node' : 'edge';
-  if (kind === 'index') {
+  if (kind === 'index' || (kind === 'node' && name === '$index')) {
     const { start, end, count } = elementIds(network, elements);
     return count ? [start, Math.max(start + 1, end - 1)] : null;
   }

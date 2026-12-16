@@ -340,7 +340,7 @@ What a channel takes its value from:
 | an attribute of the scope | when a method exists (3.3) | by method |
 | Index | numeric channels | an attribute named `$index` |
 | a visual of the node (`color`, `size`, `outline`, `outlineColor`, `position`) | node channels | passthrough of that visual attribute |
-| Node · {attribute} | edge channels other than decoration, for Float node attributes of dimension 4 (colour) or 1 | `type: 'nodeAttribute'`, with `endpoints` `'both'`, `'source'` or `'destination'` |
+| Node · {attribute} | edge colour, width and opacity, with compatible scalar or RGBA node attributes | `nodeAttribute` for direct reads, `edgeEndpoints` for mapped values or separate ends |
 | Layout | node `position` | the position comes from the layout (`layout` in the current panel) |
 | Edge state flags | edge `decoration` | `type: 'passthrough'` of the edge state attribute |
 | Label settings | label channels | the value of the label settings (`inherit` in the current panel) |
@@ -437,6 +437,8 @@ Rules:
 `<helios-mapping-board>` · extends `HeliosElement` · `editors/mapping/HeliosMappingBoard.js`
 
 Two lists side by side, attributes at the left and visual channels at the right, joined by cables. A cable from an attribute to a channel means "this attribute drives this visual".
+
+In Edges, **Separate edge ends** beside the eye switches the visual list between shared channels and From/To rows for Color, Width and Opacity. Decoration stays shared. The workspace stores this choice in `mapping.edge.board.splitEnds`. Folding the list preserves both mappings and cables. Choosing a shared source replaces both ends.
 
 ### Reference
 
@@ -889,7 +891,7 @@ Two lines, each on the columns of a setting row, so they stand in line with the 
 | 2 | The palette list opens in place (mockup) or as a popover (current)? | In place. It works in a narrow dock, a row and a phone sheet without positioning. A host that prefers a popover wraps the picker in [`HeliosPopover`](06_windows_and_overlays.md#6-heliospopover). |
 | 3 | The current picker has groups, filter chips ("Diverging", "Scheme") and thumbnails drawn lazily. The mockup has search only, and the `kind` property filters in advance. | Search and `kind` only in the first release. The family is in each row and is searched, which covers the groups. |
 | 4 | Should a cable be allowed between an attribute and a channel when only an indirect method exists (a String to a number channel through Categories and "Distribute over")? | Yes, as in the mockup: any pair with at least one method can be connected, and the first method is chosen. |
-| 5 | The board lists attributes of one scope. Edge channels can also take node attributes ("Node · degree"), which the mockup offers only in the "Source" select. | Keep the mockup's rule in the first release. Showing node attributes on the edge board (a second group in the attribute list) is a follow-up; the model already names the source `node:<name>`. |
+| 5 | The Edges tab lists compatible node attributes as “Node · degree” alongside the edge fields. | The board uses `@node.degree` for the row and `node:degree` for its source. |
 | 6 | The engine's node `opacity` channel is missing from the mockup's list. | List it. It exists in the engine and in the current panel. |
 | 7 | Category rows above the cap and "Other values": the mockup caps at 64 by default. Is that enough for attributes with thousands of categories? | Keep 64. The table is for assigning by hand; above that, a palette that cycles is the right tool, and the cap is a setting. |
 | 8 | A host cannot add a palette: the engine's `colormaps` object is fixed, and a mapper config names a palette by key. | Add `registerColormap(key, descriptor)` to the engine as a core change (it also serves code that never opens the interface), and have `paletteCatalog()` read the engine's list each time it is called. Until then the picker offers only the engine's palettes. |

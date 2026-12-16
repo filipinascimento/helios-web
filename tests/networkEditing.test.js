@@ -6,7 +6,7 @@ import { inspectSelectedNodes, writeSelectedNodeAttribute } from '../src/editing
 import { Helios } from '../src/Helios.js';
 import { VisualAttributes } from '../src/pipeline/VisualAttributes.js';
 import { MapperCollection, createDefaultMappers } from '../src/pipeline/Mapper.js';
-import { NODE_POSITION_ATTRIBUTE, NODE_SIZE_ATTRIBUTE } from '../src/pipeline/constants.js';
+import { EDGE_WIDTH_ATTRIBUTE, NODE_POSITION_ATTRIBUTE, NODE_SIZE_ATTRIBUTE } from '../src/pipeline/constants.js';
 
 async function makeView(t) {
   const network = await HeliosNetwork.create({ directed: true });
@@ -225,6 +225,30 @@ test('saving immediately after a mixed batch persists mapped values and the surv
   assert.ok(restored.getNodeAttributeInfo(NODE_SIZE_ATTRIBUTE));
   assert.equal(restored.withBufferAccess(() => restored.getNodeAttributeBuffer(NODE_SIZE_ATTRIBUTE).view[0]), 9);
   assert.equal(dirty, before + 1);
+});
+
+test('paired edge widths follow edits to node inputs and mapped node visuals', async t => {
+  const { network, view } = await makeView(t);
+  network.addEdges([[0, 1], [1, 0]]);
+  network.nodeAttribute('score', [1, 2, 3, 4]);
+  network.nodeAttribute('capacity', [4, 5, 6, 7]);
+  view.nodeMapper.channel('size').from('score').linear([0, 10], [1, 11]).done();
+  view.edgeMapper.defaultMapper.setChannel('width', { type: 'edgeEndpoints', value: {
+    source: { type: 'nodeAttribute', nodeAttribute: 'capacity' },
+    target: { type: 'nodeAttribute', nodeAttribute: 'size' },
+  } });
+  view.edgeMapper.touch();
+  view.mappersDirty = true;
+  view._applyMappersSafely();
+  const values = () => network.withBufferAccess(() => Array.from(network.getEdgeAttributeBuffer(EDGE_WIDTH_ATTRIBUTE).view.subarray(0, 4)));
+  await Promise.resolve();
+  assert.deepEqual(values(), [4, 3, 5, 2]);
+  view.editing(true).setElementAttribute('node', 1, 'score', 8);
+  await Promise.resolve();
+  assert.deepEqual(values(), [4, 9, 5, 2]);
+  view.setElementAttribute('node', 0, 'capacity', 7);
+  await Promise.resolve();
+  assert.deepEqual(values(), [7, 9, 5, 2]);
 });
 
 test('editing a direct node-sourced edge channel keeps the original node storage', async t => {

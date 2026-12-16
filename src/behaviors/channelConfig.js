@@ -10,6 +10,9 @@ export function shallowCloneChannelConfig(config) {
   if (!config) return null;
   return {
     ...config,
+    ...(config.type === 'edgeEndpoints' ? {
+      value: Object.fromEntries(Object.entries(config.value).map(([end, part]) => [end, shallowCloneChannelConfig(part)])),
+    } : {}),
     meta: config.meta && typeof config.meta === 'object' ? { ...config.meta } : config.meta,
     attributes: config.attributes ?? config.from,
     clamp: config.clamp && typeof config.clamp === 'object' ? { ...config.clamp } : config.clamp,

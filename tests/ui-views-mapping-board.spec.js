@@ -60,6 +60,41 @@ async function canvasImage(page) {
 
 test.describe('mapping view: the mapping part, Nodes and Edges', () => {
 
+  test('edge ends take independent sources and keep both cables when folded', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openMapping(page, { open: { tab: 'edges' } });
+    const split = panel.locator('.helios-mapping-board__split');
+    const getColor = () => page.evaluate(() => window.__ui.helios.behavior.mappers.getSerializedChannelConfig('edge', 'color'));
+    await expect(body(panel, 'attribute', '@node.Score')).toHaveText('Node · Score');
+    await split.click();
+    await port(panel, 'attribute', '@node.Score').click();
+    await port(panel, 'channel', 'colorFrom').click();
+    await expect.poll(getColor).toMatchObject({ type: 'edgeEndpoints', value: {
+      source: { type: 'colormap', nodeAttribute: 'Score', domain: [1, 12] },
+      target: { type: 'nodeToEdge' },
+    } });
+    await expect(body(panel, 'attribute', '@node.color')).toBeVisible();
+    await expect(panel.getByText('Color from mapping', { exact: true })).toBeVisible();
+    await split.click();
+    await expect(body(panel, 'channel', 'color')).toBeVisible();
+    await expect(body(panel, 'attribute', '@node.color')).toBeVisible();
+    await expect(panel.locator('.helios-channel-editor__source')).toHaveJSProperty('value', 'separate');
+    await split.click();
+    await body(panel, 'channel', 'colorTo').click();
+    await panel.locator('.helios-channel-editor__source-controls .helios-channel-editor__button').click();
+    await expect.poll(getColor).toMatchObject({ value: { source: { nodeAttribute: 'Score' }, target: { type: 'constant' } } });
+    await expect(body(panel, 'attribute', '@node.color')).toHaveCount(0);
+    await port(panel, 'attribute', '@node.Score').click();
+    await port(panel, 'channel', 'widthTo').click();
+    await expect.poll(() => page.evaluate(() => window.__ui.helios.behavior.mappers.getChannelConfig('edge', 'width')?.value?.target?.nodeAttribute)).toBe('Score');
+    await page.evaluate(() => window.__shell.open('mapping', { tab: 'nodes' }));
+    await expect(panel.locator('.helios-mapping-board__split')).toBeHidden();
+    await page.evaluate(() => window.__shell.open('mapping', { tab: 'edges' }));
+    await expect(body(panel, 'channel', 'widthTo')).toBeVisible();
+    await expect.poll(() => shown(page)).toMatchObject({ board: 'widthTo', editor: 'widthTo' });
+    watch.assertClean();
+  });
+
   test('views-mapping-01: connecting an attribute on the board changes the engine and the canvas, and the editor shows the channel; nothing is drawn again', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openMapping(page);

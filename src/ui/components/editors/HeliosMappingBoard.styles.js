@@ -29,6 +29,7 @@ export const mappingBoardStyles = css`
     flex: 1 1 0;
     min-inline-size: 0;
   }
+  .helios-mapping-board__split:where([hidden]),
   .helios-mapping-board__visibility:where([hidden]) {
     display: none;
   }

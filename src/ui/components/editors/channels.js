@@ -127,7 +127,37 @@ export function listChannels(scope) {
  * @returns {ChannelDescription | null} `null` when the scope has no such channel.
  */
 export function channelInfo(scope, channel) {
-  return listChannels(scope).find((entry) => entry.id === channel) ?? null;
+  return listChannels(scope).find((entry) => entry.id === channel)
+    ?? (scope === 'edge' ? EDGE_ENDS.find((entry) => entry.id === channel) : null) ?? null;
+}
+
+const EDGE_ENDS = /* @__PURE__ */ deepFreeze(CHANNELS.edge.flatMap((entry) => {
+  if (entry.id === 'decoration') return [entry];
+  return ['From', 'To'].map((suffix) => {
+    const id = entry.id + suffix;
+    const labelKey = `channel.edge.${id}`;
+    return { ...entry, id, labelKey, label: STRINGS_EN[labelKey] };
+  });
+}));
+
+export function boardChannels(scope, split) {
+  return scope === 'edge' && split ? EDGE_ENDS : listChannels(scope);
+}
+
+export function edgeEnd(channel) {
+  const match = /^(color|width|opacity)(From|To)$/.exec(channel);
+  return match ? { base: match[1], end: match[2] === 'From' ? 'source' : 'target' } : { base: channel, end: null };
+}
+
+// Read the same child in the editor, on the board and when preserving the opposite end.
+export function readChannel(mappers, scope, channel) {
+  const { base, end } = edgeEnd(channel);
+  const config = mappers?.getChannelConfig?.(scope, base) ?? null;
+  if (config?.type === 'edgeEndpoints') return config.value.both ?? config.value[end] ?? config;
+  if (end && config?.type === 'constant' && config.value?.[end] != null) {
+    return { type: 'constant', value: config.value[end] };
+  }
+  return config;
 }
 
 /**

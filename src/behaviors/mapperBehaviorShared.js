@@ -85,6 +85,7 @@ export function isSerializableChannelConfig(config) {
   const type = config.type ?? config.mode ?? null;
   if (typeof config.scale === 'function') return false;
   if (typeof config.transform === 'function' && !config.transformType) return false;
+  if (type === 'edgeEndpoints') return Object.values(config.value).every(isSerializableChannelConfig);
   if (type === 'layout') return true;
   if (type === 'constant') return true;
   if (type === 'passthrough') return true;
@@ -116,7 +117,9 @@ export function serializeChannelConfig(config) {
     nodeAttribute: cloneSerializable(cloned.nodeAttribute),
     domain: cloneSerializable(cloned.domain),
     range: cloneSerializable(cloned.range),
-    value: cloneSerializable(cloned.value),
+    value: cloned.type === 'edgeEndpoints'
+      ? Object.fromEntries(Object.entries(cloned.value).map(([end, part]) => [end, serializeChannelConfig(part)]))
+      : cloneSerializable(cloned.value),
     defaultValue: cloneSerializable(cloned.defaultValue),
     meta: cloneSerializable(cloned.meta),
     __ui: cloneSerializable(cloned.__ui),
@@ -158,7 +161,9 @@ export function restoreChannelConfig(snapshot) {
     nodeAttribute: cloneSerializable(snapshot.nodeAttribute),
     domain: cloneSerializable(snapshot.domain),
     range: cloneSerializable(snapshot.range),
-    value: cloneSerializable(snapshot.value),
+    value: snapshot.type === 'edgeEndpoints'
+      ? Object.fromEntries(Object.entries(snapshot.value).map(([end, part]) => [end, restoreChannelConfig(part)]))
+      : cloneSerializable(snapshot.value),
     defaultValue: cloneSerializable(snapshot.defaultValue),
     meta: cloneSerializable(snapshot.meta),
     __ui: cloneSerializable(snapshot.__ui),

@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Edges lists compatible node attributes alongside edge attributes. Use Separate edge ends beside the eye to edit color, width and opacity independently at the start and end. The compact view keeps both mappings.
+
 - Side docks keep stacked panels in place as tabs shrink. Opening a palette keeps its trigger aligned below the label.
 - Analyze runs a metric directly from its row without changing the open editor. Compact results keep the chart visible and put statistics and timing under the metric name.
 - Histogram bars are shorter and more subdued. Bar height shows density per original data unit, with logarithmic bins available on positive ranges.

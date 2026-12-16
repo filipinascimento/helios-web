@@ -551,8 +551,8 @@ export class VisualAttributes {
     }
     const edgeCount = this.network?.edgeCount ?? 0;
     const cfg = visualConfig.edge;
-    // Only evaluate channels which write an edge-owned result. In a mixed
-    // mapper this also excludes node inputs from the per-edge JS traversal.
+    // Shared direct node sources stay on the GPU. Only explicitly paired
+    // or transformed mappings need to gather node inputs on this pass.
     const channels = new Map([...mapper.channels].filter(([name]) => name === 'decoration'
       ? cfg.decoration?.writesState
       : cfg[name]?.mode === 'buffer' && cfg[name]?.source === 'edge'));
@@ -560,6 +560,8 @@ export class VisualAttributes {
     const edgeChannels = [...channels.keys()];
     const attributes = this.collectAttributeNames(mapper, 'edge', channels);
     const preparedEdgeBuffers = this.prepareEdgeAttributeLookups(attributes.edge, { allowMissing: true });
+    const preparedNodes = this.prepareNodeAttributeLookups(attributes.node, { allowMissing: true });
+    const uniforms = [...attributes.node].filter((name) => visualConfig.node?.[name]?.mode === 'uniform');
     const preparedEdgeVisualBuffers = this.prepareEdgeAttributeLookups([
       ...((visualConfig?.edge?.decoration?.writesState || releaseDecorationBits) ? [EDGE_STATE_ATTRIBUTE] : []),
       ...edgeChannels.map(name => EDGE_CHANNEL_TO_ATTRIBUTE[name]).filter(Boolean),
@@ -578,6 +580,13 @@ export class VisualAttributes {
     this.withMapperBufferAccess(() => {
       const edgeIndices = rows ?? this.network?.edgeIndices;
       const edgeBuffers = this.resolveEdgeAttributeBuffers(preparedEdgeBuffers);
+      const endpoints = attributes.node.size ? this.network.edgesView : null;
+      const nodeBuffers = this.resolveNodeAttributeBuffers(preparedNodes);
+      const nodeAt = (index) => {
+        const values = this.buildAttributeObject(nodeBuffers, index);
+        for (const name of uniforms) values[name] = visualConfig.node[name].value;
+        return { index, attributes: values };
+      };
       const visuals = {
         color: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_COLOR_ATTRIBUTE),
         opacity: this.getPreparedEdgeAttributeView(preparedEdgeVisualBuffers, EDGE_OPACITY_ATTRIBUTE),
@@ -592,7 +601,9 @@ export class VisualAttributes {
         const edgeId = edgeIndices[i];
         const edgeInputs = this.buildEdgeAttributeObject(edgeBuffers, edgeId);
         const mapped = mapper.mapItem(
-          { attributes: edgeInputs, source: { attributes: {} }, target: { attributes: {} } },
+          endpoints
+            ? { attributes: edgeInputs, source: nodeAt(endpoints[edgeId * 2]), target: nodeAt(endpoints[edgeId * 2 + 1]) }
+            : { attributes: edgeInputs, source: { attributes: {} }, target: { attributes: {} } },
           { index: edgeId }, channels,
         );
         this.writeEdgeVisuals(edgeId, mapped, visuals);
@@ -1122,6 +1133,13 @@ export class VisualAttributes {
       }
     };
     for (const config of channels.values()) {
+      if (config.type === 'edgeEndpoints') {
+        for (const part of Object.values(config.value)) {
+          if (part.nodeAttribute) node.add(part.nodeAttribute);
+          else add(part.attributes);
+        }
+        continue;
+      }
       add(config.attributes ?? config.from);
       if (config.rules) {
         for (const rule of config.rules) {

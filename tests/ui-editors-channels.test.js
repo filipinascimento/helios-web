@@ -640,8 +640,9 @@ test('listSources lists the sources in the mockup’s order', async () => {
     assert.deepEqual(ids('node', 'position'), ['layout', 'fixed', 'attribute:place', 'attribute:rgb', 'visual:position']);
     assert.deepEqual(ids('edge', 'decoration'), ['fixed', 'attribute:weight', 'attribute:kind', 'attribute:code', 'state-flags']);
     assert.deepEqual(ids('edge', 'color'), ['fixed', 'index', 'attribute:weight', 'attribute:kind', 'attribute:tint', 'attribute:ends', 'attribute:code',
-      'node:rgba', 'node:color', 'node:outlineColor']);
-    assert.deepEqual(ids('edge', 'width'), ['fixed', 'index', 'attribute:weight', 'attribute:kind', 'attribute:pair', 'attribute:code', 'node:score', 'node:size', 'node:outline']);
+      'node:score', 'node:rank', 'node:flag', 'node:group', 'node:name', 'node:rgba', 'node:color', 'node:size', 'node:outline', 'node:outlineColor']);
+    assert.deepEqual(ids('edge', 'width'), ['fixed', 'index', 'attribute:weight', 'attribute:kind', 'attribute:pair', 'attribute:code',
+      'node:score', 'node:rank', 'node:flag', 'node:group', 'node:name', 'node:size', 'node:outline']);
     assert.deepEqual(ids('label', 'outlineColor'), ['label-settings', 'fixed', 'index', 'attribute:score', 'attribute:rank', 'attribute:flag', 'attribute:group',
       'attribute:name', 'attribute:place', 'attribute:rgba', 'attribute:rgb', 'node-color', 'contrast']);
     assert.deepEqual(ids('label', 'style'), ['label-settings', 'fixed', 'attribute:group', 'attribute:name']);
@@ -709,5 +710,42 @@ test('edit-model-05: the model imports nothing from the DOM and nothing outside 
       assert.match(specifier, /^(\.\/(channels|channelSources)\.js|\.\.\/\.\.\/core\/strings\.en\.js|\.\.\/data\/(attributes|elementIds)\.js)$/, `${file} imports ${specifier}`);
     }
     assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\//g, ''), /\b(document|window|HTMLElement|customElements)\b/, file);
+  }
+});
+
+test('edge ends mix node scales, raw inputs and paired edge attributes across a workspace round trip', async () => {
+  const h = await engine();
+  const restored = await engine();
+  try {
+    const set = (channel, draft) => assert.equal(applyDraft(h, { scope: 'edge', channel, ...draft }).applied, true);
+    set('width', { source: 'attribute:pair', method: 'passthrough' });
+    set('widthFrom', await connectDraft(h, 'edge', 'widthFrom', 'node:score'));
+    set('colorFrom', { source: 'node:group', method: 'categories', categories: {
+      entries: [{ category: categoryId(h, 'node', 'group', 'a'), value: '#ff0000' }], other: '#00ff00',
+    } });
+    set('colorTo', await connectDraft(h, 'edge', 'colorTo', 'node:rgba'));
+    set('opacity', { source: 'node:rank', method: 'scale', scale: scaleOf([0, 5], [0, 1]) });
+    const check = (instance) => {
+      instance.apply();
+      near(readEdge(instance, VISUAL_ATTRIBUTE_NAMES.EDGE_WIDTH_ATTRIBUTE, 2)[2], [0.4, 12], 'mixed width');
+      near(readEdge(instance, VISUAL_ATTRIBUTE_NAMES.EDGE_COLOR_ATTRIBUTE, 8)[0], [1, 0, 0, 1, 0.2, 0, 0.8, 1], 'color from and to');
+      near(readEdge(instance, VISUAL_ATTRIBUTE_NAMES.EDGE_OPACITY_ATTRIBUTE, 2)[2], [0.6, 0.4], 'node scale');
+    };
+    check(h);
+    const shared = draftFromConfig(h, 'edge', 'opacity', h.behavior.mappers.getChannelConfig('edge', 'opacity'));
+    assert.equal(shared.source, 'node:rank');
+    assert.deepEqual(shared.scale.domain, [0, 5]);
+    assert.equal(configFromDraft(h, shared).config.value.both.nodeAttribute, 'rank');
+    restored.behavior.mappers.restore(JSON.parse(JSON.stringify(h.behavior.mappers.serialize())));
+    check(restored);
+    set('widthTo', await connectDraft(h, 'edge', 'widthTo', 'node:$index'));
+    h.apply();
+    near(readEdge(h, VISUAL_ATTRIBUTE_NAMES.EDGE_WIDTH_ATTRIBUTE, 2)[4], [0.8, 6], 'node index uses the target id');
+    set('colorFrom', disconnectDraft('edge', 'colorFrom'));
+    h.apply();
+    near(readEdge(h, VISUAL_ATTRIBUTE_NAMES.EDGE_COLOR_ATTRIBUTE, 8)[1], [0.4, 0.4, 0.9, 0.5, 0.4, 0, 0.6, 1], 'disconnect preserves target');
+  } finally {
+    h.network.dispose();
+    restored.network.dispose();
   }
 });

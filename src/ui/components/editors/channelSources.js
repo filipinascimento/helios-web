@@ -12,7 +12,8 @@
  * | `attribute:<name>` | an attribute of the scope (node attributes for labels) | by method |
  * | `index` | the element's index | an attribute named `$index` |
  * | `visual:<name>` | a visual of the node (`color`, `size`, `outline`, `outlineColor`, `position`) | the alias as attribute |
- * | `node:<name>` | a Float node attribute read at the ends of an edge | `type: 'nodeAttribute'` |
+ * | `node:<name>` | a node attribute read at the ends of an edge | `nodeAttribute` or a child of `edgeEndpoints` |
+ * | `separate` | two independent ends in the compact view | `edgeEndpoints` |
  * | `layout` | the layout (node position) | no position mapper; the layout runs |
  * | `state-flags` | the dash and arrow bits of the edge state (edge decoration) | `type: 'passthrough'` of `EDGE_STATE_ATTRIBUTE` |
  * | `label-settings` | the label settings (label channels) | `type: 'constant'`, `value: null` |
@@ -42,7 +43,7 @@ export const MAPPING_METHODS = Object.freeze(/* @__PURE__ */ [
 ].map(Object.freeze));
 
 /** The engine types that are not an attribute method: the types of the special sources. */
-const SPECIAL_SOURCES = Object.freeze(['fixed', 'index', 'layout', 'state-flags', 'label-settings', 'node-color', 'contrast', 'custom']);
+const SPECIAL_SOURCES = Object.freeze(['fixed', 'index', 'layout', 'state-flags', 'label-settings', 'node-color', 'contrast', 'custom', 'separate']);
 
 /** The description of the index source: an Integer of dimension 1. */
 const INDEX_SOURCE = Object.freeze({ name: '$index', type: 'Integer', dimension: 1, index: true });
@@ -108,7 +109,19 @@ export function channelMethods(scope, channel, attribute) {
  * @returns {string} The source id for a channel draft.
  */
 export function boardSourceId(name) {
+  if (name.startsWith('@node.')) return `node:${name.slice(6)}`;
   return name === '$index' ? 'index' : `attribute:${name}`;
+}
+
+export function nodeMethods(channel, attribute) {
+  const info = channelInfo('edge', channel);
+  if (!info || !attribute || channel === 'decoration') return [];
+  if (attribute.type === 'Float') {
+    if (info.kind === 'color' && attribute.dimension === 4) return ['passthrough'];
+    if (info.kind === 'number' && attribute.dimension === 1) return ['passthrough', 'scale'];
+  }
+  if (attribute.dimension !== 1) return [];
+  return channelMethods('edge', channel, attribute).filter((id) => id !== 'passthrough');
 }
 
 /**
@@ -138,7 +151,7 @@ export function sourceAttribute(network, scope, source) {
   const { kind, name } = parseSource(source);
   if (kind === 'index') return INDEX_SOURCE;
   if (kind === 'visual') return NODE_VISUAL_SOURCES[name] ? { name, ...NODE_VISUAL_SOURCES[name] } : null;
-  if (kind === 'node') return describe(network, 'node', name);
+  if (kind === 'node') return name === '$index' ? INDEX_SOURCE : describe(network, 'node', name);
   if (kind === 'attribute') return describe(network, scope === 'label' ? 'node' : scope, name);
   return null;
 }
@@ -170,7 +183,7 @@ export function sourceAttributeName(source) {
  * (style-views.js lines 224 to 245): "Layout" for position, "Label settings"
  * for labels, then "Fixed value", the index and the attributes (with the
  * node visuals, for node channels) that have a method, "Edge state flags",
- * "Node color" and "Contrast with text", and last the Float node attributes
+ * "Node color" and "Contrast with text", and last the node attributes
  * an edge channel can read at its ends.
  *
  * @public
@@ -205,17 +218,18 @@ export function listSources(helios, scope, channel, { internal = false } = {}) {
   if (scope === 'label' && info.kind === 'color') special('node-color');
   if (scope === 'label' && channel === 'outlineColor') special('contrast');
   if (scope === 'edge' && channel !== 'decoration') {
-    const nodeNames = [...new Set([...listAttributes(network, 'node').map((entry) => entry.name), ...Object.keys(NODE_VISUAL_SOURCES)])];
-    const wanted = info.kind === 'color' ? 4 : 1;
+    const nodeNames = [...new Set([...listAttributes(network, 'node', { internal }).map((entry) => entry.name), ...Object.keys(NODE_VISUAL_SOURCES)])];
+    if (internal) nodeNames.unshift('$index');
     for (const name of nodeNames) {
       const attribute = sourceAttribute(network, scope, `node:${name}`);
-      if (attribute?.type !== 'Float' || attribute.dimension !== wanted) continue;
+      const methods = nodeMethods(channel, attribute);
+      if (!methods.length) continue;
       out.push({
         id: `node:${name}`,
-        label: STRINGS_EN['channel.source.node'].replace('{name}', name),
+        label: STRINGS_EN['channel.source.node'].replace('{name}', name === '$index' ? STRINGS_EN['channel.source.index'] : name),
         labelKey: 'channel.source.node',
         group: 'node',
-        methods: ['passthrough'],
+        methods,
       });
     }
   }
@@ -237,7 +251,9 @@ export function sourceOf(config, scope = 'node', channel = '') {
     if (scope === 'label') return 'label-settings';
     return kind === 'position' ? 'layout' : 'fixed';
   }
+  if (config.type === 'edgeEndpoints') return config.value.both ? sourceOf(config.value.both, scope, channel) : 'separate';
   if (!isEditableConfig(config)) return 'custom';
+  if (scope === 'edge' && config.nodeAttribute) return `node:${nodeAttributeOf(config)}`;
   const type = config.type ?? config.mode;
   if (type === 'layout') return 'layout';
   if (type === 'constant') {
@@ -245,7 +261,7 @@ export function sourceOf(config, scope = 'node', channel = '') {
     if (scope === 'label' && channel === 'outlineColor' && config.value === LABEL_AUTO_CONTRAST) return 'contrast';
     return 'fixed';
   }
-  if (type === 'nodeAttribute' || type === 'nodeToEdge') return `node:${nodeAttributeOf(config)}`;
+  if (type === 'nodeAttribute' || type === 'nodeToEdge') return `node:${nodeAttributeOf(config) || (kind === 'color' ? 'color' : 'size')}`;
   const name = singleAttribute(config);
   if (type === 'passthrough' && channel === 'decoration' && (name == null || name === EDGE_STATE_ATTRIBUTE)) return 'state-flags';
   if (name === '$index') return 'index';

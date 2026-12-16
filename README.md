@@ -110,6 +110,11 @@ The [mapping board and channel editor](docs/ui/spec/10_editors.md#4-heliosmappin
 share that choice for each scope. For a standalone editor, set
 `editor.internal = true` to include underscore-prefixed sources.
 
+In **Mapping & style → Edges**, fields marked **Node ·** read values from the
+nodes at the ends of each edge. Click **Separate edge ends** beside the eye
+to map color, width and opacity independently. Folding the controls keeps
+both assignments. Choosing a new shared source replaces the pair.
+
 In **Network data → Attributes**, select a row to read its description or
 write one while **Editable network** is on. Select it again or click elsewhere to clear the selection.
 Descriptions are optional and saved in the network. Standalone
