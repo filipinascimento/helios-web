@@ -3142,9 +3142,6 @@ declare namespace __core_strings_en {
         'generator.blocks': "Groups";
         'generator.within': "Within groups";
         'generator.between': "Between groups";
-        'generator.configuration': "Configuration model";
-        'generator.degree': "Degree";
-        'generator.odd': "Use an even node count or an even degree.";
         'generator.randomize': "Randomize seed";
         'generator.preview': "{model} preview";
         'generator.sample': "{shown} of {total} nodes";
@@ -3163,7 +3160,6 @@ declare namespace __core_strings_en {
         'generator.help.blocks': "Split nodes into this many nearly equal groups.";
         'generator.help.within': "Link probability for two nodes in the same group.";
         'generator.help.between': "Link probability for nodes in different groups.";
-        'generator.help.degree': "Edge ends per node. Loops and parallel edges are allowed.";
         'tables.heading': "Import tables";
         'tables.nodes': "Nodes";
         'tables.edges': "Edges";

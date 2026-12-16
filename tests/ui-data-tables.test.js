@@ -171,7 +171,7 @@ test('the built-in models: registered once, with the defaults of the spec', () =
   const registry = new UIRegistry();
   registerBuiltinGenerators(registry);
   registerBuiltinGenerators(registry);
-  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman', '2D lattice', 'Stochastic block', 'Configuration model']);
+  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman', '2D lattice', 'Stochastic block']);
   for (const entry of BUILTIN_GENERATORS) {
     const params = Object.fromEntries(entry.parameters.map((param) => [param.key, param.initial]));
     if (entry.id !== 'lattice') {

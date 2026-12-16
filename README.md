@@ -158,7 +158,7 @@ interface API is kept as a deprecated layer until 1.0.
 
 Workspace → Import accepts separate node and edge tables by drop or file picker.
 The exported `TABLE_FILE_ACCEPT` includes CSV, TSV, text, Parquet and Feather V2
-(Arrow IPC). Generate previews seven built-in models with a sample of up to 500 nodes.
+(Arrow IPC). Generate previews six built-in models with a sample of up to 500 nodes.
 
 Deploy all five ES files together.
 `dist/helios-web.es.js`, `dist/helios-web-ui.es.js` (the entry

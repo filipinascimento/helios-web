@@ -52,8 +52,8 @@ function model(id, label, labelKey, generator, parameters, options = networkOpti
     label,
     labelKey,
     parameters,
-    async generate(values, context) {
-      const network = await generateNetwork(generator, options(values, context));
+    async generate(values) {
+      const network = await generateNetwork(generator, options(values));
       return placeOnSpiral(network);
     },
   });
@@ -85,12 +85,6 @@ export const BUILTIN_GENERATORS = Object.freeze([
     NODES, number('blocks', 'Groups', 3, 2, 6), number('within', 'Within groups', 0.18, 0, 1, 0.01),
     number('between', 'Between groups', 0.01, 0, 1, 0.001), SEED,
   ], blockOptions),
-  model('configuration', 'Configuration model', 'generator.configuration', 'ConfigurationModel', [
-    NODES, number('degree', 'Degree', 4, 1, 20), SEED,
-  ], ({ nodes, degree, seed }, { t }) => {
-    if (nodes * degree % 2) throw new Error(t('generator.odd'));
-    return { degrees: new Uint32Array(nodes).fill(degree), allowSelfLoops: true, allowMultiEdges: true, seed };
-  }),
 ]);
 
 /**

@@ -11,7 +11,7 @@ function sample(seed, a, b) {
 
 /** Normalized node positions and a bounded sample of the model's links. */
 export function modelPreview(id, params) {
-  const { seed, rows, columns, blocks, degree } = params;
+  const { seed, rows, columns, blocks } = params;
   const total = id === 'lattice' ? rows * columns : params.nodes;
   let count = Math.min(total, PREVIEW_LIMIT);
   const nodes = [];
@@ -36,23 +36,15 @@ export function modelPreview(id, params) {
       if (i + w < count) link(i, i + w);
       else if (params.periodic) link(i, i % w);
     }
-  } else if (id === 'small-world' || id === 'configuration') {
+  } else if (id === 'small-world') {
     for (let i = 0; i < count; i += 1) {
       const a = angle * i / count;
       point(0.5 + 0.49 * Math.cos(a), 0.5 + 0.49 * Math.sin(a));
     }
-    if (id === 'small-world') {
-      for (let i = 0; i < count; i += 1) {
-        for (let j = 1; j <= params.neighborLevel; j += 1) {
-          const step = random(i, j) < params.rewiringProbability ? 1 + Math.floor(random(i, j + 10) * (count - 1)) : j;
-          link(i, (i + step) % count);
-        }
-      }
-    } else {
-      // Match stubs in reproducible pairs, one matching per unit of degree.
-      for (let j = 0; j < degree; j += 1) {
-        const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => random(a, j) - random(b, j));
-        for (let i = 1; i < count; i += 2) link(order[i - 1], order[i]);
+    for (let i = 0; i < count; i += 1) {
+      for (let j = 1; j <= params.neighborLevel; j += 1) {
+        const step = random(i, j) < params.rewiringProbability ? 1 + Math.floor(random(i, j + 10) * (count - 1)) : j;
+        link(i, (i + step) % count);
       }
     }
   } else if (id === 'preferential-attachment') {
@@ -110,7 +102,7 @@ export function drawModel(canvas, { nodes, edges }, id) {
   const ctx = canvas.getContext('2d');
   ctx.scale(ratio, ratio);
   const style = view.getComputedStyle(canvas);
-  const w = Math.min(width - 24, (height - 20) * (id === 'small-world' || id === 'configuration' ? 1.3 : 2));
+  const w = Math.min(width - 24, (height - 20) * (id === 'small-world' ? 1.3 : 2));
   const x = (p) => width / 2 + (p.x - 0.5) * w;
   const y = (p) => 10 + p.y * (height - 20);
   ctx.strokeStyle = style.getPropertyValue('--helios-ui-muted');

@@ -530,15 +530,15 @@ A text field named "New workspace name" holding "Untitled workspace", selected; 
 
 | Row | Control | Default | Rule |
 | --- | --- | --- | --- |
-| Model | select | Small world | Small world, Preferential attachment, Random geometric, Waxman, 2D lattice, Stochastic block, Configuration model |
+| Model | select | Small world | Small world, Preferential attachment, Random geometric, Waxman, 2D lattice, Stochastic block |
 | Nodes | slider and number | 120 | 6 to 10,000, except on the lattice |
 | Parameters | sliders and numbers | per model | Hover the question marks for a brief description. |
 | Seed | number and dice | 1 | Randomize or enter a repeatable seed. Omitted on the deterministic lattice. |
 | Action | button | | "Generate network" into an empty workspace, else "Create workspace" |
 
-Small world starts with two neighbors per side and rewiring probability 0.1. Preferential attachment adds two edges per new node. Random geometric uses radius 0.12. Waxman starts with alpha 0.4 and beta 0.2. The 10 by 12 lattice can wrap opposite sides. Stochastic block divides nodes evenly across groups with separate within-group and between-group probabilities. The configuration model uses a uniform degree, permits loops and parallel edges, and requires an even degree sum.
+Small world starts with two neighbors per side and rewiring probability 0.1. Preferential attachment adds two edges per new node. Random geometric uses radius 0.12. Waxman starts with alpha 0.4 and beta 0.2. The 10 by 12 lattice can wrap opposite sides. Stochastic block divides nodes evenly across groups with separate within-group and between-group probabilities.
 
-The illustration draws at most 500 nodes, with a count when sampled. A given seed keeps node positions stable during probability changes. Submitting calls the network library's full generator. The result gets start positions on a spiral (node `i` at angle `i × 2.39996323` and radius `22 × √i`), is given to `addNetwork(modelName, network)`, and an error is shown in the dialog, which stays open. The list of models is a registry collection `generators` (`{ id, label, parameters, generate(values) }`, with the parameter shape of an analysis method), so a host adds its own. **New:** the collection.
+The preview appears beside the parameters when the dialog has at least 620 pixels of content width. On smaller screens it sits above the parameters. The illustration draws at most 500 nodes, with a count when sampled. A given seed keeps node positions stable during probability changes. Submitting calls the network library's full generator. The result gets start positions on a spiral (node `i` at angle `i × 2.39996323` and radius `22 × √i`), is given to `addNetwork(modelName, network)`, and an error is shown in the dialog, which stays open. The list of models is a registry collection `generators` (`{ id, label, parameters, generate(values) }`, with the parameter shape of an analysis method), so a host adds its own. **New:** the collection.
 
 ### Import tables
 
@@ -565,7 +565,7 @@ The chooser accepts the portable formats of section 9. It calls `importFile(file
 | # | Check | How to verify |
 | --- | --- | --- |
 | shell-create-01 | "Create workspace" gives an empty document with the typed name, the overview open and the welcome on the canvas. | Browser test |
-| shell-create-02 | Each of the seven models generates a network with the asked node count; 5 nodes shows the range message and keeps the dialog open. | Browser test |
+| shell-create-02 | Each of the six models generates a network with the asked node count; 5 nodes shows the range message and keeps the dialog open. | Browser test |
 | shell-create-03 | The sample tables import as 4 nodes and 4 edges with a Float "Score" and "Weight" and a String "Name". | Unit test of the parser and the builder |
 | shell-create-04 | Each parsing and validation message appears for its fixture. | Unit tests, one fixture per message |
 | shell-create-05 | A quoted field containing a comma, a doubled quote and a line break is read as one value. | Unit test |

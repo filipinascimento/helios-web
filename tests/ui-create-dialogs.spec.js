@@ -114,6 +114,34 @@ test.describe('the dialogs that create a network', () => {
     expect(await read(page)).toMatchObject({ nodes: 2, edges: 1 });
   });
 
+  test('preview sits beside the controls when they fit and above them on narrow screens', async ({ page }) => {
+    const watch = watchPage(page);
+    await start(page);
+    await open(page, 'openGenerateDialog');
+    const dialog = page.getByRole('dialog', { name: 'Generate network' });
+    const select = dialog.getByRole('combobox', { name: 'Model' });
+    await expect(select.locator('option')).toHaveCount(6);
+    await expect(select.getByRole('option', { name: 'Configuration model' })).toHaveCount(0);
+    await select.selectOption({ label: 'Stochastic block' });
+    const canvas = dialog.locator('canvas');
+    const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
+    for (const width of [1100, 390, 740]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => canvas.evaluate((el) => el.width === Math.round(el.clientWidth * devicePixelRatio))).toBe(true);
+      const graph = await canvas.boundingBox();
+      const field = await nodes.boundingBox();
+      if (width === 390) {
+        expect(graph.y + graph.height).toBeLessThan(field.y);
+      } else {
+        expect(graph.x).toBeGreaterThan(field.x + field.width);
+        expect(graph.y).toBeLessThan(field.y);
+        expect(graph.y + graph.height).toBeGreaterThan(field.y + field.height);
+      }
+      await expect(nodes).toHaveValue('120');
+    }
+    watch.assertClean();
+  });
+
   test('model preview reacts to sliders and seed and indicates sampling', async ({ page }) => {
     const watch = watchPage(page);
     await start(page);

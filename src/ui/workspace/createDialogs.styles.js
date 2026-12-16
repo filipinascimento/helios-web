@@ -11,6 +11,10 @@ export const createDialogStyles = css`
     --helios-ui-surface-bg: var(--helios-ui-bg-solid);
     --helios-ui-dialog-width: min(480px, 94vw);
   }
+  .helios-dialog__box:where(:has(.helios-create-dialog__model:not([hidden]))) {
+    --helios-ui-dialog-width: min(780px, 94vw);
+    container: helios-generator / inline-size;
+  }
   .helios-create-dialog__files {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -54,7 +58,24 @@ export const createDialogStyles = css`
     border-radius: var(--helios-ui-radius);
     border: 1px solid var(--helios-ui-border);
   }
+  @container helios-generator (min-width: 620px) {
+    .helios-create-dialog:where(:has(> .helios-create-dialog__model)) {
+      grid-template-columns: minmax(360px, 1.3fr) minmax(0, 1fr);
+      column-gap: 18px;
+    }
+    .helios-create-dialog__model {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      block-size: auto;
+      min-block-size: 175px;
+    }
+    .helios-create-dialog__error {
+      grid-column: 1 / -1;
+    }
+  }
   .helios-create-dialog__graph {
+    position: absolute;
+    inset: 0;
     display: block;
     inline-size: 100%;
     block-size: 100%;
