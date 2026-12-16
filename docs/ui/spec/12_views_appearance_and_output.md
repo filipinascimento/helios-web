@@ -237,6 +237,7 @@ Rules:
 4. **Changing the algorithm** redraws the tab's groups for the new descriptor, keeping the Algorithm select focused. The rows show what the new descriptor's bindings return; the view keeps no parameter values of its own.
 5. The view follows `layout:changed`, `layout:start` and `layout:stop`, so a layout started from the canvas toolbar or from code shows as running here.
 6. A layout registered by a host with the engine appears in the Algorithm select with its descriptor's rows. The view has no list of its own.
+7. Layout sliders apply each input immediately during a drag. The state and layout parameter follow the thumb before the pointer is released.
 
 Group ids: `position`, `forces`, `temperature`, `solver`, `components`, `interaction`. Override points: `renderLayoutTab`, `renderPositionGroup`, `renderBinding(ui, binding)`, `groupOfBinding(binding)`.
 

@@ -269,7 +269,8 @@ function bindingStateEntryUi(binding) {
     sliderMax: binding?.sliderMax ?? null,
     scale: binding?.scale ?? null,
     options: binding?.options ?? null,
-    debounceMs: 220,
+    // Apply each drag input immediately. Omitting this uses the control's frame throttle.
+    debounceMs: 0,
   };
 }
 
@@ -496,7 +497,7 @@ export class LayoutBehavior extends Behavior {
         ui: {
           label: 'Parameters',
           controller: 'object',
-          debounceMs: 220,
+          debounceMs: 0,
         },
         getter: () => this.parameters(),
         setter: (value) => this.parameters(value, { silent: false }),

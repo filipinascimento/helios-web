@@ -98,6 +98,37 @@ test.describe('layout view', () => {
     watch.assertClean();
   });
 
+  test('a running layout follows each slider input before the pointer is released', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openLayout(page);
+    const key = 'behaviors.layout.parameters.kGravity';
+    for (const type of ['gpu-force', 'worker:force3d']) {
+      await useLayout(page, type);
+      await page.evaluate(() => { window.__ui.helios.behavior.layout.start(); });
+      const row = panel.locator(`helios-setting[key="${key}"]`);
+      const slider = row.locator('.helios-slider');
+      await slider.scrollIntoViewIfNeeded();
+      await row.locator('helios-value-control').evaluate((control) => {
+        const h = window.__ui.helios;
+        window.__drag = [];
+        control.addEventListener('input', ({ detail }) => {
+          window.__drag.push([detail.value, h.states.get(control.key), h.behavior.layout.parameter('kGravity')]);
+        });
+      });
+      const { x, y, width, height } = await slider.boundingBox();
+      await page.mouse.move(x + width * 0.25, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + width * 0.75, y + height / 2, { steps: 6 });
+      const samples = await page.evaluate(() => window.__drag);
+      await page.mouse.up();
+      expect(samples.length).toBeGreaterThan(1);
+      for (const [value, stored, applied] of samples) expect([stored, applied]).toEqual([value, value]);
+      await frames(page);
+      expect(await state(page, key)).toBe(samples.at(-1)[0]);
+    }
+    watch.assertClean();
+  });
+
   test('views-layout-04: changing "Repulsion" changes the parameter of the layout and its state key, which is kept; a parameter changed from code shows in its row, and no row is made again', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openLayout(page);

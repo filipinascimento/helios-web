@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Layout sliders update the simulation on each drag input. Removed the 220 ms delay that made the layout lag behind the controls.
+
 - Histogram options now include Square (x²) for filters, selection rules and mapping domains. Negative values keep their sign so the scale stays ordered.
 
 - Move nodes uses an arrow over the background and an open hand over nodes. Set `interactionCursors.hoverMoveNode` to customize the hand or `interactionCursors: false` to disable graph cursor changes.
