@@ -381,7 +381,9 @@ export class HeliosDataView extends HeliosView {
       if (list.internal !== internal) list.internal = internal;
     }, signal);
     const tools = this.el('div', { class: 'helios-data-view__field-tools' }, scope, this.renderInternalGroup(ui, context));
-    return ui.group({ id: 'attributes', title: '' }, tools, list);
+    const fields = ui.group({ id: 'attributes', title: '' }, tools, list);
+    fields.classList.add('helios-data-view__fields');
+    return fields;
   }
 
   /**

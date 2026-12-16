@@ -30,7 +30,8 @@ export const attributeListStyles = css`
   }
   .helios-attribute-list__heading {
     block-size: var(--helios-ui-table-head-height, 31px);
-    background: var(--helios-ui-table-head-bg, var(--helios-ui-header-bg));
+    --h-tint: var(--helios-ui-table-head-bg, var(--helios-ui-header-bg));
+    background: linear-gradient(var(--h-tint), var(--h-tint)) var(--helios-ui-bg-solid);
     color: var(--helios-ui-muted);
     font-weight: 500;
   }

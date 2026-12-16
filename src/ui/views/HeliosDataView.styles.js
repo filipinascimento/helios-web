@@ -201,23 +201,55 @@ export const dataViewStyles = css`
     display: flex;
     container-type: normal;
   }
-  /* A table tab is the table alone: the body of the panel gives it all its height, and the table scrolls by itself. */
-  .helios-panel__body:where(:has(> .helios-data-view__table)) {
-    block-size: 100%;
+  /* Leave room for the fixed controls, headings and at least one row.
+     Keep the same floor across tabs so switching tabs cannot move the dock. */
+  .helios-dock-row:where(:has([panel-id="data"]:not([data-collapsed]))) {
+    --h-data-row-min: min(222px, calc(100cqb * var(--helios-ui-dock-row-fraction, 0.5)));
+    min-block-size: var(--h-data-row-min);
   }
-  .helios-data-view__table {
+  .helios-dock-row:where(:has([panel-id="data"]:not([data-collapsed]) > [data-tab-layout="inline"])) {
+    --h-data-row-min: min(186px, calc(100cqb * var(--helios-ui-dock-row-fraction, 0.5)));
+  }
+  .helios-dock-row__panel:where(.helios-dock-row:has([panel-id="data"]:not([data-collapsed])) :not([data-collapsed])) {
+    min-block-size: var(--h-data-row-min);
+  }
+  .helios-window:where([data-sized]:has([panel-id="data"]:not([data-collapsed]))) {
+    min-block-size: min(222px, 100%);
+  }
+  /* Each table gets the space between its tools and footer. Keep the
+     panel viewport out of the scroll chain, including on short row docks. */
+  .helios-scroll-area__viewport:where(:has(> .helios-panel__body > :is(.helios-data-view__table, .helios-data-view__fields))) {
+    overflow: clip;
+    scrollbar-gutter: auto;
+  }
+  .helios-panel__body:where(:has(> :is(.helios-data-view__table, .helios-data-view__fields))),
+  .helios-data-view__fields,
+  .helios-setting-group__body:where(.helios-data-view__fields > *) {
+    block-size: 100%;
     min-block-size: 0;
   }
-  /* The table fills a panel that has a height of its own (a window or a row whose height was chosen, a sheet).
-     A panel as tall as its content has none: there the rows take at least what the table's own styles give
-     them in that place (what they need, up to a share of the window), and more when the panel is taller. */
-  .helios-data-table__viewport:where(.helios-data-view__table > *) {
-    min-block-size: min(var(--helios-ui-table-height, 0px), 50dvh, 430px);
-  }
+  /* Reserve room for rows before the first virtual table measurement.
+     A row dock remembers the initial panel height across tab switches. */
   .helios-data-table__viewport:where([data-dock="top"] .helios-data-view__table > *, [data-dock="bottom"] .helios-data-view__table > *) {
-    min-block-size: min(var(--helios-ui-table-height, 0px), 23dvh);
+    block-size: 23dvh;
   }
-  .helios-data-table__viewport:where([data-dock="sheet"] .helios-data-view__table > *) {
-    min-block-size: min(var(--helios-ui-table-height, 0px), 84px);
+  .helios-setting-group__body:where(.helios-data-view__fields > *) {
+    display: flex;
+    flex-direction: column;
+  }
+  .helios-attribute-list:where(.helios-data-view__fields *) {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: var(--helios-ui-table-head-height, 31px);
+  }
+  .helios-attribute-list:where(:is([data-dock="left"], [data-dock="right"]) .helios-data-view__fields *) {
+    max-block-size: min(50dvh, 430px);
+  }
+  .helios-attribute-list__heading:where(.helios-data-view__fields *) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
   }
 `;

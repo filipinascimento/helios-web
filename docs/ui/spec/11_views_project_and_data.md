@@ -270,11 +270,11 @@ Each tab is one [`HeliosDataTable`](09_data_and_charts.md#4-heliosdatatable) wit
 | foot action "Inspect selection" | opens Inspect & select at the Inspector; disabled with no selection | line 73 |
 | search text and "Selected rows" | kept in `data.<scope>.query` and `data.<scope>.selectedOnly` for the session. **New:** the mockup forgets them when the tab changes. | |
 
-In a row dock the table is the whole panel and scrolls by itself; the tab has no columns.
+Only the table viewport scrolls. Search, selection controls and the footer stay visible. A row dock initially reserves `23dvh` for the viewport. When resized, the expanded panel keeps room for a heading and one row within the dock height limit.
 
 ### Tab: Attributes (`fields`)
 
-The table spans the panel in every dock. The eye button beside Scope toggles internal attributes for this tab and stays pressed across tab changes. Its tooltip and accessible name are "Show internal attributes".
+The table spans the panel in every dock. Rows scroll under opaque, sticky headings while the scope controls stay in place. The eye button beside Scope toggles internal attributes for this tab and stays pressed across tab changes. Its tooltip and accessible name are "Show internal attributes".
 
 | Group (id) | Label | Control | State key | Default | Options | Mockup key | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |

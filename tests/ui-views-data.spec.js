@@ -97,6 +97,44 @@ test.describe('data view', () => {
     watch.assertClean();
   });
 
+  test('only the rows scroll in a short dock and opaque headings stay over them', async ({ page }) => {
+    const watch = watchPage(page);
+    const panel = await openData(page, { width: 1400, height: 890, open: { place: 'bottom', pin: true, tab: 'nodes' } });
+    const rows = panel.locator('.helios-data-table__viewport, .helios-attribute-list');
+    await page.evaluate(() => window.__shell.arrangement.resizeRow('bottom', 96));
+    await frames(page);
+    expect(await rows.evaluate((el) => el.clientHeight - el.querySelector('th').offsetHeight)).toBeGreaterThanOrEqual(28);
+    await page.evaluate(() => window.__shell.arrangement.resizeRow('bottom', 240));
+    for (const tab of ['Nodes', 'Edges', 'Attributes']) {
+      await panel.getByRole('tab', { name: tab, exact: true }).click();
+      if (tab === 'Attributes') await panel.getByRole('button', { name: 'Show internal attributes' }).click();
+      await frames(page);
+      await rows.evaluate((el) => { el.scrollTop = 47; });
+      await frames(page);
+      const result = await panel.evaluate((el) => {
+        const outer = el.contentElement.scroller;
+        const table = el.querySelector('.helios-data-table__viewport, .helios-attribute-list');
+        const top = table.getBoundingClientRect().top + table.clientTop;
+        const foot = el.querySelector('.helios-data-table__foot') ?? table;
+        const heads = [...table.querySelectorAll('th')];
+        return {
+          overflow: outer.scrollHeight - outer.clientHeight,
+          hints: el.contentElement.hintedEdges,
+          scroll: table.scrollTop,
+          covered: heads.length > 0 && heads.every((head) => Math.abs(head.getBoundingClientRect().top - top) < 1
+            && getComputedStyle(head).backgroundColor.startsWith('rgb(')),
+          gap: el.getBoundingClientRect().bottom - foot.getBoundingClientRect().bottom,
+        };
+      });
+      expect(result.overflow, tab).toBeLessThanOrEqual(1);
+      expect(result.hints, tab).toEqual([]);
+      expect(result.scroll, tab).toBeGreaterThan(0);
+      expect(result.covered, tab).toBe(true);
+      expect(result.gap, tab).toBeGreaterThanOrEqual(0);
+    }
+    watch.assertClean();
+  });
+
   test('Attributes uses one full-width list and an eye beside Scope in a bottom dock', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openData(page, { width: 1400, open: { place: 'bottom', pin: true, tab: 'fields' } });

@@ -104,7 +104,9 @@ export class HeliosDockRow extends HeliosDockContainer {
     const share = Number.isFinite(fraction) && fraction > 0 ? fraction : DEFAULT_FRACTION;
     // The space the share is taken of: the box the row is laid out in.
     const space = this.parentElement?.getBoundingClientRect().height ?? 0;
-    return [ROW_HEIGHT_MIN, Math.max(ROW_HEIGHT_MIN, Math.floor(space * share))];
+    const most = Math.max(ROW_HEIGHT_MIN, Math.floor(space * share));
+    const least = Math.max(ROW_HEIGHT_MIN, Math.ceil(Number.parseFloat(style.minBlockSize) || 0));
+    return [Math.min(least, most), most];
   }
 
   /** The height the row has in the page now, in pixels. Zero while it is not displayed. @returns {number} */

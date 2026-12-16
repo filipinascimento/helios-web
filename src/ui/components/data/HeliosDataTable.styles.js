@@ -76,8 +76,10 @@ export const dataTableStyles = css`
     block-size: min(var(--helios-ui-table-height, 0px), max(84px, calc(var(--helios-ui-sheet-height, 50dvh) - 208px)));
   }
   .helios-data-table__viewport:where([fill] > *) {
-    flex: 1 1 0;
-    block-size: auto;
+    /* The preferred height above sizes an auto panel. In a sized panel the
+       rows can give up space to keep the tools and footer in view. */
+    flex: 1 1 auto;
+    min-block-size: 0;
     max-block-size: none;
   }
   .helios-data-table__track {
@@ -119,7 +121,9 @@ export const dataTableStyles = css`
     inset-block-start: 0;
     z-index: 1;
     block-size: var(--helios-ui-table-head-height, 31px);
-    background: var(--helios-ui-table-head-bg, var(--helios-ui-header-bg));
+    /* Theme header tints can be translucent. Always paint a solid base behind them. */
+    --h-tint: var(--helios-ui-table-head-bg, var(--helios-ui-header-bg));
+    background: linear-gradient(var(--h-tint), var(--h-tint)) var(--helios-ui-bg-solid);
     color: var(--helios-ui-muted);
     font-weight: 500;
   }

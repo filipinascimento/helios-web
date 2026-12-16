@@ -246,7 +246,7 @@ Cell padding `5px 6px`, a 1 pixel line of `--helios-ui-border` under each row, n
 | phone sheet, `tall` | at most `48dvh` | lines 103 to 105 |
 | phone sheet, dragged | the sheet's height minus 208 pixels, at least 84 | lines 106 to 109 |
 
-The least height is `min(content, 84px)`. The container tells the table which case applies through the layout contexts ([architecture 12](01_architecture.md#12-layout-mode)); the table's own styles hold the numbers.
+The default minimum height is `min(content, 84px)`. With `fill`, these heights are preferred sizes. The viewport grows or shrinks to fit between the controls and footer. Sticky headings paint the theme tint over a solid surface so rows never show through. The container supplies the [layout context](01_architecture.md#12-layout-mode).
 
 ### Keyboard
 
