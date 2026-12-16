@@ -7,15 +7,91 @@ export const createDialogStyles = css`
     gap: var(--helios-ui-gap-row, 6px);
     min-inline-size: 0;
   }
-  .helios-create-dialog__file {
+  .helios-dialog__box:where(:has(.helios-create-dialog__model, .helios-create-dialog__files)) {
+    --helios-ui-surface-bg: var(--helios-ui-bg-solid);
+    --helios-ui-dialog-width: min(480px, 94vw);
+  }
+  .helios-create-dialog__files {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .helios-create-dialog__drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 16px 6px 12px;
+    min-inline-size: 0;
+    border: 1px dashed var(--helios-ui-border-strong);
+    border-radius: var(--helios-ui-radius);
+    background: var(--helios-ui-control-bg);
+    --helios-ui-icon-size: 26px;
+  }
+  .helios-icon:where(.helios-create-dialog__drop > *) {
+    color: var(--helios-ui-accent);
+  }
+  .helios-create-dialog__drop:where([data-drag]) {
+    border-color: var(--helios-ui-accent);
+    background: var(--helios-ui-selected-bg);
+  }
+  .helios-create-dialog__sample {
     display: flex;
     flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    min-inline-size: 0;
+    gap: 6px;
+    color: var(--helios-ui-muted);
+    font-size: var(--helios-ui-font-size-small);
+  }
+  .helios-button:where(.helios-create-dialog__sample > *) {
+    margin-inline-start: auto;
+  }
+  .helios-create-dialog__model {
+    position: relative;
+    block-size: clamp(105px, 40dvh - 150px, 185px);
+    background: var(--helios-ui-control-bg);
+    border-radius: var(--helios-ui-radius);
+    border: 1px solid var(--helios-ui-border);
+  }
+  .helios-create-dialog__graph {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--helios-ui-accent);
+  }
+  .helios-create-dialog__count {
+    position: absolute;
+    inset-inline-end: 4px;
+    inset-block-end: 4px;
+    padding: 2px 6px;
+    background: var(--helios-ui-control-bg);
+    color: var(--helios-ui-muted);
+    border-radius: var(--helios-ui-radius);
+    font-size: var(--helios-ui-font-size-small);
+  }
+  .helios-create-dialog__help::after {
+    content: "?" / "";
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    inline-size: 12px;
+    block-size: 12px;
+    margin-inline-start: 5px;
+    color: var(--helios-ui-muted);
+    font-size: 10px;
+    line-height: 1;
+    cursor: help;
+  }
+  .helios-create-dialog__seed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
   }
   .helios-create-dialog__file-name {
-    flex: 1 1 8em;
+    max-inline-size: 100%;
     min-inline-size: 0;
     color: var(--helios-ui-muted, var(--helios-ui-fg));
     font-size: var(--helios-ui-font-size-small);

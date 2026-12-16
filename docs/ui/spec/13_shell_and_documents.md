@@ -530,19 +530,21 @@ A text field named "New workspace name" holding "Untitled workspace", selected; 
 
 | Row | Control | Default | Rule |
 | --- | --- | --- | --- |
-| Model | select | Small world | Small world, Preferential attachment, Random geometric, Waxman |
-| Nodes | number | 120 | a whole number from 6 to 10,000; otherwise "Use 6 to 10,000 nodes." |
-| the model's parameter | number | Rewiring probability 0.1; Edges per new node 2; Radius 0.12; Alpha 0.4 | the row changes with the model |
-| Seed | number | 1 | |
-| action | button | | "Generate network" into an empty workspace, else "Create workspace" |
+| Model | select | Small world | Small world, Preferential attachment, Random geometric, Waxman, 2D lattice, Stochastic block, Configuration model |
+| Nodes | slider and number | 120 | 6 to 10,000, except on the lattice |
+| Parameters | sliders and numbers | per model | Hover the question marks for a brief description. |
+| Seed | number and dice | 1 | Randomize or enter a repeatable seed. Omitted on the deterministic lattice. |
+| Action | button | | "Generate network" into an empty workspace, else "Create workspace" |
 
-The models call the network library's generators (`generateWattsStrogatz`, `generateBarabasiAlbert`, `generateRandomGeometric`, `generateWaxman`). The result gets start positions on a spiral (node `i` at angle `i × 2.39996323` and radius `22 × √i`), is given to `addNetwork(modelName, network)`, and an error is shown in the dialog, which stays open. The list of models is a registry collection `generators` (`{ id, label, parameters, generate(values) }`, with the parameter shape of an analysis method), so a host adds its own. **New:** the collection.
+Small world starts with two neighbors per side and rewiring probability 0.1. Preferential attachment adds two edges per new node. Random geometric uses radius 0.12. Waxman starts with alpha 0.4 and beta 0.2. The 10 by 12 lattice can wrap opposite sides. Stochastic block divides nodes evenly across groups with separate within-group and between-group probabilities. The configuration model uses a uniform degree, permits loops and parallel edges, and requires an even degree sum.
+
+The illustration draws at most 500 nodes, with a count when sampled. A given seed keeps node positions stable during probability changes. Submitting calls the network library's full generator. The result gets start positions on a spiral (node `i` at angle `i × 2.39996323` and radius `22 × √i`), is given to `addNetwork(modelName, network)`, and an error is shown in the dialog, which stays open. The list of models is a registry collection `generators` (`{ id, label, parameters, generate(values) }`, with the parameter shape of an analysis method), so a host adds its own. **New:** the collection.
 
 ### Import tables
 
 **Mockup:** `tables` and `parse`, `import.js` 101 to 240.
 
-1. Two file fields, "Nodes" and "Edges", accepting `.csv`, `.tsv` and `.txt`, and a button "Use sample tables".
+1. The side-by-side Nodes and Edges zones each accept one file by drop or “Choose file”. Supported extensions are `.csv`, `.tsv`, `.txt`, `.parquet`, `.feather` and `.arrow`. The binary reader loads on demand, reads Parquet or Feather V2 (Arrow IPC), and preserves 64-bit integer IDs as text. “Use sample tables” fills both zones.
 2. **Parsing.** The delimiter is a tab if the first line has one, else a comma. Quoted fields, doubled quotes inside them and line breaks inside them are read. A byte order mark is removed. Errors, shown in the dialog: "Unclosed quoted field."; "Each table needs a header and at least one row."; "Check the column names and number of fields." (an empty or repeated column name, or a row of another length).
 3. With both tables read: the status "{n} nodes · {m} edges"; selects "Node ID" (the nodes' columns), "Source" and "Target" (the edges' columns, defaulting to the first and second) and "Direction" (Undirected, Directed); a preview of the edge table's first three rows; the action button, "Import network" into an empty workspace, else "Import as new workspace" (`studio.js` 782 to 784).
 4. **Validation on import:** "Each node ID must be present and unique."; "Choose different source and target columns."; "Unknown endpoint: {value}".
@@ -563,7 +565,7 @@ The chooser accepts the portable formats of section 9. It calls `importFile(file
 | # | Check | How to verify |
 | --- | --- | --- |
 | shell-create-01 | "Create workspace" gives an empty document with the typed name, the overview open and the welcome on the canvas. | Browser test |
-| shell-create-02 | Each of the four models generates a network with the asked node count; 5 nodes shows the range message and keeps the dialog open. | Browser test |
+| shell-create-02 | Each of the seven models generates a network with the asked node count; 5 nodes shows the range message and keeps the dialog open. | Browser test |
 | shell-create-03 | The sample tables import as 4 nodes and 4 edges with a Float "Score" and "Weight" and a String "Name". | Unit test of the parser and the builder |
 | shell-create-04 | Each parsing and validation message appears for its fixture. | Unit tests, one fixture per message |
 | shell-create-05 | A quoted field containing a comma, a doubled quote and a line break is read as one value. | Unit test |

@@ -1,6 +1,7 @@
 // The dialogs that create a network with a real Helios instance: docs/ui/spec/13_shell_and_documents.md, section 8
 // (checks shell-create-01 and -02; both
 // destinations: a scope with a DocumentController over MemoryCatalog, and a scope without documents).
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { watchPage } from './ui-helpers.js';
 
@@ -67,6 +68,78 @@ const MODELS = Object.freeze([
 ]);
 
 test.describe('the dialogs that create a network', () => {
+  test('drop nodes and choose edges with large integer IDs', async ({ page }) => {
+    const watch = watchPage(page);
+    await start(page);
+    await open(page, 'openImportTablesDialog');
+    const dialog = page.getByRole('dialog', { name: 'Import tables' });
+    const nodes = dialog.getByRole('group', { name: 'Nodes' });
+    const edges = dialog.getByRole('group', { name: 'Edges' });
+    expect((await nodes.boundingBox()).y).toBe((await edges.boundingBox()).y);
+    const bytes = async (name) => [...await readFile(new URL('./fixtures/tables/' + name, import.meta.url))];
+    await nodes.evaluate((el, data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'nodes.parquet'));
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, await bytes('nodes.parquet'));
+    await page.evaluate((data) => {
+      window.__create.queue.push(new File([new Uint8Array(data)], 'edges.feather'));
+    }, await bytes('edgeslz4.feather'));
+    await edges.getByRole('button').click();
+    await expect(dialog.getByText('3 nodes · 2 edges')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Import network' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await read(page)).toMatchObject({ nodes: 3, edges: 2 });
+    watch.assertClean();
+  });
+
+  test('replacing a table clears a stale preview until the next valid drop', async ({ page }) => {
+    await start(page);
+    await open(page, 'openImportTablesDialog');
+    const dialog = page.getByRole('dialog', { name: 'Import tables' });
+    await dialog.getByRole('button', { name: 'Use sample tables' }).click();
+    const drop = (zone, name, csv) => dialog.getByRole('group', { name: zone }).evaluate((el, [fileName, content]) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([content], fileName));
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, [name, csv]);
+    await drop('Nodes', 'wrong.png', 'x');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Import network' })).toHaveCount(0);
+    await drop('Nodes', 'nodes.csv', 'id\na\nb');
+    await drop('Edges', 'edges.csv', 'source,target\na,b');
+    await expect(dialog.getByRole('alert')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Import network' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await read(page)).toMatchObject({ nodes: 2, edges: 1 });
+  });
+
+  test('model preview reacts to sliders and seed and indicates sampling', async ({ page }) => {
+    const watch = watchPage(page);
+    await start(page);
+    await open(page, 'openGenerateDialog');
+    const dialog = page.getByRole('dialog', { name: 'Generate network' });
+    await expect(dialog.getByRole('slider')).toHaveCount(3);
+    const canvas = dialog.locator('canvas');
+    await expect(canvas).toBeVisible();
+    const pixels = () => canvas.evaluate((el) => el.toDataURL());
+    const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
+    const slider = dialog.getByRole('slider').first();
+    await slider.press('End');
+    await expect(dialog.getByText('500 of 10000 nodes')).toBeVisible();
+    await nodes.fill('1000');
+    await nodes.press('Tab');
+    await expect(dialog.getByText('500 of 1000 nodes')).toBeVisible();
+    const before = await pixels();
+    await dialog.getByRole('button', { name: 'Randomize seed' }).click();
+    await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).not.toHaveValue('1');
+    await expect.poll(async () => (await pixels()) !== before).toBe(true);
+    await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: '2D lattice' });
+    await expect(dialog.getByRole('slider')).toHaveCount(2);
+    await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).toHaveCount(0);
+    watch.assertClean();
+  });
+
   test('shell-create-02: each model makes the asked node count; 5 nodes shows the range message and keeps the dialog open', async ({ page }) => {
     const watch = watchPage(page);
     await start(page);

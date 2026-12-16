@@ -66,6 +66,9 @@ test('rules-01: imports follow the layers', () => {
     for (const match of withoutComments(file.source).matchAll(/(?:import|export)\s[^;]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
       const specifier = match[1] ?? match[2];
       if (!specifier.startsWith('.')) {
+        // Binary table codecs are confined to the lazy table reader.
+        if (file.name === 'components/data/tables/columnarTable.js'
+          && ['@uwdata/flechette', 'hyparquet', 'hyparquet-compressors', 'lz4js'].includes(specifier)) continue;
         // One file reads the codes of the attribute types from the network package; every other works with its names.
         if (file.name !== 'components/data/attributes.js' || specifier !== 'helios-network') violations.push(`${file.name} imports the package "${specifier}"`);
         continue;

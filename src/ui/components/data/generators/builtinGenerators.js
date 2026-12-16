@@ -1,5 +1,5 @@
 /**
- * The four built-in models of the "Generate network" dialog, and the spiral
+ * The built-in models of the "Generate network" dialog, and the spiral
  * that gives a new network its start positions.
  *
  * Specification: docs/ui/spec/13_shell_and_documents.md, section 8
@@ -30,44 +30,66 @@ const NODES = /* @__PURE__ */ Object.freeze({
 
 const SEED = Object.freeze({ key: 'seed', label: 'Seed', labelKey: 'generator.seed', type: 'number', initial: 1, min: 0, max: 4294967295, step: 1 });
 
-// One model: its id, label, the library's generator, and its own parameter (the option of the generator it sets).
+function number(key, label, initial, min, max, step = 1) {
+  return { key, label, labelKey: `generator.${key}`, type: 'number', initial, min, max, step };
+}
+
+// The registry uses "nodes", the network library "nodeCount".
+function networkOptions({ nodes, ...params }) {
+  return { nodeCount: nodes, ...params };
+}
+
+function blockOptions({ nodes, blocks, within, between, seed }) {
+  const blockSizes = Array.from({ length: blocks }, (_, i) => Math.floor(nodes / blocks) + Number(i < nodes % blocks));
+  const probabilities = blockSizes.map((_, i) => blockSizes.map((_, j) => i === j ? within : between));
+  return { blockSizes, probabilities, seed };
+}
+
 /* @__NO_SIDE_EFFECTS__ */
-function model(id, label, labelKey, generator, parameter) {
+function model(id, label, labelKey, generator, parameters, options = networkOptions) {
   return normalizeGenerator({
     id,
     label,
     labelKey,
-    parameters: [NODES, parameter, SEED],
-    async generate(values) {
-      const network = await generateNetwork(generator, {
-        nodeCount: values.nodes,
-        seed: values.seed,
-        [parameter.key]: values[parameter.key],
-      });
+    parameters,
+    async generate(values, context) {
+      const network = await generateNetwork(generator, options(values, context));
       return placeOnSpiral(network);
     },
   });
 }
 
 /**
- * The built-in models: Small world, Preferential attachment, Random geometric
- * and Waxman, in the order of the Model select.
+ * The built-in models in the order of the Model select.
  * @type {ReadonlyArray<Readonly<import('../../../core/generatorSpec.js').NetworkGenerator>>}
  */
 export const BUILTIN_GENERATORS = Object.freeze([
-  model('small-world', 'Small world', 'generator.smallWorld', 'WattsStrogatz', {
-    key: 'rewiringProbability', label: 'Rewiring probability', labelKey: 'generator.rewiringProbability',
-    type: 'number', initial: 0.1, min: 0, max: 1, step: 0.01,
-  }),
-  model('preferential-attachment', 'Preferential attachment', 'generator.preferentialAttachment', 'BarabasiAlbert', {
-    key: 'edgesPerNewNode', label: 'Edges per new node', labelKey: 'generator.edgesPerNewNode',
-    type: 'number', initial: 2, min: 1, max: 5, step: 1,
-  }),
-  model('random-geometric', 'Random geometric', 'generator.randomGeometric', 'RandomGeometric', {
-    key: 'radius', label: 'Radius', labelKey: 'generator.radius', type: 'number', initial: 0.12, min: 0, max: 1, step: 0.01,
-  }),
-  model('waxman', 'Waxman', 'generator.waxman', 'Waxman', {
-    key: 'alpha', label: 'Alpha', labelKey: 'generator.alpha', type: 'number', initial: 0.4, min: 0, max: 1, step: 0.01,
+  model('small-world', 'Small world', 'generator.smallWorld', 'WattsStrogatz', [
+    NODES, number('rewiringProbability', 'Rewiring probability', 0.1, 0, 1, 0.01),
+    number('neighborLevel', 'Neighbors per side', 2, 1, 3), SEED,
+  ]),
+  model('preferential-attachment', 'Preferential attachment', 'generator.preferentialAttachment', 'BarabasiAlbert', [
+    NODES, number('edgesPerNewNode', 'Edges per new node', 2, 1, 5), SEED,
+  ]),
+  model('random-geometric', 'Random geometric', 'generator.randomGeometric', 'RandomGeometric', [
+    NODES, number('radius', 'Radius', 0.12, 0, 1, 0.01), SEED,
+  ]),
+  model('waxman', 'Waxman', 'generator.waxman', 'Waxman', [
+    NODES, number('alpha', 'Alpha', 0.4, 0.01, 1, 0.01), number('beta', 'Beta', 0.2, 0, 1, 0.01), SEED,
+  ]),
+  model('lattice', '2D lattice', 'generator.lattice', 'Lattice2D', [
+    number('rows', 'Rows', 10, 2, 100), number('columns', 'Columns', 12, 2, 100),
+    { key: 'periodic', label: 'Wrap edges', labelKey: 'generator.periodic', type: 'toggle', initial: false },
+  ], (values) => values),
+  model('block', 'Stochastic block', 'generator.block', 'StochasticBlockModel', [
+    NODES, number('blocks', 'Groups', 3, 2, 6), number('within', 'Within groups', 0.18, 0, 1, 0.01),
+    number('between', 'Between groups', 0.01, 0, 1, 0.001), SEED,
+  ], blockOptions),
+  model('configuration', 'Configuration model', 'generator.configuration', 'ConfigurationModel', [
+    NODES, number('degree', 'Degree', 4, 1, 20), SEED,
+  ], ({ nodes, degree, seed }, { t }) => {
+    if (nodes * degree % 2) throw new Error(t('generator.odd'));
+    return { degrees: new Uint32Array(nodes).fill(degree), allowSelfLoops: true, allowMultiEdges: true, seed };
   }),
 ]);
 

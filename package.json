@@ -35,11 +35,15 @@
     "pretest": "npm run types:check"
   },
   "dependencies": {
+    "@uwdata/flechette": "^2.8.1",
     "@webgpu/types": "^0.1.74",
     "d3-color": "^3.1.0",
     "d3-force-3d": "github:filipinascimento/d3-force-3d",
     "d3-scale-chromatic": "^3.1.0",
-    "helios-network": "^0.12.1"
+    "helios-network": "^0.12.1",
+    "hyparquet": "^1.35.1",
+    "hyparquet-compressors": "^1.1.5",
+    "lz4js": "^0.2.0"
   },
   "devDependencies": {
     "@playwright/test": "~1.61.1",

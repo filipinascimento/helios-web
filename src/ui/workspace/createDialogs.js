@@ -18,21 +18,24 @@
  */
 import { simpleTable } from '../components/charts/simpleTable.js';
 import { HeliosButton } from '../components/controls/HeliosButton.js';
+import { HeliosIconButton } from '../components/controls/HeliosIconButton.js';
 import { HeliosTextField } from '../components/controls/HeliosTextField.js';
-import { POSITION_ATTRIBUTE, placeOnSpiral } from '../components/data/generators/builtinGenerators.js';
-import { TABLE_SLICE_THRESHOLD, readTable } from '../components/data/tables/parseTable.js';
+import { BUILTIN_GENERATORS, POSITION_ATTRIBUTE, placeOnSpiral } from '../components/data/generators/builtinGenerators.js';
+import { modelPreview, drawModel } from '../components/data/generators/modelPreview.js';
+import { TABLE_SLICE_THRESHOLD, readTable, validateTable } from '../components/data/tables/parseTable.js';
 import { sampleTables, tableNetwork } from '../components/data/tables/tableNetwork.js';
 import { SettingsBuilder } from '../components/settings/SettingsBuilder.js';
 import { HeliosDialog } from '../components/windows/HeliosDialog.js';
 import { createElement } from '../core/HeliosElement.js';
 import { contextOf } from '../core/context.js';
+import { icon } from '../core/icons.js';
 import { nextUid } from '../core/ids.js';
 import { hasString, resolveString } from '../core/strings.js';
 import { adoptSheets } from '../core/styles.js';
 import { createDialogStyles } from './createDialogs.styles.js';
 
 /** The files "Import tables" asks for. */
-export const TABLE_FILE_ACCEPT = '.csv,.tsv,.txt';
+export const TABLE_FILE_ACCEPT = '.csv,.tsv,.txt,.parquet,.feather,.arrow';
 
 // What Enter does not submit from: it already means something there.
 const OWN_ENTER = 'button, select, textarea, a[href], [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menuitem"]';
@@ -219,11 +222,16 @@ function optionsOf(scope, param) {
 
 // The control of a parameter, as the Analyze view draws it. A number is not clamped: a value outside its range
 // is reported when the form is sent.
-function controlOf(scope, ui, param, value) {
+function controlOf(scope, ui, param, value, builtin) {
   switch (param.type) {
     case 'select':
       return ui.select(null, optionsOf(scope, param), value);
     case 'number': {
+      if (builtin && param.key !== 'seed') {
+        return ui.number(null, value, {
+          sliderMin: param.min, sliderMax: param.max, step: param.step, scale: param.key === 'nodes' ? 'log' : 'linear',
+        });
+      }
       const slider = Number.isFinite(param.sliderMax);
       return ui.number(null, value, slider
         ? { min: param.min, max: param.max, step: param.step, sliderMin: param.min ?? 0, sliderMax: param.sliderMax }
@@ -287,6 +295,34 @@ export async function openGenerateDialog(scopeElement) {
   let model = generators[0];
   let fields = new Map();
   const rows = createElement(doc, 'div', { class: 'helios-create-dialog' });
+  const canvas = createElement(doc, 'canvas', { class: 'helios-create-dialog__graph', role: 'img' });
+  const badge = createElement(doc, 'span', { class: 'helios-create-dialog__count', hidden: true });
+  const preview = createElement(doc, 'div', { class: 'helios-create-dialog__model' }, [canvas, badge]);
+  const view = doc.defaultView;
+  let frame = 0;
+  const redraw = () => {
+    if (frame || preview.hidden) return;
+    frame = view.requestAnimationFrame(() => {
+      frame = 0;
+      if (preview.hidden || !canvas.isConnected) return;
+      const values = {};
+      for (const [key, { param, control }] of fields) {
+        const value = readValue(param, control);
+        if (rangeProblem(scope, param, value, param.label)) return;
+        values[key] = value;
+      }
+      const graph = modelPreview(model.id, values);
+      drawModel(canvas, graph, model.id);
+      badge.hidden = graph.nodes.length === graph.total;
+      badge.textContent = badge.hidden ? '' : t('generator.sample', { shown: graph.nodes.length, total: graph.total });
+    });
+  };
+  const parameterRow = (label, control, key) => {
+    const hint = text(`generator.help.${key}`, '');
+    const row = ui.row(label, control, { hint });
+    if (hint) row.labelElement.classList.add('helios-create-dialog__help');
+    return row;
+  };
 
   const reconcile = () => {
     const values = {};
@@ -300,25 +336,39 @@ export async function openGenerateDialog(scopeElement) {
   const show = (id) => {
     for (const [key, { param, control }] of fields) remembered.set(key, readValue(param, control));
     model = generators.find((entry) => entry.id === id) ?? generators[0];
+    const builtin = BUILTIN_GENERATORS.some((entry) => entry.generate === model.generate);
+    preview.hidden = !builtin;
+    canvas.setAttribute('aria-label', t('generator.preview', { model: text(model.labelKey, model.label) }));
     fields = new Map();
     const list = model.parameters.map((param) => {
       const kept = remembered.get(param.key);
-      const control = controlOf(scope, ui, param, kept !== undefined && !Number.isNaN(kept) ? kept : param.initial);
-      const row = ui.row(text(param.labelKey, param.label), control);
+      const control = controlOf(scope, ui, param, kept !== undefined && !Number.isNaN(kept) ? kept : param.initial, builtin);
+      const row = parameterRow(text(param.labelKey, param.label), control, builtin ? param.key : '');
+      if (builtin && param.key === 'seed') {
+        const dice = createElement(doc, HeliosIconButton, { icon: 'dice', label: t('generator.randomize') });
+        dice.addEventListener('helios-press', () => {
+          control.value = view.crypto.getRandomValues(new Uint32Array(1))[0];
+          redraw();
+        });
+        row.contentRoot.classList.add('helios-create-dialog__seed');
+        row.contentRoot.append(dice);
+      }
       fields.set(param.key, { param, control, row });
       return row;
     });
     rows.replaceChildren(...list);
     reconcile();
+    redraw();
   };
-  rows.addEventListener('change', () => reconcile());
+  rows.addEventListener('input', redraw);
+  rows.addEventListener('change', () => { reconcile(); redraw(); });
   const select = ui.select(null, generators.map((entry) => ({ value: entry.id, label: text(entry.labelKey, entry.label) })), model.id, (id) => show(id));
   show(model.id);
 
   const form = openForm(scope, {
     heading: t('generator.heading'),
     submitLabel: t(documents && !documents.empty() ? 'create.createWorkspace' : 'create.generate'),
-    content: [ui.row(t('generator.model'), select), rows],
+    content: [parameterRow(t('generator.model'), select, 'model'), preview, rows],
     async submit({ signal }) {
       const values = reconcile();
       for (const { param, row } of fields.values()) {
@@ -340,17 +390,23 @@ export async function openGenerateDialog(scopeElement) {
       return deliver(scope, text(chosen.labelKey, chosen.label), network);
     },
   });
+  const observer = new view.ResizeObserver(redraw);
+  observer.observe(canvas);
+  form.signal.addEventListener('abort', () => {
+    observer.disconnect();
+    view.cancelAnimationFrame(frame);
+  }, { once: true });
   return form.done;
 }
 
 /**
- * Opens "Import tables": the file fields "Nodes" and "Edges" (each asks the
- * file service of the scope for a `.csv`, `.tsv` or `.txt` file and shows its
- * name), "Use sample tables", and, once both tables are read, the status
+ * Opens "Import tables" with Nodes and Edges drop zones and file pickers
+ * for CSV, TSV, text, Parquet or Feather V2 (Arrow IPC). The dialog offers
+ * "Use sample tables" and, once both tables are read, the status
  * "{n} nodes · {m} edges", the selects Node ID, Source, Target and Direction,
  * a preview of the edge table's first three rows and the action "Import
  * network" (into an empty workspace, or without documents) or "Import as new
- * workspace". A table above 5 megabytes is read in slices under a progress
+ * workspace". A text table above 5 megabytes is read in slices under a progress
  * bar. Parsing and validation messages are shown in the dialog, which stays
  * open. The network goes to `documents.addNetwork('Imported tables', network)`
  * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
@@ -370,7 +426,7 @@ export async function openImportTablesDialog(scopeElement) {
   const ui = new SettingsBuilder({ registry: registry ?? undefined, document: doc });
   const tables = { nodes: null, edges: null };
   const reads = { nodes: 0, edges: 0 };
-  let slicing = 0;   // tables being read in slices: the progress bar shows while there is one
+  const pending = new Set();
   const names = {};
   let chosen = null;   // the selects of the columns, while both tables are read
   let form = null;
@@ -385,9 +441,8 @@ export async function openImportTablesDialog(scopeElement) {
     if (!nodes || !edges) {
       preview.hidden = true;
       preview.replaceChildren();
-      if (!progress.hidden) return;
-      status.textContent = '';
       form?.setReady(false);
+      if (progress.hidden) status.textContent = '';
       return;
     }
     status.textContent = t('tables.status', {
@@ -415,50 +470,67 @@ export async function openImportTablesDialog(scopeElement) {
   };
 
   // Reads one table; a newer read of the same table wins.
-  const load = async (which, read, name) => {
+  const load = async (which, file) => {
     const turn = ++reads[which];
+    const name = file.name || t(`tables.${which}`);
+    // A host may supply an unnamed text Blob through the file service.
+    const format = file.name ? file.name.split('.').pop().toLowerCase() : 'txt';
+    const signal = form.signal;
+    showFile(which, name);
     tables[which] = null;
-    form?.setError(null);
+    form.setError(null);
+    pending.delete(which);
+    progress.hidden = !pending.size;
     refresh();
-    let sliced = false;
     try {
-      const textOfFile = await read();
-      if (turn !== reads[which]) return;
-      sliced = textOfFile.length > TABLE_SLICE_THRESHOLD;
-      if (sliced) {
-        slicing += 1;
-        progress.value = 0;
+      if (!TABLE_FILE_ACCEPT.split(',').includes('.' + format)) throw new Error(t('tables.error.format'));
+      if (file.size > TABLE_SLICE_THRESHOLD) {
+        pending.add(which);
+        progress.removeAttribute('value');
         progress.hidden = false;
         progress.setAttribute('aria-label', t('tables.reading', { name }));
         status.textContent = t('tables.reading', { name });
       }
-      const table = await readTable(textOfFile, {
-        signal: form?.signal,
-        onProgress: (fraction) => { if (turn === reads[which]) progress.value = fraction; },
-      });
-      if (turn !== reads[which]) return;
+      let table;
+      if (['parquet', 'feather', 'arrow'].includes(format)) {
+        const { decodeColumns } = await import('../components/data/tables/columnarTable.js');
+        if (turn !== reads[which] || signal.aborted) return;
+        const bytes = await file.arrayBuffer();
+        if (turn !== reads[which]) return;
+        const { header, data } = await decodeColumns(bytes, format, signal);
+        table = validateTable(header, data);
+      } else {
+        const text = await file.text();
+        if (turn !== reads[which]) return;
+        table = await readTable(text, {
+          signal,
+          onProgress: (fraction) => { if (turn === reads[which]) progress.value = fraction; },
+        });
+      }
+      if (turn !== reads[which] || signal.aborted) return;
       tables[which] = table;
     } catch (reason) {
       if (turn === reads[which] && !form?.signal.aborted) form?.setError(reason);
     } finally {
-      if (sliced) {
-        slicing -= 1;
-        if (slicing === 0) progress.hidden = true;
+      if (turn === reads[which]) {
+        pending.delete(which);
+        progress.hidden = !pending.size;
       }
     }
     if (turn === reads[which]) refresh();
   };
 
   const buttons = {};
-  // The name of the file a table comes from, beside its button and as the button's description.
+  // Keep the full file name available when the drop zone truncates it.
   const showFile = (which, text) => {
     names[which].textContent = text;
+    names[which].title = text;
     buttons[which]?.setAttribute('aria-description', text);
   };
   const fileField = (which) => {
     const label = t(`tables.${which}`);
     const name = createElement(doc, 'span', { class: 'helios-create-dialog__file-name', text: t('tables.noFile') });
-    const button = createElement(doc, HeliosButton, { label: t('tables.choose') });
+    const button = createElement(doc, HeliosButton, { label: t('tables.choose'), icon: 'open-network' });
     names[which] = name;
     button.addEventListener('helios-press', async () => {
       const files = contextOf(element, 'files');
@@ -474,24 +546,43 @@ export async function openImportTablesDialog(scopeElement) {
         return;
       }
       if (!file || form?.signal.aborted) return;
-      showFile(which, file.name || t('tables.noFile'));
-      await load(which, () => file.text(), file.name || label);
+      await load(which, file);
     });
-    const row = ui.row(label, createElement(doc, 'div', { class: 'helios-create-dialog__file' }, [button, name]));
-    // Both buttons read "Choose file": each is named with its row too ("Choose file Nodes"), and described by the
-    // name of the file it holds (`showFile`).
-    const text = row.labelElement.querySelector('[id]');
+    const text = createElement(doc, 'strong', { id: nextUid('helios-tables-label'), text: label });
+    const zone = createElement(doc, 'div', {
+      class: 'helios-create-dialog__drop', role: 'group', 'aria-labelledby': text.id, dataset: { table: which },
+    }, [icon(which, { document: doc, icons: registry?.icons }), text, name, button]);
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      zone.addEventListener(type, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const transfer = event.dataTransfer;
+        if (type !== 'drop') {
+          if (transfer) transfer.dropEffect = 'copy';
+          zone.setAttribute('data-drag', '');
+          return;
+        }
+        zone.removeAttribute('data-drag');
+        if (transfer?.files.length === 1) load(which, transfer.files[0]);
+        else form.setError(t('tables.error.oneFile'));
+      });
+    }
+    zone.addEventListener('dragleave', (event) => {
+      if (!zone.contains(event.relatedTarget)) zone.removeAttribute('data-drag');
+    });
     button.id = nextUid('helios-tables-choose');
-    if (text) button.setAttribute('aria-labelledby', `${button.id} ${text.id}`);
+    button.setAttribute('aria-labelledby', `${button.id} ${text.id}`);
     buttons[which] = button;
     showFile(which, t('tables.noFile'));
-    return row;
+    return zone;
   };
 
   const sample = createElement(doc, HeliosButton, { label: t('tables.sample') });
   sample.addEventListener('helios-press', () => {
     reads.nodes += 1;
     reads.edges += 1;
+    pending.clear();
+    progress.hidden = true;
     Object.assign(tables, sampleTables());
     showFile('nodes', t('tables.sampleName'));
     showFile('edges', t('tables.sampleName'));
@@ -499,7 +590,12 @@ export async function openImportTablesDialog(scopeElement) {
     refresh();
   });
 
-  const content = [fileField('nodes'), fileField('edges'), createElement(doc, 'div', { class: 'helios-create-dialog__file' }, [sample]), status, progress, preview];
+  const content = [
+    createElement(doc, 'div', { class: 'helios-create-dialog__files' }, [fileField('nodes'), fileField('edges')]),
+    createElement(doc, 'div', { class: 'helios-create-dialog__sample' }, [
+      createElement(doc, 'span', { text: t('tables.formats') }), sample,
+    ]), status, progress, preview,
+  ];
   form = openForm(scope, {
     heading: t('tables.heading'),
     submitLabel: t(documents && !documents.empty() ? 'create.importAsNew' : 'create.import'),

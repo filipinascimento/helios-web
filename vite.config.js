@@ -33,6 +33,8 @@ const importsNetwork = (id) => id.split('\\').join('/').endsWith('/src/ui/compon
 function interfaceFiles(entry) {
   let base = null;
   return (id, { getModuleInfo, getModuleIds }) => {
+    // Keep the binary import codecs out of the initial interface download.
+    if (id.endsWith('/components/data/tables/columnarTable.js')) return 'helios-web-ui-tables';
     if (!inInterface(id)) return undefined;
     if (importsNetwork(id)) return 'helios-web-ui-network';
     if (!base) {

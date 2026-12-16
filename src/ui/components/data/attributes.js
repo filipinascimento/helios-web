@@ -197,15 +197,15 @@ export function createNetwork({ directed = false } = {}) {
  * The models of the network library's generators, as `generateNetwork` takes
  * them: `'WattsStrogatz'` calls `HeliosNetwork.generateWattsStrogatz`, and so on.
  */
-export const NETWORK_GENERATOR_MODELS = Object.freeze(['WattsStrogatz', 'BarabasiAlbert', 'RandomGeometric', 'Waxman']);
+export const NETWORK_GENERATOR_MODELS = Object.freeze([
+  'WattsStrogatz', 'BarabasiAlbert', 'RandomGeometric', 'Waxman', 'Lattice2D', 'StochasticBlockModel', 'ConfigurationModel',
+]);
 
 /**
  * Generates a network with one of the network library's generators.
  *
- * @param {'WattsStrogatz' | 'BarabasiAlbert' | 'RandomGeometric' | 'Waxman'} model - Which generator.
- * @param {Record<string, unknown>} options - The options of that generator: `nodeCount` and `seed`, with
- * `rewiringProbability` (Watts–Strogatz), `edgesPerNewNode` (Barabási–Albert), `radius` (random geometric) or
- * `alpha` (Waxman).
+ * @param {'WattsStrogatz' | 'BarabasiAlbert' | 'RandomGeometric' | 'Waxman' | 'Lattice2D' | 'StochasticBlockModel' | 'ConfigurationModel'} model - Which generator.
+ * @param {Record<string, unknown>} options - Options for the network library's corresponding generator.
  * @returns {Promise<object>} A new `helios-network` instance. The caller owns it.
  * @throws {RangeError} For a model that is not in `NETWORK_GENERATOR_MODELS`.
  */

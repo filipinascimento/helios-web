@@ -1,9 +1,39 @@
 import { css } from '../core/styles.js';
 
 export const workspaceViewStyles = css`
+  .helios-workspace-view__empty-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .helios-button:where(.helios-workspace-view__empty-actions > [data-variant="row"]) {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
   .helios-workspace-view__import-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .helios-button:where(.helios-workspace-view__import-actions > *) {
+    justify-content: flex-start;
+    --helios-ui-icon-size: 21px;
+  }
+  .helios-button:where(.helios-workspace-view__import-actions > [data-variant="row"]) {
+    border-block-end-color: transparent;
+    padding-block: 5px;
+    min-block-size: max(30px, var(--helios-ui-target-min));
+  }
+  .helios-button:where(:is(.helios-workspace-view__import-actions, .helios-workspace-view__empty-actions) > [data-variant="quiet"]) {
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
+    padding: 10px 2px;
+    color: var(--helios-ui-fg);
+    overflow-wrap: anywhere;
+  }
+  .helios-icon:where(.helios-workspace-view__import-actions *) {
+    color: var(--helios-ui-accent);
   }
   .helios-workspace-view__note {
     margin: 4px 0;

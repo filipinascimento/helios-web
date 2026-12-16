@@ -183,11 +183,11 @@ Columns in a row dock. Needs the `files` capability; without it the tab is not l
 
 | Group (id) | Label | Control | Action | Status |
 | --- | --- | --- | --- | --- |
-| Network file (`network-file`) | Open a network… | button | command `network.open`; below it the text "XNet, BXNet, ZXNet, GML or GT." | Bound |
-| Workspace file (`workspace-file`) | Open a workspace… | button | command `workspace.open` | Bound |
-| Create (`create`) | Import node & edge tables… | button | command `network.import-tables` (the dialog "Import tables") | Bound |
-| Create | Generate network… | button | command `network.generate` (the dialog "Generate network") | Bound |
-| Create | New network… | button | command `workspace.new` (the dialog "New workspace") | Bound |
+| Network file (`network-file`) | Open a network… | icon row | command `network.open`; below it the text "XNet, BXNet, ZXNet, GML or GT." | Bound |
+| Workspace file (`workspace-file`) | Open a workspace… | icon row | command `workspace.open` | Bound |
+| Create (`create`) | Tables | icon tile | command `network.import-tables` (the dialog "Import tables") | Bound |
+| Create | Generate | icon tile | command `network.generate` (the dialog "Generate network") | Bound |
+| Create | New | icon tile | command `workspace.new` (the dialog "New workspace") | Bound |
 
 Rules:
 

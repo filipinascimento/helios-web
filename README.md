@@ -156,10 +156,15 @@ interface API is kept as a deprecated layer until 1.0.
 - [The interface](docs/UI.md) and its [guides](docs/ui/README.md)
 - [Migrating from 0.12](docs/ui/migrating.md)
 
-The ES build is four files that are deployed together:
+Workspace → Import accepts separate node and edge tables by drop or file picker.
+The exported `TABLE_FILE_ACCEPT` includes CSV, TSV, text, Parquet and Feather V2
+(Arrow IPC). Generate previews seven built-in models with a sample of up to 500 nodes.
+
+Deploy all five ES files together.
 `dist/helios-web.es.js`, `dist/helios-web-ui.es.js` (the entry
-`helios-web/ui`), `dist/helios-web-ui-base.es.js` and
-`dist/helios-web-ui-network.es.js`. The UMD build is the
+`helios-web/ui`), `dist/helios-web-ui-base.es.js`,
+`dist/helios-web-ui-network.es.js` and `dist/helios-web-ui-tables.es.js`.
+The last file loads on demand for binary tables. The UMD build is the
 single file `dist/helios-web.umd.cjs` (global `HeliosWeb`).
 
 ## Documentation

@@ -62,14 +62,14 @@ const DIAGNOSTIC_ROWS = Object.freeze([
   Object.freeze(['view.workspace.diagnostics.session', 'sessionId', null]),
 ]);
 
-/** The commands of the Import tab, in order: the group, the command, the string key of the button. */
+// Command, full label, icon and optional tile label.
 const IMPORT_COMMANDS = Object.freeze({
-  network: Object.freeze([['network.open', 'view.workspace.import.openNetwork']]),
-  workspace: Object.freeze([['workspace.open', 'view.workspace.import.openWorkspace']]),
+  network: Object.freeze([['network.open', 'view.workspace.import.openNetwork', 'open-network']]),
+  workspace: Object.freeze([['workspace.open', 'view.workspace.import.openWorkspace', 'workspace']]),
   create: Object.freeze([
-    ['network.import-tables', 'view.workspace.import.tables'],
-    ['network.generate', 'view.workspace.import.generate'],
-    ['workspace.new', 'view.workspace.import.new'],
+    ['network.import-tables', 'view.workspace.import.tables', 'attributes', 'view.workspace.import.tablesShort'],
+    ['network.generate', 'view.workspace.import.generate', 'document-network', 'view.workspace.import.generateShort'],
+    ['workspace.new', 'view.workspace.import.new', 'plus', 'view.workspace.import.newShort'],
   ]),
 });
 
@@ -365,9 +365,9 @@ export class HeliosWorkspaceView extends HeliosView {
   renderMeasuresGroup(ui, context) {
     const { signal } = context;
     const stats = this.el(HeliosStatList, { class: 'helios-workspace-view__measures' });
-    const actions = this.el('div', { class: 'helios-view__actions' },
+    const actions = this.el('div', { class: 'helios-workspace-view__empty-actions' },
       ...[...IMPORT_COMMANDS.network, ...IMPORT_COMMANDS.workspace, ...IMPORT_COMMANDS.create]
-        .map(([id, label]) => this.#commandButton(id, label, signal)));
+        .map((entry) => this.#commandButton(entry, signal)));
     const empty = this.el('div', { class: 'helios-workspace-view__empty' },
       this.el('p', { class: 'helios-workspace-view__note', text: this.t('view.workspace.noNetwork') }),
       actions);
@@ -499,10 +499,10 @@ export class HeliosWorkspaceView extends HeliosView {
    * @returns {HTMLElement}
    */
   renderNetworkFileGroup(ui, context) {
-    const buttons = IMPORT_COMMANDS.network.map(([id, label]) => this.#commandButton(id, label, context.signal));
+    const buttons = IMPORT_COMMANDS.network.map((entry) => this.#commandButton(entry, context.signal));
     const formats = this.#formatsText();
-    return ui.group({ id: 'network-file', title: this.t('view.workspace.import.networkFile') },
-      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons),
+    return ui.group({ id: 'network-file', title: '' },
+      this.el('div', { class: 'helios-workspace-view__import-actions', role: 'group', 'aria-label': this.t('view.workspace.import.networkFile') }, ...buttons),
       formats ? this.el('p', { class: 'helios-workspace-view__note', text: formats }) : null);
   }
 
@@ -513,9 +513,9 @@ export class HeliosWorkspaceView extends HeliosView {
    * @returns {HTMLElement}
    */
   renderWorkspaceFileGroup(ui, context) {
-    const buttons = IMPORT_COMMANDS.workspace.map(([id, label]) => this.#commandButton(id, label, context.signal));
-    return ui.group({ id: 'workspace-file', title: this.t('view.workspace.import.workspaceFile') },
-      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons));
+    const buttons = IMPORT_COMMANDS.workspace.map((entry) => this.#commandButton(entry, context.signal));
+    return ui.group({ id: 'workspace-file', title: '' },
+      this.el('div', { class: 'helios-workspace-view__import-actions', role: 'group', 'aria-label': this.t('view.workspace.import.workspaceFile') }, ...buttons));
   }
 
   /**
@@ -526,9 +526,9 @@ export class HeliosWorkspaceView extends HeliosView {
    * @returns {HTMLElement}
    */
   renderCreateGroup(ui, context) {
-    const buttons = IMPORT_COMMANDS.create.map(([id, label]) => this.#commandButton(id, label, context.signal));
+    const buttons = IMPORT_COMMANDS.create.map((entry) => this.#commandButton(entry, context.signal));
     return ui.group({ id: 'create', title: this.t('view.workspace.import.create') },
-      this.el('div', { class: 'helios-view__actions helios-workspace-view__import-actions' }, ...buttons));
+      this.el('div', { class: 'helios-workspace-view__import-actions' }, ...buttons));
   }
 
   /**
@@ -789,8 +789,11 @@ export class HeliosWorkspaceView extends HeliosView {
   }
 
   // A button that runs a command: disabled while the command is, and absent while the workspace has no such command.
-  #commandButton(id, label, signal) {
-    const button = this.el(HeliosButton, { label: this.t(label), command: id });
+  #commandButton([id, label, icon, tile], signal) {
+    const button = this.el(HeliosButton, {
+      label: this.t(tile || label), command: id, icon, variant: tile ? 'quiet' : 'row',
+    });
+    if (tile) button.title = this.t(label);
     button.dataset.command = id;
     const commands = this.context('commands') ?? null;
     const sync = () => {

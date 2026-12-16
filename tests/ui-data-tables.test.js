@@ -2,6 +2,9 @@
 // docs/ui/spec/13_shell_and_documents.md, section 8 (checks shell-create-03, -04, -05; rule 7 of "Import tables").
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { decodeColumns } from '../src/ui/components/data/tables/columnarTable.js';
+import { modelPreview } from '../src/ui/components/data/generators/modelPreview.js';
 import { AttributeType } from 'helios-network';
 import { normalizeGenerator } from '../src/ui/core/generatorSpec.js';
 import { UIRegistry } from '../src/ui/core/registry.js';
@@ -168,19 +171,46 @@ test('the built-in models: registered once, with the defaults of the spec', () =
   const registry = new UIRegistry();
   registerBuiltinGenerators(registry);
   registerBuiltinGenerators(registry);
-  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman']);
-  const own = BUILTIN_GENERATORS.map((entry) => [entry.parameters[1].label, entry.parameters[1].initial]);
-  assert.deepEqual(own, [['Rewiring probability', 0.1], ['Edges per new node', 2], ['Radius', 0.12], ['Alpha', 0.4]]);
+  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman', '2D lattice', 'Stochastic block', 'Configuration model']);
   for (const entry of BUILTIN_GENERATORS) {
-    assert.deepEqual(entry.parameters.map((param) => [param.key, param.initial]).filter(([key]) => key !== entry.parameters[1].key), [['nodes', 120], ['seed', 1]]);
-    assert.deepEqual([entry.parameters[0].min, entry.parameters[0].max], [6, 10000]);
+    const params = Object.fromEntries(entry.parameters.map((param) => [param.key, param.initial]));
+    if (entry.id !== 'lattice') {
+      assert.equal(params.seed, 1);
+      assert.deepEqual([entry.parameters[0].min, entry.parameters[0].max], [6, 10000]);
+    }
+    const graph = modelPreview(entry.id, params);
+    assert.equal(graph.nodes.length, 120);
+    assert.ok(graph.edges.length);
+    assert.deepEqual(graph, modelPreview(entry.id, params));
+    const large = modelPreview(entry.id, { ...params, nodes: 10000, rows: 100, columns: 100 });
+    assert.equal(large.total, 10000);
+    assert.ok(large.nodes.length <= 500);
+  }
+});
+
+test('larger geometric radius adds links without moving nodes', () => {
+  const graph = (radius) => modelPreview('random-geometric', { nodes: 120, seed: 9, radius });
+  const positions = ({ nodes }) => nodes.map(({ x, y }) => [x, y]);
+  assert.deepEqual(positions(graph(0.1)), positions(graph(0.2)));
+  assert.ok(graph(0.1).edges.length < graph(0.2).edges.length);
+});
+
+test('Parquet and compressed Feather preserve distinct int64 IDs', async () => {
+  for (const name of ['nodes.parquet', 'nodeszstd.feather', 'edgeslz4.feather']) {
+    const file = await readFile(new URL('./fixtures/tables/' + name, import.meta.url));
+    const table = await decodeColumns(await new Blob([file]).arrayBuffer(), name.split('.')[1]);
+    const a = '9223372036854775806';
+    const b = '9223372036854775807';
+    assert.deepEqual(table, name.startsWith('nodes')
+      ? { header: ['id', 'label'], data: [[a, 'Alfa'], [b, 'Beta'], ['3', 'Γ']] }
+      : { header: ['source', 'target'], data: [[a, b], ['3', a]] });
   }
 });
 
 test('the built-in models make the asked node count, the same network for a seed, and start positions', async () => {
   for (const generator of BUILTIN_GENERATORS) {
     const values = Object.fromEntries(generator.parameters.map((param) => [param.key, param.initial]));
-    const make = (seed) => generator.generate({ ...values, nodes: 60, seed }, { signal: new AbortController().signal, t: (key) => key });
+    const make = (seed) => generator.generate({ ...values, nodes: 60, rows: 6, columns: 10, seed }, { signal: new AbortController().signal, t: (key) => key });
     const first = await make(7);
     const second = await make(7);
     try {

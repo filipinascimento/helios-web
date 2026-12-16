@@ -3132,11 +3132,46 @@ declare namespace __core_strings_en {
         'generator.edgesPerNewNode': "Edges per new node";
         'generator.radius': "Radius";
         'generator.alpha': "Alpha";
+        'generator.beta': "Beta";
+        'generator.neighborLevel': "Neighbors per side";
+        'generator.lattice': "2D lattice";
+        'generator.rows': "Rows";
+        'generator.columns': "Columns";
+        'generator.periodic': "Wrap edges";
+        'generator.block': "Stochastic block";
+        'generator.blocks': "Groups";
+        'generator.within': "Within groups";
+        'generator.between': "Between groups";
+        'generator.configuration': "Configuration model";
+        'generator.degree': "Degree";
+        'generator.odd': "Use an even node count or an even degree.";
+        'generator.randomize': "Randomize seed";
+        'generator.preview': "{model} preview";
+        'generator.sample': "{shown} of {total} nodes";
+        'generator.help.model': "How nodes connect.";
+        'generator.help.nodes': "Total nodes to generate.";
+        'generator.help.seed': "Repeat a seed to reproduce the network.";
+        'generator.help.rewiringProbability': "Chance of redirecting a ring edge to a random node.";
+        'generator.help.neighborLevel': "Neighbors on each side of a node in the ring.";
+        'generator.help.edgesPerNewNode': "Links each new node makes to existing nodes.";
+        'generator.help.alpha': "Higher values allow longer links.";
+        'generator.help.beta': "Maximum link probability at zero distance.";
+        'generator.help.radius': "Connect points within this distance in a unit square.";
+        'generator.help.rows': "Number of rows in the grid.";
+        'generator.help.columns': "Number of columns in the grid.";
+        'generator.help.periodic': "Join opposite sides of the grid.";
+        'generator.help.blocks': "Split nodes into this many nearly equal groups.";
+        'generator.help.within': "Link probability for two nodes in the same group.";
+        'generator.help.between': "Link probability for nodes in different groups.";
+        'generator.help.degree': "Edge ends per node. Loops and parallel edges are allowed.";
         'tables.heading': "Import tables";
         'tables.nodes': "Nodes";
         'tables.edges': "Edges";
         'tables.choose': "Choose file";
-        'tables.noFile': "No file chosen";
+        'tables.noFile': "Drop a file here";
+        'tables.formats': "CSV · Parquet · Feather";
+        'tables.error.oneFile': "Drop one file per table.";
+        'tables.error.format': "Choose a CSV, TSV, text, Parquet or Feather file.";
         'tables.sample': "Use sample tables";
         'tables.sampleName': "Sample";
         'tables.reading': "Reading {name}";
@@ -3180,6 +3215,9 @@ declare namespace __core_strings_en {
         'view.workspace.import.create': "Create";
         'view.workspace.import.tables': "Import node & edge tables…";
         'view.workspace.import.generate': "Generate network…";
+        'view.workspace.import.tablesShort': "Tables";
+        'view.workspace.import.generateShort': "Generate";
+        'view.workspace.import.newShort': "New";
         'view.workspace.import.new': "New network…";
         'view.workspace.format.xnet': "XNet";
         'view.workspace.format.bxnet': "BXNet";
@@ -3361,6 +3399,7 @@ declare namespace __core_icons {
         search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20";
         plus: "M12 5v14M5 12h14";
         minus: "M5 12h14";
+        dice: "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M7.5 7.5h.1m8.9 0h.1M12 12h.1m-4.6 4.5h.1m8.9 0h.1";
         workspace: "M3 11 12 3l9 8 M5 10v11h5v-7h4v7h5V10";
         data: "M3 5c0-3 18-3 18 0s-18 3-18 0v13c0 4 18 4 18 0V5M3 11c0 4 18 4 18 0";
         inspect: "M4 4l4 16 3-7 7-3z M16 17l4 4";
@@ -12899,14 +12938,12 @@ declare namespace __components_data_attributes {
     /**
      * Generates a network with one of the network library's generators.
      *
-     * @param {'WattsStrogatz' | 'BarabasiAlbert' | 'RandomGeometric' | 'Waxman'} model - Which generator.
-     * @param {Record<string, unknown>} options - The options of that generator: `nodeCount` and `seed`, with
-     * `rewiringProbability` (Watts–Strogatz), `edgesPerNewNode` (Barabási–Albert), `radius` (random geometric) or
-     * `alpha` (Waxman).
+     * @param {'WattsStrogatz' | 'BarabasiAlbert' | 'RandomGeometric' | 'Waxman' | 'Lattice2D' | 'StochasticBlockModel' | 'ConfigurationModel'} model - Which generator.
+     * @param {Record<string, unknown>} options - Options for the network library's corresponding generator.
      * @returns {Promise<object>} A new `helios-network` instance. The caller owns it.
      * @throws {RangeError} For a model that is not in `NETWORK_GENERATOR_MODELS`.
      */
-    export function generateNetwork(model: "WattsStrogatz" | "BarabasiAlbert" | "RandomGeometric" | "Waxman", options: Record<string, unknown>): Promise<object>;
+    export function generateNetwork(model: "WattsStrogatz" | "BarabasiAlbert" | "RandomGeometric" | "Waxman" | "Lattice2D" | "StochasticBlockModel" | "ConfigurationModel", options: Record<string, unknown>): Promise<object>;
     /**
      * The network attribute that holds a network's name: the first of `title`,
      * `name` and `_studio_network_name` that is a String attribute; else the
@@ -20226,13 +20263,13 @@ declare namespace __workspace_createDialogs {
      */
     export function openGenerateDialog(scopeElement: Element): Promise<boolean>;
     /**
-     * Opens "Import tables": the file fields "Nodes" and "Edges" (each asks the
-     * file service of the scope for a `.csv`, `.tsv` or `.txt` file and shows its
-     * name), "Use sample tables", and, once both tables are read, the status
+     * Opens "Import tables" with Nodes and Edges drop zones and file pickers
+     * for CSV, TSV, text, Parquet or Feather V2 (Arrow IPC). The dialog offers
+     * "Use sample tables" and, once both tables are read, the status
      * "{n} nodes · {m} edges", the selects Node ID, Source, Target and Direction,
      * a preview of the edge table's first three rows and the action "Import
      * network" (into an empty workspace, or without documents) or "Import as new
-     * workspace". A table above 5 megabytes is read in slices under a progress
+     * workspace". A text table above 5 megabytes is read in slices under a progress
      * bar. Parsing and validation messages are shown in the dialog, which stays
      * open. The network goes to `documents.addNetwork('Imported tables', network)`
      * or `helios.replaceNetwork(network)`; the notice reads "Opened {name}" and
@@ -20248,7 +20285,7 @@ declare namespace __workspace_createDialogs {
      */
     export function openImportTablesDialog(scopeElement: Element): Promise<boolean>;
     /** The files "Import tables" asks for. */
-    export const TABLE_FILE_ACCEPT: ".csv,.tsv,.txt";
+    export const TABLE_FILE_ACCEPT: ".csv,.tsv,.txt,.parquet,.feather,.arrow";
 }
 
 declare namespace __workspace_createDialogs_styles {
@@ -20658,14 +20695,18 @@ declare namespace __components_data_generators_builtinGenerators {
         max: 10000;
     }>;
     /**
-     * The built-in models: Small world, Preferential attachment, Random geometric
-     * and Waxman, in the order of the Model select.
+     * The built-in models in the order of the Model select.
      * @type {ReadonlyArray<Readonly<import('../../../core/generatorSpec.js').NetworkGenerator>>}
      */
     export const BUILTIN_GENERATORS: ReadonlyArray<Readonly<__core_generatorSpec.NetworkGenerator>>;
 }
 
 declare namespace __components_data_tables_parseTable {
+    /** Shared checks for delimited and columnar tables before choosing columns. */
+    export function validateTable(header: any, data: any): {
+        header: any;
+        data: any;
+    };
     /**
      * Reads a table in one pass. The delimiter is a tab when the first line has
      * one, else a comma. Quoted fields, doubled quotes inside them and line

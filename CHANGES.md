@@ -2,6 +2,9 @@
 
 ## 0.13.0
 
+- Workspace import uses icon actions and separate node and edge drop zones. File pickers and drops support CSV, TSV, Parquet and Feather V2. Self-hosted ES builds now include the lazy `helios-web-ui-tables.es.js` file.
+- Generate network previews up to 500 nodes with stable positions, sliders, parameter hints and a random seed button. The dialog also exposes the 2D lattice, stochastic block and configuration generators.
+
 - Panel headers show a plain minus or plus for minimize and restore without a persistent selection highlight.
 
 - Network data keeps controls and footers visible while only table rows scroll. Sticky headings now cover the rows beneath them, including in translucent themes.

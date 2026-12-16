@@ -144,6 +144,10 @@ test.describe('workspace view', () => {
   test('a file dropped on the Import tab is opened through the commands, and a drag outlines the tab', async ({ page }) => {
     const watch = watchPage(page);
     const panel = await openWorkspace(page, { open: { tab: 'import' } });
+    await expect(panel.locator('.helios-workspace-view__import-actions .helios-button .helios-icon')).toHaveCount(5);
+    for (const name of ['Tables', 'Generate', 'New']) {
+      await expect(panel.getByRole('button', { name, exact: true })).toBeVisible();
+    }
     await page.evaluate(() => {
       const commands = window.__shell.commands;
       window.__ran = [];

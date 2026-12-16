@@ -113,8 +113,14 @@ function finishScan(state) {
   if (nonempty.length < 2) throw new TableError('tooFewRows');
   const [header, ...data] = nonempty;
   header[0] = header[0].replace(/^﻿/, '');
+  return validateTable(header, data);
+}
+
+/** Shared checks for delimited and columnar tables before choosing columns. */
+export function validateTable(header, data) {
+  if (!data.length) throw new TableError('tooFewRows');
   if (
-    header.some((name) => !name.trim())
+    !header.length || header.some((name) => !name.trim())
     || new Set(header).size !== header.length
     || data.some((row) => row.length !== header.length)
   ) {
