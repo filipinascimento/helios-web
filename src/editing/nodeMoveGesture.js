@@ -23,6 +23,71 @@ function projectGrabPoint(camera, rect, position) {
   return [rect.left + (1 + clip(0) / w) * rect.width / 2, rect.top + (1 - clip(1) / w) * rect.height / 2];
 }
 
+// The move surface covers the ordinary hover listener. Sample with the same
+// picker as a press, even when the host disabled selection or hover events.
+function watchMoveTarget(helios, surface, win) {
+  const cursors = helios._interactionCursors;
+  const preview = {};
+  let point = null;
+  let frame = null;
+  let reading = false;
+  let pending = false;
+  let nextSample = 0;
+  function schedule() {
+    if (!point || cursors.config === false) return;
+    if (reading) pending = true;
+    else if (frame == null) frame = win.requestAnimationFrame(sample);
+  }
+  async function sample(time) {
+    frame = null;
+    if (!point || cursors.config === false) return;
+    if (time < nextSample) { schedule(); return; }
+    nextSample = time + 1000 / 30;
+    const at = point;
+    const rect = helios._getInteractionCanvas().getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    reading = true;
+    try {
+      const hit = await helios._sampleInspectorTarget(
+        (at.x - rect.left) * helios.size.width / rect.width,
+        (at.y - rect.top) * helios.size.height / rect.height, preview,
+      );
+      if (at === point && cursors.config !== false) cursors.set('moveHover', hit?.kind === 'node');
+    } catch (error) {
+      if (at === point) {
+        leave();
+        if (error.name !== 'AbortError') helios.emit('editing:error', { error });
+      }
+    } finally {
+      reading = false;
+      if (pending) {
+        pending = false;
+        schedule();
+      }
+    }
+  }
+  function hover(event) {
+    if (event.pointerType === 'touch' || event.buttons) return;
+    point = { x: event.clientX, y: event.clientY };
+    nextSample = 0;
+    schedule();
+  }
+  function leave() {
+    point = null;
+    if (frame != null) win.cancelAnimationFrame(frame);
+    frame = null;
+    cursors.set('moveHover', false);
+  }
+  // A layout can move a node under a stationary pointer. Reuse unchanged
+  // targets and keep at most one read in flight.
+  const off = helios.on('render:after', schedule);
+  surface.addEventListener('pointerenter', hover);
+  surface.addEventListener('pointermove', hover);
+  surface.addEventListener('pointerup', hover);
+  surface.addEventListener('pointerleave', leave);
+  return { leave, schedule, destroy() { off(); leave(); } };
+}
+
 /** Mount an exclusive single-pointer gesture while the Move nodes tool is armed. */
 export function mountNodeMoveGesture(helios) {
   const { viewport, htmlOverlay } = helios.layers;
@@ -36,6 +101,7 @@ export function mountNodeMoveGesture(helios) {
   });
   viewport.insertBefore(surface, htmlOverlay);
 
+  const target = helios._interactionCursors && watchMoveTarget(helios, surface, win);
   let active = null;
   function clear() {
     const drag = active;
@@ -45,6 +111,7 @@ export function mountNodeMoveGesture(helios) {
     helios._interactionCursors?.set('gesture', null);
   }
   function cancel() {
+    target?.leave();
     const drag = active;
     clear();
     drag?.handle?.cancel();
@@ -169,7 +236,9 @@ export function mountNodeMoveGesture(helios) {
   win.addEventListener('keyup', onModifier);
   return {
     cancel: input.cancel,
+    refreshHover: target?.schedule,
     destroy() {
+      target?.destroy();
       input.destroy();
       win.removeEventListener('keydown', onModifier);
       win.removeEventListener('keyup', onModifier);

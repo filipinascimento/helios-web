@@ -13,7 +13,7 @@ const deleteCursor = 'url("data:image/svg+xml,' + encodeURIComponent(minusIcon) 
 const defaults = Object.freeze({
   idle: false, hoverNode: 'pointer', hoverEdge: 'pointer', pick: 'crosshair',
   pan: 'grabbing', rotate: 'all-scroll', zoomIn: 'zoom-in', zoomOut: 'zoom-out',
-  rectangle: 'crosshair', lasso: 'crosshair', moveNodes: 'grab', dragNodes: 'grabbing',
+  rectangle: 'crosshair', lasso: 'crosshair', moveNodes: 'default', hoverMoveNode: 'grab', dragNodes: 'grabbing',
   pinNodes: pinCursor, addNode: 'crosshair', addEdge: 'crosshair', drawEdge: 'crosshair',
   removeNode: deleteCursor, removeEdge: deleteCursor,
 });
@@ -42,6 +42,7 @@ export class InteractionCursors {
       config = { ...config };
     }
     this.config = config;
+    if (config === false) this.states.moveHover = false;
     this.refresh();
   }
 
@@ -81,7 +82,8 @@ export class InteractionCursors {
 
   refresh() {
     const { navigation, gesture, zoom, area, editor, inspector, hover } = this.states;
-    const action = navigation || gesture || zoom || area || editor || inspector || hover || 'idle';
+    const tool = editor === 'moveNodes' && this.states.moveHover ? 'hoverMoveNode' : editor;
+    const action = navigation || gesture || zoom || area || tool || inspector || hover || 'idle';
     const cursor = this.config !== false && (this.config[action] ?? defaults[action]);
     if (cursor === this.cursor) return;
     this.cursor = cursor;

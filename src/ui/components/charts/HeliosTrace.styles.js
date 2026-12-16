@@ -4,7 +4,7 @@ export const traceStyles = css`
   /* The columns of a value control: the trace over the width of a slider, the reading over that of its number field. */
   .helios-trace {
     display: grid;
-    grid-template-columns: minmax(30px, 1fr) minmax(42px, 4.1em);
+    grid-template-columns: minmax(30px, 1fr) minmax(42px, var(--h-value-width, 6.5em));
     align-items: center;
     gap: 5px;
     min-inline-size: 0;

@@ -104,6 +104,11 @@ await helios.ready;
 helios.ui.open('mapping', { tab: 'nodes' });
 ```
 
+With **Move nodes** active, the arrow turns into an open hand over a node.
+Set `interactionCursors: { moveNodes: 'default', hoverMoveNode: 'move' }` in the
+`Helios` constructor to customize these cursors, or `interactionCursors: false`
+to keep the host page's cursors. See [graph cursors](docs/network-editing.md#graph-cursors).
+
 Click **−** beside the close button to minimize a panel to its header.
 Click **+** or select the panel in the navigation rail to restore it. Its tab, size and pin stay as you left them.
 

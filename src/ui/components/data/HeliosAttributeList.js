@@ -380,7 +380,7 @@ export class HeliosAttributeList extends HeliosElement {
       if (!entry) {
         const button = markField(this.el('button', { class: 'helios-attribute-list__name', attrs: { type: 'button' } }), attribute.name);
         const cells = [0, 1, 2].map(() => this.el('td', { class: 'helios-attribute-list__cell' }));
-        button.title = attribute.name;
+        button.dataset.heliosTooltip = attribute.name;
         cells[0].append(button);
         const row = this.el('tr', { class: 'helios-attribute-list__row', dataset: { key } }, ...cells);
         entry = { row, button, scope: cells[1], type: cells[2] };
@@ -391,7 +391,7 @@ export class HeliosAttributeList extends HeliosElement {
       const label = attributeTypeLabel(attribute.type);
       const type = attribute.dimension > 1 ? `${attribute.dimension}D ${label}` : label;
       setText(entry.type, type);
-      entry.type.title = type;
+      if (entry.type.dataset.heliosTooltip !== type) entry.type.dataset.heliosTooltip = type;
       const active = attribute === chosen;
       if (this.inlineDescriptions) {
         entry.button.removeAttribute('aria-pressed');

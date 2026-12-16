@@ -109,7 +109,6 @@ export class HeliosNumberField extends HeliosControl {
 
   updateControl() {
     const input = this.#input;
-    this.toggleAttribute('data-scientific', /e[-+]?\d/i.test(this.formatValue(this.value)));
     const min = optionalNumber(this.min);
     const max = optionalNumber(this.max);
     input.disabled = this.blocked;

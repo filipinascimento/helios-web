@@ -23,9 +23,54 @@ async function open(page, { engine = {}, options = {}, size = { width: 1300, hei
 }
 
 test.describe('the canvas toolbar of a workspace over a real graph', () => {
-  test('bars-canvas-08: selecting three nodes shows "Inspect 3"; pressing it opens the Inspector; clearing the selection hides it', async ({ page }) => {
+  test('Move nodes respects cursor overrides and opt-out from initialization', async ({ page }) => {
+    const watch = watchPage(page);
+    await open(page, { engine: { interactionCursors: false } });
+    const surface = page.locator('[data-helios-move-tool]');
+    const node = await page.evaluate(() => {
+      const h = window.__ui.helios;
+      h.cameraControls({ autoFit: false, followTarget: false });
+      h.stopCameraTransition();
+      h.disableNodePicking();
+      h.disableEdgePicking();
+      h.editingTool('move-nodes');
+      // The first node in the fixture ring is at (60, 0, 0).
+      const m = h.renderer.camera.getUniforms().viewProjection;
+      const rect = h.layers.canvas.getBoundingClientRect();
+      const clip = i => 60 * m[i] + m[i + 12];
+      return [rect.left + (1 + clip(0) / clip(3)) * rect.width / 2,
+        rect.top + (1 - clip(1) / clip(3)) * rect.height / 2];
+    });
+    await page.mouse.move(...node);
+    await frames(page);
+    expect(await surface.evaluate(el => el.style.cursor)).toBe('');
+    expect(await page.evaluate(() => window.__ui.helios._inspectorTracker == null)).toBe(true);
+    await page.evaluate(() => { window.__ui.helios.interactionCursors(true); });
+    await expect(surface).toHaveCSS('cursor', 'grab');
+    await page.mouse.move(100, 100);
+    await expect(surface).toHaveCSS('cursor', 'default');
+    await page.evaluate(() => { window.__ui.helios.interactionCursors({ moveNodes: 'cell', hoverMoveNode: 'move' }); });
+    await expect(surface).toHaveCSS('cursor', 'cell');
+    await page.mouse.move(...node);
+    await expect(surface).toHaveCSS('cursor', 'move');
+    await page.evaluate(() => { window.__ui.helios.interactionCursors({ hoverMoveNode: false }); });
+    expect(await surface.evaluate(el => el.style.cursor)).toBe('');
+    watch.assertClean();
+  });
+
+  test('selecting nodes leaves the area below the pointer tool clear by default', async ({ page }) => {
     const watch = watchPage(page);
     await open(page);
+    await page.evaluate(() => window.__ui.helios.behavior.selection.selectNodes([0, 1, 2]));
+    await frames(page);
+    await expect(page.locator('helios-workspace .helios-canvas-toolbar__chip')).toBeHidden();
+    expect(await page.evaluate(() => window.__ui.ui.canvasToolbar.chip)).toBe(false);
+    watch.assertClean();
+  });
+
+  test('bars-canvas-08: the optional selection chip opens the Inspector and hides on clear', async ({ page }) => {
+    const watch = watchPage(page);
+    await open(page, { options: { toolbar: { chip: true } } });
     // The chip asks for the panel `inspect`: the built-in Inspector.
     const chip = page.locator('helios-workspace .helios-canvas-toolbar__chip');
     await expect(chip).toBeHidden();

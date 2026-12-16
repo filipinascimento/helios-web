@@ -21,9 +21,18 @@ You can scroll or use a trackpad pinch while dragging with the mouse. On a touch
 
 ### Graph cursors
 
-Hover over a pickable node or edge to see a pointing hand. Drag the background to see a closed hand while panning, or a four-way cursor while rotating in 3D. The rectangle and lasso use a crosshair. With **Move nodes** active, the open hand closes when you grab a node. Hold Option or Alt to see the pin.
+Hover over a pickable node or edge to see a pointing hand. Drag the background to see a closed hand while panning, or a four-way cursor while rotating in 3D. The rectangle and lasso use a crosshair. With **Move nodes** active, the arrow turns into an open hand over a node and closes while you drag it. Hold Option or Alt to see the pin.
 
-Pass `interactionCursors` when creating the view, or change it while the view is open. Each call replaces the previous options. Omitted actions use the defaults.
+Set `interactionCursors: false` in the Helios constructor to disable cursor feedback from the start. To customize individual actions, pass a map of CSS cursors.
+
+```js
+const helios = new Helios(network, {
+  container,
+  interactionCursors: { moveNodes: 'default', hoverMoveNode: 'move', dragNodes: 'grabbing' },
+});
+```
+
+You can also change these settings while the view is open. Each call replaces the previous options. Omitted actions use the defaults.
 
 ```js
 helios.interactionCursors({ pan: 'move', hoverEdge: false });
@@ -36,7 +45,9 @@ Here a pan uses the CSS `move` cursor, and hovering an edge uses your page’s c
 | Resting or picking | `idle`, `hoverNode`, `hoverEdge`, `pick` (inspector) |
 | Navigating | `pan`, `rotate`, `zoomIn`, `zoomOut` |
 | Selecting an area | `rectangle`, `lasso` |
-| Moving or pinning nodes | `moveNodes`, `dragNodes`, `pinNodes` |
+| Move nodes over the background or an edge | `moveNodes` |
+| Move nodes over a node | `hoverMoveNode` |
+| Dragging or pinning nodes | `dragNodes`, `pinNodes` |
 | Editing topology | `addNode`, `addEdge`, `drawEdge`, `removeNode`, `removeEdge` |
 
 Hover feedback uses the view’s existing node and edge picking settings. Each Helios instance controls its own graph surfaces.

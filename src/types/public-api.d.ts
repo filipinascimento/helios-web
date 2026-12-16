@@ -1081,7 +1081,7 @@ export interface DensityOptions extends Partial<DensitySettings>, Record<string,
 export type HeliosCursorAction =
   | 'idle' | 'hoverNode' | 'hoverEdge' | 'pick'
   | 'pan' | 'rotate' | 'zoomIn' | 'zoomOut' | 'rectangle' | 'lasso'
-  | 'moveNodes' | 'dragNodes' | 'pinNodes' | 'addNode' | 'addEdge' | 'drawEdge'
+  | 'moveNodes' | 'hoverMoveNode' | 'dragNodes' | 'pinNodes' | 'addNode' | 'addEdge' | 'drawEdge'
   | 'removeNode' | 'removeEdge';
 export type HeliosInteractionCursors = boolean | Partial<Record<HeliosCursorAction, string | false>>;
 

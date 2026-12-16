@@ -347,7 +347,7 @@ Rules:
 
 ### 5.5 The selection chip
 
-A small button under the edit row: "Inspect 12". It is shown while nodes or edges are selected, with the count of both. Pressing it opens the Inspector (`ui.open('inspect', { tab: 'inspect' })`).
+The toolbar leaves the area below the pointer tool clear by default. Setting `toolbar: { chip: true }` adds an optional selection count button under the row. Pressing it opens the Inspector (`ui.open('inspect', { tab: 'inspect' })`).
 
 **Mockup:** [`canvas-tools.js` 200 to 207](https://github.com/filipinascimento/heliosweb-dev/blob/f7f29cd/concepts/workspace/studio/canvas-tools.js#L200-L207); style at `studio.css` 747 to 750: padding `2px 6px`, 1 pixel border, radius 4, font 11px. The count is formatted for the locale. Strings `chip.inspect.one` and `chip.inspect.other`. The chip requires the capability `selection`. It is an item of the toolbar for the arrow keys, after the row's items.
 
@@ -358,7 +358,7 @@ A small button under the edit row: "Inspect 12". It is shown while nodes or edge
 | `rowTools` | string[] | `['edit', 'select']` | groups of the row |
 | `columnTools` | string[] | `['view']` | groups of the column |
 | `corner` | object or `false` | the default links | section 5.4 |
-| `chip` | boolean | `true` | section 5.5 |
+| `chip` | boolean | `false` | section 5.5 |
 | `zoomFactor` | number | `1.25` | read by the zoom tools |
 | `reserveLegendSpace` | boolean | `true` | rule 5 of 5.2 |
 | `label` | string | "Canvas tools" | accessible name |
@@ -378,7 +378,7 @@ Role `toolbar`, name "Canvas tools". The whole L is one tab stop. ArrowLeft and 
 | bars-canvas-05 | Two choices made in quick succession end in the second one, with one switch running at a time. | Browser test with a slowed `setMode` |
 | bars-canvas-06 | The corner is a button named "Helios Web links" with `aria-expanded` and no `aria-haspopup`; it shows a navigation named "Helios Web links" whose first link goes to `https://heliosweb.io/`, and has `aria-controls` with the id of that navigation while it is shown; Escape closes it. A corner with an action among its items has `aria-haspopup="menu"` and opens a menu. | Port of `workspace-navigation.mjs` lines 27 to 32; role queries |
 | bars-canvas-07 | With `corner: false` there is no corner button and the frame of the row and column is continuous. | Screenshot and role query |
-| bars-canvas-08 | Selecting three nodes shows "Inspect 3"; pressing it opens the Inspector tab; clearing the selection hides the chip. | Browser test |
+| bars-canvas-08 | Selection leaves the toolbar unchanged by default. With the chip enabled, selecting three nodes shows "Inspect 3". Press it to open the Inspector or clear the selection to hide it. | Browser test |
 | bars-canvas-09 | At a canvas width where the row does not fit, it wraps, stays inside the canvas area, and a click in the empty cell under the row reaches the graph. | Port of `tests/quick-controls-layout.spec.js` lines 3 to 77 |
 | bars-canvas-10 | With a 322 pixel panel in the right dock, the toolbar's right edge is 8 pixels left of the dock. | Port of `tests/quick-controls.test.js` lines 257 to 267 |
 | bars-canvas-11 | In a window 400 pixels high the column scrolls and its last tool can be reached. | Browser test |

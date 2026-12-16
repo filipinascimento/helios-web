@@ -683,12 +683,12 @@ A slider and a number field for one value. This is the control behind most setti
 
 ```
 ┌──────────────────────────────────────┬─────────┐
-│  ●━━━━━━━━━━━━◉─────────────────     │   1.25  │   grid: minmax(30px, 1fr) minmax(42px, 4.1em)
+│  ●━━━━━━━━━━━━◉─────────────────     │   1.25  │   grid: minmax(30px, 1fr) minmax(42px, 6.5em)
 └──────────────────────────────────────┴─────────┘   gap 5px · tabular numbers
    .helios-value-control__slider          __field
 ```
 
-The slider is a `HeliosSlider` and the field a `HeliosNumberField`. The value control owns the value; the two children are views of it and are never bound to a key themselves.
+The slider is a `HeliosSlider` and the field a `HeliosNumberField`. Their widths stay the same when the field switches to scientific notation. The value control owns the value; the two children are views of it and are never bound to a key themselves.
 
 ### Properties
 

@@ -67,7 +67,7 @@ async function mountCanvas(page, { width = 420, height = 280, editing = true, pr
     const scope = new lib.HeliosScope();
     Object.assign(scope, { registry, helios, commands, theme, capabilities: { helios: true, network: true, selection: true, editing } });
     if (size === 'touch') scope.setAttribute('data-touch', '');
-    const bar = lib.createElement(document, lib.HeliosCanvasToolbar, props);
+    const bar = lib.createElement(document, lib.HeliosCanvasToolbar, { chip: true, ...props });
     scope.append(bar);
     box.append(graph, scope);
     stage.append(box);

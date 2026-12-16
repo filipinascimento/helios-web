@@ -11,6 +11,8 @@ test('cursors follow active gestures across graph surfaces and restore each host
   assert.equal(canvas.style.cursor, 'pointer');
   cursors.set('editor', 'moveNodes');
   const detach = cursors.bind(overlay);
+  assert.equal(overlay.style.cursor, 'default');
+  cursors.set('moveHover', true);
   assert.equal(overlay.style.cursor, 'grab');
   cursors.set('navigation', 'pan');
   assert.equal(overlay.style.cursor, 'move');

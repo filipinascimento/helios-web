@@ -181,7 +181,7 @@ A panel of an arrangement is `{ key, dock, tab?, width?, pinned? }`, where `dock
 
 ## The canvas toolbar
 
-The canvas toolbar stands over the graph: a row with the edit and select tools at the top left, a column with the view tools at the right, a corner button that shows a list of links, and a chip "Inspect N" under the row while something is selected.
+The canvas toolbar groups edit and select tools in a row, with view tools in the right column and links in the corner. The selection count button below the row is off by default. Hosts can opt in with `toolbar: { chip: true }`.
 
 | Group | Tools (ids) |
 | --- | --- |

@@ -106,7 +106,7 @@ export function mountEdgeDragGesture(editor) {
       const tip = drag.tip;
       let target = null;
       if (drag.moved && !editor.shift && drag.overGraph) {
-        const hit = await h._pickInspectorTarget(...tip, drag.previewPick);
+        const hit = await h._sampleInspectorTarget(...tip, drag.previewPick);
         if (active !== drag) return;
         if (tip === drag.tip && hit?.kind === 'node') target = hit.index;
       }

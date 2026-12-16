@@ -64,8 +64,8 @@ const ARROWS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
  * The toolbar over the graph: a row of tools and a column of tools that meet
  * in a corner at the top right of the canvas area. The row holds the edit
  * and select tools, the column the view tools, the corner a button that
- * shows a list of links; under the row a chip says how much is selected and
- * opens the Inspector.
+ * shows a list of links. An optional chip under the row shows the selection
+ * count and opens the Inspector.
  *
  * The tools are those of the registry: registering a tool in a group the
  * row or the column shows adds a button. The whole toolbar is one stop in
@@ -106,8 +106,8 @@ export class HeliosCanvasToolbar extends HeliosBar {
     columnTools: { type: Object, attribute: 'column-tools', default: null },
     /** The corner: `null` for the Helios mark with the default links, a `CanvasToolbarCorner` for another button or other items, `false` for none. */
     corner: { type: Object, attribute: false, default: null },
-    /** Whether the selection chip is shown while something is selected. */
-    chip: { type: Boolean, default: true },
+    /** Opt in to a count button while something is selected. */
+    chip: { type: Boolean, default: false },
     /** By how much one press of a zoom tool zooms: the tools read it as `context.options.zoomFactor`. */
     zoomFactor: { type: Number, attribute: 'zoom-factor', default: DEFAULT_ZOOM_FACTOR },
     /** Whether a workspace keeps legends and labels out from under the column: its width is then part of the right inset the engine is given. */

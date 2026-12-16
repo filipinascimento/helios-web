@@ -294,7 +294,7 @@ export const mappingBoardStyles = css`
   @container helios-mapping-board (min-width: 200px) and (max-width: 359.9px) {
     .helios-mapping-board__sources { padding-right: calc(var(--helios-mapping-board-lane) + 3px); }
     .helios-mapping-board__channels { padding-left: calc(var(--helios-mapping-board-lane) + 3px); }
-    :where([data-channel]) .helios-mapping-board__name {
+    :where([data-channel], [data-attribute^="@node."]) .helios-mapping-board__name {
       white-space: normal;
       line-height: 1.2;
     }

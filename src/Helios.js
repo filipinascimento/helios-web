@@ -13157,6 +13157,7 @@ export class Helios extends EventTarget {
       return typeof config === 'object' ? { ...config } : config;
     }
     this._interactionCursors.configure(options);
+    this._toolbarEditor?.moveGesture?.refreshHover?.();
     return this;
   }
 
@@ -15806,7 +15807,13 @@ export class Helios extends EventTarget {
     return this._resolvePrimaryHit(await tracker.pick(x, y));
   }
 
-  async _pickInspectorTarget(x, y, preview = null) {
+  // Clicks and presses always require a fresh hit. Passive tool previews
+  // can reuse the last sample until the scene or coordinates change.
+  _pickInspectorTarget(x, y) {
+    return this._sampleInspectorTarget(x, y, null);
+  }
+
+  async _sampleInspectorTarget(x, y, preview) {
     if (!this._getRenderNetwork()?.nodeCount) return null;
     const tracker = this._inspectorTracker ??= new AttributeTracker(this.renderer);
     const trackDepth = this._picking.options.trackDepth === true;

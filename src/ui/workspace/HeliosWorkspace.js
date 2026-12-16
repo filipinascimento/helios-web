@@ -83,7 +83,7 @@ const HOME_TAB = 'contents';
 // What the option `toolbar` may set on the canvas toolbar, and what each is without it.
 const TOOLBAR_OPTIONS = Object.freeze({
   corner: null,
-  chip: true,
+  chip: false,
   zoomFactor: DEFAULT_ZOOM_FACTOR,
   reserveLegendSpace: true,
   rowTools: null,

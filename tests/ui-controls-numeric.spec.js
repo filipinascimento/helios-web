@@ -143,6 +143,19 @@ test.describe('controls: number field', () => {
 });
 
 test.describe('controls: value control', () => {
+  test('the slider and field stay aligned across notation changes', async ({ page }) => {
+    await mountCustom(page, ({ lib, el }) => el(lib.HeliosValueControl, { label: 'Gravity', min: 0, max: 10, value: 1 }), { width: 165 });
+    const boxes = () => Promise.all([rect(page, '.helios-slider'), rect(page, '.helios-number-field')]);
+    const initial = await boxes();
+    const input = page.locator('.helios-number-field__input');
+    for (const [value, text] of [[0.0003336, '3.336e-4'], [1, '1']]) {
+      await page.evaluate(value => { window.__ui.element.value = value; }, value);
+      await expect(input).toHaveValue(text);
+      expect(await boxes()).toEqual(initial);
+      expect(await input.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  });
+
   let watch;
   test.beforeEach(({ page }) => { watch = watchPage(page); });
   test.afterEach(() => watch.assertClean());

@@ -2,6 +2,10 @@
 
 ## 0.13.0
 
+- Move nodes uses an arrow over the background and an open hand over nodes. Set `interactionCursors.hoverMoveNode` to customize the hand or `interactionCursors: false` to disable graph cursor changes.
+- The attribute list uses Helios tooltips and narrow edge mappings can wrap node labels.
+- The selection count button below Pointer is now opt-in. Sliders and their numeric fields keep their widths when the value switches to scientific notation.
+
 - Workspace panels can be minimized to just the header. Use the minus button beside Close and the plus button to restore the panel with its tab, size and pin intact.
 
 - Edges lists compatible node attributes alongside edge attributes. Use Separate edge ends beside the eye to edit color, width and opacity independently at the start and end. The compact view keeps both mappings.
