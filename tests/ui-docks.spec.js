@@ -28,7 +28,13 @@ test.describe('the arrangement in the page', () => {
       const panel = panelOf(page, 'scene');
       await expect(panel).toHaveAttribute('data-dock', place);
       const toggle = panel.locator('[data-action-id="collapse"]');
+      const expectPlainIcon = async (icon) => {
+        await expect(toggle).toHaveJSProperty('icon', icon);
+        await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(toggle).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+      };
       await expect(toggle).toHaveAccessibleName('Collapse Scene & effects');
+      await expectPlainIcon('minus');
       const sizes = () => panel.evaluate((el) => {
         const outer = el.closest('helios-window, helios-dock-row, helios-sheet, helios-dock');
         return [el.headerElement.offsetHeight, el.offsetHeight, outer.offsetHeight];
@@ -36,8 +42,10 @@ test.describe('the arrangement in the page', () => {
       const before = await sizes();
       expect(before[1]).toBeGreaterThan(150);
       await toggle.click();
+      await page.mouse.move(0, 0);
       await expect(toggle).toHaveAccessibleName('Expand Scene & effects');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expectPlainIcon('plus');
       await expect(panel.locator('.block')).toBeHidden();
       await expect(panel.getByRole('tab')).toHaveCount(0);
       await frames(page);
@@ -48,6 +56,7 @@ test.describe('the arrangement in the page', () => {
       await toggle.press('Enter');
       await expect(panel.getByRole('tab', { name: 'Camera' })).toHaveAttribute('aria-selected', 'true');
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expectPlainIcon('minus');
       await frames(page);
       expect(await sizes()).toEqual(before);
       expect(await page.evaluate(() => window.__ws.panel('scene').bodyElement === window.__sceneBody)).toBe(true);

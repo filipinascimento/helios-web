@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Panel headers show a plain minus or plus for minimize and restore without a persistent selection highlight.
+
 - Network data keeps controls and footers visible while only table rows scroll. Sticky headings now cover the rows beneath them, including in translucent themes.
 
 - Reorder categories with a grip or arrow in any sort order. Moves select Manual, and Other values scrolls with the list. Color assignments keep their opacity without showing an extra number field.

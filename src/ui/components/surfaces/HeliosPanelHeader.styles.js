@@ -90,6 +90,16 @@ export const panelHeaderStyles = css`
   .helios-panel-header__actions:where([data-tab-layout="inline"] *) {
     grid-column: 3;
   }
+  /* The minus/plus glyph already conveys aria-expanded. Keep it unboxed. */
+  .helios-panel-header__actions > :where([data-action-id="collapse"]) {
+    --helios-ui-selected-border: transparent;
+    --helios-ui-selected-bg: transparent;
+    --helios-ui-selected-fg: var(--helios-ui-muted);
+  }
+  .helios-panel-header__actions > :where([data-action-id="collapse"]:hover) {
+    --helios-ui-selected-bg: var(--helios-ui-hover);
+    --helios-ui-selected-fg: var(--helios-ui-fg);
+  }
   /* The tab bar: a line of its own below a rule, or between the title and the actions. */
   .helios-panel-header__tabs {
     grid-column: 1 / -1;
