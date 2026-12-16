@@ -2,6 +2,9 @@
 
 ## 0.13.0
 
+- Reorder categories with a grip or arrow in any sort order. Moves select Manual, and Other values scrolls with the list. Color assignments keep their opacity without showing an extra number field.
+- Maximum categories responds while dragging or typing. The slider fits small category sets and the field accepts larger limits.
+
 - Layout sliders update the simulation on each drag input. Removed the 220 ms delay that made the layout lag behind the controls.
 
 - Histogram options now include Square (x²) for filters, selection rules and mapping domains. Negative values keep their sign so the scale stays ordered.

@@ -89,7 +89,8 @@ const finitePair = (value) => Array.isArray(value) && value.length === 2 && valu
  *
  * With `apply="live"` every committed edit is written at most once per
  * animation frame, and while a slider is dragged at most ten times a second
- * and once on release. With `apply="manual"` nothing is written until
+ * and once on release. The category limit follows each valid input on the
+ * next frame, including typed values. With `apply="manual"` nothing is written until
  * "Apply"; "Revert" reads the engine again. A draft the engine would refuse
  * is not written: the row at fault shows the reason.
  *
@@ -946,13 +947,14 @@ export class HeliosChannelEditor extends HeliosElement {
         this.#relist(next, { values, manual });
       });
     });
-    // The table is not put in a row: its rows are settings rows with labels of their own.
-    const tableRow = table;
-    faults.categories = tableRow;
+    faults.categories = table;
     const other = this.#valueControl(this.#valueOrFallback(draft.categories?.other), (value, final) => this.#edit((next) => {
       (next.categories ?? (next.categories = { entries: [] })).other = value;
-    }, { final }));
+    }, { final }), { hideAlpha: true });
     const otherRow = this.#row('channelEditor.other', other, 'channelEditor.hint.other');
+    otherRow.classList.add('helios-assignment-table__other');
+    table.prepare();
+    table.listElement.append(otherRow);
     faults.value = otherRow;
     const order = this.#wire(this.el(HeliosSelect, {
       options: CATEGORY_ORDERS.map((id) => [id, this.t(`channelEditor.order.${id}`)]),
@@ -962,15 +964,35 @@ export class HeliosChannelEditor extends HeliosElement {
       categories.order = value;
       this.#relist(next);
     }));
-    const cap = this.#wire(this.el(HeliosValueControl, {
+    const cap = this.el(HeliosValueControl, {
       min: 1, softMax: DEFAULT_CATEGORY_CAP, step: 1, value: draft.categories?.cap ?? DEFAULT_CATEGORY_CAP,
-    }),
-      (value) => this.#edit((next) => {
-        const categories = next.categories ?? (next.categories = { entries: [] });
-        categories.cap = Math.max(1, Math.round(Number(value) || 1));
+    });
+    // Start each preview from the assignments before the gesture. Passing through a smaller
+    // limit (including the first digit of a typed number) must not discard custom colours.
+    let original = null;
+    const previewLimit = (value) => {
+      if (value === undefined && !original) return;
+      original ??= this.#draft.categories ?? { entries: [] };
+      this.#edit((next) => {
+        next.categories = clone(original);
+        if (value === undefined) return;
+        next.categories.cap = Math.max(1, Math.round(value));
         this.#relist(next);
-      }));
-    const fold = [tableRow, otherRow, this.#row('channelEditor.order', order, 'channelEditor.hint.order'), this.#row('channelEditor.cap', cap, 'channelEditor.hint.cap')];
+      });
+    };
+    cap.prepare();
+    cap.fieldElement.addEventListener('helios-draft', (event) => previewLimit(event.detail.value));
+    cap.addEventListener('helios-commit', ({ detail }) => {
+      if (detail.value !== this.#draft.categories?.cap) previewLimit(detail.value);
+      if (detail.final) original = null;
+    });
+    // Pressing the track can start a drag before the text field loses focus.
+    cap.addEventListener('focusout', () => { if (!cap.interacting) original = null; });
+    const fold = [
+      this.#row('channelEditor.order', order, 'channelEditor.hint.order'),
+      this.#row('channelEditor.cap', cap, 'channelEditor.hint.cap'),
+      table,
+    ];
     let distribute = null;
     let direction = null;
     if (info.kind === 'number') {
@@ -1005,13 +1027,16 @@ export class HeliosChannelEditor extends HeliosElement {
       const manual = entries.map((entry) => entry.category);
       if (!same(table.manual, manual)) table.manual = manual;
       if (table.order !== (categories.order ?? 'frequency')) table.order = categories.order ?? 'frequency';
-      const capValue = categories.cap ?? DEFAULT_CATEGORY_CAP;
+      const limit = Math.min(DEFAULT_CATEGORY_CAP, list.length || DEFAULT_CATEGORY_CAP);
+      const capValue = categories.cap ?? limit;
+      cap.softMax = Math.max(2, limit);
+      cap.slider = list.length > 1;
       if (table.cap !== capValue) table.cap = capValue;
       const palette = color ? this.#paletteValues(categories.palette ?? DEFAULT_CATEGORY_PALETTE, Math.max(1, list.length)) : null;
       if (!same(table.palette, palette)) table.palette = palette;
       this.#show(other, this.#valueOrFallback(categories.other));
       this.#show(order, categories.order ?? 'frequency');
-      this.#show(cap, capValue);
+      if (cap.fieldElement.draftValue === undefined) this.#show(cap, capValue);
       if (distribute) this.#show(distribute, categories.distribute ?? [...(info.range ?? [1, 8])]);
       if (direction) this.#show(direction, categories.direction ?? 'ascending');
     });

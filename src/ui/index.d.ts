@@ -10294,7 +10294,8 @@ declare namespace __components_editors_HeliosChannelEditor {
      *
      * With `apply="live"` every committed edit is written at most once per
      * animation frame, and while a slider is dragged at most ten times a second
-     * and once on release. With `apply="manual"` nothing is written until
+     * and once on release. The category limit follows each valid input on the
+     * next frame, including typed values. With `apply="manual"` nothing is written until
      * "Apply"; "Revert" reads the engine again. A draft the engine would refuse
      * is not written: the row at fault shows the reason.
      *
@@ -10394,8 +10395,8 @@ declare namespace __components_editors_HeliosAssignmentTable {
      *
      * Categories are listed in the chosen order and at most `cap` of them; a
      * "None" category is listed last and is the first left out above the cap
-     * (`orderCategoricalEntries`). In the manual order each row has the buttons
-     * "Move {label} up" and "Move {label} down" and a grip that drags it.
+     * (`orderCategoricalEntries`). Moving a row with its grip or either arrow
+     * switches to manual order and keeps the value with the category.
      *
      * The category rows are windowed: only the rows in the list's viewport, and
      * `ASSIGNMENT_OVERSCAN` more at each end, exist; the scroll height is that of

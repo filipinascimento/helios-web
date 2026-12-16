@@ -163,6 +163,52 @@ test.describe('HeliosChannelEditor', () => {
     watch.assertClean();
   });
 
+  test('category moves enter Manual and limits update the mapping while editing', async ({ page }) => {
+    const watch = watchPage(page);
+    const editor = await setup(page);
+    const range = ['#33445580', '#ff7f0eff', '#2ca02cff'];
+    await show(page, 'node', 'color', {
+      type: 'categorical', attributes: 'group', domain: [0, 1, 2], range, defaultValue: '#888888ff',
+    });
+    await editor.getByText('Category assignments', { exact: true }).click();
+    const list = editor.getByRole('group', { name: 'Category assignments' });
+    const order = editor.getByRole('combobox', { name: 'Order', exact: true });
+    const color = () => config(page, 'node', 'color');
+    await expect(list.getByRole('spinbutton')).toHaveCount(0);
+    await expect(list.locator(':scope > :last-child')).toHaveText('Other values');
+    await list.getByRole('button', { name: 'Move a down' }).click();
+    await expectValue(order, 'manual');
+    await expect.poll(color).toMatchObject({ domain: [1, 0, 2], range: [range[1], range[0], range[2]] });
+    await order.selectOption({ label: 'Alphabetical' });
+    await expect.poll(async () => (await color()).domain).toEqual([0, 1, 2]);
+    const grip = list.locator('.helios-assignment-table__grip').first();
+    await grip.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await grip.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height * 2.5, { steps: 6 });
+    await page.mouse.up();
+    await expectValue(order, 'manual');
+    const moved = { domain: [1, 2, 0], range: [range[1], range[2], range[0]] };
+    await expect.poll(color).toMatchObject(moved);
+
+    const cap = editor.getByRole('spinbutton', { name: 'Maximum categories' });
+    await cap.fill('1');
+    await expect.poll(async () => (await color()).domain).toEqual([1]);
+    await cap.press('Escape');
+    await expect.poll(color).toMatchObject(moved);
+    const slider = editor.locator('helios-setting-row').filter({ hasText: 'Maximum categories' }).locator('.helios-slider');
+    await slider.scrollIntoViewIfNeeded();
+    const track = await slider.boundingBox();
+    await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
+    await page.mouse.down();
+    await expect.poll(async () => (await color()).domain).toEqual([1, 2]);
+    await page.mouse.move(track.x + track.width - 4, track.y + track.height / 2);
+    await expect.poll(color).toMatchObject(moved);
+    await page.mouse.up();
+    watch.assertClean();
+  });
+
   test('edit-channel-05: a config set from code updates the clean editor, and not one with an unapplied edit in manual mode', async ({ page }) => {
     const watch = watchPage(page);
     const editor = await setup(page, { channel: 'color', apply: 'manual' });

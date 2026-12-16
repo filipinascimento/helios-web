@@ -43,8 +43,8 @@ export const ASSIGNMENT_OVERSCAN = 4;
  *
  * Categories are listed in the chosen order and at most `cap` of them; a
  * "None" category is listed last and is the first left out above the cap
- * (`orderCategoricalEntries`). In the manual order each row has the buttons
- * "Move {label} up" and "Move {label} down" and a grip that drags it.
+ * (`orderCategoricalEntries`). Moving a row with its grip or either arrow
+ * switches to manual order and keeps the value with the category.
  *
  * The category rows are windowed: only the rows in the list's viewport, and
  * `ASSIGNMENT_OVERSCAN` more at each end, exist; the scroll height is that of
@@ -113,6 +113,7 @@ export class HeliosAssignmentTable extends HeliosElement {
   };
 
   #search;
+  #viewport;
   #list;
   #before;
   #after;
@@ -145,14 +146,18 @@ export class HeliosAssignmentTable extends HeliosElement {
     this.#search = this.el(HeliosSearchField, { class: 'helios-assignment-table__search', hidden: true });
     this.#before = this.el('div', { class: 'helios-assignment-table__spacer', 'aria-hidden': 'true' });
     this.#after = this.el('div', { class: 'helios-assignment-table__spacer', 'aria-hidden': 'true' });
-    this.#list = this.el('div', { class: 'helios-assignment-table__list', role: 'group', tabindex: '-1' }, this.#before, this.#after);
+    this.#list = this.el('div', {
+      class: 'helios-assignment-table__list', role: 'group', tabindex: '-1',
+      attrs: { 'data-helios-scroll-hints': 'inline' },
+    }, this.#before, this.#after);
+    this.#viewport = this.el('div', { class: 'helios-assignment-table__viewport' }, this.#list);
     this.#empty = this.el('span', { class: 'helios-assignment-table__empty', role: 'status', hidden: true });
     this.#ranges = this.el('div', { class: 'helios-assignment-table__ranges', role: 'group' });
     this.#note = this.el(HeliosSettingNote, { class: 'helios-assignment-table__note', role: 'alert', hidden: true });
     this.#add = this.el(HeliosButton, { class: 'helios-assignment-table__add', variant: 'quiet' });
     this.#remove = this.el(HeliosButton, { class: 'helios-assignment-table__remove', variant: 'quiet' });
     this.#actions = this.el('div', { class: 'helios-assignment-table__actions' }, this.#add, this.#remove);
-    this.append(this.#search, this.#list, this.#empty, this.#ranges, this.#actions);
+    this.append(this.#search, this.#viewport, this.#empty, this.#ranges, this.#actions);
   }
 
   connected() {
@@ -191,7 +196,7 @@ export class HeliosAssignmentTable extends HeliosElement {
       this.#mode = this.mode;
       this.#clear();
     }
-    this.#list.hidden = ranges;
+    this.#viewport.hidden = ranges;
     this.#ranges.hidden = !ranges;
     this.#actions.hidden = !ranges;
     this.#list.setAttribute('aria-label', this.t('assignment.categories'));
@@ -325,7 +330,10 @@ export class HeliosAssignmentTable extends HeliosElement {
     const list = this.#list;
     const visible = this.#visible;
     this.#measure();
-    const rows = this.#window.update({ count: visible.length, viewportHeight: list.clientHeight, scrollTop: list.scrollTop, headHeight: 0 });
+    // The editor's final "Other values" row scrolls with the categories but is never recycled or reordered.
+    const footer = this.#after.nextElementSibling;
+    const viewportHeight = Math.max(0, list.clientHeight - (footer?.offsetHeight ?? 0));
+    const rows = this.#window.update({ count: visible.length, viewportHeight, scrollTop: list.scrollTop, headHeight: 0 });
     if (Math.abs(list.scrollTop - rows.scrollTop) > 1) list.scrollTop = rows.scrollTop;
     const keys = visible.slice(rows.first, rows.end);
     const wanted = new Set(keys);
@@ -336,29 +344,39 @@ export class HeliosAssignmentTable extends HeliosElement {
       record.row.remove();
       this.#free.push(record);
     }
-    const manual = this.order === 'manual' && !this.#query;
+    const movable = !this.#query && this.#shown.length > 1;
     let cursor = this.#before.nextElementSibling;
-    keys.forEach((key, offset) => {
+    keys.forEach((key) => {
       let record = this.#rows.get(key);
       if (!record) {
         record = this.#free.pop() ?? this.#categoryRow();
         this.#rows.set(key, record);
         this.#assign(record, key, this.#shown.indexOf(key));
       }
-      this.#patchRow(record, manual);
+      this.#patchRow(record, movable);
       if (record.row === cursor) cursor = cursor.nextElementSibling;
       else list.insertBefore(record.row, cursor);
     });
     this.#before.style.blockSize = `${rows.before}px`;
     this.#after.style.blockSize = `${rows.after}px`;
+    // On platforms with auto-hiding scrollbars, keep a slim position indicator in the gutter.
+    const height = list.clientHeight;
+    const distance = list.scrollHeight - height;
+    const indicator = height > 0 && distance > 1 && list.offsetWidth === list.clientWidth;
+    this.#viewport.toggleAttribute('data-indicator', indicator);
+    if (indicator) {
+      const size = Math.max(12, height * height / list.scrollHeight);
+      this.#viewport.style.setProperty('--h-thumb', `${size}px`);
+      this.#viewport.style.setProperty('--h-offset', `${(height - size) * list.scrollTop / distance}px`);
+    }
     if (active && active !== activeElementOf(this) && active.isConnected && this.contains(active)) active.focus({ preventScroll: true });
   }
 
   // A row record: the row, its value control, the buttons of the manual order and the grip. Its category is set by #assign.
   #categoryRow() {
     const record = { key: null, entry: null, row: null, control: null, cell: null, up: null, down: null, grip: null };
-    record.up = this.el(HeliosIconButton, { class: 'helios-assignment-table__move', icon: 'chevron-up', size: 'control' });
-    record.down = this.el(HeliosIconButton, { class: 'helios-assignment-table__move', icon: 'chevron-down', size: 'control' });
+    record.up = this.el(HeliosIconButton, { class: 'helios-assignment-table__move', icon: 'chevron-up' });
+    record.down = this.el(HeliosIconButton, { class: 'helios-assignment-table__move', icon: 'chevron-down' });
     record.grip = this.el('span', { class: 'helios-assignment-table__grip', 'aria-hidden': 'true' });
     record.control = typeof this.renderValue === 'function' ? this.el('span', { class: 'helios-assignment-table__slot' }) : this.#recordControl(record, this.#fresh(0), 0);
     record.cell = this.el('div', { class: 'helios-assignment-table__cell' }, record.control, record.up, record.down, record.grip);
@@ -368,8 +386,8 @@ export class HeliosAssignmentTable extends HeliosElement {
     dragSession(this, record.grip, {
       touchAction: 'none',
       start: () => {
-        if (this.order !== 'manual' || this.#query || record.key === null) return false;
-        this.#dragging = { key: record.key, order: [...this.#shown] };
+        if (this.#query || record.key === null) return false;
+        this.#dragging = { key: record.key, order: [...this.#shown], frame: null };
         record.row.toggleAttribute('data-dragging', true);
         return true;
       },
@@ -379,6 +397,7 @@ export class HeliosAssignmentTable extends HeliosElement {
         const drag = this.#dragging;
         this.#dragging = null;
         if (!drag) return;
+        if (drag.frame !== null) this.ownerDocument.defaultView.cancelAnimationFrame(drag.frame);
         if (cancelled) {
           this.#shown = drag.order;
           this.#filter();
@@ -413,18 +432,21 @@ export class HeliosAssignmentTable extends HeliosElement {
     }
   }
 
-  #patchRow(record, manual) {
+  #patchRow(record, movable) {
     const key = record.key;
     const entry = this.#byKey.get(key);
     record.entry = entry;
     const index = this.#shown.indexOf(key);
     const label = this.#labelOf(entry);
-    if (record.row.label !== label) record.row.label = label;
+    if (record.row.label !== label) {
+      record.row.label = label;
+      record.row.hint = label;
+    }
     record.up.label = this.t('assignment.moveUp', { label });
     record.down.label = this.t('assignment.moveDown', { label });
     record.up.disabled = index === 0;
     record.down.disabled = index === this.#shown.length - 1;
-    for (const part of [record.up, record.down, record.grip]) part.hidden = !manual;
+    for (const part of [record.up, record.down, record.grip]) part.hidden = !movable;
     this.#show(record.control, this.#current.get(key));
   }
 
@@ -493,9 +515,20 @@ export class HeliosAssignmentTable extends HeliosElement {
   #dragTo(y) {
     const drag = this.#dragging;
     if (!drag) return;
-    const rect = this.#list.getBoundingClientRect();
+    const list = this.#list;
+    const rect = list.getBoundingClientRect();
+    const view = this.ownerDocument.defaultView;
+    if (drag.frame !== null) view.cancelAnimationFrame(drag.frame);
+    drag.frame = null;
+    // Keep moving through a long list while the grip is held at either edge.
+    const step = y < rect.top + 10 ? -6 : y > rect.bottom - 10 ? 6 : 0;
+    if (step) {
+      const previous = list.scrollTop;
+      list.scrollTop += step;
+      if (list.scrollTop !== previous) drag.frame = view.requestAnimationFrame(() => this.#dragTo(y));
+    }
     const others = this.#shown.filter((entry) => entry !== drag.key);
-    const index = Math.max(0, Math.min(others.length, Math.floor((y - rect.top + this.#list.scrollTop) / this.#rowHeight)));
+    const index = Math.max(0, Math.min(others.length, Math.floor((Math.max(rect.top, Math.min(rect.bottom, y)) - rect.top + list.scrollTop) / this.#rowHeight)));
     others.splice(index, 0, drag.key);
     if (same(others, this.#shown)) return;
     this.#shown = others;
@@ -508,6 +541,7 @@ export class HeliosAssignmentTable extends HeliosElement {
     const listed = this.#shown.map((key) => this.#byKey.get(key).id);
     const rest = (this.manual ?? []).filter((id) => !listed.some((entry) => String(entry) === String(id)));
     const manual = [...listed, ...rest];
+    setInternal(this, 'order', 'manual');
     setInternal(this, 'manual', manual);
     this.#drawCategories();
     this.emit('helios-change', { values: this.#categoryValues(), manual: [...manual] });
@@ -658,7 +692,7 @@ export class HeliosAssignmentTable extends HeliosElement {
   #valueControl(value, index, onChange) {
     if (typeof this.renderValue === 'function') return this.renderValue(value, index, onChange);
     let control;
-    if (this.kind === 'color') control = this.el(HeliosColorField, { value });
+    if (this.kind === 'color') control = this.el(HeliosColorField, { value, hideAlpha: this.mode === 'categories' });
     else if (this.kind === 'choice') {
       control = this.el(HeliosSelect, { options: (this.choices ?? []).map((choice) => [choice.value, choice.label ?? String(choice.value)]), value });
     } else if (this.kind === 'position') control = this.el(HeliosVectorField, { size: 3, value });

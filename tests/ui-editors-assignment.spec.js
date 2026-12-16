@@ -67,18 +67,46 @@ test.describe('HeliosAssignmentTable: many categories', () => {
     watch.assertClean();
   });
 
+  test('a grip can move a category beyond the visible rows and Escape cancels the move', async ({ page }) => {
+    const watch = watchPage(page);
+    const table = await mountTable(page, 32);
+    const list = table.getByRole('group', { name: 'Category assignments' });
+    const grip = table.locator('.helios-assignment-table__grip').first();
+    const box = await list.boundingBox();
+    const { x, y, width, height } = await grip.boundingBox();
+    expect(x + width).toBeLessThan(box.x + box.width / 2);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, box.y + box.height - 3, { steps: 5 });
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(height * 2);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await scrollList(page, 0);
+    expect(await table.evaluate((el) => el.listedIds[0])).toBe(0);
+    expect(await table.evaluate((el) => el.order)).toBe('natural');
+    expect(await page.evaluate(() => window.__changes.length)).toBe(0);
+    watch.assertClean();
+  });
+
   test('Tab moves from row to row across the window, and Shift+Tab back', async ({ page }) => {
     const watch = watchPage(page);
     const table = await mountTable(page, 200);
     await table.getByRole('combobox', { name: 'Kind 0000', exact: true }).focus();
     const focused = () => page.evaluate(() => document.activeElement?.closest('helios-setting-row')?.labelText ?? null);
     for (let index = 1; index <= 40; index += 1) {
-      await page.keyboard.press('Tab');
+      // Each row now includes the enabled move buttons in the tab order.
+      for (let part = 0; part < 3; part += 1) {
+        await page.keyboard.press('Tab');
+        if (await focused() !== `Kind ${String(index - 1).padStart(4, '0')}`) break;
+      }
       await expect.poll(focused).toBe(`Kind ${String(index).padStart(4, '0')}`);
     }
     expect(await rowCount(page)).toBeLessThan(25);
     for (let index = 39; index >= 20; index -= 1) {
-      await page.keyboard.press('Shift+Tab');
+      for (let part = 0; part < 3; part += 1) {
+        await page.keyboard.press('Shift+Tab');
+        if (await focused() !== `Kind ${String(index + 1).padStart(4, '0')}`) break;
+      }
       await expect.poll(focused).toBe(`Kind ${String(index).padStart(4, '0')}`);
     }
     expect(await rowCount(page)).toBeLessThan(25);
