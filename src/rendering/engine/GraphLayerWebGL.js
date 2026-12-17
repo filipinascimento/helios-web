@@ -3252,7 +3252,9 @@ export class GraphLayerWebGL extends GraphLayer {
 
           gl.bindFramebuffer(gl.FRAMEBUFFER, this.weightedFramebuffer);
           gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-          applyViewport();
+          // The accumulation texture is local to this view, even when the
+          // destination occupies an offset viewport in a stereo framebuffer.
+          gl.viewport(0, 0, rasterViewportWidth, rasterViewportHeight);
           gl.clearBufferfv(gl.COLOR, 0, new Float32Array([0, 0, 0, 0]));
           gl.clearBufferfv(gl.DEPTH, 0, new Float32Array([1]));
 

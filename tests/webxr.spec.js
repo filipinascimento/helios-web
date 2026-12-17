@@ -50,7 +50,9 @@ function virtualDevice(modes) {
   } });
   WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
   window.XRWebGLLayer = class {
-    constructor(session, gl) {
+    framebufferWidth = 600;
+    framebufferHeight = 300;
+    constructor(session, gl, { depth }) {
       this.gl = gl;
       this.framebuffer = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
@@ -58,6 +60,12 @@ function virtualDevice(modes) {
       gl.bindRenderbuffer(gl.RENDERBUFFER, color);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 600, 300);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+      if (depth) {
+        const buffer = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 600, 300);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, buffer);
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     getViewport({ eye }) { return { x: eye * 300, y: 0, width: 300, height: 300 }; }
@@ -114,17 +122,20 @@ test('stereo VR and transparent AR draw the graph, share selection and release t
       const render = layer.render;
       const passes = [];
       layer.render = function (context, frame, viewport) {
-        passes.push([this === layer, frame.network === h._getRenderNetwork(), viewport.width]);
+        passes.push([context.target.handle === window.session.target, frame.network === h._getRenderNetwork(), viewport.width]);
         return render.call(this, context, frame, viewport);
       };
+      h.edgeTransparencyMode('weighted');
       h.nodeSizeScale(2 * scale);
       const bigger = window.session.draw();
       h.nodeSizeScale(scale);
       layer.render = render;
-      return { bigger, passes, same: h.renderer.canvas.width === size };
+      return { bigger, passes, weighted: Boolean(layer.weightedFramebuffer), same: h.renderer.canvas.width === size };
     });
     expect(live.passes).toEqual([[true, true, 300], [true, true, 300]]);
     expect(live.same).toBe(true);
+    expect(live.weighted).toBe(true);
+    expect(live.bigger.lit[0]).toEqual(live.bigger.lit[1]);
     expect(live.bigger.lit[0]).toBeGreaterThan(result.lit[0] * 1.3);
     const count = mode === 'VR' ? 1 : 0;
     await page.evaluate(() => window.session.tap(-0.5));
@@ -150,18 +161,34 @@ for (const renderer of ['webgl', 'webgpu']) {
     await page.waitForFunction(() => window.__HELIOS_DIAGNOSTICS__?.ready || window.__heliosError);
     if (renderer === 'webgpu') test.skip(!await page.evaluate(() => Boolean(window.__helios?.renderer?.device?.device)), 'No WebGPU device');
     await page.evaluate(() => {
+      window.__helios.startLayout();
       window.done = window.__helios.enterXR().catch(error => { window.xrError = String(error); });
     });
     await page.waitForFunction(() => window.session?.next || window.xrError);
     expect(await page.evaluate(() => window.xrError)).toBeUndefined();
     const result = await page.evaluate(async () => {
+      const h = window.__helios;
       const pixels = window.session.draw();
-      const duplicate = await window.__helios.enterXR().catch(error => error.message);
-      window.__helios.destroy();
+      const sample = async () => Array.from((await h.snapshotNodePositions([0, 1, 2])).positions);
+      const next = async () => {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        window.session.draw();
+        return sample();
+      };
+      const initial = await sample();
+      let playing = initial;
+      for (let i = 0; i < 8 && playing.every((v, j) => v === initial[j]); i++) playing = await next();
+      h.stopLayout();
+      const paused = await next();
+      const still = await next();
+      const duplicate = await h.enterXR().catch(error => error.message);
+      h.destroy();
       await window.done;
-      return { pixels, duplicate, stopped: !window.session.next, error: window.xrError };
+      return { initial, playing, paused, still, pixels, duplicate, stopped: !window.session.next, error: window.xrError };
     });
     expect(result.error).toBeUndefined();
+    expect(result.playing).not.toEqual(result.initial);
+    expect(result.still).toEqual(result.paused);
     expect(result.stopped).toBe(true);
     expect(result.duplicate).toMatch(/already/);
     expect(result.pixels.error).toBe(0);

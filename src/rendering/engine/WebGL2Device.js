@@ -153,11 +153,10 @@ export class WebGL2Device {
     gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     gl.colorMask(true, true, true, true);
     gl.depthMask(true);
-    if (clearColor) {
-      gl.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    } else {
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+    // gl.clear affects the entire framebuffer, including earlier viewports.
+    if (renderTarget?.loadOp !== 'load') {
+      if (clearColor) gl.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+      gl.clear(clearColor ? gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT : gl.DEPTH_BUFFER_BIT);
     }
     return {
       type: 'webgl2',

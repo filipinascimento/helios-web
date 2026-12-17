@@ -13,7 +13,7 @@ export async function present(helios, session, mode, signal) {
     if (webgpu) await output.initialize();
     await output.gl.makeXRCompatible();
     if (signal.aborted) return;
-    const layer = new XRWebGLLayer(session, output.gl, { alpha: true, depth: false, ignoreDepthValues: true });
+    const layer = new XRWebGLLayer(session, output.gl, { alpha: true, depth: !webgpu, ignoreDepthValues: true });
     session.updateRenderState({ baseLayer: layer, depthNear: 0.02, depthFar: 50 });
     const space = await session.requestReferenceSpace('local');
     if (signal.aborted) return;

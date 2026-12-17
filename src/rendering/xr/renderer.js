@@ -1,6 +1,5 @@
 import { AttributeTracker } from '../AttributeTracker.js';
 import { mat4Multiply, mat4Perspective } from '../Camera.js';
-import { RenderTargetPool } from '../engine/RenderTargetPool.js';
 import { captureFraming, graphCamera } from './camera.js';
 
 // The only XR geometry is the pointing ray. Graph geometry, materials,
@@ -83,7 +82,6 @@ export function createPresentation(helios, output, layer, mode, signal) {
   const { gl } = output;
   const webgpu = device.type === 'webgpu';
   const framing = captureFraming(renderer.camera);
-  const targets = new RenderTargetPool();
   const pointers = controllerRays(output);
   const surface = webgpu ? webgpuSurface(device, gl) : null;
   const tracker = new AttributeTracker(renderer);
@@ -117,18 +115,29 @@ export function createPresentation(helios, output, layer, mode, signal) {
     const start = performance.now();
     const network = helios._getRenderNetwork();
     const background = mode === 'immersive-ar' ? [0, 0, 0, 0] : renderer.clearColor;
+    // All WebGL views share one color/depth buffer. Clear it only on
+    // the first view. The XR framebuffer is valid only inside this frame.
+    const framebuffer = layer.framebuffer;
+    const stereo = webgpu ? null : {
+      type: 'webgl2', handle: framebuffer, width: layer.framebufferWidth, height: layer.framebufferHeight,
+      loadOp: 'clear',
+    };
     for (const eye of views) {
       const rect = layer.getViewport(eye);
       const { width, height } = rect;
       const viewport = { width, height, devicePixelRatio: 1 };
       const camera = graphCamera(framing, pose, eye.transform.inverse.matrix, eye.projectionMatrix, viewport, webgpu);
-      // A full eye target keeps weighted blending, AO and density passes at
-      // origin (0,0). Only presentation uses the packed stereo viewport.
-      const target = webgpu ? surface.target(width, height) : targets.get(device, 'eye', width, height, { depth: true });
-      renderer.renderToTarget({ network, camera, timestamp }, target, viewport, background);
+      const target = webgpu ? surface.target(width, height) : stereo;
+      renderer.renderToTarget({ network, camera, timestamp }, target, viewport, background, webgpu ? null : rect);
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
-      output.presentFramebuffer(webgpu ? surface.transfer() : target, rect, layer.framebuffer);
+      if (webgpu) {
+        output.presentFramebuffer(surface.transfer(), rect, framebuffer);
+      } else {
+        stereo.loadOp = 'load';
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.viewport(rect.x, rect.y, width, height);
+      }
       pointers.draw(eye, pose.rays);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -141,7 +150,6 @@ export function createPresentation(helios, output, layer, mode, signal) {
     select, draw,
     destroy() {
       tracker.destroy();
-      targets.releaseAll(device);
       surface?.destroy();
       pointers.destroy();
     },

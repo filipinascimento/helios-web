@@ -59,7 +59,9 @@ Allow the browser to start the session. Use the device's exit control to return.
 The graph opens in front of you. A 2D layout stays flat. To explore depth,
 switch to 3D before entering. Both eyes use the running Helios renderer and
 its graph layers, including mapped sizes, outlines, edge routing, decorations,
-shading and filters. Layout and interpolation advance once per XR frame.
+shading and filters. Running layouts keep moving and paused layouts stay
+paused. Helios advances layout and interpolation once per XR frame so both
+eyes see the same positions.
 Helios uses the same GPU picking pipeline to select nodes and edges.
 Page elements such as SVG labels, legends and panels stay on the desktop.
 
@@ -80,7 +82,8 @@ after `helios.ready`. The default mode is `'immersive-vr'`. The other accepted
 value is `'immersive-ar'`. The package also exports these values as `XRMode.VR` and `XRMode.AR`. The promise resolves when the session ends and
 rejects if the request is denied, the device is unavailable, a session is
 already starting or active, or presentation fails. Destroying Helios also
-ends the session. WebGL 2 presents directly from the active device.
+ends the session. WebGL 2 draws into the headset framebuffer directly,
+using a separate viewport for each eye.
 With WebGPU, each completed eye image passes through a canvas texture into
 the WebXR WebGL layer. Stereo rendering and presentation add work and the
 achievable frame rate depends on the device.
