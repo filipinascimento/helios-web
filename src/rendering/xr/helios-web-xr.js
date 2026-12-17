@@ -1,5 +1,6 @@
 import { WebGL2Device } from '../engine/WebGL2Device.js';
 import { createPresentation } from './renderer.js';
+import { initialFraming } from './camera.js';
 import { createControls } from './controls.js';
 
 export async function present(helios, session, mode, signal) {
@@ -17,7 +18,9 @@ export async function present(helios, session, mode, signal) {
     session.updateRenderState({ baseLayer: layer, depthNear: 0.02, depthFar: 50 });
     const space = await session.requestReferenceSpace('local');
     if (signal.aborted) return;
-    presentation = createPresentation(helios, output, layer, mode, signal);
+    const framing = await initialFraming(helios);
+    if (signal.aborted) return;
+    presentation = createPresentation(helios, output, layer, mode, signal, framing);
     const advance = helios.scheduler.useExternalFrames(signal);
     await new Promise((resolve, reject) => {
       const controls = createControls(session, space, presentation.select, signal, reject);

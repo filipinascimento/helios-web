@@ -1,6 +1,6 @@
 import { AttributeTracker } from '../AttributeTracker.js';
 import { mat4Multiply, mat4Perspective } from '../Camera.js';
-import { captureFraming, graphCamera } from './camera.js';
+import { graphCamera } from './camera.js';
 
 // The only XR geometry is the pointing ray. Graph geometry, materials,
 // blending and effects belong to the live Helios renderer.
@@ -10,7 +10,7 @@ function controllerRays(device) {
     uniform mat4 lens;
     uniform vec3 origin, direction;
     void main() {
-      gl_Position = lens * vec4(origin + direction * float(gl_VertexID) * 8., 1.);
+      gl_Position = lens * vec4(origin + direction * float(gl_VertexID) * 50., 1.);
     }`, `#version 300 es
     precision highp float;
     out vec4 color;
@@ -76,12 +76,11 @@ function webgpuSurface(device, gl) {
   };
 }
 
-export function createPresentation(helios, output, layer, mode, signal) {
+export function createPresentation(helios, output, layer, mode, signal, framing) {
   const { renderer } = helios;
   const { device } = renderer;
   const { gl } = output;
   const webgpu = device.type === 'webgpu';
-  const framing = captureFraming(renderer.camera);
   const pointers = controllerRays(output);
   const surface = webgpu ? webgpuSurface(device, gl) : null;
   const tracker = new AttributeTracker(renderer);

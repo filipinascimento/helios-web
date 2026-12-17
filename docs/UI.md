@@ -56,7 +56,10 @@ On a secure page, open **Scene & effects → Camera**. The panel offers **Enter 
 and **Enter AR** for the immersive modes the browser reports as supported.
 Allow the browser to start the session. Use the device's exit control to return.
 
-The graph opens in front of you. A 2D layout stays flat. To explore depth,
+The graph starts three metres ahead. Helios checks a sample of the active
+3D layout once at entry and recentres and scales down a close-up when
+needed. Moving away reduces stereo disparity using the headset's own eye
+poses and projections. A 2D layout stays flat. To explore depth,
 switch to 3D before entering. Both eyes use the running Helios renderer and
 its graph layers, including mapped sizes, outlines, edge routing, decorations,
 shading and filters. Running layouts keep moving and paused layouts stay
@@ -69,7 +72,7 @@ Page elements such as SVG labels, legends and panels stay on the desktop.
 | --- | --- |
 | Toggle a node or edge in the Helios selection | Aim the ray and tap the trigger or pinch and release. |
 | Pan or move in depth | Hold the trigger or pinch while moving your hand or controller. |
-| Resize | Hold with both hands and spread or bring them together. A vertical thumbstick also zooms. |
+| Resize | Hold with both hands and spread or bring them together. A vertical thumbstick also zooms. Zooming out moves the graph away up to 18 metres, then continues shrinking it. |
 | Rotate with two hands | Hold both triggers or pinch with both hands. Turn the line between your hands, keeping the distance steady. |
 | Rotate with one controller | Hold the grip and twist the controller, or move the thumbstick horizontally to turn left or right. |
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createControls } from '../src/rendering/xr/controls.js';
-import { captureFraming, graphCamera, PLACEMENT } from '../src/rendering/xr/camera.js';
+import { captureFraming, graphCamera, initialFraming, PLACEMENT } from '../src/rendering/xr/camera.js';
 import { mat4Multiply, mat4Perspective } from '../src/rendering/Camera.js';
 
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -107,9 +107,63 @@ test('drag suppresses taps, thumbsticks turn and zoom, cancellation releases inp
   right.gamepad.axes[2] = right.gamepad.axes[3] = 1;
   for (let i = 1; i <= 60; i++) step(i * 50);
   assert.notEqual(step(3000).model[0], 1);
-  assert.equal(step(3050).scale, 0.1);
+  const far = step(3050);
+  assert.ok(far.scale * PLACEMENT / -far.model[14] < 0.02);
   controller.abort();
   send('selectstart', left);
   release(left);
   assert.equal(hits.length, 1);
+});
+
+test('entry fits a large off-centre graph using a bounded sample of live positions', async () => {
+  const view = identity();
+  view[14] = -2;
+  const camera = { mode: '3d', distance: 2, getUniforms: () => ({ mode: '3d', view }) };
+  const network = { nodeIndices: Uint32Array.from({ length: 50000 }, (_, i) => i * 2) };
+  const framing = await initialFraming({
+    renderer: { camera },
+    _getRenderNetwork: () => network,
+    _withRenderNetworkBufferAccess: (_, fn) => fn(),
+    async snapshotNodePositions(ids) {
+      assert.equal(ids.length, 1024);
+      assert.equal(ids[0], 0);
+      assert.equal(ids.at(-1), 99998);
+      const positions = new Float32Array(ids.length * 3);
+      ids.forEach((id, i) => positions.set([id, -250, 6000], i * 3));
+      return { positions };
+    },
+  });
+  assert.deepEqual([...framing.basis.slice(12, 15)], [-49999, 250, -6000]);
+  close(49999 * framing.unit, 0.45 * PLACEMENT);
+  assert.equal(view[14], -2);
+});
+
+test('zoom-out reduces stereo disparity with measured eye spacing and asymmetric lenses', () => {
+  const { left, step } = inputs();
+  const view = identity();
+  view[14] = -500;
+  const framing = captureFraming({ distance: 500, getUniforms: () => ({ mode: '3d', view }) });
+  const disparity = (pose, webgpu) => {
+    const projected = [1, -1].map(sign => {
+      const inverse = identity();
+      inverse[12] = sign * 0.032;
+      const lens = mat4Perspective(identity(), Math.PI / 2, 1, 0.02, 50);
+      lens[8] = sign * 0.13;
+      const matrix = graphCamera(framing, pose, inverse, lens, {}, webgpu).viewProjectionMatrix;
+      return matrix[12] / matrix[15] + lens[8];
+    });
+    return projected[0] - projected[1];
+  };
+  for (const webgpu of [false, true]) close(disparity(step(), webgpu), 0.064 / PLACEMENT);
+  left.gamepad.axes[3] = 1;
+  for (let i = 1; i <= 100; i++) step(i * 50);
+  const far = step(5000);
+  close(far.model[14], -18);
+  assert.ok(far.scale * PLACEMENT / -far.model[14] < 0.001);
+  for (const webgpu of [false, true]) close(disparity(far, webgpu), 0.064 / 18);
+  left.gamepad.axes[3] = -1;
+  for (let i = 101; i <= 200; i++) step(i * 50);
+  const home = step(10000);
+  close(home.model[14], -PLACEMENT);
+  close(home.scale, 1);
 });

@@ -1,7 +1,10 @@
 import { mat4Multiply } from '../Camera.js';
 import { PLACEMENT } from './camera.js';
 
-const clampScale = (value) => Math.max(0.1, Math.min(10, value));
+// Split zoom-out between moving the graph away and shrinking it. Beyond
+// 18 metres keep shrinking so the far clip plane never stops the gesture.
+const distanceFactor = zoom => Math.min(6, Math.max(1, 1 / Math.sqrt(zoom)));
+const clampZoom = value => Math.max(1e-5, Math.min(10, value));
 const difference = (a, b) => a.map((v, i) => v - b[i]);
 const pointAt = (ray, t) => ray.origin.map((v, i) => v + t * ray.direction[i]);
 
@@ -41,7 +44,7 @@ function turnHands(model, a, b) {
 
 export function createControls(session, space, select, signal, fail) {
   let model, lastTime, stretch, grip;
-  let scale = 1;
+  let zoom = 1, scale = 1, forward;
   const held = new Map();
   const listen = (type, handler) => session.addEventListener(type, (event) => {
     try { handler(event); } catch (error) { fail(error); }
@@ -79,8 +82,10 @@ export function createControls(session, space, select, signal, fail) {
   function update(frame, viewer, time) {
     if (!model) {
       model = new Float32Array(viewer.transform.matrix);
-      for (let i = 0; i < 3; i++) model[12 + i] -= PLACEMENT * model[8 + i];
+      forward = [-model[8], -model[9], -model[10]];
+      for (let i = 0; i < 3; i++) model[12 + i] += PLACEMENT * forward[i];
     }
+    const previousZoom = zoom;
     const dt = Math.min(0.05, (time - (lastTime ?? time)) / 1000);
     lastTime = time;
     const rays = [], hands = [];
@@ -113,7 +118,7 @@ export function createControls(session, space, select, signal, fail) {
           const c = Math.cos(angle), s = Math.sin(angle);
           rotate(model, [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
         }
-        if (Math.abs(y) > 0.15) scale = clampScale(scale * Math.exp(-y * dt * 1.5));
+        if (Math.abs(y) > 0.15) zoom = clampZoom(zoom * Math.exp(-y * dt * 1.5));
       }
     }
     if (hands.length === 2) {
@@ -125,11 +130,17 @@ export function createControls(session, space, select, signal, fail) {
         if (stretch) {
           turnHands(model, stretch.axis, axis);
           for (let k = 0; k < 3; k++) model[12 + k] += center[k] - stretch.center[k];
-          scale = clampScale(stretch.scale * span / stretch.span);
+          zoom = clampZoom(stretch.zoom * span / stretch.span);
         }
-        stretch = { axis, center, span, scale };
+        stretch = { axis, center, span, zoom };
       } else stretch = null;
     } else stretch = null;
+    if (zoom !== previousZoom) {
+      const factor = distanceFactor(zoom);
+      const travel = PLACEMENT * (factor - distanceFactor(previousZoom));
+      for (let i = 0; i < 3; i++) model[12 + i] += travel * forward[i];
+      scale = zoom * factor;
+    }
     return { model, scale, rays };
   }
   return { update };

@@ -1,10 +1,31 @@
 import { mat4Multiply } from '../Camera.js';
 
-export const PLACEMENT = 1.35;
+export const PLACEMENT = 3;
+
+// A desktop close-up can put the viewer inside the graph. Measure the live
+// layout once at entry. Sample contiguous runs so even a very large layout
+// needs only a bounded sparse readback, never a per-frame CPU copy.
+export async function initialFraming(helios) {
+  const { camera } = helios.renderer;
+  if (camera.mode === '2d') return captureFraming(camera);
+  const network = helios._getRenderNetwork();
+  const ids = helios._withRenderNetworkBufferAccess(network, () => {
+    const active = network.nodeIndices;
+    if (active.length <= 1024) return Uint32Array.from(active);
+    const sample = new Uint32Array(1024);
+    for (let i = 0; i < 64; i++) {
+      const start = Math.floor((active.length - 16) * i / 63);
+      for (let j = 0; j < 16; j++) sample[i * 16 + j] = active[start + j];
+    }
+    return sample;
+  });
+  const positions = ids.length ? (await helios.snapshotNodePositions(ids)).positions : null;
+  return captureFraming(camera, positions);
+}
 
 // Anchor the current desktop framing once. The network and its position
 // delegate stay live. Only the camera changes as the viewer moves.
-export function captureFraming(camera) {
+export function captureFraming(camera, positions) {
   const { mode, view, viewport } = camera.getUniforms();
   const basis = new Float32Array(view);
   if (mode === '2d') {
@@ -12,11 +33,33 @@ export function captureFraming(camera) {
     basis[0] = basis[5] = 1;
     basis[12] /= zoom;
     basis[13] /= zoom;
-    return { mode, basis, unit: zoom / viewport.height, flatView: new Float32Array(view) };
+    return { mode, basis, unit: 0.75 * PLACEMENT * zoom / viewport.height, flatView: new Float32Array(view) };
   }
   // Remove the orbit distance, retaining orientation, pan and target.
   basis[14] += camera.distance;
-  return { mode, basis, unit: PLACEMENT / camera.distance };
+  let distance = camera.distance;
+  if (positions?.length) {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < positions.length; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const v = positions[i + j];
+        if (!Number.isFinite(v)) continue;
+        min[j] = Math.min(min[j], v);
+        max[j] = Math.max(max[j], v);
+      }
+    }
+    const center = min.map((v, i) => (v + max[i]) / 2);
+    const offset = center.map((_, i) =>
+      basis[i] * center[0] + basis[4 + i] * center[1] + basis[8 + i] * center[2] + basis[12 + i]);
+    const radius = Math.hypot(...max.map((v, i) => v - center[i]));
+    // Leave room to turn the network. Keep the current framing if it fits.
+    if (Math.hypot(...offset) + radius > distance * 0.45) {
+      for (let i = 0; i < 3; i++) basis[12 + i] -= offset[i];
+      distance = Math.max(distance, radius / 0.45);
+    }
+  }
+  return { mode, basis, unit: PLACEMENT / distance };
 }
 
 // Convert metres into graph units in the camera, never in a position buffer.

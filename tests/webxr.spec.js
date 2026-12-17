@@ -138,7 +138,7 @@ test('stereo VR and transparent AR draw the graph, share selection and release t
     expect(live.bigger.lit[0]).toEqual(live.bigger.lit[1]);
     expect(live.bigger.lit[0]).toBeGreaterThan(result.lit[0] * 1.3);
     const count = mode === 'VR' ? 1 : 0;
-    await page.evaluate(() => window.session.tap(-0.5));
+    await page.evaluate(() => window.session.tap(-1.125));
     await page.waitForFunction(n => window.__helios.behavior.selection.state.selectedNodes.size === n, count, { timeout: 3000 });
     await page.evaluate(() => window.session.tap(0));
     await page.waitForFunction(n => window.__helios.behavior.selection.state.selectedEdges.size === n, count, { timeout: 3000 });
