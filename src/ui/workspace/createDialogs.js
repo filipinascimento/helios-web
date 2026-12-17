@@ -159,7 +159,7 @@ function openForm(scope, { heading, submitLabel, content, submit, ready = true }
     }
   });
   dialog.addEventListener('helios-close', () => controller.abort(), { once: true });
-  dialog.addEventListener('keydown', (event) => {
+  form.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target?.closest?.(OWN_ENTER)) return;
     event.preventDefault();
@@ -301,6 +301,7 @@ export async function openGenerateDialog(scopeElement) {
   let model = generators[0];
   let fields = new Map();
   const rows = createElement(doc, 'div', { class: 'helios-create-dialog__params' });
+  const settings = createElement(doc, 'div', { class: 'helios-create-dialog__settings' }, [rows]);
   const seed = createElement(doc, 'div', { class: 'helios-create-dialog__random' });
   const name = createElement(doc, 'div', { class: 'helios-create-dialog__name', 'aria-live': 'polite' });
   const buttons = new Map();
@@ -364,9 +365,7 @@ export async function openGenerateDialog(scopeElement) {
           control.value = view.crypto.getRandomValues(new Uint32Array(1))[0];
           redraw();
         });
-        row.contentRoot.classList.add('helios-create-dialog__seed');
-        row.contentRoot.append(dice);
-        seed.append(row);
+        seed.append(row, dice);
         return null;
       }
       if (builtin && param.type === 'number') row.classList.add('helios-create-dialog__parameter');
@@ -395,7 +394,8 @@ export async function openGenerateDialog(scopeElement) {
     for (const entry of generators) {
       const code = MODEL_CODES[entry.id];
       const button = createElement(doc, HeliosIconButton, {
-        icon: `model-${code.toLowerCase()}`, text: code, label: text(entry.labelKey, entry.label), size: 'rail',
+        icon: `model-${code.toLowerCase()}`, text: code, label: text(entry.labelKey, entry.label),
+        hint: text(`generator.name.${code}`, ''), size: 'rail',
       });
       button.addEventListener('helios-press', () => choose(entry.id));
       buttons.set(entry.id, button);
@@ -412,7 +412,7 @@ export async function openGenerateDialog(scopeElement) {
   const form = openForm(scope, {
     heading: t('generator.heading'),
     submitLabel: t(documents && !documents.empty() ? 'create.createWorkspace' : 'create.generate'),
-    content: [createElement(doc, 'div', { class: 'helios-create-dialog__generator' }, [picker, preview, name, rows])],
+    content: [createElement(doc, 'div', { class: 'helios-create-dialog__generator' }, [picker, preview, name, settings])],
     async submit({ signal }) {
       const values = reconcile();
       for (const { param, row } of fields.values()) {
@@ -436,7 +436,9 @@ export async function openGenerateDialog(scopeElement) {
   });
   await form.dialog.updateComplete;
   form.dialog.headerElement.prepend(icon('document-network', { document: doc, icons: registry?.icons }));
+  // Keep the dialog's submit action and its busy state together with the parameters.
   form.dialog.footerElement.prepend(seed);
+  settings.append(form.dialog.footerElement);
   const observer = new view.ResizeObserver(redraw);
   observer.observe(canvas);
   form.signal.addEventListener('abort', () => {

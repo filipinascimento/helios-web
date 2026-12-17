@@ -3151,6 +3151,9 @@ declare namespace __core_strings_en {
         'generator.randomize': "Randomize seed";
         'generator.preview': "{model} preview";
         'generator.sample': "{shown} of {total} nodes";
+        'generator.name.WS': "Small world (Watts–Strogatz)";
+        'generator.name.BA': "Preferential attachment (Barabási–Albert)";
+        'generator.name.SBM': "Stochastic block model";
         'generator.help.model': "How nodes connect.";
         'generator.help.nodes': "Total nodes to generate.";
         'generator.help.seed': "Repeat a seed to reproduce the network.";
@@ -3401,7 +3404,10 @@ declare namespace __core_icons {
         search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5L20 20";
         plus: "M12 5v14M5 12h14";
         minus: "M5 12h14";
-        dice: "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M7.5 7.5h.1m8.9 0h.1M12 12h.1m-4.6 4.5h.1m8.9 0h.1";
+        dice: readonly (string | Readonly<{
+            d: "M7.5 7.5h.01M16.5 7.5h.01M12 12h.01M7.5 16.5h.01M16.5 16.5h.01";
+            strokeWidth: 3.2;
+        }>)[];
         workspace: "M3 11 12 3l9 8 M5 10v11h5v-7h4v7h5V10";
         data: "M3 5c0-3 18-3 18 0s-18 3-18 0v13c0 4 18 4 18 0V5M3 11c0 4 18 4 18 0";
         inspect: "M4 4l4 16 3-7 7-3z M16 17l4 4";

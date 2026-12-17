@@ -123,6 +123,8 @@ test.describe('the dialogs that create a network', () => {
     const dialog = page.getByRole('dialog', { name: 'Generate network' });
     const picker = dialog.getByRole('group', { name: 'Model' });
     await expect(picker.getByRole('button')).toHaveText(['WS', 'BA', 'GEO', 'WAX', 'LA', 'SBM', 'ER']);
+    await picker.getByRole('button', { name: 'Preferential attachment' }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Preferential attachment (Barabási–Albert)');
     const ws = picker.getByRole('button', { name: 'Small world' });
     await ws.click();
     await expect(ws).toHaveAttribute('aria-pressed', 'true');
@@ -137,6 +139,11 @@ test.describe('the dialogs that create a network', () => {
       expect(rail.height > rail.width).toBe(width === 1100);
       const track = await dialog.getByRole('slider').first().boundingBox();
       expect(track.width).toBeGreaterThan(field.width * 2);
+      const seed = await dialog.getByRole('spinbutton', { name: 'Seed' }).boundingBox();
+      const action = await dialog.getByRole('button', { name: 'Generate network' }).boundingBox();
+      expect(seed.x).toBeGreaterThan(track.x);
+      expect(action.x).toBeGreaterThan(seed.x + seed.width);
+      expect(Math.abs(seed.y + seed.height / 2 - action.y - action.height / 2)).toBeLessThan(2);
       expect(Math.abs(graph.width - graph.height)).toBeLessThan(1);
       // Check the drawn ring too. A square canvas alone cannot prevent stretched coordinates.
       const diameters = await canvas.evaluate((el) => {

@@ -58,19 +58,27 @@ export const createDialogStyles = css`
     color: var(--helios-ui-accent);
   }
   .helios-dialog__actions:where(:has(.helios-create-dialog__random)) {
-    padding-block-start: 12px;
     align-items: center;
-    border-block-start: 1px solid var(--helios-ui-border);
+    margin-block-start: 12px;
+    gap: 6px;
   }
   .helios-button:where(.helios-dialog__actions:has(.helios-create-dialog__random) > *) {
-    min-block-size: 34px;
-    padding-inline: 16px;
+    min-block-size: 32px;
+    padding-inline: 9px;
   }
   .helios-create-dialog__random {
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: 186px;
+    align-items: center;
+    gap: 4px;
     margin-inline-end: auto;
     --helios-ui-label-col: auto;
-    --helios-ui-control-col: 136px;
-    --helios-ui-label-gap: 10px;
+    --helios-ui-control-col: minmax(0, 1fr);
+    --helios-ui-label-gap: 6px;
+    --helios-ui-icon-button-icon: 23px;
+    --helios-ui-icon-button-size: 30px;
   }
   .helios-create-dialog__generator {
     display: grid;
@@ -107,10 +115,13 @@ export const createDialogStyles = css`
     font-weight: var(--helios-ui-font-weight-group);
     color: var(--helios-ui-fg-strong);
   }
-  .helios-create-dialog__params {
+  .helios-create-dialog__settings {
     grid-area: params;
-    display: grid;
     align-self: start;
+    min-inline-size: 0;
+  }
+  .helios-create-dialog__params {
+    display: grid;
     gap: 10px;
     min-inline-size: 0;
   }
@@ -146,13 +157,6 @@ export const createDialogStyles = css`
     border: 1px solid var(--helios-ui-border);
   }
   @container helios-generator (max-width: 380px) {
-    .helios-create-dialog__random {
-      --helios-ui-label-gap: 5px;
-      --helios-ui-control-col: 126px;
-    }
-    .helios-button:where(.helios-dialog__actions:has(.helios-create-dialog__random) > *) {
-      padding-inline: 9px;
-    }
     .helios-create-dialog__params {
       gap: 4px;
     }
@@ -181,7 +185,7 @@ export const createDialogStyles = css`
       grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas: "picker graph name" "picker graph params";
       grid-template-rows: auto auto;
-      gap: 18px;
+      gap: 12px 18px;
     }
     .helios-create-dialog__picker {
       grid-template-columns: 1fr;
@@ -194,7 +198,7 @@ export const createDialogStyles = css`
       padding-inline-start: 8px;
     }
     .helios-create-dialog__params {
-      gap: 14px;
+      gap: 9px;
     }
   }
   .helios-create-dialog__custom {
@@ -246,11 +250,8 @@ export const createDialogStyles = css`
     line-height: 1;
     cursor: help;
   }
-  .helios-create-dialog__seed {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 5px;
+  .helios-setting-row:where(.helios-create-dialog__random > *) {
+    flex: 1 1 0;
   }
   .helios-create-dialog__file-name {
     max-inline-size: 100%;
