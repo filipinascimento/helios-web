@@ -33,7 +33,7 @@ export const settingRowStyles = css`
     opacity: var(--helios-ui-disabled-opacity);
   }
   .helios-setting-row__control {
-    display: grid;
+    display: var(--h-row-control-display, grid);
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
     row-gap: 4px;

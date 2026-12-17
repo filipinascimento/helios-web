@@ -3131,6 +3131,9 @@ declare namespace __core_strings_en {
         'generator.preferentialAttachment': "Preferential attachment";
         'generator.randomGeometric': "Random geometric";
         'generator.waxman': "Waxman";
+        'generator.erdosRenyi': "Erdős–Rényi";
+        'generator.probability': "Edge probability";
+        'generator.help.probability': "Chance of a link between each pair of nodes.";
         'generator.rewiringProbability': "Rewiring probability";
         'generator.edgesPerNewNode': "Edges per new node";
         'generator.radius': "Radius";
@@ -3493,6 +3496,62 @@ declare namespace __core_icons {
             fill: true;
         }>)[];
         'document-cast': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-ws': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-ba': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-geo': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-wax': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-la': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-sbm': readonly (Readonly<{
+            d: any;
+            strokeWidth: number;
+            opacity: 0.62;
+        }> | Readonly<{
+            d: any;
+            fill: true;
+        }>)[];
+        'model-er': readonly (Readonly<{
             d: any;
             strokeWidth: number;
             opacity: 0.62;
@@ -20243,7 +20302,7 @@ declare namespace __workspace_createDialogs {
      */
     export function openNewWorkspaceDialog(scopeElement: Element): Promise<boolean>;
     /**
-     * Opens "Generate network": the Model select (the entries of the registry
+     * Opens "Generate network": the model picker (the entries of the registry
      * collection `generators`), a row per parameter of the model, and the action
      * "Generate network" (into an empty workspace, or without documents) or
      * "Create workspace". A value out of range, or an error of the generator, is
@@ -20694,7 +20753,7 @@ declare namespace __components_data_generators_builtinGenerators {
         max: 10000;
     }>;
     /**
-     * The built-in models in the order of the Model select.
+     * The built-in models in the order of the model picker.
      * @type {ReadonlyArray<Readonly<import('../../../core/generatorSpec.js').NetworkGenerator>>}
      */
     export const BUILTIN_GENERATORS: ReadonlyArray<Readonly<__core_generatorSpec.NetworkGenerator>>;

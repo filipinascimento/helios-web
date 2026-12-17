@@ -62,12 +62,12 @@ export function modelPreview(id, params) {
         pool.push(i, target);
       }
     }
-  } else if (['random-geometric', 'waxman', 'block'].includes(id)) {
+  } else if (['random-geometric', 'waxman', 'block', 'erdos-renyi'].includes(id)) {
     for (let i = 0; i < count; i += 1) {
       const x = random(i, -2);
       const y = random(i, -3);
       if (id === 'block') {
-        const a = angle * (i % blocks) / blocks;
+        const a = angle * (i % blocks) / blocks - Math.PI / 2;
         const r = 0.16 * Math.sqrt(y);
         point(0.5 + 0.33 * Math.cos(a) + r * Math.cos(angle * x), 0.5 + 0.33 * Math.sin(a) + r * Math.sin(angle * x));
       } else point(x, y);
@@ -76,6 +76,10 @@ export function modelPreview(id, params) {
       // Bound work for dense graphs without changing the sample as sliders move.
       for (let j = 0; j < i; j += 1) {
         if (count > 120 && random(j, i) * count > 120) continue;
+        if (id === 'erdos-renyi') {
+          if (random(i, j) < params.probability) link(i, j);
+          continue;
+        }
         const distance = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
         if (id === 'random-geometric') {
           if (distance <= params.radius) link(i, j);
@@ -103,10 +107,11 @@ export function drawModel(canvas, { nodes, edges }, id) {
   ctx.scale(ratio, ratio);
   const style = view.getComputedStyle(canvas);
   // A model unit has the same length along either axis, including during resize.
-  const side = Math.max(0, Math.min(width, height) - 20);
+  const side = Math.min(width, height) * 0.86;
   const x = (p) => width / 2 + (p.x - 0.5) * side;
   const y = (p) => height / 2 + (p.y - 0.5) * side;
   ctx.strokeStyle = style.getPropertyValue('--helios-ui-muted');
+  if (id === 'small-world') ctx.strokeStyle = style.color;
   ctx.lineWidth = 0.8;
   ctx.globalAlpha = Math.min(0.58, 7 / Math.sqrt(edges.length + 1));
   let batch = 0;
@@ -126,7 +131,7 @@ export function drawModel(canvas, { nodes, edges }, id) {
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.fillStyle = style.color;
-  const size = Math.min(3.5, 23 / Math.sqrt(nodes.length));
+  const size = Math.min(4, 28 / Math.sqrt(nodes.length));
   for (const p of nodes) {
     const radius = id === 'preferential-attachment' ? Math.min(7, size * 0.65 + Math.sqrt(p.degree) * 0.65) : size;
     ctx.beginPath();

@@ -171,7 +171,7 @@ test('the built-in models: registered once, with the defaults of the spec', () =
   const registry = new UIRegistry();
   registerBuiltinGenerators(registry);
   registerBuiltinGenerators(registry);
-  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman', '2D lattice', 'Stochastic block']);
+  assert.deepEqual(registry.generators.list().map((entry) => entry.label), ['Small world', 'Preferential attachment', 'Random geometric', 'Waxman', '2D lattice', 'Stochastic block', 'Erdős–Rényi']);
   for (const entry of BUILTIN_GENERATORS) {
     const params = Object.fromEntries(entry.parameters.map((param) => [param.key, param.initial]));
     if (entry.id !== 'lattice') {
@@ -185,6 +185,21 @@ test('the built-in models: registered once, with the defaults of the spec', () =
     const large = modelPreview(entry.id, { ...params, nodes: 10000, rows: 100, columns: 100 });
     assert.equal(large.total, 10000);
     assert.ok(large.nodes.length <= 500);
+  }
+});
+
+test('Erdős–Rényi samples each unordered pair once, including the probability extremes', async () => {
+  const generator = BUILTIN_GENERATORS.find((entry) => entry.id === 'erdos-renyi');
+  for (const [probability, expected] of [[0, 0], [1, 15]]) {
+    const params = { nodes: 6, seed: 1, probability };
+    assert.equal(modelPreview(generator.id, params).edges.length, expected);
+    const network = await generator.generate(params);
+    try {
+      assert.equal(network.nodeCount, 6);
+      assert.equal(network.edgeCount, expected);
+    } finally {
+      network.dispose();
+    }
   }
 });
 

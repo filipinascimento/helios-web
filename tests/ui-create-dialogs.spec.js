@@ -65,6 +65,8 @@ const MODELS = Object.freeze([
   ['Preferential attachment', 'Edges per new node', '2'],
   ['Random geometric', 'Radius', '0.12'],
   ['Waxman', 'Alpha', '0.4'],
+  ['Stochastic block', 'Groups', '3'],
+  ['Erdős–Rényi', 'Edge probability', '0.05'],
 ]);
 
 test.describe('the dialogs that create a network', () => {
@@ -119,10 +121,11 @@ test.describe('the dialogs that create a network', () => {
     await start(page);
     await open(page, 'openGenerateDialog');
     const dialog = page.getByRole('dialog', { name: 'Generate network' });
-    const select = dialog.getByRole('combobox', { name: 'Model' });
-    await expect(select.locator('option')).toHaveCount(6);
-    await expect(select.getByRole('option', { name: 'Configuration model' })).toHaveCount(0);
-    await select.selectOption({ label: 'Small world' });
+    const picker = dialog.getByRole('group', { name: 'Model' });
+    await expect(picker.getByRole('button')).toHaveText(['WS', 'BA', 'GEO', 'WAX', 'LA', 'SBM', 'ER']);
+    const ws = picker.getByRole('button', { name: 'Small world' });
+    await ws.click();
+    await expect(ws).toHaveAttribute('aria-pressed', 'true');
     const canvas = dialog.locator('canvas');
     const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
     for (const width of [1100, 390, 740]) {
@@ -130,10 +133,10 @@ test.describe('the dialogs that create a network', () => {
       await expect.poll(() => canvas.evaluate((el) => el.width === Math.round(el.clientWidth * devicePixelRatio))).toBe(true);
       const graph = await canvas.boundingBox();
       const field = await nodes.boundingBox();
-      const modelLabel = await dialog.getByText('Model', { exact: true }).boundingBox();
-      const modelField = await select.boundingBox();
-      const center = (rect) => rect.y + rect.height / 2;
-      expect(Math.abs(center(modelLabel) - center(modelField))).toBeLessThan(3);
+      const rail = await picker.boundingBox();
+      expect(rail.height > rail.width).toBe(width === 1100);
+      const track = await dialog.getByRole('slider').first().boundingBox();
+      expect(track.width).toBeGreaterThan(field.width * 2);
       expect(Math.abs(graph.width - graph.height)).toBeLessThan(1);
       // Check the drawn ring too. A square canvas alone cannot prevent stretched coordinates.
       const diameters = await canvas.evaluate((el) => {
@@ -156,7 +159,7 @@ test.describe('the dialogs that create a network', () => {
       if (width === 390) {
         expect(graph.y + graph.height).toBeLessThan(field.y);
       } else {
-        expect(graph.x).toBeGreaterThan(field.x + field.width);
+        expect(graph.x + graph.width).toBeLessThan(field.x);
         expect(graph.y).toBeLessThan(field.y);
         expect(graph.y + graph.height).toBeGreaterThan(field.y + field.height);
       }
@@ -185,9 +188,14 @@ test.describe('the dialogs that create a network', () => {
     await dialog.getByRole('button', { name: 'Randomize seed' }).click();
     await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).not.toHaveValue('1');
     await expect.poll(async () => (await pixels()) !== before).toBe(true);
-    await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: '2D lattice' });
+    await dialog.getByRole('button', { name: '2D lattice', exact: true }).click();
     await expect(dialog.getByRole('slider')).toHaveCount(2);
     await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Stochastic block' }).press('Enter');
+    await expect(dialog.getByRole('img', { name: 'Stochastic block preview' })).toBeVisible();
+    await expect(nodes).toHaveValue('1000');
+    await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).not.toHaveValue('1');
+    await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(1);
     watch.assertClean();
   });
 
@@ -198,8 +206,8 @@ test.describe('the dialogs that create a network', () => {
       await open(page, 'openGenerateDialog');
       const dialog = page.getByRole('dialog', { name: 'Generate network' });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: model });
-      await expect(dialog.getByRole('spinbutton', { name: parameter })).toHaveValue(initial);
+      await dialog.getByRole('button', { name: model, exact: true }).click();
+      await expect(dialog.getByRole('spinbutton', { name: parameter, exact: true })).toHaveValue(initial);
       await expect(dialog.getByRole('spinbutton', { name: 'Seed' })).toHaveValue('1');
       const nodes = dialog.getByRole('spinbutton', { name: 'Nodes' });
       await expect(nodes).toHaveValue('120');
@@ -241,7 +249,7 @@ test.describe('the dialogs that create a network', () => {
     // A current document that is not empty: Generate makes a new document named after the model.
     await open(page, 'openGenerateDialog');
     let dialog = page.getByRole('dialog', { name: 'Generate network' });
-    await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Waxman' });
+    await dialog.getByRole('button', { name: 'Waxman', exact: true }).click();
     await dialog.getByRole('spinbutton', { name: 'Nodes' }).fill('30');
     await dialog.getByRole('button', { name: 'Create workspace' }).click();
     await expect(dialog).toHaveCount(0);

@@ -158,7 +158,7 @@ interface API is kept as a deprecated layer until 1.0.
 
 Workspace → Import accepts separate node and edge tables by drop or file picker.
 The exported `TABLE_FILE_ACCEPT` includes CSV, TSV, text, Parquet and Feather V2
-(Arrow IPC). Generate previews six built-in models with a sample of up to 500 nodes.
+(Arrow IPC). Generate previews seven built-in models, including Erdős–Rényi, with a sample of up to 500 nodes. The picker shows a topology icon and a short code for each model.
 
 On a supported headset, open **Scene & effects → Camera** and choose **Enter VR**
 or **Enter AR**. [WebXR controls and embedding](docs/UI.md#webxr) covers picking,

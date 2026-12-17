@@ -3,7 +3,7 @@ import { css } from '../../core/styles.js';
 export const valueControlStyles = css`
   .helios-value-control {
     /* Keep the track and field still as the value crosses into scientific notation. */
-    display: grid;
+    display: var(--h-value-display, grid);
     grid-template-columns: minmax(30px, 1fr) minmax(42px, var(--h-value-width, 6.5em));
     align-items: center;
     gap: 5px;

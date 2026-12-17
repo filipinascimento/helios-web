@@ -60,7 +60,7 @@ function model(id, label, labelKey, generator, parameters, options = networkOpti
 }
 
 /**
- * The built-in models in the order of the Model select.
+ * The built-in models in the order of the model picker.
  * @type {ReadonlyArray<Readonly<import('../../../core/generatorSpec.js').NetworkGenerator>>}
  */
 export const BUILTIN_GENERATORS = Object.freeze([
@@ -85,6 +85,10 @@ export const BUILTIN_GENERATORS = Object.freeze([
     NODES, number('blocks', 'Groups', 3, 2, 6), number('within', 'Within groups', 0.18, 0, 1, 0.01),
     number('between', 'Between groups', 0.01, 0, 1, 0.001), SEED,
   ], blockOptions),
+  // A single block gives every unordered pair the same independent chance of linking.
+  model('erdos-renyi', 'Erdős–Rényi', 'generator.erdosRenyi', 'StochasticBlockModel', [
+    NODES, number('probability', 'Edge probability', 0.05, 0, 1, 0.001), SEED,
+  ], ({ nodes, probability, seed }) => ({ blockSizes: [nodes], probabilities: [[probability]], seed })),
 ]);
 
 /**

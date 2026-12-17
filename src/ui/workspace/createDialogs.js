@@ -159,7 +159,7 @@ function openForm(scope, { heading, submitLabel, content, submit, ready = true }
     }
   });
   dialog.addEventListener('helios-close', () => controller.abort(), { once: true });
-  form.addEventListener('keydown', (event) => {
+  dialog.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target?.closest?.(OWN_ENTER)) return;
     event.preventDefault();
@@ -220,6 +220,12 @@ function optionsOf(scope, param) {
     : entry));
 }
 
+// Short labels stay outside the drawings so even dense topologies remain legible.
+const MODEL_CODES = Object.freeze({
+  'small-world': 'WS', 'preferential-attachment': 'BA', 'random-geometric': 'GEO',
+  waxman: 'WAX', lattice: 'LA', block: 'SBM', 'erdos-renyi': 'ER',
+});
+
 // The control of a parameter, as the Analyze view draws it. A number is not clamped: a value outside its range
 // is reported when the form is sent.
 function controlOf(scope, ui, param, value, builtin) {
@@ -268,7 +274,7 @@ function rangeProblem(scope, param, value, label) {
 }
 
 /**
- * Opens "Generate network": the Model select (the entries of the registry
+ * Opens "Generate network": the model picker (the entries of the registry
  * collection `generators`), a row per parameter of the model, and the action
  * "Generate network" (into an empty workspace, or without documents) or
  * "Create workspace". A value out of range, or an error of the generator, is
@@ -294,7 +300,11 @@ export async function openGenerateDialog(scopeElement) {
   const remembered = new Map();   // the value of each key, kept when the model changes
   let model = generators[0];
   let fields = new Map();
-  const rows = createElement(doc, 'div', { class: 'helios-create-dialog' });
+  const rows = createElement(doc, 'div', { class: 'helios-create-dialog__params' });
+  const seed = createElement(doc, 'div', { class: 'helios-create-dialog__random' });
+  const name = createElement(doc, 'div', { class: 'helios-create-dialog__name', 'aria-live': 'polite' });
+  const buttons = new Map();
+  const isBuiltin = (entry) => BUILTIN_GENERATORS.some((item) => item.id === entry.id && item.generate === entry.generate);
   const canvas = createElement(doc, 'canvas', { class: 'helios-create-dialog__graph', role: 'img' });
   const badge = createElement(doc, 'span', { class: 'helios-create-dialog__count', hidden: true });
   const preview = createElement(doc, 'div', { class: 'helios-create-dialog__model' }, [canvas, badge]);
@@ -336,14 +346,18 @@ export async function openGenerateDialog(scopeElement) {
   const show = (id) => {
     for (const [key, { param, control }] of fields) remembered.set(key, readValue(param, control));
     model = generators.find((entry) => entry.id === id) ?? generators[0];
-    const builtin = BUILTIN_GENERATORS.some((entry) => entry.generate === model.generate);
+    const builtin = isBuiltin(model);
+    for (const [key, button] of buttons) button.pressed = key === model.id;
+    name.textContent = text(model.labelKey, model.label);
     preview.hidden = !builtin;
-    canvas.setAttribute('aria-label', t('generator.preview', { model: text(model.labelKey, model.label) }));
+    canvas.setAttribute('aria-label', t('generator.preview', { model: name.textContent }));
+    seed.replaceChildren();
     fields = new Map();
     const list = model.parameters.map((param) => {
       const kept = remembered.get(param.key);
       const control = controlOf(scope, ui, param, kept !== undefined && !Number.isNaN(kept) ? kept : param.initial, builtin);
       const row = parameterRow(text(param.labelKey, param.label), control, builtin ? param.key : '');
+      fields.set(param.key, { param, control, row });
       if (builtin && param.key === 'seed') {
         const dice = createElement(doc, HeliosIconButton, { icon: 'dice', label: t('generator.randomize') });
         dice.addEventListener('helios-press', () => {
@@ -352,23 +366,53 @@ export async function openGenerateDialog(scopeElement) {
         });
         row.contentRoot.classList.add('helios-create-dialog__seed');
         row.contentRoot.append(dice);
+        seed.append(row);
+        return null;
       }
-      fields.set(param.key, { param, control, row });
+      if (builtin && param.type === 'number') row.classList.add('helios-create-dialog__parameter');
+      if (builtin && param.type === 'toggle') row.layout = 'spread';
       return row;
     });
-    rows.replaceChildren(...list);
+    rows.replaceChildren(...list.filter(Boolean));
     reconcile();
     redraw();
   };
   rows.addEventListener('input', redraw);
   rows.addEventListener('change', () => { reconcile(); redraw(); });
-  const select = ui.select(null, generators.map((entry) => ({ value: entry.id, label: text(entry.labelKey, entry.label) })), model.id, (id) => show(id));
+  seed.addEventListener('input', redraw);
+  seed.addEventListener('change', redraw);
+  const choose = (id) => {
+    if (id === model.id) {
+      const current = buttons.get(id);
+      if (current) current.pressed = true;
+      return;
+    }
+    form.setError(null);
+    show(id);
+  };
+  const picker = createElement(doc, 'div', { class: 'helios-create-dialog__picker', role: 'group', 'aria-label': t('generator.model') });
+  if (generators.every(isBuiltin)) {
+    for (const entry of generators) {
+      const code = MODEL_CODES[entry.id];
+      const button = createElement(doc, HeliosIconButton, {
+        icon: `model-${code.toLowerCase()}`, text: code, label: text(entry.labelKey, entry.label), size: 'rail',
+      });
+      button.addEventListener('helios-press', () => choose(entry.id));
+      buttons.set(entry.id, button);
+      picker.append(button);
+    }
+  } else {
+    // Hosts can supply arbitrary models without an icon or an abbreviation.
+    const options = generators.map((entry) => ({ value: entry.id, label: text(entry.labelKey, entry.label) }));
+    picker.append(parameterRow(t('generator.model'), ui.select(null, options, model.id, choose), 'model'));
+    picker.classList.add('helios-create-dialog__custom');
+  }
   show(model.id);
 
   const form = openForm(scope, {
     heading: t('generator.heading'),
     submitLabel: t(documents && !documents.empty() ? 'create.createWorkspace' : 'create.generate'),
-    content: [parameterRow(t('generator.model'), select, 'model'), preview, rows],
+    content: [createElement(doc, 'div', { class: 'helios-create-dialog__generator' }, [picker, preview, name, rows])],
     async submit({ signal }) {
       const values = reconcile();
       for (const { param, row } of fields.values()) {
@@ -390,6 +434,9 @@ export async function openGenerateDialog(scopeElement) {
       return deliver(scope, text(chosen.labelKey, chosen.label), network);
     },
   });
+  await form.dialog.updateComplete;
+  form.dialog.headerElement.prepend(icon('document-network', { document: doc, icons: registry?.icons }));
+  form.dialog.footerElement.prepend(seed);
   const observer = new view.ResizeObserver(redraw);
   observer.observe(canvas);
   form.signal.addEventListener('abort', () => {

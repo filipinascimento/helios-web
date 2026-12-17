@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Generate network now has a responsive picker with labeled topology icons, a three-community stochastic block icon and an Erdős–Rényi model.
+
 - Added **Enter VR** and **Enter AR** to Camera on supported browsers. `helios.enterXR()` renders the live Helios layers per eye, with live layout updates, direct WebGL 2 stereo rendering, shared GPU picking, two-hand rotation and controller grip rotation. Two-handed grabs keep both contact points attached as you move, rotate and resize. Hand aiming follows the index finger, double pinches select, and grip smoothing reduces jitter. Thumbstick zoom follows the current viewing distance. Large 3D layouts are framed on entry and zooming out moves the network farther from the viewer. Self-hosted ES builds should include the lazy `helios-web-xr.es.js` file.
 
 - Workspace import uses icon actions and separate node and edge drop zones. File pickers and drops support CSV, TSV, Parquet and Feather V2. Self-hosted ES builds now include the lazy `helios-web-ui-tables.es.js` file.
