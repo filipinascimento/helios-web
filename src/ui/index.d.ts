@@ -3551,8 +3551,12 @@ declare namespace __core_icons {
         }>)[];
         'model-sbm': readonly (Readonly<{
             d: any;
-            strokeWidth: number;
-            opacity: 0.62;
+            strokeWidth: 0.66;
+            opacity: 0.48;
+        }> | Readonly<{
+            d: string;
+            strokeWidth: 0.73;
+            opacity: 0.69;
         }> | Readonly<{
             d: any;
             fill: true;

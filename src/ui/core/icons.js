@@ -32,15 +32,41 @@ const EDGE_GLYPH = 'M7 13.5l5.5-6.2M16.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0
 const GLYPH_SCALE = 0.6;
 const GLYPH_TOP = 2.4;
 const glyphPoint = ([x, y]) => [Math.round(x * GLYPH_SCALE * 100) / 100, Math.round((y * GLYPH_SCALE + GLYPH_TOP) * 100) / 100];
+function glyphEdges(points, edges) {
+  return edges.map(([a, b]) => `M${points[a][0]} ${points[a][1]}L${points[b][0]} ${points[b][1]}`).join('');
+}
+
+function glyphDots(points, size = 2.2) {
+  const radius = Math.round(size * GLYPH_SCALE * 100) / 100;
+  return points.map(([x, y]) => `M${Math.round((x - radius) * 100) / 100} ${y}a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 ${-radius * 2} 0`).join('');
+}
+
 /* @__NO_SIDE_EFFECTS__ */
 function networkGlyph(nodes, edges) {
   const points = nodes.map(glyphPoint);
-  const radius = Math.round(2.2 * GLYPH_SCALE * 100) / 100;
-  const lines = edges.map(([a, b]) => `M${points[a][0]} ${points[a][1]}L${points[b][0]} ${points[b][1]}`).join('');
-  const dots = points.map(([x, y]) => `M${Math.round((x - radius) * 100) / 100} ${y}a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 ${-radius * 2} 0`).join('');
   return Object.freeze([
-    Object.freeze({ d: lines, strokeWidth: Math.round(1.2 * GLYPH_SCALE * 100) / 100, opacity: 0.62 }),
-    Object.freeze({ d: dots, fill: true }),
+    Object.freeze({ d: glyphEdges(points, edges), strokeWidth: Math.round(1.2 * GLYPH_SCALE * 100) / 100, opacity: 0.62 }),
+    Object.freeze({ d: glyphDots(points), fill: true }),
+  ]);
+}
+
+// At picker size the space between communities matters more than individual edges.
+/* @__NO_SIDE_EFFECTS__ */
+function blockModelGlyph() {
+  const groups = [
+    [[7, 5], [13, -1], [20, 1], [16, 8], [10, 12]],
+    [[2, 25], [9, 20], [8, 27], [16, 28], [11, 33]],
+    [[29, 11], [37, 14], [31, 18], [25, 20], [34, 25]],
+  ];
+  const centers = [[13, 5], [9, 27], [31, 18]].map(glyphPoint);
+  const within = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]];
+  const links = groups.map((group) => glyphEdges(group.map(glyphPoint), within));
+  const points = groups.flat().map(glyphPoint);
+  return Object.freeze([
+    Object.freeze({ d: glyphDots(centers, 8.9), fill: true, opacity: 0.16 }),
+    Object.freeze({ d: glyphEdges(points, [[2, 10], [8, 13]]), strokeWidth: 0.66, opacity: 0.48 }),
+    Object.freeze({ d: links.join(''), strokeWidth: 0.73, opacity: 0.69 }),
+    Object.freeze({ d: glyphDots(points), fill: true }),
   ]);
 }
 
@@ -191,11 +217,7 @@ export const ICON_PATHS = Object.freeze({
     [[6, 2], [20, 2], [34, 2], [6, 16], [20, 16], [34, 16], [6, 30], [20, 30], [34, 30]],
     [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], [0, 3], [3, 6], [1, 4], [4, 7], [2, 5], [5, 8]],
   ),
-  'model-sbm': networkGlyph(
-    [[3, 7], [11, 1], [16, 9], [7, 14], [27, 5], [36, 9], [32, 17], [23, 14], [9, 25], [18, 21], [25, 29], [15, 31]],
-    [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [4, 5], [4, 7], [5, 6], [5, 7], [6, 7],
-      [8, 9], [8, 11], [9, 10], [9, 11], [10, 11], [2, 7], [7, 9]],
-  ),
+  'model-sbm': blockModelGlyph(),
   'model-er': networkGlyph(
     [[4, 9], [17, 2], [34, 6], [28, 17], [36, 29], [13, 30], [6, 19]],
     [[0, 1], [0, 3], [1, 4], [2, 3], [2, 6], [3, 5], [4, 5], [5, 6], [1, 5]],
