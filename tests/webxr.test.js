@@ -258,3 +258,140 @@ test('near pinches track fingertip midpoints independently of aiming rays and re
   finger.visible = true;
   close(step(1350).scale, start.scale * 0.75);
 });
+
+function trackedHand(frame, source, x = 0) {
+  frame.getJointPose = joint => joint.visible ? { transform: joint } : null;
+  source.hand = new Map();
+  for (const [joint, z] of [
+    ['wrist', -0.3], ['thumb-tip', -0.4], ['index-finger-tip', -0.4],
+    ['index-finger-phalanx-proximal', -0.32], ['index-finger-phalanx-intermediate', -0.36],
+  ]) {
+    const matrix = identity();
+    matrix.set([x, 0, z], 12);
+    source.hand.set(joint, { matrix, visible: true });
+  }
+  return (name, i, v) => { source.hand.get(name).matrix[12 + i] = v; };
+}
+
+test('hand line and double-pinch pick follow the finger even with an unrelated system ray', () => {
+  const { frame, left, right, step, send, release, hits } = inputs();
+  const set = trackedHand(frame, left, 0.12);
+  left.targetRaySpace.matrix[12] = 3;
+  right.targetRaySpace.matrix[12] = 0.5;
+  const t = performance.now();
+  const { rays } = step(t);
+  close(rays[0].origin[0], 0.12);
+  close(rays[0].origin[2], -0.4);
+  close(rays[0].direction[2], -1);
+  close(rays[1].origin[0], 0.5);
+  set('index-finger-tip', 1, -0.05);
+  close(step(t + 20).rays.length, 1);
+  send('selectstart', left);
+  release(left);
+  assert.equal(hits.length, 0);
+  step(t + 180);
+  send('selectstart', left);
+  release(left);
+  assert.equal(hits.length, 1);
+  close(hits[0][12], -0.12);
+  close(hits[0][14], 0.4);
+});
+
+test('steady holds, release between frames, tracking loss and cancelled pinches cannot select', () => {
+  const { frame, left, step, send, release, hits } = inputs();
+  const t = performance.now();
+  step(t);
+  send('selectstart', left);
+  step(t + 450);
+  release(left);
+  send('selectstart', left);
+  left.targetRaySpace.matrix[12] = 0.008;
+  release(left);
+  trackedHand(frame, left);
+  step(t + 500);
+  send('selectstart', left);
+  release(left);
+  step(t + 600);
+  send('selectstart', left);
+  left.hand.get('thumb-tip').visible = false;
+  step(t + 620);
+  left.hand.get('thumb-tip').visible = true;
+  release(left);
+  step(t + 650);
+  send('selectstart', left);
+  release(left);
+  assert.equal(hits.length, 0);
+});
+
+test('small hand jitter is damped while deliberate movement follows the pinch', () => {
+  const { frame, left, step, send } = inputs();
+  const set = trackedHand(frame, left);
+  const t = performance.now();
+  step(t);
+  send('selectstart', left);
+  step(t + 300);
+  const moveTo = x => {
+    set('index-finger-tip', 0, x);
+    set('thumb-tip', 0, x);
+  };
+  moveTo(0.002);
+  const jitter = step(t + 311).model[12];
+  assert.ok(jitter > 0 && jitter < 0.001);
+  moveTo(0.08);
+  close(step(t + 322).model[12], 0.08);
+});
+
+test('a small graph placed two feet away retains its stereo depth and the stick zooms from there', () => {
+  const { left, right, step, send } = inputs();
+  const depth = 0.6096;
+  for (const source of [left, right]) {
+    const sign = source === left ? -1 : 1;
+    source.gripSpace = source.targetRaySpace;
+    const m = source.gripSpace.matrix;
+    m.set([sign * 0.4, 0, -PLACEMENT], 12);
+    send('squeezestart', source);
+    m.set([sign * 0.02, 0, -depth], 12);
+  }
+  const pose = step(16);
+  close(pose.scale, 0.05);
+  const view = identity();
+  view[14] = -500;
+  const framing = captureFraming({ distance: 500, getUniforms: () => ({ mode: '3d', view }) });
+  for (const webgpu of [false, true]) {
+    const projected = [1, -1].map(sign => {
+      const inverse = identity();
+      inverse[12] = sign * 0.032;
+      const lens = mat4Perspective(identity(), Math.PI / 2, 1, 0.02, 50);
+      const m = graphCamera(framing, pose, inverse, lens, {}, webgpu).viewProjectionMatrix;
+      return m[12] / m[15];
+    });
+    close(0.064 / (projected[0] - projected[1]), depth);
+  }
+  send('squeezeend', left);
+  send('squeezeend', right);
+  left.gamepad.axes[3] = -1;
+  close(step(66).model[14], -0.6);
+  left.gamepad.axes[3] = 1;
+  const restored = step(116);
+  close(restored.model[14], -depth);
+  close(restored.scale, 0.05);
+});
+
+test('the free hand can keep aiming when joining a remote grab later', () => {
+  const { frame, left, right, step, send } = inputs();
+  trackedHand(frame, left, -0.2);
+  const moveRight = trackedHand(frame, right, 0.2);
+  const t = performance.now();
+  step(t);
+  send('selectstart', left);
+  const free = step(t + 500).rays;
+  assert.equal(free.length, 1);
+  close(free[0].origin[0], 0.2);
+  send('selectstart', right);
+  moveRight('index-finger-tip', 0, 0.4);
+  moveRight('thumb-tip', 0, 0.4);
+  const pose = step(t + 520);
+  assert.equal(pose.rays.length, 0);
+  close(pose.scale, 1.5);
+  close(pose.model[14], -PLACEMENT);
+});

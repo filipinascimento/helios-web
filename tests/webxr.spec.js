@@ -10,6 +10,7 @@ function virtualDevice(modes) {
   const frame = {
     getViewerPose: () => ({ transform: { matrix: identity() }, views }),
     getPose: space => ({ transform: space }),
+    getJointPose: space => ({ transform: space }),
   };
   class Session extends EventTarget {
     inputSources = [source];
@@ -28,6 +29,25 @@ function virtualDevice(modes) {
       return {
         move: (x, y, z) => gripSpace.matrix.set([x, y, z], 12),
         release: () => send('squeezeend'),
+      };
+    }
+    pointHand(x) {
+      const hand = new Map();
+      for (const [joint, z] of [
+        ['wrist', -0.3], ['thumb-tip', -0.4], ['index-finger-tip', -0.4],
+        ['index-finger-phalanx-proximal', -0.32], ['index-finger-phalanx-intermediate', -0.36],
+      ]) {
+        const matrix = identity();
+        matrix.set([x, 0, z], 12);
+        hand.set(joint, { matrix });
+      }
+      // The runtime pointer aims at the edge. The finger aims at a node.
+      const inputSource = { hand, targetRaySpace: { matrix: identity(), inverse: { matrix: identity() } } };
+      this.inputSources.push(inputSource);
+      return () => {
+        for (const type of ['selectstart', 'select', 'selectend']) {
+          this.dispatchEvent(Object.assign(new Event(type), { inputSource, frame }));
+        }
       };
     }
     tap(x, y = 0) {
@@ -166,6 +186,26 @@ test('stereo VR and transparent AR draw the graph, share selection and release t
     expect(selected).toEqual([true, '2d', mode === 'VR' ? [0] : [], count]);
     await expect(button).toBeEnabled();
   }
+});
+
+test('a single hand pinch never picks and a double pinch selects along the visible finger ray', async ({ page }) => {
+  await camera(page, ['immersive-vr']);
+  await page.getByRole('button', { name: 'Enter VR' }).click();
+  await page.waitForFunction(() => window.session?.next);
+  const picks = await page.evaluate(() => {
+    const session = window.session;
+    const pinch = session.pointHand(-1.125);
+    session.draw();
+    const state = window.__helios.behavior.selection.state;
+    pinch();
+    const first = [state.selectedNodes.size, state.selectedEdges.size];
+    pinch();
+    return first;
+  });
+  expect(picks).toEqual([0, 0]);
+  await page.waitForFunction(() => window.__helios.behavior.selection.state.selectedNodes.has(0), null, { timeout: 3000 });
+  expect(await page.evaluate(() => window.__helios.behavior.selection.state.selectedEdges.size)).toBe(0);
+  await page.evaluate(() => window.session.end());
 });
 
 test('both held nodes remain pickable at the controller contacts after turning and shrinking', async ({ page }) => {

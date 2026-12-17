@@ -285,7 +285,7 @@ function mat4Ortho(out, left, right, bottom, top, near, far) {
   return out;
 }
 
-function mat4LookAt(out, eye, center, up) {
+export function mat4LookAt(out, eye, center, up) {
   // Based on gl-matrix lookAt, column-major layout.
   const fx = center[0] - eye[0];
   const fy = center[1] - eye[1];

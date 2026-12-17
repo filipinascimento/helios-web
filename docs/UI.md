@@ -70,11 +70,17 @@ Page elements such as SVG labels, legends and panels stay on the desktop.
 
 | Action | Gesture |
 | --- | --- |
-| Toggle a node or edge in the Helios selection | Aim the ray and tap the trigger or pinch and release. |
+| Toggle a node or edge in the Helios selection | Point and briefly tap the controller trigger. With a tracked hand, extend your index finger to aim, then pinch twice quickly with that hand. |
 | Grab and move | Hold a trigger or pinch. Up close, the graph follows your grip or the point between your fingertips. At a distance, the ray grabs at a fixed depth. |
 | Move, rotate and resize together | Grab with both hands. Move either point while holding the other still, turn your wrists, or change the distance between your hands. Release one hand to keep moving with the other. |
 | Hold like a physical object | Squeeze a controller grip to attach the network directly to that controller. Both grips can hold it together. |
-| Bring closer or move away | With both hands released, push a thumbstick up to bring the network within reach or down to move it away. The travel range is 0.6 to 18 metres from the initial viewpoint. Beyond it, the stick changes size. Move the stick horizontally to turn. |
+| Bring closer or move away | With both hands released, push a thumbstick up to bring the network within reach or down to move it away. Zoom starts from the current distance to the viewer. Within 0.6 metres and beyond 18 metres the stick changes size instead of moving farther in that direction. Move the stick horizontally to turn. |
+
+The hand pointer starts at the index fingertip and hides when the finger
+curls or a grab begins. A double pinch uses the aim just before the first
+pinch. A single pinch, a long press and a two-hand grab leave selection
+unchanged. Helios smooths small movements of the grip and fingertips
+without filtering the headset pose.
 
 The grab points are fixed in the network's coordinate system. If the layout
 is running, individual nodes continue to move within it. Pause the layout to
