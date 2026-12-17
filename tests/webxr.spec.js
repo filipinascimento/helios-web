@@ -18,7 +18,21 @@ function virtualDevice(modes) {
     requestAnimationFrame(callback) { this.next = callback; return 1; }
     cancelAnimationFrame() { this.next = null; }
     async end() { this.dispatchEvent(new Event('end')); }
-    tap(x) {
+    hold(x, y, z) {
+      const gripSpace = { matrix: identity() };
+      gripSpace.matrix.set([x, y, z], 12);
+      const inputSource = { gripSpace, targetRaySpace: { matrix: identity(), inverse: { matrix: identity() } } };
+      this.inputSources.push(inputSource);
+      const send = type => this.dispatchEvent(Object.assign(new Event(type), { inputSource, frame }));
+      send('squeezestart');
+      return {
+        move: (x, y, z) => gripSpace.matrix.set([x, y, z], 12),
+        release: () => send('squeezeend'),
+      };
+    }
+    tap(x, y = 0) {
+      source.targetRaySpace.matrix[13] = y;
+      source.targetRaySpace.inverse.matrix[13] = -y;
       source.targetRaySpace.matrix[12] = x;
       source.targetRaySpace.inverse.matrix[12] = -x;
       for (const type of ['selectstart', 'select', 'selectend']) {
@@ -152,6 +166,28 @@ test('stereo VR and transparent AR draw the graph, share selection and release t
     expect(selected).toEqual([true, '2d', mode === 'VR' ? [0] : [], count]);
     await expect(button).toBeEnabled();
   }
+});
+
+test('both held nodes remain pickable at the controller contacts after turning and shrinking', async ({ page }) => {
+  await camera(page, ['immersive-vr']);
+  await page.getByRole('button', { name: 'Enter VR' }).click();
+  await page.waitForFunction(() => window.session?.next);
+  await page.evaluate(() => {
+    const session = window.session;
+    session.draw();
+    const left = session.hold(-1.125, 0, -3);
+    const right = session.hold(1.125, 0, -3);
+    session.draw();
+    right.move(-1.125, 1, -3);
+    session.draw();
+    left.release();
+    right.release();
+    session.tap(-1.125, 1);
+  });
+  await page.waitForFunction(() => window.__helios.behavior.selection.state.selectedNodes.has(1), null, { timeout: 3000 });
+  await page.evaluate(() => window.session.tap(-1.125, 0));
+  await page.waitForFunction(() => window.__helios.behavior.selection.state.selectedNodes.has(0), null, { timeout: 3000 });
+  await page.evaluate(() => window.session.end());
 });
 
 for (const renderer of ['webgl', 'webgpu']) {

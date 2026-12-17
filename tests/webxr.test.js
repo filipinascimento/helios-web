@@ -58,10 +58,10 @@ function inputs() {
   const send = (type, inputSource) => session.dispatchEvent(Object.assign(new Event(type), { frame, inputSource }));
   const release = (input) => { send('select', input); send('selectend', input); };
   step();
-  return { left, right, step, send, release, controller, hits };
+  return { left, right, step, send, release, controller, hits, frame, session };
 }
 
-test('turning two held hands rotates about the graph center while spreading scales it', () => {
+test('two distant rays turn and resize about the contacts at the original depth', () => {
   const { left, right, step, send, release, hits } = inputs();
   left.targetRaySpace.matrix[12] = -0.25;
   right.targetRaySpace.matrix[12] = 0.25;
@@ -166,4 +166,95 @@ test('zoom-out reduces stereo disparity with measured eye spacing and asymmetric
   const home = step(10000);
   close(home.model[14], -PLACEMENT);
   close(home.scale, 1);
+});
+
+// Track fixed points on the object in metres, including the origin's
+// movement. Checking rotation or scale alone cannot detect a slipping grip.
+function checkContact(pose, local, expected) {
+  const { model, scale } = pose;
+  for (let i = 0; i < 3; i++) {
+    close(model[12 + i] + scale * (model[i] * local[0] + model[4 + i] * local[1] + model[8 + i] * local[2]), expected[i]);
+  }
+}
+
+test('an off-centre grab keeps both points attached through a turn, resize and release', () => {
+  const { left, right, step, send, release, hits, session } = inputs();
+  left.gripSpace = left.targetRaySpace;
+  right.gripSpace = right.targetRaySpace;
+  const a = left.gripSpace.matrix, b = right.gripSpace.matrix;
+  a.set([-0.3, 0.15, -2.8], 12);
+  b.set([0.5, 0.15, -2.8], 12);
+  const first = [-0.3, 0.15, 0.2], second = [0.5, 0.15, 0.2];
+  send('selectstart', left);
+  send('selectstart', right);
+  session.inputSources.reverse();
+  // The left contact stays still as the right turns 90 degrees and
+  // halves the span. A centre-based transform would move both contacts.
+  b.set([-0.3, 0.15, -3.2], 12);
+  const turned = step();
+  close(turned.scale, 0.5);
+  checkContact(turned, first, a.slice(12));
+  checkContact(turned, second, b.slice(12));
+  a.set([0.1, -0.1, -3.2], 12);
+  b.set([0.4, 0.5, -2.7], 12);
+  const moved = step();
+  checkContact(moved, first, a.slice(12));
+  checkContact(moved, second, b.slice(12));
+  release(right);
+  a.set([0, 1, 0, 0, -1, 0, 0, 0], 0);
+  a.set([-0.1, 0.3, -2.6], 12);
+  const single = step();
+  checkContact(single, first, a.slice(12));
+  close(single.scale, moved.scale);
+  release(left);
+  assert.deepEqual(hits, []);
+});
+
+test('both grips can roll around their shared axis, and a thumbstick cannot pull them loose', () => {
+  const { left, right, step, send } = inputs();
+  for (const source of [left, right]) {
+    source.gripSpace = source.targetRaySpace;
+    source.gripSpace.matrix.set([source === left ? -0.2 : 0.2, 0.1, -0.5], 12);
+    send('squeezestart', source);
+    source.gripSpace.matrix.set([0, 0, 1, 0, 0, -1, 0, 0], 4);
+    source.gamepad.axes[3] = 1;
+  }
+  const pose = step(50);
+  close(pose.model[6], 1);
+  close(pose.scale, 1);
+  for (const x of [-0.2, 0.2]) checkContact(pose, [x, 0.1, 2.5], [x, 0.1, -0.5]);
+  send('squeezeend', left);
+  send('squeezeend', right);
+});
+
+test('near pinches track fingertip midpoints independently of aiming rays and resume after tracking loss', () => {
+  const { left, right, step, send, frame } = inputs();
+  left.gamepad.axes[3] = -1;
+  for (let i = 1; i <= 24; i++) step(i * 50);
+  left.gamepad.axes[3] = 0;
+  const start = step(1200);
+  const z = start.model[14];
+  close(z, -0.6);
+  frame.getJointPose = joint => joint.visible ? { transform: joint } : null;
+  for (const source of [left, right]) {
+    source.hand = new Map();
+    for (const name of ['thumb-tip', 'index-finger-tip', 'wrist']) {
+      const matrix = identity();
+      matrix.set([source === left ? -0.2 : 0.2, name === 'thumb-tip' ? -0.01 : 0.01, z], 12);
+      source.hand.set(name, { matrix, visible: true });
+    }
+    send('selectstart', source);
+    source.targetRaySpace.matrix[12] = 10;
+  }
+  const finger = right.hand.get('index-finger-tip');
+  finger.matrix[12] = 0;
+  const pose = step(1250);
+  close(pose.scale, start.scale * 0.75);
+  checkContact(pose, [-0.2 / start.scale, 0, 0], [-0.2, 0, z]);
+  checkContact(pose, [0.2 / start.scale, 0, 0], [0.1, 0, z]);
+  finger.visible = false;
+  step(1300);
+  finger.matrix[12] = 0.3;
+  finger.visible = true;
+  close(step(1350).scale, start.scale * 0.75);
 });

@@ -71,10 +71,14 @@ Page elements such as SVG labels, legends and panels stay on the desktop.
 | Action | Gesture |
 | --- | --- |
 | Toggle a node or edge in the Helios selection | Aim the ray and tap the trigger or pinch and release. |
-| Pan or move in depth | Hold the trigger or pinch while moving your hand or controller. |
-| Resize | Hold with both hands and spread or bring them together. A vertical thumbstick also zooms. Zooming out moves the graph away up to 18 metres, then continues shrinking it. |
-| Rotate with two hands | Hold both triggers or pinch with both hands. Turn the line between your hands, keeping the distance steady. |
-| Rotate with one controller | Hold the grip and twist the controller, or move the thumbstick horizontally to turn left or right. |
+| Grab and move | Hold a trigger or pinch. Up close, the graph follows your grip or the point between your fingertips. At a distance, the ray grabs at a fixed depth. |
+| Move, rotate and resize together | Grab with both hands. Move either point while holding the other still, turn your wrists, or change the distance between your hands. Release one hand to keep moving with the other. |
+| Hold like a physical object | Squeeze a controller grip to attach the network directly to that controller. Both grips can hold it together. |
+| Bring closer or move away | With both hands released, push a thumbstick up to bring the network within reach or down to move it away. The travel range is 0.6 to 18 metres from the initial viewpoint. Beyond it, the stick changes size. Move the stick horizontally to turn. |
+
+The grab points are fixed in the network's coordinate system. If the layout
+is running, individual nodes continue to move within it. Pause the layout to
+keep a particular node under your hand.
 
 The transform is local to the session. Selection changes remain in Helios.
 VR uses the Helios background. AR leaves the background transparent and places

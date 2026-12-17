@@ -327,7 +327,7 @@ export const STRINGS_EN = Object.freeze({
   'scene.fit': 'Fit network',
   'scene.enterVR': 'Enter VR',
   'scene.enterAR': 'Enter AR',
-  'scene.xrHelp': 'Point and tap the trigger or pinch to select. Drag to pan. Turn both hands or hold the grip and twist to rotate. Spread to zoom.',
+  'scene.xrHelp': 'Point and tap the trigger or pinch to select. Hold to grab. Move, turn or spread both hands to position and resize the network. Use the thumbstick to bring it closer.',
   'scene.zoom': 'Zoom',
   'scene.distance': 'Distance',
   'scene.autoFit': 'Keep graph in view',
