@@ -156,6 +156,17 @@ export const HeliosMode = Object.freeze({
   ThreeD: '3d',
 });
 
+/** @typedef {(typeof XRMode)[keyof typeof XRMode]} XRMode */
+/**
+ * Immersive session mode for `helios.enterXR()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `XRMode.VR` = `'immersive-vr'` for a virtual scene.
+ * - `XRMode.AR` = `'immersive-ar'` for a transparent background.
+ */
+export const XRMode = Object.freeze({ VR: 'immersive-vr', AR: 'immersive-ar' });
+
 /** @typedef {(typeof RendererBackend)[keyof typeof RendererBackend]} RendererBackend */
 /**
  * Rendering backend requested at construction. Auto lets Helios choose an available backend.

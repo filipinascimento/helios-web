@@ -177,6 +177,19 @@ export const HeliosMode: Readonly<{
     TwoD: "2d";
     ThreeD: "3d";
 }>;
+export type XRMode = (typeof XRMode)[keyof typeof XRMode];
+/**
+ * Immersive session mode for `helios.enterXR()`.
+ * @public
+ * @apiSection Constants
+ * @remarks
+ * - `XRMode.VR` = `'immersive-vr'` for a virtual scene.
+ * - `XRMode.AR` = `'immersive-ar'` for a transparent background.
+ */
+export const XRMode: Readonly<{
+    VR: "immersive-vr";
+    AR: "immersive-ar";
+}>;
 export type RendererBackend = (typeof RendererBackend)[keyof typeof RendererBackend];
 /**
  * Rendering backend requested at construction. Auto lets Helios choose an available backend.
@@ -2122,6 +2135,16 @@ declare module "./types/public-api.js" {
    * const { right, up, forward } = helios.cameraBasis();
    */
     cameraBasis(): { right: number[]; up: number[]; forward: number[]; };
+/**
+   * Present the visible graph in WebXR from a user gesture. The immersive
+   * camera and graph transform are independent of the ordinary view.
+   *
+   * @public
+   * @apiSection Camera And View
+   * @param {'immersive-vr'|'immersive-ar'} [mode='immersive-vr'] - Opaque VR or see-through AR.
+   * @returns {Promise<void>} Resolves on exit. Rejects if unavailable, denied, already presenting or rendering fails.
+   */
+    enterXR(mode?: "immersive-vr" | "immersive-ar"): Promise<void>;
 /**
    * Read or set whether the density overlay is enabled.
    *

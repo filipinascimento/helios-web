@@ -255,6 +255,7 @@ export class HeliosSceneView extends HeliosView {
         row('animation', 'scene.animation'),
         row('animationDurationMs', 'scene.animationDuration')),
       actions, orbit);
+    this.#immersiveActions(ui, group, signal);
     // In 2D the orbit address points to the button that reveals the controls.
     if (context.params?.focus === ORBIT_FOLD && this.#addressed !== context.params) {
       this.#addressed = context.params;
@@ -265,6 +266,32 @@ export class HeliosSceneView extends HeliosView {
       });
     }
     return group;
+  }
+
+  #immersiveActions(ui, group, signal) {
+    const xr = globalThis.navigator?.xr;
+    if (!xr?.isSessionSupported || !this.helios?.enterXR) return;
+    const modes = ['immersive-vr', 'immersive-ar'];
+    const supported = (mode) => xr.isSessionSupported(mode).catch(() => false);
+    Promise.all(modes.map(supported)).then((available) => {
+      if (signal.aborted || !available.some(Boolean)) return;
+      const note = ui.note(this.t('scene.xrHelp'));
+      note.setAttribute('role', 'status');
+      const enter = async (mode) => {
+        for (const button of buttons) button.disabled = true;
+        note.text = this.t('scene.xrHelp');
+        try {
+          await this.helios.enterXR(mode);
+        } catch (error) {
+          note.text = error.message;
+        } finally {
+          for (const button of buttons) button.disabled = false;
+        }
+      };
+      const buttons = modes.filter((_, i) => available[i]).map((mode) =>
+        ui.action(this.t(mode === 'immersive-vr' ? 'scene.enterVR' : 'scene.enterAR'), () => enter(mode)));
+      group.append(this.el('div', { class: 'helios-view__actions' }, ...buttons), note);
+    });
   }
 
   // --- Rendering -------------------------------------------------------------

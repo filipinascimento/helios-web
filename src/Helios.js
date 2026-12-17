@@ -1,3 +1,4 @@
+import { XRMode } from './apiValues.js';
 import { NodeMoveController } from './editing/NodeMoveController.js';
 import { ToolbarEditor } from './editing/toolbarEditor.js';
 import { hasElement, inspectNetworkElement, writeElementAttribute } from './editing/networkElements.js';
@@ -12164,6 +12165,42 @@ export class Helios extends EventTarget {
   }
 
   /**
+   * Present the visible graph in WebXR from a user gesture. The immersive
+   * camera and graph transform are independent of the ordinary view.
+   *
+   * @public
+   * @apiSection Camera And View
+   * @param {'immersive-vr'|'immersive-ar'} [mode='immersive-vr'] - Opaque VR or see-through AR.
+   * @returns {Promise<void>} Resolves on exit. Rejects if unavailable, denied, already presenting or rendering fails.
+   */
+  async enterXR(mode = XRMode.VR) {
+    if (mode !== XRMode.VR && mode !== XRMode.AR) throw new RangeError('Invalid immersive mode.');
+    if (this._destroyed || !this.renderer) throw new Error('Helios is not ready.');
+    if (this._xrController) throw new Error('An immersive session is already starting or active.');
+    const xr = globalThis.navigator?.xr;
+    if (!xr) throw new Error('WebXR is unavailable in this browser.');
+    const controller = new AbortController();
+    this._xrController = controller;
+    let session;
+    let ended = false;
+    try {
+      // Request directly in the click handler, before any await or import.
+      session = await xr.requestSession(mode, { optionalFeatures: ['hand-tracking'] });
+      session.addEventListener('end', () => {
+        ended = true;
+        controller.abort();
+      }, { once: true });
+      if (controller.signal.aborted) return;
+      const { present } = await import('./rendering/xr/helios-web-xr.js');
+      if (!controller.signal.aborted) await present(this, session, mode, controller.signal);
+    } finally {
+      controller.abort();
+      this._xrController = null;
+      if (session && !ended) await session.end();
+    }
+  }
+
+  /**
    * Return the active dimensional rendering mode.
    *
    * @public
@@ -16356,6 +16393,7 @@ export class Helios extends EventTarget {
     this._nodeMoves?.cancel();
     this._nodeMoves = null;
     this._destroyed = true;
+    this._xrController?.abort();
     this._stopObservingNetwork?.();
     this._stopObservingNetwork = null;
     this._disconnectAutoCleanup();

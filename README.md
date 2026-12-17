@@ -160,11 +160,16 @@ Workspace → Import accepts separate node and edge tables by drop or file picke
 The exported `TABLE_FILE_ACCEPT` includes CSV, TSV, text, Parquet and Feather V2
 (Arrow IPC). Generate previews six built-in models with a sample of up to 500 nodes.
 
-Deploy all five ES files together.
+On a supported headset, open **Scene & effects → Camera** and choose **Enter VR**
+or **Enter AR**. [WebXR controls and embedding](docs/UI.md#webxr) covers picking,
+moving and scaling the graph and calling `helios.enterXR()` from your own button.
+
+Deploy all six ES files together.
 `dist/helios-web.es.js`, `dist/helios-web-ui.es.js` (the entry
 `helios-web/ui`), `dist/helios-web-ui-base.es.js`,
-`dist/helios-web-ui-network.es.js` and `dist/helios-web-ui-tables.es.js`.
-The last file loads on demand for binary tables. The UMD build is the
+`dist/helios-web-ui-network.es.js`, `dist/helios-web-ui-tables.es.js` and
+`dist/helios-web-xr.es.js`. The last two load on demand for binary tables
+and immersive sessions. The UMD build is the
 single file `dist/helios-web.umd.cjs` (global `HeliosWeb`).
 
 ## Documentation

@@ -2343,6 +2343,9 @@ declare namespace __core_strings_en {
         'scene.camera': "Camera";
         'scene.frame': "Frame";
         'scene.fit': "Fit network";
+        'scene.enterVR': "Enter VR";
+        'scene.enterAR': "Enter AR";
+        'scene.xrHelp': "Point and tap the trigger or pinch to select. Drag to pan. Spread two hands or use the stick to zoom.";
         'scene.zoom': "Zoom";
         'scene.distance': "Distance";
         'scene.autoFit': "Keep graph in view";

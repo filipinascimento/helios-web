@@ -2,6 +2,8 @@
 
 ## 0.13.0
 
+- Added **Enter VR** and **Enter AR** to Camera on supported browsers. `helios.enterXR()` opens a snapshot in a separate WebXR renderer with controller and hand input. Self-hosted ES builds should include the lazy `helios-web-xr.es.js` file.
+
 - Workspace import uses icon actions and separate node and edge drop zones. File pickers and drops support CSV, TSV, Parquet and Feather V2. Self-hosted ES builds now include the lazy `helios-web-ui-tables.es.js` file.
 - Generate network previews up to 500 nodes with stable positions, sliders, parameter hints and a random seed button. The square preview preserves circular layouts and sits beside the parameters when space allows and above them on narrow screens. The dialog includes 2D lattice and stochastic block models. Configuration models with custom degree sequences remain available through the graph library.
 

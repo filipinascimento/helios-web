@@ -28,6 +28,7 @@ export {
   EdgeGeometry,
   EdgeTransparencyMode,
   HeliosMode,
+  XRMode,
   RendererBackend,
   PowerPreference,
   CameraProjection,

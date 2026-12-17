@@ -37,7 +37,7 @@ function compileShader(gl, type, source) {
   return shader;
 }
 
-function createProgram(gl, vertexSource, fragmentSource) {
+export function createProgram(gl, vertexSource, fragmentSource) {
   const vert = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
   const frag = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
