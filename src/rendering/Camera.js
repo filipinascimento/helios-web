@@ -186,7 +186,7 @@ function mat4Identity(out) {
   return out;
 }
 
-function mat4Multiply(out, a, b) {
+export function mat4Multiply(out, a, b) {
   const a00 = a[0];
   const a01 = a[1];
   const a02 = a[2];
@@ -240,7 +240,7 @@ function mat4Multiply(out, a, b) {
   return out;
 }
 
-function mat4Perspective(out, fovy, aspect, near, far) {
+export function mat4Perspective(out, fovy, aspect, near, far) {
   const f = 1.0 / Math.tan(fovy / 2);
   const nf = 1 / (near - far);
   out[0] = f / aspect;

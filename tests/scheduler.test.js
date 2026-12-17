@@ -307,3 +307,21 @@ test('layout state distinguishes idle auto-stop from manual pause', () => {
   assert.equal(scheduler.layoutEnabled, true);
   assert.equal(scheduler.getLayoutState(), 'running');
 });
+
+test('an external display advances layout and interpolation once per frame and restores the desktop on exit', () => {
+  const scheduler = createScheduler();
+  let draws = 0, steps = 0, pumps = 0;
+  scheduler.setLayout({ step() { steps++; return true; }, shouldRun: () => true });
+  scheduler.setRenderPump(() => { pumps++; });
+  scheduler.setRenderCallback(() => { draws++; });
+  const controller = new AbortController();
+  const advance = scheduler.useExternalFrames(controller.signal);
+  scheduler.tick(1);
+  advance(2);
+  advance(3);
+  assert.deepEqual([steps, pumps, draws], [2, 2, 0]);
+  controller.abort();
+  advance(4);
+  scheduler.tick(5);
+  assert.deepEqual([steps, pumps, draws], [3, 3, 1]);
+});

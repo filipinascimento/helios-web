@@ -57,21 +57,22 @@ and **Enter AR** for the immersive modes the browser reports as supported.
 Allow the browser to start the session. Use the device's exit control to return.
 
 The graph opens in front of you. A 2D layout stays flat. To explore depth,
-switch to 3D before entering. The immersive renderer takes a snapshot of the
-filtered graph at entry, including positions from GPU layouts. Reopen the view
-to capture a new layout. The renderer uses shaded dots and straight links with
-node-based colors. It omits labels, self-loops, edge decorations and desktop
-effects. Overlapping links share a line and picking breaks ties by ID.
+switch to 3D before entering. Both eyes use the running Helios renderer and
+its graph layers, including mapped sizes, outlines, edge routing, decorations,
+shading and filters. Layout and interpolation advance once per XR frame.
+Helios uses the same GPU picking pipeline to select nodes and edges.
+Page elements such as SVG labels, legends and panels stay on the desktop.
 
 | Action | Gesture |
 | --- | --- |
 | Toggle a node or edge in the Helios selection | Aim the ray and tap the trigger or pinch and release. |
 | Pan or move in depth | Hold the trigger or pinch while moving your hand or controller. |
 | Resize | Hold with both hands and spread or bring them together. A vertical thumbstick also zooms. |
-| Turn | Move the thumbstick horizontally. |
+| Rotate with two hands | Hold both triggers or pinch with both hands. Turn the line between your hands, keeping the distance steady. |
+| Rotate with one controller | Hold the grip and twist the controller, or move the thumbstick horizontally to turn left or right. |
 
 The transform is local to the session. Selection changes remain in Helios.
-VR uses a dark background. AR leaves the background transparent and places
+VR uses the Helios background. AR leaves the background transparent and places
 the graph relative to the initial viewer pose, without detecting surfaces.
 
 For your own control, call `helios.enterXR(mode)` directly from the user gesture
@@ -79,8 +80,10 @@ after `helios.ready`. The default mode is `'immersive-vr'`. The other accepted
 value is `'immersive-ar'`. The package also exports these values as `XRMode.VR` and `XRMode.AR`. The promise resolves when the session ends and
 rejects if the request is denied, the device is unavailable, a session is
 already starting or active, or presentation fails. Destroying Helios also
-ends the session. The immersive canvas uses WebGL 2 independently of the
-main canvas's rendering backend.
+ends the session. WebGL 2 presents directly from the active device.
+With WebGPU, each completed eye image passes through a canvas texture into
+the WebXR WebGL layer. Stereo rendering and presentation add work and the
+achievable frame rate depends on the device.
 
 ```js
 const mode = 'immersive-vr';

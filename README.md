@@ -162,7 +162,7 @@ The exported `TABLE_FILE_ACCEPT` includes CSV, TSV, text, Parquet and Feather V2
 
 On a supported headset, open **Scene & effects → Camera** and choose **Enter VR**
 or **Enter AR**. [WebXR controls and embedding](docs/UI.md#webxr) covers picking,
-moving and scaling the graph and calling `helios.enterXR()` from your own button.
+moving, rotating and scaling the live graph and calling `helios.enterXR()` from your own button.
 
 Deploy all six ES files together.
 `dist/helios-web.es.js`, `dist/helios-web-ui.es.js` (the entry

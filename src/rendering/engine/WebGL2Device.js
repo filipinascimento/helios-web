@@ -204,11 +204,11 @@ export class WebGL2Device {
     };
   }
 
-  presentFramebuffer(framebuffer, rect) {
+  presentFramebuffer(framebuffer, rect, destination = null) {
     if (!framebuffer?.texture) return;
     this.counters.presentFramebuffer = bumpCounter(this.counters.presentFramebuffer);
     const { gl } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destination);
     const width = rect?.width ?? this.canvas.width;
     const height = rect?.height ?? this.canvas.height;
     const x = rect?.x ?? 0;

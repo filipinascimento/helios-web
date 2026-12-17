@@ -1,55 +1,46 @@
+import { mat4Multiply } from '../Camera.js';
+import { PLACEMENT } from './camera.js';
+
 const clampScale = (value) => Math.max(0.1, Math.min(10, value));
-const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-// Inverse rigid transform. Keep distance along the ray in graph units until
-// the final hit, so the picker follows exactly the same scale as the shader.
-export function pick(graph, model, scale, ray) {
-  const { vertices, indices } = graph;
-  const origin = ray.origin.map((v, i) => v - model[12 + i]);
-  const dot = (i, v) => model[i] * v[0] + model[i + 1] * v[1] + model[i + 2] * v[2];
-  const [ox, oy, oz] = [0, 4, 8].map(i => dot(i, origin) / scale);
-  const [dx, dy, dz] = [0, 4, 8].map(i => dot(i, ray.direction));
-  let best = Infinity, hit = null;
-  function consider(kind, index, x, y, z, radius) {
-    const t = x * dx + y * dy + z * dz;
-    if (t <= 0 || t > best + 1e-7) return;
-    // Selecting an element can change render order. Break coincident hits by stable ID.
-    if (hit && Math.abs(t - best) <= 1e-7 && graph[kind][index] >= graph[kind][hit.index]) return;
-    const tolerance = Math.max(radius, t * (kind === 'node' ? 0.009 : 0.005));
-    if ((x - dx * t) ** 2 + (y - dy * t) ** 2 + (z - dz * t) ** 2 > tolerance ** 2) return;
-    best = t;
-    hit = { kind, index, distance: t * scale };
-  }
-  for (let i = 0; i < vertices.length; i += 4) {
-    consider('node', i / 4, vertices[i] - ox, vertices[i + 1] - oy, vertices[i + 2] - oz, vertices[i + 3]);
-  }
-  // Prefer nodes over incident edges. For a line, find its nearest point
-  // after projecting the segment onto the plane perpendicular to the ray.
-  if (hit) return hit;
-  for (let i = 0; i < indices.length; i += 2) {
-    const a = indices[i] * 4, b = indices[i + 1] * 4;
-    const x = vertices[a] - ox, y = vertices[a + 1] - oy, z = vertices[a + 2] - oz;
-    const u = vertices[b] - vertices[a], v = vertices[b + 1] - vertices[a + 1], w = vertices[b + 2] - vertices[a + 2];
-    const along = u * dx + v * dy + w * dz;
-    const px = u - along * dx, py = v - along * dy, pz = w - along * dz;
-    const length2 = px * px + py * py + pz * pz;
-    if (length2 < 1e-12) continue;
-    const f = Math.min(1, Math.max(0, -(x * px + y * py + z * pz) / length2));
-    consider('edge', i / 2, x + u * f, y + v * f, z + w * f, 0);
-  }
-  return hit;
-}
-
-function readRay(frame, source, space) {
-  const m = frame.getPose(source.targetRaySpace, space)?.transform.matrix;
-  if (!m) return null;
-  return { origin: [m[12], m[13], m[14]], direction: [-m[8], -m[9], -m[10]] };
-}
-
+const difference = (a, b) => a.map((v, i) => v - b[i]);
 const pointAt = (ray, t) => ray.origin.map((v, i) => v + t * ray.direction[i]);
 
-export function createControls(session, space, graph, signal, fail) {
-  let model, lastTime, stretch;
+function readRay(frame, source, space) {
+  const transform = frame.getPose(source.targetRaySpace, space)?.transform;
+  if (!transform) return null;
+  const m = transform.matrix;
+  return {
+    origin: [m[12], m[13], m[14]], direction: [-m[8], -m[9], -m[10]],
+    inverse: transform.inverse.matrix,
+  };
+}
+
+// Apply a rotation in tracking space about the graph centre. Translation
+// stays independent so the graph never orbits the user's head.
+function rotate(model, rotation) {
+  const result = mat4Multiply(new Float32Array(16), rotation, model);
+  model.set(result.subarray(0, 12));
+}
+
+// Shortest rotation taking the previous line between the hands to the new
+// one. Incremental updates allow full turns without an angle discontinuity.
+function turnHands(model, a, b) {
+  const x = a[1] * b[2] - a[2] * b[1];
+  const y = a[2] * b[0] - a[0] * b[2];
+  const z = a[0] * b[1] - a[1] * b[0];
+  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (dot < -0.9999) return;
+  const k = 1 / (1 + dot);
+  rotate(model, [
+    dot + k*x*x, k*x*y + z, k*x*z - y, 0,
+    k*y*x - z, dot + k*y*y, k*y*z + x, 0,
+    k*z*x + y, k*z*y - x, dot + k*z*z, 0,
+    0, 0, 0, 1,
+  ]);
+}
+
+export function createControls(session, space, select, signal, fail) {
+  let model, lastTime, stretch, grip;
   let scale = 1;
   const held = new Map();
   const listen = (type, handler) => session.addEventListener(type, (event) => {
@@ -59,24 +50,36 @@ export function createControls(session, space, graph, signal, fail) {
     if (!model) return;
     const ray = readRay(frame, inputSource, space);
     if (!ray) return;
-    const depth = Math.max(0.2, distance(ray.origin, model.subarray(12, 15)));
-    const hit = pick(graph, model, scale, ray);
-    held.set(inputSource, { hit, depth, point: pointAt(ray, depth), moved: false });
+    const depth = Math.max(0.2, Math.hypot(...difference(ray.origin, model.subarray(12, 15))));
+    held.set(inputSource, { inverse: new Float32Array(ray.inverse), depth, point: pointAt(ray, depth), moved: false });
     if (held.size > 1) for (const entry of held.values()) entry.moved = true;
   });
   listen('select', ({ inputSource }) => {
     const entry = held.get(inputSource);
-    if (entry?.hit && !entry.moved) graph.toggle(entry.hit);
+    if (entry && !entry.moved) select(entry.inverse, { model, scale }).catch(fail);
   });
   listen('selectend', ({ inputSource }) => {
     held.delete(inputSource);
+    stretch = null;
+  });
+  listen('squeezestart', ({ inputSource }) => {
+    if (inputSource.gripSpace) grip = { source: inputSource };
+  });
+  listen('squeezeend', ({ inputSource }) => {
+    if (grip?.source === inputSource) grip = null;
+  });
+  listen('inputsourceschange', ({ removed }) => {
+    for (const source of removed) {
+      held.delete(source);
+      if (grip?.source === source) grip = null;
+    }
     stretch = null;
   });
 
   function update(frame, viewer, time) {
     if (!model) {
       model = new Float32Array(viewer.transform.matrix);
-      for (let i = 0; i < 3; i++) model[12 + i] -= 1.35 * model[8 + i];
+      for (let i = 0; i < 3; i++) model[12 + i] -= PLACEMENT * model[8 + i];
     }
     const dt = Math.min(0.05, (time - (lastTime ?? time)) / 1000);
     lastTime = time;
@@ -84,19 +87,23 @@ export function createControls(session, space, graph, signal, fail) {
     for (const source of session.inputSources) {
       const ray = readRay(frame, source, space);
       if (!ray) continue;
+      rays.push(ray);
       const entry = held.get(source);
+      const hand = source.gripSpace && frame.getPose(source.gripSpace, space)?.transform;
       if (entry) {
         const next = pointAt(ray, entry.depth);
-        if (entry.moved || distance(next, entry.point) > 0.02) {
+        if (held.size === 2) {
+          hands.push(hand ? Array.from(hand.matrix.subarray(12, 15)) : ray.origin);
+          entry.point = next;
+        } else if (entry.moved || Math.hypot(...difference(next, entry.point)) > 0.02) {
           entry.moved = true;
-          for (let k = 0; k < 3; k++) model[12 + k] += (next[k] - entry.point[k]) / held.size;
+          for (let k = 0; k < 3; k++) model[12 + k] += next[k] - entry.point[k];
           entry.point = next;
         }
-        // Some hand trackers aim from the eye. Measure the spread at the
-        // grips, independently of the pointing direction.
-        const grip = source.gripSpace && frame.getPose(source.gripSpace, space);
-        hands.push(grip ? grip.transform.matrix.subarray(12, 15) : ray.origin);
-        if (!entry.moved) ray.hit = entry.hit;
+      }
+      if (grip?.source === source && hand && held.size < 2) {
+        if (grip.inverse) rotate(model, mat4Multiply(new Float32Array(16), hand.matrix, grip.inverse));
+        grip.inverse = new Float32Array(hand.inverse.matrix);
       }
       const axes = source.gamepad?.axes;
       if (axes?.length >= 2) {
@@ -104,22 +111,24 @@ export function createControls(session, space, graph, signal, fail) {
         if (Math.abs(x) > 0.15) {
           const angle = x * dt * 1.5;
           const c = Math.cos(angle), s = Math.sin(angle);
-          for (let k = 0; k < 3; k++) {
-            const right = model[k], back = model[k + 8];
-            model[k] = right * c - back * s;
-            model[k + 8] = right * s + back * c;
-          }
+          rotate(model, [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
         }
         if (Math.abs(y) > 0.15) scale = clampScale(scale * Math.exp(-y * dt * 1.5));
       }
-      rays.push(ray);
     }
     if (hands.length === 2) {
-      const span = distance(...hands);
+      const delta = difference(hands[1], hands[0]);
+      const span = Math.hypot(...delta);
       if (span > 0.04) {
-        stretch ??= { span, scale };
-        scale = clampScale(stretch.scale * span / stretch.span);
-      }
+        const axis = delta.map(v => v / span);
+        const center = hands[0].map((v, i) => v + delta[i] / 2);
+        if (stretch) {
+          turnHands(model, stretch.axis, axis);
+          for (let k = 0; k < 3; k++) model[12 + k] += center[k] - stretch.center[k];
+          scale = clampScale(stretch.scale * span / stretch.span);
+        }
+        stretch = { axis, center, span, scale };
+      } else stretch = null;
     } else stretch = null;
     return { model, scale, rays };
   }

@@ -1,32 +1,34 @@
-import { snapshotGraph } from './snapshot.js';
-import { createRenderer } from './renderer.js';
+import { WebGL2Device } from '../engine/WebGL2Device.js';
+import { createPresentation } from './renderer.js';
 import { createControls } from './controls.js';
 
-// This canvas belongs only to the immersive session. In particular, never make
-// the main WebGL context XR compatible (that can cause context loss).
 export async function present(helios, session, mode, signal) {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { alpha: true, depth: true, xrCompatible: true });
-  if (!gl) throw new Error('WebXR requires an XR-compatible WebGL 2 context.');
+  const { device } = helios.renderer;
+  const webgpu = device.type === 'webgpu';
+  const output = webgpu ? new WebGL2Device(document.createElement('canvas'), {
+    webglContextAttributes: { alpha: true, xrCompatible: true },
+  }) : device;
+  let presentation;
   try {
-    await gl.makeXRCompatible();
+    if (webgpu) await output.initialize();
+    await output.gl.makeXRCompatible();
     if (signal.aborted) return;
-    const layer = new XRWebGLLayer(session, gl, { alpha: true, depth: true });
+    const layer = new XRWebGLLayer(session, output.gl, { alpha: true, depth: false, ignoreDepthValues: true });
     session.updateRenderState({ baseLayer: layer, depthNear: 0.02, depthFar: 50 });
-    const [space, graph] = await Promise.all([
-      session.requestReferenceSpace('local'), snapshotGraph(helios),
-    ]);
+    const space = await session.requestReferenceSpace('local');
     if (signal.aborted) return;
-    const draw = createRenderer(gl, layer, graph, mode);
+    presentation = createPresentation(helios, output, layer, mode, signal);
+    const advance = helios.scheduler.useExternalFrames(signal);
     await new Promise((resolve, reject) => {
-      const controls = createControls(session, space, graph, signal, reject);
-      canvas.addEventListener('webglcontextlost', () => reject(new Error('WebXR graphics context lost.')), { signal });
+      const controls = createControls(session, space, presentation.select, signal, reject);
+      output.canvas.addEventListener('webglcontextlost', () => reject(new Error('WebXR graphics context lost.')), { signal });
       let handle;
       const render = (time, frame) => {
         if (signal.aborted) return;
         try {
+          advance(time);
           const viewer = frame.getViewerPose(space);
-          if (viewer) draw(viewer.views, controls.update(frame, viewer, time));
+          if (viewer) presentation.draw(viewer.views, controls.update(frame, viewer, time), time);
           handle = session.requestAnimationFrame(render);
         } catch (error) {
           reject(error);
@@ -39,6 +41,7 @@ export async function present(helios, session, mode, signal) {
       handle = session.requestAnimationFrame(render);
     });
   } finally {
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    presentation?.destroy();
+    if (webgpu) output.destroy();
   }
 }

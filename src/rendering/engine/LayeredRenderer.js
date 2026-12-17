@@ -189,25 +189,32 @@ export class LayeredRenderer {
    * additional accelerated content can be drawn.
    */
   render(frame) {
+    this.renderToTarget(frame, this.renderTarget, this.size, this.clearColor, this.presentRect);
+    this.presentRect = null;
+  }
+
+  // A camera pass can have its own destination and viewport without changing
+  // the canvas, its camera, or the pending presentation of a desktop frame.
+  renderToTarget(frame, target, size, clearColor, rect = null) {
     if (!this.device) return;
     const renderPayload = frame ? { ...frame, camera: frame.camera ?? this.camera } : { camera: this.camera };
     debugWebGLRender('renderer:frame:start', {
       device: this.device?.type ?? null,
-      renderTarget: this.renderTarget ?? null,
-      presentRect: this.presentRect ?? null,
-      size: this.size,
+      renderTarget: target,
+      presentRect: rect,
+      size,
       layerCount: this.layers.length,
       networkNodeCount: renderPayload?.network?.nodeCount ?? null,
       networkEdgeCount: renderPayload?.network?.edgeCount ?? null,
     });
-    const context = this.device.beginFrame(this.renderTarget, this.clearColor, this.presentRect);
+    const context = this.device.beginFrame(target, clearColor, rect);
     for (const layer of this.layers) {
       debugWebGLRender('renderer:layer:before', {
         layer: layer?.name ?? layer?.id ?? layer?.constructor?.name ?? 'unknown',
         contextType: context?.type ?? null,
       });
       const layerStart = performance.now();
-      layer.render?.(context, renderPayload, this.size);
+      layer.render?.(context, renderPayload, size);
       if (layer && Object.prototype.hasOwnProperty.call(layer, 'lastRenderDurationMs')) {
         layer.lastRenderDurationMs = performance.now() - layerStart;
       }
@@ -219,7 +226,6 @@ export class LayeredRenderer {
     debugWebGLRender('renderer:frame:end', {
       device: this.device?.type ?? null,
     });
-    this.presentRect = null;
   }
 
   destroy() {

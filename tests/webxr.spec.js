@@ -6,7 +6,7 @@ function virtualDevice(modes) {
   const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   const projection = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.04, 0]);
   const views = [0, 1].map(eye => ({ eye, projectionMatrix: projection, transform: { inverse: { matrix: identity() } } }));
-  const source = { targetRaySpace: { matrix: identity() } };
+  const source = { targetRaySpace: { matrix: identity(), inverse: { matrix: identity() } } };
   const frame = {
     getViewerPose: () => ({ transform: { matrix: identity() }, views }),
     getPose: space => ({ transform: space }),
@@ -14,12 +14,13 @@ function virtualDevice(modes) {
   class Session extends EventTarget {
     inputSources = [source];
     requestReferenceSpace = async () => ({});
-    updateRenderState({ baseLayer }) { this.gl = baseLayer.gl; }
+    updateRenderState({ baseLayer }) { this.gl = baseLayer.gl; this.target = baseLayer.framebuffer; }
     requestAnimationFrame(callback) { this.next = callback; return 1; }
     cancelAnimationFrame() { this.next = null; }
     async end() { this.dispatchEvent(new Event('end')); }
     tap(x) {
       source.targetRaySpace.matrix[12] = x;
+      source.targetRaySpace.inverse.matrix[12] = -x;
       for (const type of ['selectstart', 'select', 'selectend']) {
         this.dispatchEvent(Object.assign(new Event(type), { inputSource: source, frame }));
       }
@@ -28,10 +29,12 @@ function virtualDevice(modes) {
       this.next(performance.now(), frame);
       const gl = this.gl;
       const pixels = new Uint8Array(600 * 300 * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
       gl.readPixels(0, 0, 600, 300, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       const lit = [0, 0];
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i] > 25) lit[(i / 4) % 600 < 300 ? 0 : 1]++;
+        if (Math.abs(pixels[i] - pixels[0]) > 10 || Math.abs(pixels[i + 1] - pixels[1]) > 10) lit[(i / 4) % 600 < 300 ? 0 : 1]++;
       }
       return { alpha: pixels[3], lit, error: gl.getError() };
     }
@@ -49,9 +52,13 @@ function virtualDevice(modes) {
   window.XRWebGLLayer = class {
     constructor(session, gl) {
       this.gl = gl;
-      gl.canvas.width = 600;
-      gl.canvas.height = 300;
-      this.framebuffer = null;
+      this.framebuffer = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+      const color = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 600, 300);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     getViewport({ eye }) { return { x: eye * 300, y: 0, width: 300, height: 300 }; }
   };
@@ -63,6 +70,7 @@ async function camera(page, modes) {
   await page.waitForFunction(() => window.__heliosUI);
   await page.evaluate(() => {
     window.original = window.__helios.renderer;
+    window.__helios.setCameraPose({ zoom: window.original.camera.viewport.height / 160, pan2D: [0, 0] });
     window.__heliosUI.open('scene', { tab: 'camera' });
   });
   await expect(page.getByRole('group', { name: 'Camera' }).getByRole('button', { name: 'Fit network' })).toBeVisible();
@@ -96,16 +104,41 @@ test('stereo VR and transparent AR draw the graph, share selection and release t
     expect(result.alpha).toBe(mode === 'VR' ? 255 : 0);
     expect(result.error).toBe(0);
     for (const lit of result.lit) expect(lit).toBeGreaterThan(40);
+    // Changing the live layer while presenting must resize the actual
+    // geometry in both eyes. The desktop camera and canvas remain intact.
+    const live = await page.evaluate(() => {
+      const h = window.__helios;
+      const scale = h.nodeSizeScale();
+      const size = h.renderer.canvas.width;
+      const layer = h.renderer.graphLayer;
+      const render = layer.render;
+      const passes = [];
+      layer.render = function (context, frame, viewport) {
+        passes.push([this === layer, frame.network === h._getRenderNetwork(), viewport.width]);
+        return render.call(this, context, frame, viewport);
+      };
+      h.nodeSizeScale(2 * scale);
+      const bigger = window.session.draw();
+      h.nodeSizeScale(scale);
+      layer.render = render;
+      return { bigger, passes, same: h.renderer.canvas.width === size };
+    });
+    expect(live.passes).toEqual([[true, true, 300], [true, true, 300]]);
+    expect(live.same).toBe(true);
+    expect(live.bigger.lit[0]).toBeGreaterThan(result.lit[0] * 1.3);
+    const count = mode === 'VR' ? 1 : 0;
+    await page.evaluate(() => window.session.tap(-0.5));
+    await page.waitForFunction(n => window.__helios.behavior.selection.state.selectedNodes.size === n, count, { timeout: 3000 });
+    await page.evaluate(() => window.session.tap(0));
+    await page.waitForFunction(n => window.__helios.behavior.selection.state.selectedEdges.size === n, count, { timeout: 3000 });
     const selected = await page.evaluate(async () => {
       const h = window.__helios;
-      window.session.tap(-0.5);
-      window.session.tap(0);
       window.session.draw();
       await window.session.end();
       const { selectedNodes, selectedEdges } = h.behavior.selection.state;
-      return [h.renderer === window.original, h.mode(), [...selectedNodes], [...selectedEdges]];
+      return [h.renderer === window.original, h.mode(), [...selectedNodes], selectedEdges.size];
     });
-    expect(selected).toEqual([true, '2d', mode === 'VR' ? [0] : [], mode === 'VR' ? [0] : []]);
+    expect(selected).toEqual([true, '2d', mode === 'VR' ? [0] : [], count]);
     await expect(button).toBeEnabled();
   }
 });

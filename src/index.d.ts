@@ -2136,8 +2136,8 @@ declare module "./types/public-api.js" {
    */
     cameraBasis(): { right: number[]; up: number[]; forward: number[]; };
 /**
-   * Present the visible graph in WebXR from a user gesture. The immersive
-   * camera and graph transform are independent of the ordinary view.
+   * Present the live Helios layers in WebXR from a user gesture. Both eyes use
+   * the active renderer. Moving the graph leaves the desktop camera unchanged.
    *
    * @public
    * @apiSection Camera And View

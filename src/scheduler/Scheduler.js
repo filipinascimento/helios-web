@@ -352,7 +352,7 @@ export class Scheduler {
 
   _restartAttributeTimer() {
     this._clearAttributeTimer();
-    if (!this.running) return;
+    if (!this.running || this._externalFrames) return;
     if (!this.attributeUpdateConfig.autoUpdate) return;
     if (!this.attributeUpdateConfig.runWhenIdle) return;
     if (!this.attributeCallback) return;
@@ -388,17 +388,38 @@ export class Scheduler {
     }
   }
 
+  // Immersive displays supply their own clock and draw the same scene for
+  // several eyes. Advance layout and geometry once, without a desktop pass.
+  useExternalFrames(signal) {
+    this._externalFrames = true;
+    if (this._raf !== null) cancelAnimationFrame(this._raf);
+    this._raf = null;
+    this._clearAttributeTimer();
+    signal.addEventListener('abort', () => {
+      this._externalFrames = false;
+      if (!this.running) return;
+      this._restartAttributeTimer();
+      this.requestRender();
+      this._raf = requestAnimationFrame((ts) => this.tick(ts));
+    }, { once: true });
+    return (timestamp) => {
+      if (this.running && !signal.aborted) this._advance(timestamp, false);
+    };
+  }
+
   tick(timestamp) {
-    if (!this.running) {
-      return;
-    }
+    if (!this.running || this._externalFrames) return;
+    this._advance(timestamp, true);
+    this._raf = requestAnimationFrame((ts) => this.tick(ts));
+  }
+
+  _advance(timestamp, drawCanvas) {
     // Learn *every* RAF timestamp before any throttling early return. Chrome
     // may quantize performance.now() 0.1 ms below the RAF timestamp. A later
     // Scheduler timeout must still observe a value at least as new as this
     // frame, even when max-FPS throttling skips the rest of the tick.
     const schedulerTimestamp = this.normalizeTime(timestamp);
     if (this.maxFrameInterval > 0 && timestamp - this._lastRenderTime < this.maxFrameInterval) {
-      this._raf = requestAnimationFrame((ts) => this.tick(ts));
       return;
     }
     const delta = timestamp - this._lastTime;
@@ -492,7 +513,7 @@ export class Scheduler {
       }
     }
 
-    if (this.renderCallback && this.currentFrame && this._needsRender) {
+    if (drawCanvas && this.renderCallback && this.currentFrame && this._needsRender) {
       // Consume the request before entering the callback so a callback or a
       // render lifecycle listener can request the *next* frame without that
       // request being overwritten when this render completes.
@@ -511,6 +532,5 @@ export class Scheduler {
     }
 
     perf?.logIfDue();
-    this._raf = requestAnimationFrame((ts) => this.tick(ts));
   }
 }
